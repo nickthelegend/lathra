@@ -15,10 +15,11 @@ export function Nav() {
           <NavLink to="/explorer">Explorer</NavLink>
           <NavLink to="/trade">Trade</NavLink>
           <NavLink to="/docs">Docs</NavLink>
+          <Link className="nav-only-menu" to="/docs/sdk">Start building</Link>
         </nav>
         <div className="nav-cta">
-          <Link className="btn small" to="/explorer">Open explorer</Link>
-          <Link className="btn small primary" to="/trade">Trade privately</Link>
+          <Link className="pill small" to="/trade">Open terminal</Link>
+          <Link className="pill small primary" to="/docs/sdk">Start building</Link>
         </div>
         <button className="btn small menu-btn" aria-expanded={open} aria-label="Menu" onClick={() => setOpen((o) => !o)}>
           {open ? "Close" : "Menu"}
@@ -31,6 +32,7 @@ export function Nav() {
 export function Footer() {
   return (
     <footer className="footer">
+      <img className="footer-banner" src="/art/kit/x-banner.webp" width={1536} height={512} alt="" aria-hidden="true" loading="lazy" decoding="async" />
       <div className="wrap footer-in">
         <div>
           <Link to="/" className="brand" style={{ marginBottom: 12 }}>
@@ -52,6 +54,12 @@ export function Footer() {
           <a href={contractUrl(NET, NET.sessionHub)} target="_blank" rel="noreferrer">SessionHub ↗</a>
           <a href={contractUrl(NET, NET.beacon)} target="_blank" rel="noreferrer">Beacon ↗</a>
           <a href={contractUrl(NET, NET.oracle)} target="_blank" rel="noreferrer">Reflector feed ↗</a>
+        </div>
+        <div>
+          <h5>Docs</h5>
+          <Link to="/docs/architecture">Architecture</Link>
+          <Link to="/docs/security">Security</Link>
+          <Link to="/docs/testing">Testing</Link>
         </div>
         <div>
           <h5>Built on</h5>

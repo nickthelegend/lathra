@@ -25,8 +25,9 @@ function NotFound() {
   return (
     <main className="wrap" style={{ padding: "96px 20px" }}>
       <div className="state empty center">
+        <img src="/art/kit/st-lantern.png" width={78} height={101} alt="A small pink lantern" />
         <span className="tag">404</span>
-        <h4>Nothing under this cup</h4>
+        <h4>Nothing behind this veil</h4>
         <p>That page does not exist.</p>
       </div>
     </main>
