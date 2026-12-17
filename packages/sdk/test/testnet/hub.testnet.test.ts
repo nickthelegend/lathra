@@ -8,7 +8,6 @@
  * their deposits back after the timeout.
  */
 import { readFileSync } from "node:fs";
-import { ed25519 } from "@noble/curves/ed25519.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import { Horizon } from "@stellar/stellar-sdk";
@@ -18,8 +17,10 @@ import {
   SessionHub,
   TESTNET,
   fetchRound,
+  hybridKeygen,
   roundTime,
   settleDigest,
+  signHybrid,
 } from "../../src/index.js";
 import { adminInvokeTx, fundedAccount, record, sleep } from "./helpers.js";
 
@@ -50,15 +51,17 @@ describe("attestation on testnet", () => {
   it("refuses to register a key the quote does not commit to, even with its measurement allowed", async () => {
     const hub = await SessionHub.connect(TESTNET);
     const m = "8ef444fda246f7e0d5f9a3ba0a2822ae0be7dbec5e321277d03b73b198fa2545";
-    const key = bytesToHex(ed25519.getPublicKey(ed25519.utils.randomSecretKey()));
+    const { keys } = hybridKeygen();
+    const key = bytesToHex(keys.edPublic);
+    const pqKey = keys.pqPublic;
     const { signer } = await fundedAccount();
     const asCaller = await SessionHub.connect(TESTNET, signer);
-    await expect(asCaller.registerEnclave(sample, key)).rejects.toMatchObject({ code: "MeasurementNotAllowed" });
+    await expect(asCaller.registerEnclave(sample, key, pqKey)).rejects.toMatchObject({ code: "MeasurementNotAllowed" });
     const allowTx = adminInvokeTx("allow_measurement", ["--measurement", m, "--label", "dcap-qvl SAMPLE quote, not a Lathra enclave"]);
     record("allow_measurement: dcap-qvl SAMPLE measurement (temporarily, to show the report_data check)", allowTx, m);
     try {
       expect((await hub.isMeasurementAllowed(m)).allowed).toBe(true);
-      await expect(asCaller.registerEnclave(sample, key)).rejects.toMatchObject({ code: "ReportDataMismatch" });
+      await expect(asCaller.registerEnclave(sample, key, pqKey)).rejects.toMatchObject({ code: "ReportDataMismatch" });
     } finally {
       const tx = adminInvokeTx("disallow_measurement", ["--measurement", m]);
       record("disallow_measurement: SAMPLE measurement removed again", tx, m);
@@ -75,8 +78,8 @@ describe("session lifecycle on testnet (unattested enclave -> refund)", () => {
     const hubB = await SessionHub.connect(TESTNET, bob.signer);
     const beacon = await BeaconContract.connect(TESTNET, relayer.signer);
 
-    const enclaveSecret = ed25519.utils.randomSecretKey();
-    const enclave = bytesToHex(ed25519.getPublicKey(enclaveSecret));
+    const enc = hybridKeygen();
+    const enclave = bytesToHex(enc.keys.edPublic);
     const seed = crypto.getRandomValues(new Uint8Array(32));
     const round = (await beacon.currentRound()) + 8n;
     const stake = 10_000_000n; // 1 XLM
@@ -124,11 +127,11 @@ describe("session lifecycle on testnet (unattested enclave -> refund)", () => {
     );
     expect(local).toBe(onChain);
 
-    // a correctly signed result from an UNATTESTED key is refused on chain
-    const signature = bytesToHex(ed25519.sign(hexToBytes(local), enclaveSecret));
-    await expect(hubA.settle({ id, payouts, stateRoot, nonce: 1n, deadline, signature })).rejects.toMatchObject({
-      code: "UnknownEnclave",
-    });
+    // a correctly hybrid-signed result from an UNATTESTED key pair is refused on chain
+    const sig = signHybrid(hexToBytes(local), enc.edSecret, enc.pqSecret);
+    await expect(
+      hubA.settle({ id, payouts, stateRoot, nonce: 1n, deadline, signature: bytesToHex(sig.ed), pqSignature: bytesToHex(sig.pq) }),
+    ).rejects.toMatchObject({ code: "UnknownEnclave" });
     await expect(hubB.refund(id)).rejects.toMatchObject({ code: "TimeoutNotReached" });
 
     const left = s.timeoutAt * 1000 - Date.now() + 8000;

@@ -38,6 +38,8 @@ export const HUB_ERRORS: Record<number, string> = {
   36: "BeaconRoundNotVerified",
   37: "TimeoutNotReached",
   38: "SessionTimedOut",
+  39: "PqSignatureMissing",
+  40: "OraclePriceMismatch",
 };
 
 export const BEACON_ERRORS: Record<number, string> = {
@@ -71,6 +73,7 @@ export function explain(e: unknown, table: Record<number, string>): LathraError 
     return new LathraError(name, `${name} (contract error #${m[1]})`);
   }
   if (/secp256r1|ecdsa/i.test(text)) return new LathraError("SignatureInvalid", "a P-256 signature in the quote did not verify");
+  if (/ml.?dsa/i.test(text)) return new LathraError("PqSignatureInvalid", "the enclave's ML-DSA-65 signature did not verify");
   if (/ed25519/i.test(text)) return new LathraError("SignatureInvalid", "the enclave signature did not verify");
   return new LathraError("Rpc", text.split("\n")[0].slice(0, 400));
 }

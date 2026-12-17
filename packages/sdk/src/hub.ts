@@ -2,6 +2,7 @@
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import { Buffer } from "buffer";
 import { ContractHandle, type Sent, type Signer } from "./chain.js";
+import { NO_MARK, type PricePoint } from "./digest.js";
 import { HUB_ERRORS } from "./errors.js";
 import type { LathraNetwork } from "./networks.js";
 
@@ -34,6 +35,8 @@ export interface Enclave {
   measurement: string;
   quoteHash: string;
   fmspc: string;
+  /** sha256 of the ML-DSA-65 key the same quote bound, hex */
+  pqKeyHash: string;
   registeredAt: number;
   expiresAt: number;
   revoked: boolean;
@@ -55,6 +58,15 @@ export interface Session {
   timeoutAt: number;
   status: SessionStatus;
   payouts: bigint[];
+  /** SEP-40 feed every signed result must match, or null */
+  oracle: OracleRef | null;
+  /** mark price of the latest checkpoint / settle (0/0 if none) */
+  mark: PricePoint;
+}
+
+export interface OracleRef {
+  contract: string;
+  asset: string;
 }
 
 type Raw = Record<string, unknown>;
@@ -93,6 +105,7 @@ function toEnclave(r: Raw): Enclave {
     measurement: hex(r.measurement),
     quoteHash: hex(r.quote_hash),
     fmspc: hex(r.fmspc),
+    pqKeyHash: hex(r.pq_key_hash),
     registeredAt: num(r.registered_at),
     expiresAt: num(r.expires_at),
     revoked: Boolean(r.revoked),
@@ -124,8 +137,26 @@ function toSession(r: Raw): Session {
     timeoutAt: num(r.timeout_at),
     status: toStatus(r.status),
     payouts: (r.payouts as unknown[]).map(big),
+    oracle: toOracle(r.oracle),
+    mark: toMark(r.mark),
   };
 }
+
+function toOracle(v: unknown): OracleRef | null {
+  const u = v as { tag: string; values?: unknown[] };
+  if (!u || u.tag === "None") return null;
+  const o = (u.values?.[0] ?? {}) as Raw;
+  return { contract: String(o.contract), asset: String(o.asset) };
+}
+
+function toMark(v: unknown): PricePoint {
+  const m = (v ?? {}) as Raw;
+  return { price: big(m.price ?? 0), timestamp: big(m.timestamp ?? 0) };
+}
+
+const markArg = (m?: PricePoint) => ({ price: (m ?? NO_MARK).price, timestamp: (m ?? NO_MARK).timestamp });
+const oracleArg = (o?: OracleRef | null) =>
+  o ? { tag: "Sep40", values: [{ contract: o.contract, asset: o.asset }] } : { tag: "None", values: undefined };
 
 export interface OpenSessionArgs {
   /** 32-byte ed25519 key of the enclave that will sign the result, hex */
@@ -137,6 +168,8 @@ export interface OpenSessionArgs {
   /** sha256 of the enclave's secret seed, hex (committed before the round exists) */
   seedCommitment: string;
   timeoutSecs: number;
+  /** SEP-40 feed for the mark price (perps); omit for none */
+  oracle?: OracleRef | null;
 }
 
 export interface SettleArgs {
@@ -145,9 +178,34 @@ export interface SettleArgs {
   stateRoot: string;
   nonce: bigint;
   deadline: bigint;
+  /** oracle price the result used (required on oracle sessions) */
+  mark?: PricePoint;
   /** 64-byte ed25519 signature by the enclave over settleDigest(), hex */
   signature: string;
+  /** 3309-byte ML-DSA-65 signature by the enclave over the same digest, hex (mandatory on chain) */
+  pqSignature?: string;
 }
+
+export interface HybridCheck {
+  /** 32-byte digest, hex */
+  digest: string;
+  /** ed25519 public key, hex */
+  edKey: string;
+  /** ed25519 signature, hex */
+  signature: string;
+  /** ML-DSA-65 public key (1952 bytes), hex */
+  pqKey: string;
+  /** ML-DSA-65 signature (3309 bytes), hex; omit to see PqSignatureMissing */
+  pqSignature?: string;
+}
+
+const hybridArgs = (a: HybridCheck) => ({
+  digest: buf(a.digest),
+  ed_key: buf(a.edKey),
+  signature: buf(a.signature),
+  pq_key: buf(a.pqKey),
+  pq_signature: a.pqSignature ? buf(a.pqSignature) : undefined,
+});
 
 export class SessionHub {
   private constructor(readonly h: ContractHandle) {}
@@ -213,15 +271,33 @@ export class SessionHub {
     return toAttestation(await this.h.read<Raw>("verify_quote", { quote: Buffer.from(quote) }));
   }
   /** The digest the contract expects the enclave to sign for this result. */
-  async settleDigest(a: Omit<SettleArgs, "signature">): Promise<string> {
+  async settleDigest(a: Omit<SettleArgs, "signature" | "pqSignature">): Promise<string> {
     const d = await this.h.read<Uint8Array>("settle_digest", {
       id: a.id,
       payouts: a.payouts,
       state_root: buf(a.stateRoot),
       nonce: a.nonce,
       deadline: a.deadline,
+      mark: markArg(a.mark),
     });
     return bytesToHex(d);
+  }
+  /** The ML-DSA-65 public key an enclave registered with, hex, or null. */
+  async getPqKey(sessionKey: string): Promise<string | null> {
+    const r = await this.h.read<Uint8Array | undefined>("get_pq_key", { session_key: buf(sessionKey) });
+    return r ? bytesToHex(r) : null;
+  }
+  /** report_data[0..32] a quote must carry to register this key pair (the contract computes it). */
+  async bindingFor(sessionKey: string, pqKey: string | Uint8Array): Promise<string> {
+    return bytesToHex(await this.h.read<Uint8Array>("binding_for", { session_key: buf(sessionKey), pq_key: buf(pqKey) }));
+  }
+  /** Runs settle's oracle check alone (simulation): true, or throws OraclePriceMismatch. */
+  async verifyMark(id: bigint, mark: PricePoint): Promise<boolean> {
+    return Boolean(await this.h.read("verify_mark", { id, mark: markArg(mark) }));
+  }
+  /** Settle's hybrid signature check alone, by simulation. */
+  async checkHybridSignature(a: HybridCheck): Promise<boolean> {
+    return Boolean(await this.h.read("check_hybrid_signature", hybridArgs(a)));
   }
 
   // ------------------------------------------------------------ writes
@@ -230,10 +306,18 @@ export class SessionHub {
       .write<Raw>("verify_quote", { quote: Buffer.from(quote) })
       .then((s) => ({ ...s, result: toAttestation(s.result) }));
   }
-  registerEnclave(quote: Uint8Array, sessionKey: string): Promise<Sent<Enclave>> {
+  registerEnclave(quote: Uint8Array, sessionKey: string, pqKey: string | Uint8Array): Promise<Sent<Enclave>> {
     return this.h
-      .write<Raw>("register_enclave", { quote: Buffer.from(quote), session_key: buf(sessionKey) })
+      .write<Raw>("register_enclave", { quote: Buffer.from(quote), session_key: buf(sessionKey), pq_key: buf(pqKey) })
       .then((s) => ({ ...s, result: toEnclave(s.result) }));
+  }
+  /** The hybrid check as a real transaction (it stores nothing; useful to prove the PQ verify on chain). */
+  checkHybridSignatureTx(a: HybridCheck): Promise<Sent<boolean>> {
+    return this.h.write<boolean>("check_hybrid_signature", hybridArgs(a), { force: true });
+  }
+  /** verify_mark as a real transaction: the oracle cross-contract read, on chain. */
+  verifyMarkTx(id: bigint, mark: PricePoint): Promise<Sent<boolean>> {
+    return this.h.write<boolean>("verify_mark", { id, mark: markArg(mark) }, { force: true });
   }
   /** The signer is the creator. */
   async openSession(creator: string, a: OpenSessionArgs): Promise<Sent<bigint>> {
@@ -246,6 +330,7 @@ export class SessionHub {
       beacon_round: a.beaconRound,
       seed_commitment: buf(a.seedCommitment),
       timeout_secs: BigInt(a.timeoutSecs),
+      oracle: oracleArg(a.oracle),
     });
     return { ...s, result: BigInt(s.result) };
   }
@@ -253,13 +338,23 @@ export class SessionHub {
   deposit(id: bigint, player: string): Promise<Sent<void>> {
     return this.h.write<void>("deposit", { id, player });
   }
-  checkpoint(a: { id: bigint; stateRoot: string; nonce: bigint; deadline: bigint; signature: string }) {
+  checkpoint(a: {
+    id: bigint;
+    stateRoot: string;
+    nonce: bigint;
+    deadline: bigint;
+    mark?: PricePoint;
+    signature: string;
+    pqSignature?: string;
+  }) {
     return this.h.write<void>("checkpoint", {
       id: a.id,
       state_root: buf(a.stateRoot),
       nonce: a.nonce,
       deadline: a.deadline,
+      mark: markArg(a.mark),
       signature: buf(a.signature),
+      pq_signature: a.pqSignature ? buf(a.pqSignature) : undefined,
     });
   }
   settle(a: SettleArgs): Promise<Sent<void>> {
@@ -269,7 +364,9 @@ export class SessionHub {
       state_root: buf(a.stateRoot),
       nonce: a.nonce,
       deadline: a.deadline,
+      mark: markArg(a.mark),
       signature: buf(a.signature),
+      pq_signature: a.pqSignature ? buf(a.pqSignature) : undefined,
     });
   }
   refund(id: bigint): Promise<Sent<bigint>> {

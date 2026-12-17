@@ -1,5 +1,5 @@
 /** Thin wrapper over @stellar/stellar-sdk's contract client: reads simulate, writes sign + send. */
-import { Keypair, contract, rpc } from "@stellar/stellar-sdk";
+import { Keypair, SorobanDataBuilder, contract, rpc } from "@stellar/stellar-sdk";
 import { explain, LathraError } from "./errors.js";
 import type { LathraNetwork } from "./networks.js";
 
@@ -77,8 +77,11 @@ export class ContractHandle {
     }
   }
 
-  /** Simulates, signs and sends a call; resolves when the transaction is in a ledger. */
-  async write<T>(name: string, args?: object): Promise<Sent<T>> {
+  /**
+   * Simulates, signs and sends a call; resolves when the transaction is in a
+   * ledger. `force` sends calls that write nothing (verification proofs).
+   */
+  async write<T>(name: string, args?: object, opts?: { force?: boolean }): Promise<Sent<T>> {
     let tx: contract.AssembledTransaction<unknown>;
     try {
       tx = await this.method(name)(args);
@@ -86,20 +89,41 @@ export class ContractHandle {
       const err = this.simError(tx);
       if (err) throw err;
       this.unwrap<T>(tx.result);
+      addFeeMargin(tx);
     } catch (e) {
       if (e instanceof LathraError) throw e;
       throw explain(e, this.errors);
     }
     try {
-      const sent = await tx.signAndSend();
+      // force: send a call that only reads (e.g. to put a verification on chain)
+      const sent = await tx.signAndSend({ force: opts?.force ?? false });
       const resp = sent.getTransactionResponse as rpc.Api.GetSuccessfulTransactionResponse | undefined;
       const txHash = resp?.txHash ?? sent.sendTransactionResponse?.hash ?? "";
+      // a successful call that returns () can come back without a returnValue
+      if (resp?.status === rpc.Api.GetTransactionStatus.SUCCESS && resp.returnValue === undefined) {
+        return { result: undefined as T, txHash };
+      }
       return { result: this.unwrap<T>(sent.result), txHash };
     } catch (e) {
       if (e instanceof LathraError) throw e;
       throw explain(e, this.errors);
     }
   }
+}
+
+/**
+ * Rent for TTL bumps can grow between simulation and inclusion; testnet then
+ * fails the tx with insufficient_refundable_fee. Adds 25% to the resource fee
+ * (unused refundable fee is refunded).
+ */
+function addFeeMargin(tx: contract.AssembledTransaction<unknown>) {
+  // sign() rebuilds the tx from simulationData.transactionData, so the margin goes there
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const t = tx as any;
+  const data = t.simulationData?.transactionData;
+  if (!data) return;
+  const fee = BigInt(data.resourceFee ?? data.resourceFee?.());
+  t.simulationTransactionData = new SorobanDataBuilder(data).setResourceFee(fee + fee / 4n).build();
 }
 
 /** Funds a testnet account with friendbot (retries on network errors). */
