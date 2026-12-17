@@ -6,6 +6,8 @@ import { NET, RUNS, contractUrl, readBeacon, readHub, txUrl } from "../lib/net";
 import { useAsync } from "../lib/useAsync";
 import { ago, bytesOf, short, utc, xlm, tokenName } from "../lib/format";
 import { AttestationView } from "./AttestationView";
+import { BeaconOrbit, Reveal, StatTicker } from "../components/Kit";
+import { deployment } from "../lib/net";
 
 function Stamp() {
   return (
@@ -282,6 +284,7 @@ function Activity() {
   const rows = all ? RUNS : RUNS.slice(0, 12);
   return (
     <Tray
+      className="activity"
       title="Recorded testnet transactions"
       count={RUNS.length}
       flush
@@ -295,7 +298,7 @@ function Activity() {
             {rows.map((r, i) => (
               <tr key={i}>
                 <td className="mono dim">{r.at.replace("T", " ").slice(0, 16)}</td>
-                <td style={{ whiteSpace: "normal", minWidth: 280 }}>{r.label}</td>
+                <td style={{ whiteSpace: "normal", minWidth: 280 }}><span className="op"><span className="op-ico" aria-hidden="true"><svg viewBox="0 0 16 16" width="13" height="13"><path d="M9 1L3 9h4l-1 6 6-8H8l1-6z" fill="currentColor" /></svg></span>{r.label}</span></td>
                 <td className="mono">{r.tx ? <Ext href={txUrl(NET, r.tx)}>{short(r.tx, 8, 6)}</Ext> : "—"}</td>
               </tr>
             ))}
@@ -306,17 +309,67 @@ function Activity() {
   );
 }
 
+function Summary() {
+  const q = useAsync(async () => {
+    const [hub, beacon] = await Promise.all([readHub(), readBeacon()]);
+    const [sessions, latest, atts, encl] = await Promise.all([hub.sessionCount(), beacon.latest(), hub.listAttestations(), hub.listEnclaves()]);
+    return { sessions: Number(sessions), latest: latest.toString(), atts: atts.length, encl: encl.length };
+  });
+  const d = q.data;
+  return (
+    <div className="summary">
+      <Reveal className="sum-card">
+        <div className="sum-head"><img src="/art/kit/ico-server.png" width={28} height={28} alt="" /><h3>SessionHub v2</h3><Fresh at={q.at} loading={q.loading} /></div>
+        <StatTicker
+          className="compact"
+          stats={[
+            { label: "Sessions", value: d?.sessions, loading: q.loading, error: !!q.error },
+            { label: "Attestations", value: d?.atts, loading: q.loading, error: !!q.error },
+            { label: "Enclaves", value: d?.encl, loading: q.loading, error: !!q.error, note: d && d.encl === 0 ? <span className="warn-text">setup required</span> : undefined },
+          ]}
+        />
+        <dl className="sum-kv">
+          <div><dt>Contract</dt><dd><Ext href={contractUrl(NET, NET.sessionHub)}><span className="mono">{short(NET.sessionHub, 6, 6)}</span></Ext></dd></div>
+          <div><dt>Deployed</dt><dd className="mono">{deployment.deployedAt.slice(0, 16).replace("T", " ")} UTC</dd></div>
+        </dl>
+        {q.error && <ErrorState error={q.error} retry={q.reload} />}
+      </Reveal>
+      <Reveal className="sum-card orbit-card" delay={80}>
+        <div className="sum-head"><img src="/art/kit/ico-clock.png" width={28} height={28} alt="" /><h3>Beacon</h3><span className="chip plain">quicknet · 3 s</span></div>
+        <BeaconOrbit round={d?.latest} loading={q.loading} error={!!q.error} size={196} caption="latest round on chain" />
+        <p className="dim small">Rounds are posted by anyone and checked with a BLS12-381 pairing in the contract.</p>
+      </Reveal>
+      <Reveal className="sum-card" delay={160}>
+        <div className="sum-head"><img src="/art/kit/ico-link.png" width={28} height={28} alt="" /><h3>Recorded transactions</h3><span className="chip plain">{RUNS.length}</span></div>
+        <p className="dim small">Every transaction this repo's deploy script, tests and relayer sent, each labelled with what it proves.</p>
+        <ul className="sum-runs">
+          {RUNS.filter((r) => r.tx).slice(0, 4).map((r) => (
+            <li key={r.tx!}>
+              <span className="op-ico" aria-hidden="true"><svg viewBox="0 0 16 16" width="13" height="13"><path d="M9 1L3 9h4l-1 6 6-8H8l1-6z" fill="currentColor" /></svg></span>
+              <span className="sum-run-label">{r.label}</span>
+              <Ext href={txUrl(NET, r.tx!)}><span className="mono">{short(r.tx!, 4, 4)}</span></Ext>
+            </li>
+          ))}
+        </ul>
+        <a className="sum-link" href="#activity" onClick={(e) => { e.preventDefault(); document.querySelector(".activity")?.scrollIntoView({ block: "start" }); }}>Jump to the full list ↓</a>
+      </Reveal>
+    </div>
+  );
+}
+
 export function Explorer() {
   return (
     <main className="wrap">
       <div className="page-head">
         <div>
-          <h1>Explorer</h1>
-          <p>Enclaves, attestations, sessions and beacon rounds, read live from the SessionHub and beacon contracts.</p>
+          <span className="eyebrow">Explorer</span>
+          <h1>Enclaves, sessions and rounds, <em>read live</em>.</h1>
+          <p>Straight from the SessionHub and beacon contracts on Stellar testnet. Reads are simulations: no wallet, no fee.</p>
         </div>
         <Stamp />
       </div>
       <div className="stack">
+        <Summary />
         <VerifyQuote />
         <div className="grid-2">
           <Attestations />
