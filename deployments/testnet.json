@@ -2,7 +2,7 @@
   "network": "testnet",
   "rpc": "https://soroban-testnet.stellar.org",
   "passphrase": "Test SDF Network ; September 2015",
-  "deployedAt": "2026-12-17T11:39:46.749Z",
+  "deployedAt": "2026-12-17T12:31:20.456Z",
   "admin": "GBHP5KSF7KDCGHX7MPMXQ5XFLN7AMMGACVLD4HXTVTGECO34N5HLZXRS",
   "nativeToken": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
   "beacon": {
@@ -12,9 +12,31 @@
     "deployTx": "07bba4fe38fbfbf12a3ea582c82d5d76d67136d54a9358b14ba3b2da19a8f2dd"
   },
   "sessionHub": {
-    "contract": "CBK7S5M6GR3HXPLIQNEQSUDLYARDIVUIEWRTTEUQVKWNM2FY4SIHPG6L",
-    "wasmHash": "466a25561fe5abcb17ec255d5e1a48eca9aee0db007b3b437227e66ad9508ee3",
-    "uploadTx": "454985600b6af27aabce7b4378d8e7801960cc3036ca882834d8311b423b5953",
-    "deployTx": "d8830f722e8660d9e7a5c9e032babff0ea736fcbbd46b153c738251d7ec46f36"
-  }
+    "contract": "CDX2GDVRSAHUEGG5XHD5IKSEVFMILJOYNZ32PCO7FJQ5BPDN6S5UZBIF",
+    "wasmHash": "2bb779ecde2df02cf352ac2ea23bcad1d7e7ad3d98eb7f029488872ea5cd4c63",
+    "uploadTx": "cf5aa885e62afe8d8689680e05b32c85b6c3d0f6af6af1b1873934f7a70e8435",
+    "deployTx": "33c8b5de14697aded9691359a97d1a8cd0a9da0ee5ce031549f618316c125468",
+    "note": "v2: hybrid ed25519 + ML-DSA-65 settle, SEP-40 mark price"
+  },
+  "beaconDeployedAt": "2026-12-17T11:39:46.749Z",
+  "sessionHubHistory": [
+    {
+      "contract": "CBK7S5M6GR3HXPLIQNEQSUDLYARDIVUIEWRTTEUQVKWNM2FY4SIHPG6L",
+      "wasmHash": "466a25561fe5abcb17ec255d5e1a48eca9aee0db007b3b437227e66ad9508ee3",
+      "uploadTx": "454985600b6af27aabce7b4378d8e7801960cc3036ca882834d8311b423b5953",
+      "deployTx": "d8830f722e8660d9e7a5c9e032babff0ea736fcbbd46b153c738251d7ec46f36",
+      "deployedAt": "2026-12-17T11:39:46.749Z",
+      "retiredBy": "CCQ6U6SIXXH4FDEPGUWDE5J7HQXDNO7DNNMSACBFUD7PGCPY736XC6IY",
+      "note": "v1: ed25519-only settle, no oracle"
+    },
+    {
+      "contract": "CCQ6U6SIXXH4FDEPGUWDE5J7HQXDNO7DNNMSACBFUD7PGCPY736XC6IY",
+      "wasmHash": "b1dc92c7fcd025a98e5270bd32008be8a752061179759701913a7000fd840eaa",
+      "uploadTx": "f7e0f0b00199c80cfc5c4b862f66c57a40117ca9f6d4872a14e076bdbf1cf8c7",
+      "deployTx": "991f4634f9f59137594e9ba639517583979467a9749c46b006a2cb5a83fbc988",
+      "deployedAt": "2026-12-17T12:30:25.140Z",
+      "retiredBy": "CDX2GDVRSAHUEGG5XHD5IKSEVFMILJOYNZ32PCO7FJQ5BPDN6S5UZBIF",
+      "note": "v2 build without the verify_mark view; replaced 5 minutes later before any session was opened"
+    }
+  ]
 }
