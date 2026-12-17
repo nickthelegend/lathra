@@ -1133,6 +1133,15 @@ impl SessionHub {
         Ok(settle_digest(&env, id, nonce, deadline, &state_root, &mark, &randomness, &payouts))
     }
 
+    /// Runs settle's oracle check alone: true if `mark` is exactly the price
+    /// the session's SEP-40 feed recorded at `mark.timestamp` (reads the feed
+    /// with a cross-contract call). Pure; it stores nothing.
+    pub fn verify_mark(env: Env, id: u64, mark: PricePoint) -> Result<bool, Error> {
+        let s = load_session(&env, id)?;
+        check_mark(&env, &s, &mark)?;
+        Ok(true)
+    }
+
     /// The ML-DSA-65 public key an enclave registered with (its hash is in `get_enclave`).
     pub fn get_pq_key(env: Env, session_key: BytesN<32>) -> Option<BytesN<1952>> {
         env.storage().persistent().get(&Key::PqKey(session_key))

@@ -929,6 +929,8 @@ fn settle_checks_the_mark_price_against_the_oracle() {
         s.t.hub.try_settle(&s.id, &payouts, &root, &1, &deadline, &no_mark(), &sig.0, &sig.1),
         Err(Ok(Error::OraclePriceMismatch))
     );
+    assert!(s.t.hub.verify_mark(&s.id, &PricePoint { price: 11_911_057_307_404, timestamp: ts }));
+    assert_eq!(s.t.hub.try_verify_mark(&s.id, &fake), Err(Ok(Error::OraclePriceMismatch)));
     // the recorded price, signed: settles and pays the PnL
     let mark = PricePoint { price: 11_911_057_307_404, timestamp: ts };
     let sig = sign_with(&mark);
