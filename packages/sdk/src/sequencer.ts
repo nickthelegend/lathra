@@ -4,9 +4,39 @@
  * browser (orders.ts); the socket only ever carries ciphertext and the
  * trader's own decrypted account.
  */
-import { sealOrder, type PerpOrder, type Side } from "./orders.js";
+import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
+import { enclaveBinding } from "./digest.js";
+import { orderKeyBinding, sealOrder, type PerpOrder, type Side } from "./orders.js";
+import { parseTdxQuote } from "./quote.js";
 
 export const SETUP_REQUIRED = "Setup required: no TDX quote (run on Phala Cloud TDX)";
+
+export interface SequencerAttestation {
+  quote: string;
+  eventLog: string;
+  sessionKey: string;
+  pqKey: string;
+  pqKeyHash: string;
+  orderKey: string;
+  reportData: string;
+  measurement: string;
+  quoteHash: string;
+}
+
+/**
+ * Client-side check of the sequencer's /attestation: does the quote's
+ * report_data bind its ed25519 + ML-DSA-65 keys (first half, which SessionHub
+ * also checks on chain) and the X25519 order key (second half, which only
+ * clients check)? Signatures and the Intel chain are the contract's job.
+ */
+export function checkAttestationKeys(att: SequencerAttestation): { enclaveBound: boolean; orderKeyBound: boolean; reportData: string } {
+  const rd = parseTdxQuote(hexToBytes(att.quote)).reportData;
+  return {
+    reportData: rd,
+    enclaveBound: rd.slice(0, 64) === bytesToHex(enclaveBinding(hexToBytes(att.sessionKey), hexToBytes(att.pqKey))),
+    orderKeyBound: rd.slice(64) === bytesToHex(orderKeyBinding(hexToBytes(att.orderKey))),
+  };
+}
 
 export interface SequencerStatus {
   ready: boolean;
@@ -160,17 +190,7 @@ export class SequencerClient {
     return this.call<SequencerStatus>("/status");
   }
   attestation() {
-    return this.call<{
-      quote: string;
-      eventLog: string;
-      sessionKey: string;
-      pqKey: string;
-      pqKeyHash: string;
-      orderKey: string;
-      reportData: string;
-      measurement: string;
-      quoteHash: string;
-    }>("/attestation");
+    return this.call<SequencerAttestation>("/attestation");
   }
   /** `stake`: USDC stroops (7 decimals) each trader deposits as margin. */
   createMarket(traders: string[], stake: bigint) {

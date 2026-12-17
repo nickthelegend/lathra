@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { parseTdxQuote } from "../../src/index.js";
+import { bytesToHex } from "@noble/hashes/utils.js";
+import { checkAttestationKeys, enclaveBinding, hybridKeygen, orderKeyBinding, parseTdxQuote } from "../../src/index.js";
 
 const read = (f: string) => new Uint8Array(readFileSync(new URL(`../../../../fixtures/dcap/${f}`, import.meta.url)));
 
@@ -30,5 +31,28 @@ describe("TDX quote reader (real dcap-qvl samples)", () => {
     v3[0] = 3;
     expect(() => parseTdxQuote(v3)).toThrow(/unsupported quote version/);
     expect(() => parseTdxQuote(q.slice(0, 100))).toThrow(/too short/);
+  });
+});
+
+describe("client-side key binding check", () => {
+  const keys = hybridKeygen(new Uint8Array(32).fill(1), new Uint8Array(32).fill(2));
+  const orderKey = new Uint8Array(32).fill(3);
+  const att = (quote: Uint8Array) => ({
+    quote: bytesToHex(quote), eventLog: "", sessionKey: bytesToHex(keys.keys.edPublic), pqKey: bytesToHex(keys.keys.pqPublic),
+    pqKeyHash: "", orderKey: bytesToHex(orderKey), reportData: "", measurement: "", quoteHash: "",
+  });
+
+  it("refuses Intel's sample quote: it binds none of our keys", () => {
+    const r = checkAttestationKeys(att(read("tdx_quote")));
+    expect(r).toMatchObject({ enclaveBound: false, orderKeyBound: false });
+  });
+
+  it("accepts a quote body whose report_data binds the keys, and catches a swapped order key", () => {
+    const q = read("tdx_quote").slice();
+    q.set(enclaveBinding(keys.keys.edPublic, keys.keys.pqPublic), 48 + 520);
+    q.set(orderKeyBinding(orderKey), 48 + 552);
+    expect(checkAttestationKeys(att(q))).toMatchObject({ enclaveBound: true, orderKeyBound: true });
+    const swapped = { ...att(q), orderKey: bytesToHex(new Uint8Array(32).fill(4)) };
+    expect(checkAttestationKeys(swapped).orderKeyBound).toBe(false);
   });
 });
