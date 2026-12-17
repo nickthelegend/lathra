@@ -1,0 +1,24 @@
+# dstack app manifest for Phala Cloud (TDX CVM).
+# Deploy:  phala deploy --compose deploy/phala/docker-compose.yml   (needs a Phala account + API key)
+# dstack measures this file: its sha256 ("compose-hash") is extended into
+# RTMR3, so the on-chain measurement allowlist pins this exact compose file
+# and image digest. Pin the image by digest before deploying for real.
+services:
+  sequencer:
+    image: ${LATHRA_IMAGE:?set LATHRA_IMAGE to the pushed image, pinned by @sha256 digest}
+    restart: unless-stopped
+    ports:
+      - "8790:8790"
+    volumes:
+      # dstack guest agent: GetQuote returns an Intel-signed TDX quote
+      - /var/run/dstack.sock:/var/run/dstack.sock
+    environment:
+      DSTACK_SOCKET: /var/run/dstack.sock
+      PORT: "8790"
+      LATHRA_HUB: CBK7S5M6GR3HXPLIQNEQSUDLYARDIVUIEWRTTEUQVKWNM2FY4SIHPG6L
+      LATHRA_BEACON: CDZBPWVZRELKP7FWRLJAD7G7XQXWTVUVPYEFRIFI4RSJWWXUSOOU3ZD7
+      LATHRA_TOKEN: CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC
+      LATHRA_RPC_URL: https://soroban-testnet.stellar.org
+      LATHRA_NETWORK_PASSPHRASE: "Test SDF Network ; September 2015"
+      LATHRA_READ_ACCOUNT: GBHP5KSF7KDCGHX7MPMXQ5XFLN7AMMGACVLD4HXTVTGECO34N5HLZXRS
+      RUST_LOG: info

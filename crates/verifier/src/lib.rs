@@ -1,0 +1,136 @@
+//! Lathra off-chain attestation verifier: the checks the SessionHub contract
+//! does NOT run on chain, using Phala's dcap-qvl with Intel's collateral.
+//!
+//! On chain (contracts/session-hub): quote signature, QE report binding, QE
+//! report signature, PCK chain to the pinned Intel root, certificate validity,
+//! QE identity (MRSIGNER/ISVPRODID/attributes), debug bit, measurement
+//! allowlist, report_data binding.
+//!
+//! Here, off chain: TCB Info signature and TCB level matching (is the
+//! platform's microcode/TDX module up to date?), QE Identity TCB levels, PCK
+//! and root CRLs, and the dstack event-log replay that ties RTMR3 to the
+//! app's compose hash.
+use anyhow::{bail, Context, Result};
+use dcap_qvl::QuoteCollateralV3;
+use serde::Serialize;
+use sha2_full::{Digest, Sha256, Sha384};
+
+#[derive(Debug, Serialize)]
+pub struct OffChainReport {
+    /// Intel's TCB status after TCB Info, QE Identity and CRL checks.
+    pub tcb_status: String,
+    pub advisory_ids: Vec<String>,
+    /// sha256(MRTD || RTMR0..3): the key to allowlist on chain.
+    pub measurement: String,
+    pub mrtd: String,
+    pub rtmr3: String,
+    pub report_data: String,
+    pub session_key_bound: Option<bool>,
+}
+
+pub struct TdFields {
+    pub mrtd: [u8; 48],
+    pub rtmrs: [[u8; 48]; 4],
+    pub report_data: [u8; 64],
+}
+
+pub fn td_fields(q: &[u8]) -> Result<TdFields> {
+    if q.len() < 54 + 584 {
+        bail!("quote too short");
+    }
+    let at = match u16::from_le_bytes([q[0], q[1]]) {
+        4 => 48,
+        5 => 54,
+        v => bail!("unsupported quote version {v}"),
+    };
+    let f = |a: usize, b: usize| q[at + a..at + b].to_vec();
+    Ok(TdFields {
+        mrtd: f(136, 184).try_into().unwrap(),
+        rtmrs: [
+            f(328, 376).try_into().unwrap(),
+            f(376, 424).try_into().unwrap(),
+            f(424, 472).try_into().unwrap(),
+            f(472, 520).try_into().unwrap(),
+        ],
+        report_data: f(520, 584).try_into().unwrap(),
+    })
+}
+
+pub fn measurement(t: &TdFields) -> [u8; 32] {
+    let mut h = Sha256::new();
+    h.update(t.mrtd);
+    for r in &t.rtmrs {
+        h.update(r);
+    }
+    h.finalize().into()
+}
+
+/// report_data[0..32] for a Lathra session key (must match the contract).
+pub fn enclave_binding(session_key: &[u8; 32]) -> [u8; 32] {
+    let mut h = Sha256::new();
+    h.update(b"lathra/enclave/v1");
+    h.update(session_key);
+    h.finalize().into()
+}
+
+pub fn parse_collateral(json: &str) -> Result<QuoteCollateralV3> {
+    serde_json::from_str(json).context("collateral JSON does not match dcap-qvl's QuoteCollateralV3")
+}
+
+pub fn verify_offchain(
+    quote: &[u8],
+    collateral: &QuoteCollateralV3,
+    now: u64,
+    session_key: Option<[u8; 32]>,
+) -> Result<OffChainReport> {
+    let report = dcap_qvl::verify::verify(quote, collateral, now).context("dcap-qvl verification failed")?;
+    let t = td_fields(quote)?;
+    Ok(OffChainReport {
+        tcb_status: report.status,
+        advisory_ids: report.advisory_ids,
+        measurement: hex::encode(measurement(&t)),
+        mrtd: hex::encode(t.mrtd),
+        rtmr3: hex::encode(t.rtmrs[3]),
+        report_data: hex::encode(t.report_data),
+        session_key_bound: session_key.map(|k| t.report_data[..32] == enclave_binding(&k)),
+    })
+}
+
+/// One dstack event-log entry (only the fields the replay needs).
+#[derive(Debug, serde::Deserialize)]
+pub struct Event {
+    pub imr: u32,
+    pub digest: String,
+    #[serde(default)]
+    pub event: String,
+    #[serde(default)]
+    pub event_payload: String,
+}
+
+/// Replays an RTMR from the event log: rtmr = sha384(rtmr || digest) per event.
+pub fn replay_rtmr(events: &[Event], index: u32) -> Result<[u8; 48]> {
+    let mut rtmr = [0u8; 48];
+    for e in events.iter().filter(|e| e.imr == index) {
+        let d = hex::decode(&e.digest)?;
+        if d.len() != 48 {
+            bail!("event {} digest is not 48 bytes", e.event);
+        }
+        let mut h = Sha384::new();
+        h.update(rtmr);
+        h.update(&d);
+        rtmr = h.finalize().into();
+    }
+    Ok(rtmr)
+}
+
+/// Checks RTMR3 against the event log and returns the compose hash dstack logged.
+pub fn compose_hash_from_event_log(events: &[Event], quote_rtmr3: &[u8; 48]) -> Result<Option<String>> {
+    let replayed = replay_rtmr(events, 3)?;
+    if &replayed != quote_rtmr3 {
+        bail!("event log does not replay to the quote's RTMR3");
+    }
+    Ok(events
+        .iter()
+        .find(|e| e.imr == 3 && e.event == "compose-hash")
+        .map(|e| e.event_payload.clone()))
+}

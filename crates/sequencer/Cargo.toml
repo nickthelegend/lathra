@@ -1,0 +1,41 @@
+[package]
+name = "lathra-sequencer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "lathra-sequencer"
+path = "src/main.rs"
+
+[[bin]]
+name = "fhe-bench"
+path = "src/bin/fhe_bench.rs"
+
+[dependencies]
+tfhe = { version = "1.8.2", default-features = false, features = ["integer"] }
+anyhow = "1"
+axum = { version = "0.7", features = ["ws"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time", "io-util", "signal"] }
+tower-http = { version = "0.6", features = ["cors"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+bincode = "1.3"
+sha2 = "0.10"
+sha2_09 = { package = "sha2", version = "0.9" }
+hex = "0.4"
+rand = "0.8"
+ed25519-dalek = { version = "2", features = ["rand_core"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+bls12_381 = { version = "0.8", features = ["experimental"] }
+stellar-strkey = "0.0.13"
+stellar-xdr = { version = "30.0.0", default-features = false, features = ["std", "base64"] }
+zeroize = "1"
+futures-util = "0.3"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }

@@ -1,0 +1,22 @@
+[workspace]
+resolver = "2"
+members = ["sequencer", "verifier"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+authors = ["Nivesh Gajengi"]
+publish = false
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+
+# tfhe is slow without optimisation; keep it optimised in test builds too.
+[profile.dev.package.tfhe]
+opt-level = 3
+[profile.dev.package.tfhe-fft]
+opt-level = 3
+[profile.dev.package.tfhe-ntt]
+opt-level = 3

@@ -1,0 +1,14 @@
+{
+  "tcb_status": "OutOfDate",
+  "advisory_ids": [
+    "INTEL-SA-01192",
+    "INTEL-SA-01245",
+    "INTEL-SA-01312",
+    "INTEL-SA-01313"
+  ],
+  "measurement": "8ef444fda246f7e0d5f9a3ba0a2822ae0be7dbec5e321277d03b73b198fa2545",
+  "mrtd": "91eb2b44d141d4ece09f0c75c2c53d247a3c68edd7fafe8a3520c942a604a407de03ae6dc5f87f27428b2538873118b7",
+  "rtmr3": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "report_data": "9a9d48e7f6799642d3d1b34e1e5e1742d4bb02dd6ddd551862c1211d35c304f9eca3efdbb481601c163cf52493d6e44aed55d51ec39b7e518fadb92c2b523f20",
+  "session_key_bound": null
+}
