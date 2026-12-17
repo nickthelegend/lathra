@@ -1,0 +1,55 @@
+import "./lib/polyfill";
+import "@fontsource-variable/inclusive-sans/wght.css";
+import "@fontsource/maple-mono/400.css";
+import "@fontsource/maple-mono/600.css";
+import "./styles.css";
+import { StrictMode, useEffect } from "react";
+import { createRoot } from "react-dom/client";
+import { BrowserRouter, Route, Routes, useLocation } from "react-router-dom";
+import { Footer, Nav } from "./components/Chrome";
+import { Landing } from "./pages/Landing";
+import { Explorer } from "./pages/Explorer";
+import { AttestationDetail, SessionDetail } from "./pages/Detail";
+import { Play } from "./pages/Play";
+import { Docs } from "./pages/Docs";
+
+function ScrollTop() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pathname]);
+  return null;
+}
+
+function NotFound() {
+  return (
+    <main className="wrap" style={{ padding: "96px 20px" }}>
+      <div className="state empty center">
+        <span className="tag">404</span>
+        <h4>Nothing under this cup</h4>
+        <p>That page does not exist.</p>
+      </div>
+    </main>
+  );
+}
+
+createRoot(document.getElementById("root")!).render(
+  <StrictMode>
+    <BrowserRouter>
+      <ScrollTop />
+      <Nav />
+      <Routes>
+        <Route path="/" element={<Landing />} />
+        <Route path="/explorer" element={<Explorer />} />
+        <Route path="/explorer/attestation/:hash" element={<AttestationDetail />} />
+        <Route path="/explorer/session/:id" element={<SessionDetail />} />
+        <Route path="/play" element={<Play />} />
+        <Route path="/play/:gameId" element={<Play />} />
+        <Route path="/docs" element={<Docs />} />
+        <Route path="/docs/:page" element={<Docs />} />
+        <Route path="*" element={<NotFound />} />
+      </Routes>
+      <Footer />
+    </BrowserRouter>
+  </StrictMode>,
+);
