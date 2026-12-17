@@ -1,47 +1,107 @@
-/** The mark: an upturned dice cup on the table line. */
+import { useEffect, useState } from "react";
+
+/** The mark: an upturned cup on the table line ("lathra" = in secret), in pink. */
 export function Mark({ size = 26 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
-      <rect width="32" height="32" rx="8" fill="#1d1621" />
-      <path d="M9.5 7h13l3 14.5h-19z" fill="#e8613c" />
-      <path d="M11 9.5h10" stroke="#1a0d08" strokeWidth="1.4" strokeLinecap="round" opacity=".55" />
-      <rect x="5" y="21.5" width="22" height="3" rx="1.5" fill="#efe7dc" />
+      <defs>
+        <linearGradient id="mk" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#ff5cb8" />
+          <stop offset="1" stopColor="#b4126a" />
+        </linearGradient>
+      </defs>
+      <rect width="32" height="32" rx="8" fill="#17121d" />
+      <path d="M9.5 7h13l3 14.5h-19z" fill="url(#mk)" />
+      <path d="M11 9.5h10" stroke="#ffd1ea" strokeWidth="1.4" strokeLinecap="round" opacity=".6" />
+      <rect x="5" y="21.5" width="22" height="3" rx="1.5" fill="#f6eef7" />
     </svg>
   );
 }
 
-const PIPS: Record<number, [number, number][]> = {
-  1: [[50, 50]],
-  2: [[30, 30], [70, 70]],
-  3: [[28, 28], [50, 50], [72, 72]],
-  4: [[30, 30], [70, 30], [30, 70], [70, 70]],
-  5: [[28, 28], [72, 28], [50, 50], [28, 72], [72, 72]],
-  6: [[30, 26], [70, 26], [30, 50], [70, 50], [30, 74], [70, 74]],
-};
+export type ArtName = "enclave-chip" | "pq-seal" | "beacon-orb" | "order-ticket";
 
-/** A bone die. face 0 = unknown (blank, dashed). */
-export function Die({ face, hot = false, size }: { face: number; hot?: boolean; size?: number }) {
+let manifest: Promise<Set<string>> | null = null;
+const ready = () =>
+  (manifest ??= fetch("/art/manifest.json")
+    .then((r) => (r.ok ? r.json() : { ready: [] }))
+    .then((m: { ready?: string[] }) => new Set(m.ready ?? []))
+    .catch(() => new Set<string>()));
+
+/**
+ * A 3D art slot. Shows public/art/<name>.png once it is listed in
+ * public/art/manifest.json; until then the SVG placeholder below.
+ */
+export function ArtSlot({ name, label, className }: { name: ArtName; label: string; className?: string }) {
+  const [has, setHas] = useState(false);
+  useEffect(() => {
+    let live = true;
+    ready().then((s) => live && setHas(s.has(name)));
+    return () => {
+      live = false;
+    };
+  }, [name]);
   return (
-    <svg className="die" width={size} height={size} viewBox="0 0 100 100" role="img" aria-label={face ? `die showing ${face}` : "hidden die"}>
-      <rect x="4" y="4" width="92" height="92" rx="20" fill={face ? "#efe7dc" : "transparent"} stroke={face ? (hot ? "#e8613c" : "#d6cabb") : "#4a3f52"} strokeWidth={face ? (hot ? 6 : 2) : 3} strokeDasharray={face ? undefined : "8 7"} />
-      {(PIPS[face] ?? []).map(([x, y], i) => (
-        <circle key={i} cx={x} cy={y} r="8.5" fill={face === 1 ? "#e8613c" : "#1a1420"} />
-      ))}
-    </svg>
+    <div className={`art-slot ${className ?? ""}`} role="img" aria-label={label}>
+      {has ? <img src={`/art/${name}.png`} alt="" /> : <Placeholder name={name} />}
+    </div>
   );
 }
 
-/** A leather dice cup. `lifted` shows it raised (contents visible to its owner only). */
-export function Cup({ lifted = false, size = 96, label }: { lifted?: boolean; size?: number; label?: string }) {
+// TODO-art: placeholders until the pink-chrome renders land in public/art/.
+function Placeholder({ name }: { name: ArtName }) {
+  const id = `ph-${name}`;
+  const defs = (
+    <defs>
+      <linearGradient id={`${id}-f`} x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stopColor="#ff5cb8" />
+        <stop offset="1" stopColor="#b4126a" />
+      </linearGradient>
+      <radialGradient id={`${id}-g`} cx="0.5" cy="0.5" r="0.5">
+        <stop offset="0" stopColor="#ff2d95" stopOpacity=".45" />
+        <stop offset=".6" stopColor="#7a2cff" stopOpacity=".12" />
+        <stop offset="1" stopColor="#7a2cff" stopOpacity="0" />
+      </radialGradient>
+    </defs>
+  );
+  const f = `url(#${id}-f)`;
   return (
-    <svg width={size} height={size * 1.05} viewBox="0 0 100 105" role="img" aria-label={label ?? (lifted ? "cup lifted" : "cup down")}>
-      <g style={{ transform: lifted ? "translateY(-10px) rotate(-6deg)" : "none", transformOrigin: "50% 90%", transition: "transform 380ms cubic-bezier(.2,.7,.2,1)" }}>
-        <path d="M24 12h52l10 76H14z" fill="#e8613c" />
-        <path d="M24 12h52l1.6 12H22.4z" fill="#c64c2b" />
-        <path d="M17 70h66" stroke="#1a0d08" strokeWidth="2" opacity=".35" />
-        <path d="M19.5 52h61" stroke="#1a0d08" strokeWidth="2" opacity=".25" />
-      </g>
-      <rect x="6" y="94" width="88" height="6" rx="3" fill="#efe7dc" opacity=".9" />
+    <svg viewBox="0 0 120 120" width="100%" height="100%" aria-hidden="true">
+      {defs}
+      <circle cx="60" cy="60" r="58" fill={`url(#${id}-g)`} />
+      {name === "enclave-chip" && (
+        <g>
+          {[30, 44, 58, 72, 86].map((v) => (
+            <g key={v} stroke="#ff5cb8" strokeWidth="3" strokeLinecap="round" opacity=".7">
+              <path d={`M${v} 22v8M${v} 90v8M22 ${v}h8M90 ${v}h8`} />
+            </g>
+          ))}
+          <rect x="30" y="30" width="60" height="60" rx="12" fill={f} />
+          <rect x="42" y="42" width="36" height="36" rx="7" fill="#17121d" opacity=".55" />
+          <path d="M52 60l6 6 11-13" stroke="#ffd1ea" strokeWidth="4" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+        </g>
+      )}
+      {name === "pq-seal" && (
+        <g>
+          <path d="M60 18l9 7 11-2 4 10 10 5-2 11 7 9-7 9 2 11-10 5-4 10-11-2-9 7-9-7-11 2-4-10-10-5 2-11-7-9 7-9-2-11 10-5 4-10 11 2z" fill={f} />
+          <circle cx="60" cy="60" r="22" fill="#17121d" opacity=".5" />
+          <text x="60" y="66" textAnchor="middle" fontFamily="Maple Mono, monospace" fontSize="15" fill="#ffd1ea">PQ</text>
+        </g>
+      )}
+      {name === "beacon-orb" && (
+        <g>
+          <circle cx="60" cy="60" r="30" fill={f} />
+          <ellipse cx="60" cy="60" rx="46" ry="14" fill="none" stroke="#ff5cb8" strokeWidth="2.5" opacity=".7" />
+          <ellipse cx="51" cy="50" rx="9" ry="6" fill="#ffd1ea" opacity=".55" />
+        </g>
+      )}
+      {name === "order-ticket" && (
+        <g>
+          <path d="M28 34h64v16a10 10 0 000 20v16H28V70a10 10 0 000-20z" fill={f} />
+          <path d="M40 50h28M40 60h40M40 70h22" stroke="#17121d" strokeWidth="4" strokeLinecap="round" opacity=".55" />
+          <rect x="70" y="64" width="14" height="12" rx="2" fill="#ffd1ea" />
+          <path d="M73 64v-4a4 4 0 018 0v4" stroke="#ffd1ea" strokeWidth="2.5" fill="none" />
+        </g>
+      )}
     </svg>
   );
 }

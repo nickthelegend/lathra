@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { Cup } from "../components/Art";
+import { ArtSlot } from "../components/Art";
 import { Ext, Tray } from "../components/Ui";
 import { NET, RUNS, readBeacon, readHub, txUrl } from "../lib/net";
 import { useAsync } from "../lib/useAsync";
@@ -45,13 +45,8 @@ export function Landing() {
   return (
     <main>
       <section className="hero wrap">
-        <div className="cup-stage" aria-hidden="true">
-          <Cup size={74} />
-          <div style={{ display: "grid", justifyItems: "center", gap: 6 }}>
-            <Cup size={92} lifted />
-          </div>
-          <Cup size={74} />
-        </div>
+        <ArtSlot name="enclave-chip" label="An attested enclave chip" className="hero-art" />
+        <span className="kicker">Stellar testnet · Protocol 30</span>
         <h1>
           Post-quantum private sessions for <em>Stellar</em>.
         </h1>
@@ -77,11 +72,12 @@ export function Landing() {
       <section className="section">
         <div className="wrap">
           <div className="section-head">
-            <h2>Three rails, each checked where it can be checked.</h2>
-            <p>MagicBlock-style private sessions, rebuilt for Soroban's host functions: P-256, BLS12-381, ed25519 and Protocol 30's ML-DSA.</p>
+            <h2>Four rails, each checked where it can be checked.</h2>
+            <p>Private sessions built on Soroban's own host functions: P-256 for Intel's quote, BLS12-381 for drand, ed25519 and Protocol 30's ML-DSA for settlement.</p>
           </div>
           <div className="rails">
             <Tray title="TEE sessions" count="live" className="rail">
+              <ArtSlot name="enclave-chip" label="Enclave chip" />
               <p>
                 <b>register_enclave</b> parses a TDX DCAP quote and verifies, on chain, the quote signature, the QE report,
                 the PCK chain up to the pinned Intel SGX Root CA, the measurement allowlist, and that report_data binds
@@ -93,7 +89,20 @@ export function Landing() {
                 <div className="fact"><span>Mark price</span><span>Reflector, re-read at settle</span></div>
               </div>
             </Tray>
+            <Tray title="Post-quantum signatures" count="live" className="rail">
+              <ArtSlot name="pq-seal" label="Post-quantum seal" />
+              <p>
+                Every settlement and checkpoint carries an ed25519 <b>and</b> an ML-DSA-65 (FIPS 204) signature over the
+                same digest. SessionHub verifies both with Protocol 30's <b>ml_dsa_65_verify</b>; a forger has to break both.
+              </p>
+              <div className="facts">
+                <div className="fact"><span>Signature</span><span>3,309 bytes</span></div>
+                <div className="fact"><span>On testnet</span><span>4.27M instr</span></div>
+                <div className="fact"><span>Key bound in</span><span>TDX report_data</span></div>
+              </div>
+            </Tray>
             <Tray title="Beacon randomness" count="live" className="rail">
+              <ArtSlot name="beacon-orb" label="Beacon orb" />
               <p>
                 drand quicknet rounds are checked with a BLS12-381 pairing inside the beacon contract. Each batch is
                 filled in an order fixed by a verified round, so nobody (the sequencer included) picks who fills first.
@@ -105,6 +114,7 @@ export function Landing() {
               </div>
             </Tray>
             <Tray title="FHE rail" count="experimental" className="rail">
+              <ArtSlot name="order-ticket" label="Encrypted order ticket" />
               <p>
                 Inside the enclave every position, cost basis and margin is a tfhe-rs FheInt64 ciphertext. Fills, funding,
                 margin and liquidation checks run homomorphically; only yes/no answers are decrypted. The contract cannot
@@ -207,9 +217,22 @@ export function Landing() {
               </table>
             </div>
           </Tray>
-          <p className="muted" style={{ marginTop: 24 }}>
-            The showcase is a private XLM-PERP market: <Link to="/trade" style={{ color: "#ff9a7a" }}>open the trading terminal</Link>.
-          </p>
+        </div>
+      </section>
+
+      <section className="section">
+        <div className="wrap">
+          <div className="cta-band">
+            <h2>Build a private session on Stellar.</h2>
+            <p>
+              One SDK for the hub, the beacon, hybrid signatures, the oracle and sealed orders. The private XLM-PERP market
+              is the showcase; the same escrow fits auctions, games and any flow that should stay unseen until it settles.
+            </p>
+            <div className="ctas">
+              <Link className="btn primary" to="/docs/sdk">Read the SDK docs</Link>
+              <Link className="btn" to="/trade">Open the terminal</Link>
+            </div>
+          </div>
         </div>
       </section>
     </main>
