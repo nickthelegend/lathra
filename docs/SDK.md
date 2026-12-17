@@ -3,7 +3,7 @@
 TypeScript client for Lathra on Stellar. It works in Node 20+ and in the browser; the web app uses it directly.
 
 ```ts
-import { SessionHub, BeaconContract, SequencerClient, TESTNET, keypairSigner } from "@lathra/sdk";
+import { SessionHub, BeaconContract, SequencerClient, PriceFeed, TESTNET, keypairSigner } from "@lathra/sdk";
 ```
 
 Contract calls go through `@stellar/stellar-sdk`'s contract client:
@@ -18,58 +18,87 @@ A refused call throws a `LathraError` whose `code` is the contract's error name 
 const hub = await SessionHub.connect(TESTNET);              // read-only
 const att = await hub.checkAttestation(quoteBytes);          // runs the on-chain verifier by simulation
 att.measurement;  // sha256(MRTD ‖ RTMR0..3), the allowlist key
-att.reportData;   // first 32 bytes must be enclaveBinding(sessionKey)
+att.reportData;   // first 32 bytes must be enclaveBinding(edKey, mlDsaKey)
 await hub.isMeasurementAllowed(att.measurement);             // { allowed, label }
 await hub.listEnclaves();                                    // registered enclave keys
 ```
 
 `parseTdxQuote(bytes)` reads the same fields locally, without the chain.
 
+`checkAttestationKeys(await seq.attestation())` checks, client side, that the quote's report_data binds the sequencer's ed25519 and ML-DSA-65 keys (first half, also checked on chain) and its X25519 order key (second half, which only clients check). Do this before sealing orders to the key.
+
 For TCB status, CRLs and the event log, run the Rust `lathra-verifier` (dcap-qvl).
 
-## Open a session, deposit, settle
+## Open a margin session, deposit, settle
 
 ```ts
-const signer = keypairSigner(Keypair.fromSecret(process.env.PLAYER_SECRET!), TESTNET.passphrase);
+const signer = keypairSigner(Keypair.fromSecret(process.env.TRADER_SECRET!), TESTNET.passphrase);
 const hub = await SessionHub.connect(TESTNET, signer);
 
 const { result: id, txHash } = await hub.openSession(signer.publicKey, {
-  enclave: game.enclaveKey,          // from the sequencer
-  token: TESTNET.nativeToken,        // any SAC
+  enclave: market.enclaveKey,               // from the sequencer
+  token: TESTNET.usdcToken,                 // testnet USDC SAC (any SAC works)
   players: [alice, bob],
-  stake: 10_000_000n,                // per player, in the token's base units
-  beaconRound: BigInt(game.beaconRound),   // >= 2 rounds ahead of ledger time
-  seedCommitment: game.seedCommitment,     // sha256 of the enclave's secret seed
-  timeoutSecs: 1800,
+  stake: 50_000_000n,                       // 5 USDC each (7 decimals)
+  beaconRound: BigInt(market.beaconRound),  // >= 2 rounds ahead of ledger time
+  seedCommitment: market.seedCommitment,
+  timeoutSecs: market.timeoutSecs,
+  oracle: { contract: TESTNET.oracle, asset: "XLM" },   // Reflector XLM/USD; omit for none
 });
-await hub.deposit(id, signer.publicKey);   // each player, with their own signer
+await hub.deposit(id, signer.publicKey);   // each trader, with their own signer
 
-// after the game: the enclave's signed result, from the sequencer
-await hub.settle({ id, payouts, stateRoot, nonce, deadline, signature });
+// after trading: the enclave's hybrid-signed settlement, from the sequencer
+await hub.settle({ id, payouts, stateRoot, nonce, deadline, mark, signature, pqSignature });
 
 // or, after the timeout, anyone:
 await hub.refund(id);
 ```
 
-`settleDigest(ctx, args)` computes the digest the enclave signs, the same bytes as the contract's `settle_digest`. Tests cross-check it against the deployed contract and against the Rust sequencer.
+`settleDigest(ctx, args)` and `checkpointDigest(ctx, args)` compute the digests the enclave signs, the same bytes as the contract. Tests cross-check them against the deployed contract and the Rust sequencer.
 
-## Act: play through the sequencer
+Testnet USDC has no faucet. `buyTestUsdc(TESTNET, keypair, "50")` adds the trustline and swaps 50 friendbot XLM for USDC on the testnet DEX (a real path payment). `balances(address)` reads XLM and USDC.
+
+## Post-quantum signatures
+
+```ts
+import { hybridKeygen, signHybrid, verifyHybrid, pqKeyHash, enclaveBinding } from "@lathra/sdk";
+
+const { keys, edSecret, pqSecret } = hybridKeygen();    // ed25519 + ML-DSA-65 (noble)
+const sig = signHybrid(digest, edSecret, pqSecret);       // { ed: 64 bytes, pq: 3309 bytes }
+verifyHybrid(digest, keys, sig);                          // both must hold; context "lathra/v2"
+await hub.checkHybridSignature({ digest, edKey, signature, pqKey, pqSignature });  // hex strings; the contract's own check
+await hub.getPqKey(sessionKey);                           // the ML-DSA key registered with an enclave
+```
+
+## Mark price
+
+```ts
+const feed = await PriceFeed.connect(TESTNET);   // Reflector XLM/USD, 14 decimals, 300 s resolution
+await feed.last();                               // { price, timestamp }
+await feed.history(20);                          // newest first; Reflector testnet returns nothing above ~20
+await hub.verifyMark(id, mark);                  // settle's oracle check alone: true or OraclePriceMismatch
+```
+
+## Trade through the sequencer
 
 ```ts
 const seq = new SequencerClient("https://<your-phala-app>");
-const status = await seq.status();          // { ready: false, reason: "Setup required: ..." } without TDX
-const game = await seq.createGame(alice, bob, 10_000_000n);
+const status = await seq.status();     // { ready: false, reason: "Setup required: ..." } without TDX
+const keysOk = checkAttestationKeys(await seq.attestation());
+const market = await seq.createMarket([alice, bob], 50_000_000n);
 // ...openSession + deposits as above...
-await seq.bindSession(game.gameId, id);
+await seq.bindSession(market.marketId, id);
 
-const conn = seq.connect(game.gameId, alice,
+const conn = seq.connect(market.marketId, alice, status.orderKey,
   (msg) => Buffer.from(aliceKeypair.sign(Buffer.from(msg))).toString("hex"),  // or a SEP-53 wallet signature
-  (m) => { if (m.type === "your-dice") show(m.dice); });
-conn.bid(3, 5);   // "three 5s"
-conn.liar();      // call the last bid
+  (m) => { if (m.type === "account") show(m); });
+conn.order({ side: "long", kind: "limit", size: 250, limit: 119_500, leverage: 5 });  // sealed before it is sent
+conn.cancel(orderId);
 ```
 
-Without a TDX quote, every game route answers HTTP 503 with `setupRequired: true`. `SequencerError.setupRequired` tells you so.
+`sealOrder(orderKey, order, marketId, trader)` is what `conn.order` uses: X25519 + HKDF-SHA256 + ChaCha20-Poly1305, with the market and the trader as associated data. Prices are micro-USD per XLM (`priceToMicro(reflectorPrice)`).
+
+Without a TDX quote, every market route answers HTTP 503 with `setupRequired: true`. `SequencerError.setupRequired` tells you so.
 
 ## Verify randomness
 
@@ -94,6 +123,8 @@ await beacon.reveal(cid);                   // after the round is posted
 | `SignatureInvalid` (a P-256 signature failed in the host), `QeReportDataMismatch`, `PckRootNotIntel`, `PckIssuerMismatch`, `PckCertificateExpired`, `QeIdentityMismatch`, … | An on-chain DCAP check failed |
 | `MeasurementNotAllowed`, `ReportDataMismatch`, `TdDebugMode` | Registration policy |
 | `UnknownEnclave`, `EnclaveExpired`, `EnclaveRevoked` | Settle by an enclave that is not attested |
+| `PqSignatureMissing`, `PqSignatureInvalid` | Settle or checkpoint without a valid ML-DSA-65 half |
+| `OraclePriceMismatch` | The signed mark is not the oracle's price at that timestamp |
 | `BeaconRoundNotInFuture`, `BeaconRoundNotVerified` | Randomness timing |
 | `TimeoutNotReached`, `SessionTimedOut`, `DeadlinePassed`, `BadNonce`, `BadPayouts` | Session lifecycle |
 
