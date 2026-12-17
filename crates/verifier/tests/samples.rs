@@ -44,10 +44,19 @@ fn a_tampered_quote_fails_off_chain_too() {
 }
 
 #[test]
-fn session_key_binding_is_reported() {
+fn key_binding_is_reported() {
     let c = parse_collateral(&String::from_utf8(read("tdx_quote_collateral.json")).unwrap()).unwrap();
-    let r = verify_offchain(&read("tdx_quote"), &c, 1_751_328_000, Some([1u8; 32])).unwrap();
-    assert_eq!(r.session_key_bound, Some(false));
+    let keys = EnclaveKeys { session_key: [1u8; 32], pq_key: vec![2u8; 1952], order_key: [3u8; 32] };
+    let r = verify_offchain(&read("tdx_quote"), &c, 1_751_328_000, Some(&keys)).unwrap();
+    // Intel's sample quote binds none of our keys
+    assert_eq!(r.keys_bound, Some(false));
+}
+
+#[test]
+fn binding_matches_the_sequencer_and_contract_vector() {
+    // same vector as crates/sequencer/tests/digest_drand_tee.rs and the SDK's digest test
+    let b = enclave_binding(&[1u8; 32], &[2u8; 1952]);
+    assert_eq!(hex::encode(b), "28aece8aba14f357b76f145100376315d7ff21fc56607a1cf91bbca66d03955c");
 }
 
 #[test]

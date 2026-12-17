@@ -25,7 +25,18 @@ pub struct OffChainReport {
     pub mrtd: String,
     pub rtmr3: String,
     pub report_data: String,
-    pub session_key_bound: Option<bool>,
+    /// report_data == binding(ed25519, ML-DSA-65, order key), when the keys are given.
+    pub keys_bound: Option<bool>,
+}
+
+/// The enclave's public keys as served by the sequencer's /attestation.
+#[derive(Debug, Clone)]
+pub struct EnclaveKeys {
+    pub session_key: [u8; 32],
+    /// ML-DSA-65 public key, 1952 bytes
+    pub pq_key: Vec<u8>,
+    /// X25519 key traders seal orders to
+    pub order_key: [u8; 32],
 }
 
 pub struct TdFields {
@@ -65,12 +76,31 @@ pub fn measurement(t: &TdFields) -> [u8; 32] {
     h.finalize().into()
 }
 
-/// report_data[0..32] for a Lathra session key (must match the contract).
-pub fn enclave_binding(session_key: &[u8; 32]) -> [u8; 32] {
+/// report_data[0..32]: sha256("lathra/enclave/v2" || ed25519 || sha256(ML-DSA-65 pk)).
+/// SessionHub checks this half on chain in register_enclave.
+pub fn enclave_binding(session_key: &[u8; 32], pq_key: &[u8]) -> [u8; 32] {
+    let pq_hash: [u8; 32] = Sha256::digest(pq_key).into();
     let mut h = Sha256::new();
-    h.update(b"lathra/enclave/v1");
+    h.update(b"lathra/enclave/v2");
     h.update(session_key);
+    h.update(pq_hash);
     h.finalize().into()
+}
+
+/// report_data[32..64]: sha256("lathra/orders/v1" || X25519 order key).
+/// Not read by the contract; traders check it before sealing orders.
+pub fn order_key_binding(order_key: &[u8; 32]) -> [u8; 32] {
+    let mut h = Sha256::new();
+    h.update(b"lathra/orders/v1");
+    h.update(order_key);
+    h.finalize().into()
+}
+
+pub fn report_data(keys: &EnclaveKeys) -> [u8; 64] {
+    let mut rd = [0u8; 64];
+    rd[..32].copy_from_slice(&enclave_binding(&keys.session_key, &keys.pq_key));
+    rd[32..].copy_from_slice(&order_key_binding(&keys.order_key));
+    rd
 }
 
 pub fn parse_collateral(json: &str) -> Result<QuoteCollateralV3> {
@@ -81,7 +111,7 @@ pub fn verify_offchain(
     quote: &[u8],
     collateral: &QuoteCollateralV3,
     now: u64,
-    session_key: Option<[u8; 32]>,
+    keys: Option<&EnclaveKeys>,
 ) -> Result<OffChainReport> {
     let report = dcap_qvl::verify::verify(quote, collateral, now).context("dcap-qvl verification failed")?;
     let t = td_fields(quote)?;
@@ -92,7 +122,7 @@ pub fn verify_offchain(
         mrtd: hex::encode(t.mrtd),
         rtmr3: hex::encode(t.rtmrs[3]),
         report_data: hex::encode(t.report_data),
-        session_key_bound: session_key.map(|k| t.report_data[..32] == enclave_binding(&k)),
+        keys_bound: keys.map(|k| t.report_data == report_data(k)),
     })
 }
 

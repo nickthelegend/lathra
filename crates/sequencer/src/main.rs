@@ -67,7 +67,7 @@ async fn main() -> anyhow::Result<()> {
         // Reflector testnet feed, XLM/USD, 14 decimals
         oracle: env("LATHRA_ORACLE", "CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63"),
         oracle_asset: env("LATHRA_ORACLE_ASSET", "XLM"),
-        batch_secs: env("LATHRA_BATCH_SECS", "10").parse()?,
+        batch_secs: env("LATHRA_BATCH_SECS", "60").parse()?,
         dstack_socket: std::env::var("DSTACK_SOCKET").ok(),
         port: env("PORT", "8790").parse()?,
     };
