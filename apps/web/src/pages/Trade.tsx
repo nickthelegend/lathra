@@ -25,6 +25,7 @@ import {
 } from "@lathra/sdk";
 import { Empty, ErrorState, Ext, Loading, SetupRequired, Tray } from "../components/Ui";
 import { Art } from "../components/Art";
+import { ActionDock, Segmented } from "../components/Kit";
 import { NET, SEQUENCER_URL, accountUrl, contractUrl, txUrl } from "../lib/net";
 import { useAsync } from "../lib/useAsync";
 import { ago, short, utc } from "../lib/format";
@@ -79,7 +80,6 @@ function PriceChart({ points }: { points: PricePoint[] }) {
   const y = (v: number) => P + (H - 2 * P) * (1 - (v - (lo - pad)) / (hi - lo + 2 * pad));
   const x = (i: number) => (i / (data.length - 1)) * W;
   const line = data.map((d, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(d.v).toFixed(1)}`).join("");
-  const up = data[data.length - 1].v >= data[0].v;
   const h = hover ?? data.length - 1;
   return (
     <div className="chart">
@@ -96,16 +96,18 @@ function PriceChart({ points }: { points: PricePoint[] }) {
       >
         <defs>
           <linearGradient id="fill" x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0" stopColor={up ? "var(--felt)" : "var(--accent)"} stopOpacity="0.28" />
-            <stop offset="1" stopColor={up ? "var(--felt)" : "var(--accent)"} stopOpacity="0" />
+            <stop offset="0" stopColor="var(--accent)" stopOpacity="0.32" />
+            <stop offset="1" stopColor="#7a2cff" stopOpacity="0" />
           </linearGradient>
         </defs>
         {[0.25, 0.5, 0.75].map((f) => <line key={f} x1="0" x2={W} y1={H * f} y2={H * f} className="grid" />)}
         <path d={`${line}L${W},${H}L0,${H}Z`} fill="url(#fill)" />
-        <path d={line} fill="none" stroke={up ? "var(--felt-ink)" : "var(--accent)"} strokeWidth="2" vectorEffect="non-scaling-stroke" />
+        <path d={line} fill="none" stroke="var(--accent-text)" strokeWidth="2" vectorEffect="non-scaling-stroke" />
         <line x1={x(h)} x2={x(h)} y1="0" y2={H} className="cross" />
-        <circle cx={x(h)} cy={y(data[h].v)} r="4" className="dot" vectorEffect="non-scaling-stroke" />
+        <line x1="0" x2={W} y1={y(data[h].v)} y2={y(data[h].v)} className="cross" />
       </svg>
+      <span className="chart-dot" style={{ left: `${(x(h) / W) * 100}%`, top: `${(y(data[h].v) / H) * 100}%` }} aria-hidden="true" />
+      <span className={`chart-flag mono ${x(h) / W > 0.8 ? "left" : ""}`} style={{ left: `${(x(h) / W) * 100}%`, top: `${(y(data[h].v) / H) * 100}%` }} aria-hidden="true">{px(data[h].v)}</span>
       <div className="chart-read mono">
         <span>{px(data[h].v)} USD</span>
         <span className="muted">{utc(data[h].t)}</span>
@@ -116,8 +118,8 @@ function PriceChart({ points }: { points: PricePoint[] }) {
 
 // ------------------------------------------------------------ order ticket
 
-function Ticket(props: { markMicro: number | null; enabled: boolean; blocked: string | null; onSubmit: (o: PerpOrder) => void; sent: string | null }) {
-  const [side, setSide] = useState<Side>("long");
+function Ticket(props: { side: Side; setSide: (s: Side) => void; markMicro: number | null; enabled: boolean; blocked: string | null; onSubmit: (o: PerpOrder) => void; sent: string | null }) {
+  const { side, setSide } = props;
   const [kind, setKind] = useState<OrderKind>("market");
   const [size, setSize] = useState("250");
   const [limit, setLimit] = useState("");
@@ -129,14 +131,13 @@ function Ticket(props: { markMicro: number | null; enabled: boolean; blocked: st
   const valid = Number.isInteger(sz) && sz >= 1 && sz <= 50_000 && (kind === "market" || limitMicro > 0);
   return (
     <div className="ticket">
-      <div className="seg" role="tablist" aria-label="Side">
-        <button role="tab" aria-selected={side === "long"} className={`long ${side === "long" ? "on" : ""}`} onClick={() => setSide("long")}>Long</button>
-        <button role="tab" aria-selected={side === "short"} className={`short ${side === "short" ? "on" : ""}`} onClick={() => setSide("short")}>Short</button>
+      <div className="tk-chips" aria-label="Margin mode">
+        <span className="tk-chip">USDC margin</span>
+        <span className="tk-chip">{lev}x</span>
+        <span className="tk-chip">batch auction</span>
       </div>
-      <div className="seg small" role="tablist" aria-label="Order type">
-        <button role="tab" aria-selected={kind === "market"} className={kind === "market" ? "on" : ""} onClick={() => setKind("market")}>Market</button>
-        <button role="tab" aria-selected={kind === "limit"} className={kind === "limit" ? "on" : ""} onClick={() => setKind("limit")}>Limit</button>
-      </div>
+      <Segmented<OrderKind> label="Order type" size="sm" value={kind} onChange={setKind} options={[{ v: "market", label: "Market" }, { v: "limit", label: "Limit" }]} />
+      <Segmented<Side> label="Side" tone value={side} onChange={setSide} options={[{ v: "long", label: "Buy / Long", tone: "long" }, { v: "short", label: "Sell / Short", tone: "short" }]} />
       <label className="field">
         <span className="label">Size</span>
         <span className="input-wrap"><input className="mono" inputMode="numeric" value={size} onChange={(e) => setSize(e.target.value.replace(/[^0-9]/g, ""))} /><span className="unit">XLM</span></span>
@@ -147,11 +148,16 @@ function Ticket(props: { markMicro: number | null; enabled: boolean; blocked: st
           <span className="input-wrap"><input className="mono" inputMode="decimal" placeholder={props.markMicro ? px(props.markMicro) : "0.00000"} value={limit} onChange={(e) => setLimit(e.target.value)} /><span className="unit">USD</span></span>
         </label>
       )}
-      <label className="field">
-        <span className="label">Leverage <b className="mono">{lev}x</b></span>
-        <input type="range" min={1} max={10} step={1} value={lev} onChange={(e) => setLev(Number(e.target.value))} aria-valuetext={`${lev}x`} />
-      </label>
-      <dl className="kv tight">
+      <div className="field">
+        <label className="label" htmlFor="lev">Leverage <b className="mono">{lev}x</b></label>
+        <input id="lev" type="range" min={1} max={10} step={1} value={lev} onChange={(e) => setLev(Number(e.target.value))} aria-valuetext={`${lev}x`} />
+        <div className="lev-chips" role="group" aria-label="Leverage presets">
+          {[1, 2, 5, 10].map((l) => (
+            <button key={l} type="button" className={l === lev ? "on" : ""} aria-pressed={l === lev} onClick={() => setLev(l)}>{l}x</button>
+          ))}
+        </div>
+      </div>
+      <dl className="kv tight fee-rows">
         <div className="kv-row"><dt>Notional</dt><dd className="mono">{notional ? `${usd(notional)} USD` : "—"}</dd></div>
         <div className="kv-row"><dt>Initial margin</dt><dd className="mono">{notional ? `${usd(notional / lev)} USDC` : "—"}</dd></div>
         <div className="kv-row"><dt>Fill price</dt><dd className="mono">batch clearing</dd></div>
@@ -280,6 +286,14 @@ function Unavailable({ st }: { st: Extract<SeqState, { kind: "setup" | "down" }>
         Orders are sealed to a key that exists only inside an attested Intel TDX enclave. The sequencer refuses to start a
         market anywhere else; there is no mock enclave and no dev mode, so trading opens when the sequencer runs on Phala Cloud.
       </p>
+      <figure className="two-browsers" aria-label="Illustration: two traders, two browsers">
+        <img src="/art/kit/av-1.png" width={44} height={44} alt="" />
+        <span className="tb-line" aria-hidden="true" />
+        <img src="/art/ui/setup-socket.webp" width={44} height={44} alt="" />
+        <span className="tb-line" aria-hidden="true" />
+        <img src="/art/kit/av-6.png" width={44} height={44} alt="" />
+        <figcaption className="dim small">Illustration: two browsers, two traders, one attested enclave between them. The enclave is the missing piece.</figcaption>
+      </figure>
       <p style={{ margin: 0 }}>
         Needed: a Phala Cloud account and API key, one TDX CVM running <code>deploy/phala/docker-compose.yml</code>, then
         <code> allow_measurement</code> and <code>register_enclave</code> (ed25519 + ML-DSA-65 keys) on SessionHub. The live
@@ -392,7 +406,15 @@ function Tape({ batches }: { batches: BatchRecord[] }) {
 }
 
 function Position({ a, mark }: { a: AccountMsg | null; mark: number | null }) {
-  if (!a) return <Empty title="No position">Your position, margin and PnL appear here, decrypted by the enclave for you alone.</Empty>;
+  if (!a)
+    return (
+      <div className="table-scroll">
+        <table className="t empty-table">
+          <thead><tr><th>Market</th><th>Size</th><th>Entry</th><th>Mark</th><th>Equity</th><th>Unrealized PnL</th><th>Cash</th></tr></thead>
+          <tbody><tr><td colSpan={7}><Empty title="No open position">Your position, margin and PnL appear here, decrypted by the enclave for you alone.</Empty></td></tr></tbody>
+        </table>
+      </div>
+    );
   const m = a.markMicro ?? mark;
   const entry = a.position ? Math.abs(a.cost / a.position) : null;
   const eq = m != null ? a.cash + a.position * m - a.cost : null;
@@ -439,6 +461,39 @@ function Seen() {
   );
 }
 
+// ------------------------------------------------------------ sealed book (middle column, where a public book would be)
+
+function SealedBook({ batches, ready }: { batches: BatchRecord[]; ready: boolean }) {
+  return (
+    <section className="tray book-tray" aria-label="Order book">
+      <div className="tray-head">
+        <h3>Order book</h3>
+        <span className="end chip hot">sealed</span>
+      </div>
+      <div className="well book-well">
+        <div className="book-cols mono" aria-hidden="true"><span>Price</span><span>Size</span><span>Total</span></div>
+        <div className="book-empty">
+          <img src="/art/ui/empty-book.webp" width={120} height={120} alt="A closed glass ledger with a pink lattice lock" loading="lazy" decoding="async" />
+          <h4>No public book, by design</h4>
+          <p>Orders are sealed to the enclave's X25519 key. Nobody sees bids or asks; each batch clears at one uniform price against the oracle.</p>
+        </div>
+        <div className="book-last">
+          <span className="label">Last batches</span>
+          {batches.length ? (
+            <ul className="mono">
+              {batches.slice(0, 6).map((b) => (
+                <li key={b.batch}><span>#{b.batch}</span><span>{b.cleared ? px(b.clearing_price!) : "no cross"}</span></li>
+              ))}
+            </ul>
+          ) : (
+            <p className="dim small">{ready ? "No batch has run in this market yet." : "Batches run only inside an attested enclave (Setup required)."}</p>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 // ------------------------------------------------------------ page
 
 export function Trade() {
@@ -454,30 +509,39 @@ export function Trade() {
   const live = useMarket(kp, ready ? marketId : undefined, ready ? st.s.orderKey : undefined);
   const me = live.state?.traders.indexOf(kp.publicKey()) ?? -1;
   const [tab, setTab] = useState<"position" | "orders" | "fills" | "tape" | "seen">("position");
+  const [side, setSide] = useState<Side>("long");
+  const ticketRef = useRef<HTMLElement>(null);
   const blocked =
     st.kind === "loading" ? "Checking the sequencer…"
-    : st.kind !== "ready" ? "Trading opens when an attested enclave is running (see below)."
+    : st.kind !== "ready" ? "Trading opens when an attested enclave is running (see Market below)."
     : !marketId ? "Open or join a market first."
     : live.state?.phase !== "trading" ? `Market is ${live.state?.phase ?? "connecting"}.`
     : me < 0 ? "This burner is not a trader of this market." : null;
+  const toTicket = (s: Side) => {
+    setSide(s);
+    ticketRef.current?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+  };
 
   return (
-    <main className="wrap trade-page">
-      <div className="ticker" role="region" aria-label="Market">
-        <div className="sym"><b>XLM-PERP</b><span className="muted small">margined in USDC</span></div>
-        <div className="stat"><span className="label">Mark (Reflector)</span><b className="mono big">{markMicro ? px(markMicro) : "…"}</b></div>
+    <main className="trade-page">
+      <div className="mkt" role="region" aria-label="Market">
+        <div className="sym">
+          <img src="/art/perps.png" width={36} height={36} alt="" aria-hidden="true" />
+          <div><b>XLM-PERP</b><span className="dim small">margined in USDC · up to 10x</span></div>
+        </div>
+        <div className="stat"><span className="label">Mark (Reflector)</span><b className="mono big">{markMicro ? px(markMicro) : hist.error ? "unavailable" : "…"}</b></div>
         <div className="stat"><span className="label">{last && first ? `${Math.round(Number(last.timestamp - first.timestamp) / 60)} min change` : "Change"}</span><b className={`mono ${change == null ? "" : change >= 0 ? "up" : "down"}`}>{change == null ? "…" : `${change >= 0 ? "+" : ""}${change.toFixed(2)}%`}</b></div>
         <div className="stat"><span className="label">Oracle record</span><b className="mono">{last ? ago(Number(last.timestamp)) : "…"}</b></div>
-        <div className="stat"><span className="label">Max leverage</span><b className="mono">10x</b></div>
+        <div className="stat"><span className="label">Batch</span><b className="mono">every 60 s</b></div>
         <div className="stat"><span className="label">Book</span><b>sealed</b></div>
-        <div className="stat end"><span className={`chip ${ready ? "ok" : "warn"}`}>{st.kind === "loading" ? "checking enclave" : ready ? "enclave attested" : "setup required"}</span></div>
+        <div className="stat end"><span className={`chip ${ready ? "ok" : st.kind === "loading" ? "plain" : "warn"}`}>{st.kind === "loading" ? "checking enclave" : ready ? "enclave attested" : "setup required"}</span></div>
       </div>
 
       <div className="term">
         <section className="tray chart-tray">
-          <div className="tray-head">
-            <h3>XLM / USD</h3>
-            <span className="end chip plain">oracle mark</span>
+          <div className="tray-head tabs-lite">
+            <span className="on">Chart</span>
+            <span className="dim small">XLM / USD · oracle records, 5 min apart</span>
           </div>
           <div className="well">
             {hist.loading && <Loading rows={4} />}
@@ -485,21 +549,23 @@ export function Trade() {
             {hist.data && <PriceChart points={hist.data} />}
           </div>
           <div className="tray-foot">
-            <span>Reflector testnet feed <Ext href={contractUrl(NET, NET.oracle)}>{short(NET.oracle, 4, 4)}</Ext>: one record per 5 min, the price SessionHub re-reads at settle.</span>
+            <span>Reflector testnet feed <Ext href={contractUrl(NET, NET.oracle)}>{short(NET.oracle, 4, 4)}</Ext>: the price SessionHub re-reads at settle.</span>
           </div>
         </section>
 
-        <aside className="tray ticket-tray">
-          <div className="tray-head"><Art name="order-ticket" alt="Sealed order ticket" size={36} float={false} /><h3>Order</h3><span className="end chip plain">sealed to enclave</span></div>
+        <SealedBook batches={live.state?.batches ?? []} ready={ready} />
+
+        <aside className="tray ticket-tray" ref={ticketRef} id="ticket">
+          <div className="tray-head"><Art name="order-ticket" alt="" size={32} float={false} /><h3>Order</h3><span className="end chip plain">sealed to enclave</span></div>
           <div className="well">
-            <Ticket markMicro={markMicro} enabled={!blocked} blocked={blocked} onSubmit={live.submit} sent={live.sent} />
+            <Ticket side={side} setSide={setSide} markMicro={markMicro} enabled={!blocked} blocked={blocked} onSubmit={live.submit} sent={live.sent} />
           </div>
         </aside>
       </div>
 
-      <section className="tray">
-        <div className="tray-head tabs" role="tablist">
-          {([["position", "Position"], ["orders", "Open orders"], ["fills", "Fills"], ["tape", "Batch tape"], ["seen", "What the network sees"]] as const).map(([k, l]) => (
+      <section className="tray bottom-tabs">
+        <div className="tray-head tabs" role="tablist" aria-label="Account">
+          {([["position", "Positions"], ["orders", "Open orders"], ["fills", "Fills"], ["tape", "Batch tape"], ["seen", "What the network sees"]] as const).map(([k, l]) => (
             <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>
           ))}
         </div>
@@ -542,6 +608,12 @@ export function Trade() {
           </Tray>
         )}
       </div>
+
+      <ActionDock label="Quick order">
+        <div className="dock-mark"><span className="label">Mark</span><b className="mono">{markMicro ? px(markMicro) : "…"}</b></div>
+        <button className="dock-btn long" onClick={() => toTicket("long")}>Long</button>
+        <button className="dock-btn short" onClick={() => toTicket("short")}>Short</button>
+      </ActionDock>
     </main>
   );
 }

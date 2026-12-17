@@ -67,9 +67,10 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
   );
 }
 
-export function SetupRequired({ title, children }: { title: string; children: ReactNode }) {
+export function SetupRequired({ title, children, art = true }: { title: string; children: ReactNode; art?: boolean }) {
   return (
     <div className="state setup" role="status">
+      {art && <img className="state-art" src="/art/ui/setup-socket.webp" width={72} height={72} alt="An empty chip socket waiting for its enclave" loading="lazy" decoding="async" />}
       <span className="tag">Setup required</span>
       <h4>{title}</h4>
       <div className="muted" style={{ fontSize: 14.5, maxWidth: "68ch", display: "grid", gap: 8 }}>{children}</div>
