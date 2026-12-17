@@ -3,7 +3,7 @@
 //! and the TEE gate.
 use lathra_sequencer::{digest, drand, tee};
 
-const HUB: &str = "CBK7S5M6GR3HXPLIQNEQSUDLYARDIVUIEWRTTEUQVKWNM2FY4SIHPG6L";
+const HUB: &str = "CBK7S5M6GR3HXPLIQNEQSUDLYARDIVUIEWRTTEUQVKWNM2FY4SIHPG6L"; // the SDK vectors' hub id
 const PASS: &str = "Test SDF Network ; September 2015";
 
 fn ctx() -> digest::Ctx {
@@ -13,22 +13,28 @@ fn ctx() -> digest::Ctx {
     }
 }
 
+const MARK: digest::Mark = digest::Mark {
+    price: 11_911_057_307_404,
+    timestamp: 1_797_510_000,
+};
+
+// The same inputs as packages/sdk/test/unit/digest.test.ts "cross-language vectors (v2)".
 #[test]
 fn settle_digest_matches_the_sdk_vector() {
-    let d = digest::settle_digest(&ctx(), 7, 1, 1_797_465_600, &[0xab; 32], &[0xcd; 32], &[15_000_000, 5_000_000]);
-    assert_eq!(hex::encode(d), "d479d9d3f72c080d94a916a7ccd8e629793a0cfd8264f3f56b6371b365fcc9ae");
+    let d = digest::settle_digest(&ctx(), 7, 1, 1_797_500_000, &[9; 32], &MARK, &[7; 32], &[150_000_000, 50_000_000]);
+    assert_eq!(hex::encode(d), "dc79e111081bf66eec69f56a6e45cd1da9dd800df625a291fad85f305d3ac5e0");
 }
 
 #[test]
 fn checkpoint_digest_and_binding_match_the_sdk_vectors() {
-    let d = digest::checkpoint_digest(&ctx(), 7, 1, 1_797_465_600, &[0xab; 32]);
-    assert_eq!(hex::encode(d), "1b2b8e3e2ec2495adcf8ad242c1d9e211f320f9eb43a913cb22328fc9b4b2908");
+    let d = digest::checkpoint_digest(&ctx(), 7, 1, 1_797_500_000, &[9; 32], &MARK);
+    assert_eq!(hex::encode(d), "ba57be9027bcfed76a493646725ea63a8576fe7ed124d6802336039f3d41e9d7");
     assert_eq!(
-        hex::encode(digest::enclave_binding(&[1u8; 32])),
-        "229298f7b319d888992fb5c91d5257fb945fabcab041b31a2b8f10091c63e38f"
+        hex::encode(digest::enclave_binding(&[1u8; 32], &[2u8; 1952])),
+        "28aece8aba14f357b76f145100376315d7ff21fc56607a1cf91bbca66d03955c"
     );
-    let rd = digest::report_data(&[1u8; 32]);
-    assert_eq!(&rd[32..], &[0u8; 32]);
+    let rd = digest::report_data(&[1u8; 32], &[2u8; 1952], &[3u8; 32]);
+    assert_eq!(rd[32..], digest::order_key_binding(&[3u8; 32]));
 }
 
 #[test]
@@ -106,7 +112,7 @@ fn a_quote_must_carry_our_report_data() {
     let mut theirs = [0u8; 64];
     theirs.copy_from_slice(&q[48 + 520..48 + 584]);
     tee::check_quote_shape(&q, &theirs).unwrap();
-    let ours = digest::report_data(&[1u8; 32]);
+    let ours = digest::report_data(&[1u8; 32], &[2u8; 1952], &[3u8; 32]);
     assert!(tee::check_quote_shape(&q, &ours).unwrap_err().to_string().contains("does not match"));
     let mut sgx = q.clone();
     sgx[4] = 0;

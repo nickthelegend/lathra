@@ -1,5 +1,12 @@
-//! HTTP + WebSocket API. Every session route is gated on the TEE: without a
-//! verified TDX quote the sequencer answers 503 with `SETUP_REQUIRED`.
+//! HTTP + WebSocket API of the private perps sequencer. Every market route is
+//! gated on the TEE: without a verified TDX quote the sequencer answers 503
+//! with `SETUP_REQUIRED`.
+//!
+//! Flow: POST /markets -> traders open the SessionHub session (oracle =
+//! Reflector XLM/USD, token = USDC) and deposit -> POST /markets/:id/session
+//! binds it -> once every deposit and the session's drand round are on chain,
+//! batches run every `batch_secs` until `timeout - SETTLE_WINDOW` -> the
+//! enclave signs the settlement (ed25519 + ML-DSA-65) that anyone submits.
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex},
@@ -16,7 +23,7 @@ use axum::{
     routing::{get, post},
     Json, Router,
 };
-use ed25519_dalek::{Signer, SigningKey, Verifier, VerifyingKey};
+use ed25519_dalek::{Verifier, VerifyingKey};
 use futures_util::{SinkExt, StreamExt};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -24,12 +31,17 @@ use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
 
 use crate::{
     chain::{player_key, Rpc},
-    digest::{self, Ctx},
+    digest::{self, Ctx, Mark},
     drand,
     fhe::FheEngine,
-    game::{Match, HANDS},
+    keys::{order_aad, EnclaveKeys, OrderEnvelope},
+    perps::{price_to_micro, Market, Order, MAX_LEVERAGE, MM_DIVISOR},
     tee::TdxQuote,
 };
+
+/// Trading stops this long before the on-chain timeout, leaving time to settle.
+pub const SETTLE_WINDOW_SECS: u64 = 300;
+pub const MARKET_TIMEOUT_SECS: u64 = 3600;
 
 pub struct Config {
     pub hub: String,
@@ -37,14 +49,18 @@ pub struct Config {
     pub rpc_url: String,
     pub passphrase: String,
     pub read_account: String,
+    /// USDC SAC: the margin token
     pub token: String,
+    /// SEP-40 feed (Reflector) and its asset symbol
+    pub oracle: String,
+    pub oracle_asset: String,
     pub dstack_socket: Option<String>,
     pub port: u16,
+    pub batch_secs: u64,
 }
 
 pub struct Enclave {
-    pub signing: SigningKey,
-    pub public: [u8; 32],
+    pub keys: EnclaveKeys,
     pub quote: TdxQuote,
     pub measurement: String,
     pub quote_hash: String,
@@ -56,19 +72,24 @@ pub enum Readiness {
     Setup(String),
 }
 
-struct Game {
+struct Cell {
     id: String,
-    players: [String; 2],
+    traders: Vec<String>,
     stake: i128,
     beacon_round: u64,
-    timeout_secs: u64,
+    seed: [u8; 32],
     session_id: Option<u64>,
-    deposited: [bool; 2],
+    deposited: Vec<bool>,
+    timeout_at: u64,
     phase: &'static str,
     error: Option<String>,
-    m: Match,
+    randomness: Option<[u8; 32]>,
+    engine: Option<Market>,
+    /// private events already delivered, per trader
+    delivered: Vec<usize>,
+    checkpoint: Option<Value>,
     settlement: Option<Value>,
-    sockets: [Vec<UnboundedSender<String>>; 2],
+    sockets: Vec<Vec<UnboundedSender<String>>>,
 }
 
 pub struct AppState {
@@ -76,7 +97,7 @@ pub struct AppState {
     pub readiness: Readiness,
     pub rpc: Rpc,
     pub http: reqwest::Client,
-    games: Mutex<HashMap<String, Arc<Mutex<Game>>>>,
+    markets: Mutex<HashMap<String, Arc<Mutex<Cell>>>>,
 }
 
 impl AppState {
@@ -86,7 +107,7 @@ impl AppState {
             readiness,
             rpc,
             http: reqwest::Client::new(),
-            games: Mutex::new(HashMap::new()),
+            markets: Mutex::new(HashMap::new()),
         })
     }
 
@@ -101,13 +122,13 @@ impl AppState {
         }
     }
 
-    fn game(&self, id: &str) -> Result<Arc<Mutex<Game>>, Response> {
-        self.games
+    fn market(&self, id: &str) -> Result<Arc<Mutex<Cell>>, Response> {
+        self.markets
             .lock()
             .unwrap()
             .get(id)
             .cloned()
-            .ok_or_else(|| err(StatusCode::NOT_FOUND, "unknown game"))
+            .ok_or_else(|| err(StatusCode::NOT_FOUND, "unknown market"))
     }
 
     fn ctx(&self) -> Ctx {
@@ -130,10 +151,11 @@ pub fn router(state: Arc<AppState>) -> Router {
     Router::new()
         .route("/status", get(status))
         .route("/attestation", get(attestation))
-        .route("/games", post(create_game))
-        .route("/games/:id", get(game_state))
-        .route("/games/:id/session", post(bind_session))
-        .route("/games/:id/ws", get(ws_upgrade))
+        .route("/markets", post(create_market))
+        .route("/markets/:id", get(market_state))
+        .route("/markets/:id/session", post(bind_session))
+        .route("/markets/:id/settlement", post(sign_settlement))
+        .route("/markets/:id/ws", get(ws_upgrade))
         .layer(tower_http::cors::CorsLayer::permissive())
         .with_state(state)
 }
@@ -141,6 +163,8 @@ pub fn router(state: Arc<AppState>) -> Router {
 async fn status(State(s): State<Arc<AppState>>) -> Json<Value> {
     let base = json!({
         "hub": s.cfg.hub, "beacon": s.cfg.beacon, "network": s.cfg.passphrase, "token": s.cfg.token,
+        "oracle": { "contract": s.cfg.oracle, "asset": s.cfg.oracle_asset },
+        "market": { "symbol": "XLM-PERP", "maxLeverage": MAX_LEVERAGE, "maintenanceMargin": format!("1/{MM_DIVISOR}"), "batchSecs": s.cfg.batch_secs },
     });
     let mut v = match &s.readiness {
         Readiness::Setup(reason) => json!({ "ready": false, "reason": reason }),
@@ -150,18 +174,20 @@ async fn status(State(s): State<Arc<AppState>>) -> Json<Value> {
                 .simulate(
                     &digest::contract_id_bytes(&s.cfg.hub).unwrap(),
                     "get_enclave",
-                    vec![stellar_xdr::ScVal::Bytes(e.public.to_vec().try_into().unwrap())],
+                    vec![stellar_xdr::ScVal::Bytes(e.keys.ed_public.to_vec().try_into().unwrap())],
                 )
                 .await
                 .map(|v| !matches!(v, stellar_xdr::ScVal::Void))
                 .unwrap_or(false);
             json!({
                 "ready": true,
-                "enclaveKey": hex::encode(e.public),
+                "enclaveKey": hex::encode(e.keys.ed_public),
+                "pqKeyHash": hex::encode(e.keys.pq_key_hash()),
+                "orderKey": hex::encode(e.keys.order_public),
                 "measurement": e.measurement,
                 "quoteHash": e.quote_hash,
                 "registered": registered,
-                "fhe": { "scheme": "TFHE (tfhe-rs, default parameters)", "keygenMs": e.fhe.keygen_time.as_millis() },
+                "fhe": { "scheme": "TFHE (tfhe-rs, default parameters), FheInt64 accounts", "keygenMs": e.fhe.keygen_time.as_millis() },
             })
         }
     };
@@ -177,8 +203,11 @@ async fn attestation(State(s): State<Arc<AppState>>) -> Response {
     Json(json!({
         "quote": hex::encode(&e.quote.quote),
         "eventLog": e.quote.event_log,
-        "sessionKey": hex::encode(e.public),
-        "reportData": hex::encode(digest::report_data(&e.public)),
+        "sessionKey": hex::encode(e.keys.ed_public),
+        "pqKey": hex::encode(&e.keys.pq_public),
+        "pqKeyHash": hex::encode(e.keys.pq_key_hash()),
+        "orderKey": hex::encode(e.keys.order_public),
+        "reportData": hex::encode(e.keys.report_data()),
         "measurement": e.measurement,
         "quoteHash": e.quote_hash,
     }))
@@ -186,83 +215,92 @@ async fn attestation(State(s): State<Arc<AppState>>) -> Response {
 }
 
 #[derive(Deserialize)]
-struct CreateGame {
-    creator: String,
-    opponent: String,
-    /// stroops of the session token per player
+struct CreateMarket {
+    traders: Vec<String>,
+    /// USDC stroops each trader deposits as margin
     stake: String,
 }
 
-async fn create_game(State(s): State<Arc<AppState>>, Json(req): Json<CreateGame>) -> Response {
+async fn create_market(State(s): State<Arc<AppState>>, Json(req): Json<CreateMarket>) -> Response {
     let e = match s.enclave() {
         Ok(e) => e,
         Err(r) => return r,
     };
-    if player_key(&req.creator).is_err() || player_key(&req.opponent).is_err() || req.creator == req.opponent {
-        return err(StatusCode::BAD_REQUEST, "creator and opponent must be two different G... accounts");
+    let mut uniq = req.traders.clone();
+    uniq.sort();
+    uniq.dedup();
+    if req.traders.len() < 2 || req.traders.len() > 6 || uniq.len() != req.traders.len() {
+        return err(StatusCode::BAD_REQUEST, "2 to 6 different traders");
+    }
+    if req.traders.iter().any(|t| player_key(t).is_err()) {
+        return err(StatusCode::BAD_REQUEST, "every trader must be a G... account");
     }
     let stake: i128 = match req.stake.parse() {
-        Ok(v) if v > 0 => v,
-        _ => return err(StatusCode::BAD_REQUEST, "stake must be a positive integer (stroops)"),
+        Ok(v) if v > 0 && v % 10 == 0 => v,
+        _ => return err(StatusCode::BAD_REQUEST, "stake must be a positive multiple of 10 stroops"),
     };
     let seed: [u8; 32] = rand::random();
-    let m = Match::new(seed);
     let id = hex::encode(rand::random::<[u8; 8]>());
-    // ~2 minutes ahead: in the future when the open transaction lands
+    // ~2 minutes ahead: still in the future when the open transaction lands
     let beacon_round = drand::round_at(now()) + 40;
-    let g = Game {
+    let n = req.traders.len();
+    let cell = Cell {
         id: id.clone(),
-        players: [req.creator, req.opponent],
+        traders: req.traders,
         stake,
         beacon_round,
-        timeout_secs: 1800,
+        seed,
         session_id: None,
-        deposited: [false, false],
+        deposited: vec![false; n],
+        timeout_at: 0,
         phase: "awaiting-session",
         error: None,
+        randomness: None,
+        engine: None,
+        delivered: vec![0; n],
+        checkpoint: None,
         settlement: None,
-        sockets: [Vec::new(), Vec::new()],
-        m,
+        sockets: vec![Vec::new(); n],
     };
     let body = json!({
-        "gameId": id,
-        "enclaveKey": hex::encode(e.public),
-        "seedCommitment": hex::encode(g.m.seed_commitment),
+        "marketId": id,
+        "enclaveKey": hex::encode(e.keys.ed_public),
+        "pqKeyHash": hex::encode(e.keys.pq_key_hash()),
+        "orderKey": hex::encode(e.keys.order_public),
+        "seedCommitment": hex::encode(digest::sha256(&[&seed])),
         "beaconRound": beacon_round,
         "hub": s.cfg.hub,
         "token": s.cfg.token,
+        "oracle": { "contract": s.cfg.oracle, "asset": s.cfg.oracle_asset },
         "stake": stake.to_string(),
-        "players": g.players,
-        "timeoutSecs": g.timeout_secs,
+        "traders": cell.traders,
+        "timeoutSecs": MARKET_TIMEOUT_SECS,
     });
-    s.games.lock().unwrap().insert(id, Arc::new(Mutex::new(g)));
+    s.markets.lock().unwrap().insert(id, Arc::new(Mutex::new(cell)));
     Json(body).into_response()
 }
 
-fn public_state(g: &Game) -> Value {
+fn public_state(c: &Cell) -> Value {
     json!({
-        "gameId": g.id,
-        "sessionId": g.session_id,
-        "players": g.players,
-        "stake": g.stake.to_string(),
-        "beaconRound": g.beacon_round,
-        "deposited": g.deposited,
-        "phase": g.phase,
-        "error": g.error,
-        "hand": g.m.hand,
-        "hands": HANDS,
-        "turn": g.m.turn,
-        "bids": g.m.bids,
-        "results": g.m.results,
-        "chipCiphertextDigests": g.m.chip_digests(),
-        "finalChips": g.m.final_chips(),
-        "settlement": g.settlement,
+        "marketId": c.id,
+        "sessionId": c.session_id,
+        "traders": c.traders,
+        "stake": c.stake.to_string(),
+        "beaconRound": c.beacon_round,
+        "deposited": c.deposited,
+        "phase": c.phase,
+        "error": c.error,
+        "tradingEndsAt": if c.timeout_at > 0 { Some(c.timeout_at - SETTLE_WINDOW_SECS) } else { None },
+        "batches": c.engine.as_ref().map(|m| m.batches.iter().rev().take(50).cloned().collect::<Vec<_>>()).unwrap_or_default(),
+        "stateRoot": c.engine.as_ref().map(|m| hex::encode(m.state_root())),
+        "checkpoint": c.checkpoint,
+        "settlement": c.settlement,
     })
 }
 
-async fn game_state(State(s): State<Arc<AppState>>, Path(id): Path<String>) -> Response {
-    match s.game(&id) {
-        Ok(g) => Json(public_state(&g.lock().unwrap())).into_response(),
+async fn market_state(State(s): State<Arc<AppState>>, Path(id): Path<String>) -> Response {
+    match s.market(&id) {
+        Ok(c) => Json(public_state(&c.lock().unwrap())).into_response(),
         Err(r) => r,
     }
 }
@@ -278,8 +316,8 @@ async fn bind_session(State(s): State<Arc<AppState>>, Path(id): Path<String>, Js
         Ok(e) => e,
         Err(r) => return r,
     };
-    let game = match s.game(&id) {
-        Ok(g) => g,
+    let cell = match s.market(&id) {
+        Ok(c) => c,
         Err(r) => return r,
     };
     let hub = digest::contract_id_bytes(&s.cfg.hub).unwrap();
@@ -288,54 +326,75 @@ async fn bind_session(State(s): State<Arc<AppState>>, Path(id): Path<String>, Js
         Err(x) => return err(StatusCode::BAD_GATEWAY, format!("could not read session {}: {x}", req.session_id)),
     };
     {
-        let mut g = game.lock().unwrap();
+        let mut c = cell.lock().unwrap();
+        let oracle = Some((s.cfg.oracle.clone(), s.cfg.oracle_asset.clone()));
         let checks = [
-            (chain.enclave == hex::encode(e.public), "names a different enclave key"),
-            (chain.seed_commitment == hex::encode(g.m.seed_commitment), "has a different seed commitment"),
-            (chain.beacon_round == g.beacon_round, "has a different drand round"),
-            (chain.players == g.players.to_vec(), "has different players"),
-            (chain.stake == g.stake, "has a different stake"),
-            (chain.token == s.cfg.token, "uses a different token"),
+            (chain.enclave == hex::encode(e.keys.ed_public), "names a different enclave key"),
+            (chain.seed_commitment == hex::encode(digest::sha256(&[&c.seed])), "has a different seed commitment"),
+            (chain.beacon_round == c.beacon_round, "has a different drand round"),
+            (chain.players == c.traders, "has different traders"),
+            (chain.stake == c.stake, "has a different stake"),
+            (chain.token == s.cfg.token, "uses a different token (USDC expected)"),
+            (chain.oracle == oracle, "names a different oracle (Reflector XLM expected)"),
             (chain.status == 0, "is not open"),
         ];
         if let Some((_, why)) = checks.iter().find(|(ok, _)| !ok) {
             return err(StatusCode::CONFLICT, format!("session {} {why}", req.session_id));
         }
-        if g.session_id.is_some() {
-            return err(StatusCode::CONFLICT, "this game is already bound to a session");
+        if c.session_id.is_some() {
+            return err(StatusCode::CONFLICT, "this market is already bound to a session");
         }
-        g.session_id = Some(req.session_id);
-        g.phase = "awaiting-deposits";
+        c.session_id = Some(req.session_id);
+        c.timeout_at = chain.timeout_at;
+        c.phase = "awaiting-deposits";
     }
-    tokio::spawn(watch(s.clone(), e, game.clone()));
+    tokio::spawn(run(s.clone(), e, cell.clone()));
     Json(json!({ "ok": true })).into_response()
 }
 
-fn send_to(g: &Game, player: usize, msg: &Value) {
+fn send_to(c: &Cell, t: usize, msg: &Value) {
     let text = msg.to_string();
-    for tx in &g.sockets[player] {
+    for tx in &c.sockets[t] {
         let _ = tx.send(text.clone());
     }
 }
 
-fn broadcast(g: &Game, msg: &Value) {
-    send_to(g, 0, msg);
-    send_to(g, 1, msg);
-}
-
-fn send_own_dice(g: &Game, fhe: &FheEngine, player: usize) {
-    if let Ok(d) = g.m.own_dice(fhe, player) {
-        send_to(g, player, &json!({ "type": "your-dice", "hand": g.m.hand, "dice": d }));
+fn broadcast(c: &Cell, msg: &Value) {
+    for t in 0..c.traders.len() {
+        send_to(c, t, msg);
     }
 }
 
-/// Waits for both deposits on chain and for the drand round, then deals.
-async fn watch(s: Arc<AppState>, e: Arc<Enclave>, game: Arc<Mutex<Game>>) {
+/// A trader's own account, decrypted for them alone, plus their new private events.
+fn send_account(c: &mut Cell, fhe: &FheEngine, t: usize, mark_micro: Option<i64>) {
+    let Some(m) = c.engine.as_ref() else { return };
+    let v = m.view(fhe, t);
+    let events: Vec<_> = m.private[t][c.delivered[t]..].to_vec();
+    let orders: Vec<_> = m.open_orders(t).into_iter().cloned().collect();
+    let msg = json!({
+        "type": "account",
+        "position": v.position,
+        "cost": v.cost,
+        "cash": v.cash,
+        "equity": mark_micro.map(|p| v.equity(p)),
+        "markMicro": mark_micro,
+        "openOrders": orders,
+        "events": events,
+    });
+    c.delivered[t] = m.private[t].len();
+    send_to(c, t, &msg);
+}
+
+/// Waits for deposits and the session's drand round, then runs batches until
+/// the trading window closes, then signs the settlement.
+async fn run(s: Arc<AppState>, e: Arc<Enclave>, cell: Arc<Mutex<Cell>>) {
     let hub = digest::contract_id_bytes(&s.cfg.hub).unwrap();
+    let feed = digest::contract_id_bytes(&s.cfg.oracle).unwrap();
     let (sid, round) = {
-        let g = game.lock().unwrap();
-        (g.session_id.unwrap(), g.beacon_round)
+        let c = cell.lock().unwrap();
+        (c.session_id.unwrap(), c.beacon_round)
     };
+    // 1. deposits and the session's own drand round
     loop {
         tokio::time::sleep(Duration::from_secs(4)).await;
         let chain = match s.rpc.get_session(&hub, sid).await {
@@ -346,43 +405,182 @@ async fn watch(s: Arc<AppState>, e: Arc<Enclave>, game: Arc<Mutex<Game>>) {
             }
         };
         {
-            let mut g = game.lock().unwrap();
-            g.deposited = [chain.deposited[0], chain.deposited[1]];
-            if chain.status != 0 || now() >= chain.timeout_at {
-                g.phase = "closed";
-                g.error = Some("the session timed out or closed on chain before the game started".into());
-                broadcast(&g, &json!({ "type": "state", "state": public_state(&g) }));
+            let mut c = cell.lock().unwrap();
+            c.deposited = chain.deposited.clone();
+            if chain.status != 0 || now() + SETTLE_WINDOW_SECS >= chain.timeout_at {
+                c.phase = "closed";
+                c.error = Some("the session closed or ran out of time on chain before trading started".into());
+                broadcast(&c, &json!({ "type": "state", "state": public_state(&c) }));
                 return;
             }
-            broadcast(&g, &json!({ "type": "state", "state": public_state(&g) }));
-            if !(g.deposited[0] && g.deposited[1]) {
+            broadcast(&c, &json!({ "type": "state", "state": public_state(&c) }));
+            if !c.deposited.iter().all(|d| *d) {
                 continue;
             }
-            g.phase = "awaiting-beacon";
+            c.phase = "awaiting-beacon";
         }
         if now() < drand::round_time(round) + 2 {
             continue;
         }
-        let randomness = match drand::fetch(&s.http, round).await {
-            Ok((_, r)) => r,
+        match drand::fetch(&s.http, round).await {
+            Ok((_, r)) => {
+                let (c2, fhe) = (cell.clone(), e.fhe.clone());
+                let _ = tokio::task::spawn_blocking(move || {
+                    let mut c = c2.lock().unwrap();
+                    fhe.activate();
+                    let m = Market::new(&fhe, c.id.clone(), sid, c.traders.clone(), c.stake);
+                    c.engine = Some(m);
+                    c.randomness = Some(r);
+                    c.phase = "trading";
+                    broadcast(&c, &json!({ "type": "state", "state": public_state(&c) }));
+                    for t in 0..c.traders.len() {
+                        send_account(&mut c, &fhe, t, None);
+                    }
+                })
+                .await;
+                break;
+            }
+            Err(x) => tracing::warn!("drand round {round}: {x}"),
+        }
+    }
+    let decimals = match s.rpc.oracle_decimals(&feed).await {
+        Ok(d) => d,
+        Err(x) => {
+            let mut c = cell.lock().unwrap();
+            c.phase = "halted";
+            c.error = Some(format!("oracle unreadable: {x}"));
+            broadcast(&c, &json!({ "type": "state", "state": public_state(&c) }));
+            return;
+        }
+    };
+    // 2. batches
+    let last_mark: Mark;
+    loop {
+        tokio::time::sleep(Duration::from_secs(s.cfg.batch_secs)).await;
+        let ends = cell.lock().unwrap().timeout_at - SETTLE_WINDOW_SECS;
+        let mark = match s.rpc.oracle_last(&feed, &s.cfg.oracle_asset).await {
+            Ok(m) => m,
             Err(x) => {
-                tracing::warn!("drand round {round}: {x}");
+                tracing::warn!("oracle: {x}");
                 continue;
             }
         };
-        let g2 = game.clone();
-        let fhe = e.fhe.clone();
+        if now() >= ends {
+            last_mark = mark;
+            break;
+        }
+        let latest = drand::round_at(now()).saturating_sub(1);
+        let (dround, rnd) = match drand::fetch(&s.http, latest).await {
+            Ok((r, rnd)) => (r.round, rnd),
+            Err(x) => {
+                tracing::warn!("drand {latest}: {x}");
+                continue;
+            }
+        };
+        let chain_nonce = s.rpc.get_session(&hub, sid).await.map(|c| c.nonce).unwrap_or(0);
+        let (c2, e2, s2) = (cell.clone(), e.clone(), s.clone());
         let _ = tokio::task::spawn_blocking(move || {
-            let mut g = g2.lock().unwrap();
-            fhe.activate();
-            g.m.start(&fhe, sid, randomness);
-            g.phase = "bidding";
-            broadcast(&g, &json!({ "type": "state", "state": public_state(&g) }));
-            send_own_dice(&g, &fhe, 0);
-            send_own_dice(&g, &fhe, 1);
+            let mut c = c2.lock().unwrap();
+            e2.fhe.activate();
+            let mark_micro = price_to_micro(mark.price, decimals);
+            let rec = c.engine.as_mut().unwrap().run_batch(&e2.fhe, mark, mark_micro, dround, rnd);
+            // every batch yields a postable checkpoint at the chain's next nonce
+            let root = c.engine.as_ref().unwrap().state_root();
+            let deadline = now() + 600;
+            let nonce = chain_nonce + 1;
+            let d = digest::checkpoint_digest(&s2.ctx(), sid, nonce, deadline, &root, &mark);
+            let sig = e2.keys.sign_hybrid(&d);
+            c.checkpoint = Some(json!({
+                "sessionId": sid, "nonce": nonce, "deadline": deadline, "stateRoot": hex::encode(root),
+                "mark": { "price": mark.price.to_string(), "timestamp": mark.timestamp },
+                "digest": hex::encode(d), "signature": hex::encode(sig.ed), "pqSignature": hex::encode(&sig.pq),
+            }));
+            broadcast(&c, &json!({ "type": "batch", "batch": rec, "checkpoint": c.checkpoint }));
+            for t in 0..c.traders.len() {
+                send_account(&mut c, &e2.fhe, t, Some(mark_micro));
+            }
         })
         .await;
-        return;
+    }
+    // 3. settlement
+    cell.lock().unwrap().phase = "settling";
+    let mark_micro = price_to_micro(last_mark.price, decimals);
+    let chain_nonce = s.rpc.get_session(&hub, sid).await.map(|c| c.nonce).unwrap_or(0);
+    let (c2, e2, s2) = (cell.clone(), e.clone(), s.clone());
+    let _ = tokio::task::spawn_blocking(move || {
+        let mut c = c2.lock().unwrap();
+        e2.fhe.activate();
+        let v = settlement(&s2, &e2, &c, last_mark, mark_micro, chain_nonce + 1);
+        c.settlement = Some(v);
+        c.phase = "settlement-signed";
+        broadcast(&c, &json!({ "type": "settlement", "state": public_state(&c) }));
+    })
+    .await;
+}
+
+/// Signs SessionHub.settle: payouts from the final encrypted equities at the
+/// oracle mark, hybrid signature (ed25519 + ML-DSA-65).
+fn settlement(s: &AppState, e: &Enclave, c: &Cell, mark: Mark, mark_micro: i64, nonce: u64) -> Value {
+    let sid = c.session_id.unwrap();
+    let m = c.engine.as_ref().unwrap();
+    let payouts = m.payouts(&e.fhe, mark_micro);
+    let root = m.state_root();
+    let randomness = c.randomness.unwrap();
+    let deadline = now() + 900;
+    let d = digest::settle_digest(&s.ctx(), sid, nonce, deadline, &root, &mark, &randomness, &payouts);
+    let sig = e.keys.sign_hybrid(&d);
+    json!({
+        "sessionId": sid,
+        "payouts": payouts.iter().map(|p| p.to_string()).collect::<Vec<_>>(),
+        "stateRoot": hex::encode(root),
+        "nonce": nonce,
+        "deadline": deadline,
+        "mark": { "price": mark.price.to_string(), "timestamp": mark.timestamp },
+        "beaconRound": c.beacon_round,
+        "randomness": hex::encode(randomness),
+        "digest": hex::encode(d),
+        "signature": hex::encode(sig.ed),
+        "pqSignature": hex::encode(&sig.pq),
+        "enclaveKey": hex::encode(e.keys.ed_public),
+    })
+}
+
+/// Re-signs the settlement at the chain's current nonce (if a checkpoint landed after it was signed).
+async fn sign_settlement(State(s): State<Arc<AppState>>, Path(id): Path<String>) -> Response {
+    let e = match s.enclave() {
+        Ok(e) => e,
+        Err(r) => return r,
+    };
+    let cell = match s.market(&id) {
+        Ok(c) => c,
+        Err(r) => return r,
+    };
+    let (sid, mark) = {
+        let c = cell.lock().unwrap();
+        let Some(prev) = c.settlement.as_ref() else {
+            return err(StatusCode::CONFLICT, "trading has not ended");
+        };
+        let price: i128 = prev["mark"]["price"].as_str().unwrap_or("0").parse().unwrap_or(0);
+        let ts = prev["mark"]["timestamp"].as_u64().unwrap_or(0);
+        (c.session_id.unwrap(), Mark { price, timestamp: ts })
+    };
+    let hub = digest::contract_id_bytes(&s.cfg.hub).unwrap();
+    let feed = digest::contract_id_bytes(&s.cfg.oracle).unwrap();
+    let (nonce, decimals) = match (s.rpc.get_session(&hub, sid).await, s.rpc.oracle_decimals(&feed).await) {
+        (Ok(c), Ok(d)) => (c.nonce + 1, d),
+        _ => return err(StatusCode::BAD_GATEWAY, "could not read the session or the oracle"),
+    };
+    let res = tokio::task::spawn_blocking(move || {
+        let mut c = cell.lock().unwrap();
+        e.fhe.activate();
+        let v = settlement(&s, &e, &c, mark, price_to_micro(mark.price, decimals), nonce);
+        c.settlement = Some(v.clone());
+        v
+    })
+    .await;
+    match res {
+        Ok(v) => Json(v).into_response(),
+        Err(_) => err(StatusCode::INTERNAL_SERVER_ERROR, "signing failed"),
     }
 }
 
@@ -391,39 +589,36 @@ async fn ws_upgrade(State(s): State<Arc<AppState>>, Path(id): Path<String>, ws: 
         Ok(e) => e,
         Err(r) => return r,
     };
-    let game = match s.game(&id) {
-        Ok(g) => g,
+    let cell = match s.market(&id) {
+        Ok(c) => c,
         Err(r) => return r,
     };
-    ws.on_upgrade(move |socket| handle_socket(s, e, game, socket))
+    ws.on_upgrade(move |socket| handle_socket(e, cell, socket))
 }
 
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "kebab-case")]
 enum ClientMsg {
     Auth { address: String, signature: String },
-    Bid { quantity: u8, face: u8 },
-    Liar,
+    /// an Order sealed to the enclave's order key (keys::OrderEnvelope)
+    Order { envelope: OrderEnvelope },
+    Cancel { order: u64 },
 }
 
-/// The message a player signs (ed25519, their Stellar key) to join a game's socket.
-pub fn auth_message(game_id: &str, nonce: &str) -> String {
-    format!("lathra-ws-auth:{game_id}:{nonce}")
+/// The message a trader signs (ed25519, their Stellar key) to join a market's socket.
+pub fn auth_message(market_id: &str, nonce: &str) -> String {
+    format!("lathra-ws-auth:{market_id}:{nonce}")
 }
 
 /// SEP-53: sha256("Stellar Signed Message:\n" || message), signed with ed25519.
 pub fn sep53_digest(message: &str) -> [u8; 32] {
-    use sha2::{Digest, Sha256};
-    let mut h = Sha256::new();
-    h.update(b"Stellar Signed Message:\n");
-    h.update(message.as_bytes());
-    h.finalize().into()
+    digest::sha256(&[b"Stellar Signed Message:\n", message.as_bytes()])
 }
 
-async fn handle_socket(s: Arc<AppState>, e: Arc<Enclave>, game: Arc<Mutex<Game>>, socket: WebSocket) {
+async fn handle_socket(e: Arc<Enclave>, cell: Arc<Mutex<Cell>>, socket: WebSocket) {
     let (mut sink, mut stream) = socket.split();
     let nonce = hex::encode(rand::random::<[u8; 16]>());
-    let gid = game.lock().unwrap().id.clone();
+    let mid = cell.lock().unwrap().id.clone();
     if sink
         .send(Message::Text(json!({ "type": "challenge", "nonce": nonce }).to_string()))
         .await
@@ -432,40 +627,48 @@ async fn handle_socket(s: Arc<AppState>, e: Arc<Enclave>, game: Arc<Mutex<Game>>
         return;
     }
     // 1. authenticate
-    let player = loop {
+    let (trader, address) = loop {
         let Some(Ok(Message::Text(t))) = stream.next().await else { return };
         let Ok(ClientMsg::Auth { address, signature }) = serde_json::from_str::<ClientMsg>(&t) else {
             let _ = sink.send(Message::Text(json!({"type":"error","message":"authenticate first"}).to_string())).await;
             continue;
         };
-        let idx = game.lock().unwrap().players.iter().position(|p| *p == address);
+        let idx = cell.lock().unwrap().traders.iter().position(|p| *p == address);
         let ok = idx.is_some()
             && player_key(&address)
                 .ok()
                 .and_then(|k| VerifyingKey::from_bytes(&k).ok())
                 .zip(hex::decode(&signature).ok().and_then(|b| ed25519_dalek::Signature::from_slice(&b).ok()))
                 .map(|(vk, sig)| {
-                    let msg = auth_message(&gid, &nonce);
+                    let msg = auth_message(&mid, &nonce);
                     // raw ed25519 (a burner key) or SEP-53 signed message (Freighter signMessage)
                     vk.verify(msg.as_bytes(), &sig).is_ok() || vk.verify(&sep53_digest(&msg), &sig).is_ok()
                 })
                 .unwrap_or(false);
         if !ok {
             let _ = sink
-                .send(Message::Text(json!({"type":"error","message":"not a player of this game, or a bad signature"}).to_string()))
+                .send(Message::Text(json!({"type":"error","message":"not a trader of this market, or a bad signature"}).to_string()))
                 .await;
             return;
         }
-        break idx.unwrap();
+        break (idx.unwrap(), address);
     };
     let (tx, mut rx) = unbounded_channel::<String>();
     {
-        let mut g = game.lock().unwrap();
-        g.sockets[player].push(tx.clone());
-        let _ = tx.send(json!({ "type": "welcome", "you": player, "state": public_state(&g) }).to_string());
-        if g.m.is_dealt() {
-            send_own_dice(&g, &e.fhe, player);
-        }
+        let mut c = cell.lock().unwrap();
+        c.sockets[trader].push(tx.clone());
+        let _ = tx.send(json!({ "type": "welcome", "you": trader, "state": public_state(&c) }).to_string());
+        c.delivered[trader] = 0;
+    }
+    {
+        let (c2, fhe) = (cell.clone(), e.fhe.clone());
+        let _ = tokio::task::spawn_blocking(move || {
+            let mut c = c2.lock().unwrap();
+            let mark = c.engine.as_ref().and_then(|m| m.batches.last().map(|b| b.mark_micro));
+            fhe.activate();
+            send_account(&mut c, &fhe, trader, mark);
+        })
+        .await;
     }
     let writer = tokio::spawn(async move {
         while let Some(m) = rx.recv().await {
@@ -474,77 +677,42 @@ async fn handle_socket(s: Arc<AppState>, e: Arc<Enclave>, game: Arc<Mutex<Game>>
             }
         }
     });
-    // 2. moves (instant, off chain)
+    // 2. sealed orders: decrypted here, inside the TD, and nowhere else
+    let aad = order_aad(&mid, &address);
     while let Some(Ok(msg)) = stream.next().await {
         let Message::Text(t) = msg else { continue };
-        let reply_err = |m: String| {
-            let _ = tx.send(json!({ "type": "error", "message": m }).to_string());
+        let reply = |v: Value| {
+            let _ = tx.send(v.to_string());
         };
         match serde_json::from_str::<ClientMsg>(&t) {
-            Ok(ClientMsg::Bid { quantity, face }) => {
-                let mut g = game.lock().unwrap();
-                match g.m.bid(player, quantity, face) {
-                    Ok(b) => broadcast(&g, &json!({ "type": "bid", "bid": b, "state": public_state(&g) })),
-                    Err(x) => reply_err(x.to_string()),
-                }
-            }
-            Ok(ClientMsg::Liar) => {
-                let (g2, fhe, s2, e2) = (game.clone(), e.fhe.clone(), s.clone(), e.clone());
-                {
-                    let g = game.lock().unwrap();
-                    broadcast(&g, &json!({ "type": "resolving", "by": player }));
-                }
-                let res = tokio::task::spawn_blocking(move || {
-                    let mut g = g2.lock().unwrap();
-                    let r = g.m.call_liar(&fhe, player);
-                    match r {
-                        Ok(result) => {
-                            if g.m.is_finished() {
-                                g.phase = "finished";
-                                g.settlement = Some(settlement(&s2, &e2, &g));
-                            }
-                            broadcast(&g, &json!({ "type": "reveal", "result": result, "state": public_state(&g) }));
-                            if !g.m.is_finished() {
-                                send_own_dice(&g, &fhe, 0);
-                                send_own_dice(&g, &fhe, 1);
-                            }
-                            Ok(())
-                        }
-                        Err(x) => Err(x.to_string()),
+            Ok(ClientMsg::Order { envelope }) => {
+                let order = e
+                    .keys
+                    .open_order(&envelope, &aad)
+                    .map_err(|x| x.to_string())
+                    .and_then(|pt| serde_json::from_slice::<Order>(&pt).map_err(|x| format!("not an order: {x}")));
+                let res = {
+                    let mut c = cell.lock().unwrap();
+                    let phase = c.phase;
+                    match (order, phase, c.engine.as_mut()) {
+                        (Ok(o), "trading", Some(m)) => m.submit(trader, o),
+                        (Ok(_), phase, _) => Err(format!("orders are not accepted while {phase}")),
+                        (Err(x), _, _) => Err(x),
                     }
-                })
-                .await;
-                if let Ok(Err(m)) = res {
-                    reply_err(m);
+                };
+                match res {
+                    // the reply carries the id only: the order's terms never leave the TD
+                    Ok(id) => reply(json!({ "type": "accepted", "order": id })),
+                    Err(m) => reply(json!({ "type": "error", "message": m })),
                 }
             }
-            Ok(ClientMsg::Auth { .. }) => reply_err("already authenticated".into()),
-            Err(_) => reply_err("unknown message".into()),
+            Ok(ClientMsg::Cancel { order }) => {
+                let ok = cell.lock().unwrap().engine.as_mut().map(|m| m.cancel(trader, order)).unwrap_or(false);
+                reply(json!({ "type": "cancelled", "order": order, "ok": ok }));
+            }
+            Ok(ClientMsg::Auth { .. }) => reply(json!({ "type": "error", "message": "already authenticated" })),
+            Err(_) => reply(json!({ "type": "error", "message": "unknown message" })),
         }
     }
     writer.abort();
-}
-
-/// Signs the final result for SessionHub.settle (nonce 1: the game never checkpoints).
-fn settlement(s: &AppState, e: &Enclave, g: &Game) -> Value {
-    let sid = g.session_id.unwrap();
-    let pot = g.stake * 2;
-    let payouts = g.m.payouts(pot).expect("finished");
-    let root = g.m.state_root();
-    let randomness = g.m.randomness().expect("dealt");
-    let deadline = now() + 900;
-    let d = digest::settle_digest(&s.ctx(), sid, 1, deadline, &root, &randomness, &payouts);
-    let sig = e.signing.sign(&d);
-    json!({
-        "sessionId": sid,
-        "payouts": payouts.iter().map(|p| p.to_string()).collect::<Vec<_>>(),
-        "stateRoot": hex::encode(root),
-        "nonce": 1,
-        "deadline": deadline,
-        "beaconRound": g.beacon_round,
-        "randomness": hex::encode(randomness),
-        "digest": hex::encode(d),
-        "signature": hex::encode(sig.to_bytes()),
-        "enclaveKey": hex::encode(e.public),
-    })
 }

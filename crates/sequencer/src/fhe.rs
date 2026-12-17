@@ -1,17 +1,23 @@
-//! FHE rail (EXPERIMENTAL). Hidden dice and chip stacks are tfhe-rs
-//! ciphertexts. The sequencer computes on them homomorphically and decrypts
-//! only what the game must announce: a challenge's verdict and count, and the
-//! final chip stacks.
+//! FHE rail (EXPERIMENTAL). Every trader's perps account (position, cost
+//! basis, cash) is a set of tfhe-rs FheInt64 ciphertexts. Fills, funding and
+//! the margin and liquidation checks run homomorphically; the sequencer
+//! decrypts only single answers it must act on (may this order be placed? is
+//! this account below maintenance?), a trader's own account for that trader,
+//! and the final equities at settlement.
 //!
 //! Threat model (docs/SECURITY.md): the FHE client key lives in the same TEE,
 //! so confidentiality equals the TEE's. FHE adds defence in depth for state at
-//! rest (memory dumps, logs, snapshots hold ciphertext). The contract cannot
-//! check the FHE maths. There is no threshold decryption.
+//! rest (memory dumps, logs, snapshots and the state root commit to
+//! ciphertext). The contract cannot check the FHE maths. There is no
+//! threshold decryption.
+//!
+//! Units: position in whole XLM, prices in micro-USD per XLM, money in
+//! micro-USD. equity = cash + position * mark - cost.
 use std::time::{Duration, Instant};
 
 use sha2::{Digest, Sha256};
 use tfhe::prelude::*;
-use tfhe::{generate_keys, set_server_key, ClientKey, ConfigBuilder, FheBool, FheUint16, FheUint8, ServerKey};
+use tfhe::{generate_keys, set_server_key, ClientKey, ConfigBuilder, FheBool, FheInt64, ServerKey};
 
 pub struct FheEngine {
     client: ClientKey,
@@ -48,66 +54,90 @@ impl FheEngine {
         set_server_key(self.server.clone());
     }
 
-    pub fn encrypt_die(&self, v: u8) -> FheUint8 {
-        FheUint8::encrypt(v, &self.client)
+    pub fn encrypt(&self, v: i64) -> FheInt64 {
+        FheInt64::encrypt(v, &self.client)
     }
 
-    pub fn encrypt_chips(&self, v: u16) -> FheUint16 {
-        FheUint16::encrypt(v, &self.client)
-    }
-
-    /// Owner-only view: decrypts a player's own dice to send to that player alone.
-    pub fn decrypt_dice(&self, dice: &[FheUint8]) -> Vec<u8> {
-        dice.iter().map(|d| d.decrypt(&self.client)).collect()
-    }
-
-    pub fn decrypt_u8(&self, c: &FheUint8) -> u8 {
+    pub fn decrypt(&self, c: &FheInt64) -> i64 {
         c.decrypt(&self.client)
     }
 
     pub fn decrypt_bool(&self, c: &FheBool) -> bool {
         c.decrypt(&self.client)
     }
+}
 
-    pub fn decrypt_chips(&self, c: &FheUint16) -> u16 {
-        c.decrypt(&self.client)
+/// One trader's encrypted account.
+#[derive(Clone)]
+pub struct Account {
+    /// signed size in whole XLM (long > 0)
+    pub pos: FheInt64,
+    /// sum of size * fill price over every fill (micro-USD)
+    pub cost: FheInt64,
+    /// deposited margin plus funding received (micro-USD)
+    pub cash: FheInt64,
+}
+
+/// What a trader may see of their own account (decrypted for them alone).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+pub struct AccountView {
+    pub position: i64,
+    pub cost: i64,
+    pub cash: i64,
+}
+
+impl AccountView {
+    pub fn equity(&self, mark: i64) -> i64 {
+        self.cash + self.position * mark - self.cost
     }
 }
 
-/// Liar's dice count, on ciphertexts: how many dice show `face`, with ones
-/// wild unless the bid is on ones. `activate()` must have run on this thread.
-pub fn count_matches(dice: &[&FheUint8], face: u8) -> FheUint8 {
-    let mut total: Option<FheUint8> = None;
-    for d in dice {
-        let hit: FheBool = if face == 1 {
-            d.eq(1u8)
-        } else {
-            d.eq(face) | d.eq(1u8)
-        };
-        let one: FheUint8 = hit.cast_into();
-        total = Some(match total {
-            None => one,
-            Some(t) => t + one,
-        });
+impl Account {
+    pub fn open(fhe: &FheEngine, cash: i64) -> Self {
+        Account {
+            pos: fhe.encrypt(0),
+            cost: fhe.encrypt(0),
+            cash: fhe.encrypt(cash),
+        }
     }
-    total.expect("at least one die")
-}
 
-/// True when the bid "at least `quantity` of `face`" holds: count >= quantity.
-pub fn bid_holds(count: &FheUint8, quantity: u8) -> FheBool {
-    count.ge(quantity)
-}
+    /// A fill of `size` (signed) at `price`: two scalar additions.
+    pub fn fill(&mut self, size: i64, price: i64) {
+        self.pos = &self.pos + size;
+        self.cost = &self.cost + size * price;
+    }
 
-/// The hand's loser pays one chip to the winner, chosen by an encrypted bit.
-pub fn pay_one_chip(a_wins: &FheBool, a: &FheUint16, b: &FheUint16) -> (FheUint16, FheUint16) {
-    let a_up = a + 1u16;
-    let a_down = a - 1u16;
-    let b_up = b + 1u16;
-    let b_down = b - 1u16;
-    (a_wins.select(&a_up, &a_down), a_wins.select(&b_down, &b_up))
-}
+    /// Funding of `rate` micro-USD per XLM: longs pay when rate > 0.
+    pub fn fund(&mut self, rate: i64) {
+        if rate != 0 {
+            self.cash = &self.cash - &self.pos * rate;
+        }
+    }
 
-/// The larger encrypted stack (used for the leader badge without decrypting stacks).
-pub fn leader_is_a(a: &FheUint16, b: &FheUint16) -> FheBool {
-    a.max(b).eq(a)
+    pub fn equity(&self, mark: i64) -> FheInt64 {
+        &self.cash + &self.pos * mark - &self.cost
+    }
+
+    /// equity * leverage >= |position + delta| * mark: may an order of `delta` be placed?
+    pub fn can_hold(&self, delta: i64, mark: i64, leverage: i64) -> FheBool {
+        let after = &self.pos + delta;
+        (self.equity(mark) * leverage).ge(&(after.abs() * mark))
+    }
+
+    /// equity < |position| * mark / mm_divisor (maintenance margin 1/mm_divisor).
+    pub fn below_maintenance(&self, mark: i64, mm_divisor: i64) -> FheBool {
+        (self.equity(mark) * mm_divisor).lt(&(self.pos.abs() * mark))
+    }
+
+    pub fn digest(&self) -> [u8; 32] {
+        crate::digest::sha256(&[&ct_digest(&self.pos), &ct_digest(&self.cost), &ct_digest(&self.cash)])
+    }
+
+    pub fn view(&self, fhe: &FheEngine) -> AccountView {
+        AccountView {
+            position: fhe.decrypt(&self.pos),
+            cost: fhe.decrypt(&self.cost),
+            cash: fhe.decrypt(&self.cash),
+        }
+    }
 }

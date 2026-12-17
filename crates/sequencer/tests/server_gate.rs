@@ -9,14 +9,17 @@ use tower::ServiceExt;
 
 fn app() -> axum::Router {
     let cfg = Config {
-        hub: "CBK7S5M6GR3HXPLIQNEQSUDLYARDIVUIEWRTTEUQVKWNM2FY4SIHPG6L".into(),
+        hub: "CDX2GDVRSAHUEGG5XHD5IKSEVFMILJOYNZ32PCO7FJQ5BPDN6S5UZBIF".into(),
         beacon: "CDZBPWVZRELKP7FWRLJAD7G7XQXWTVUVPYEFRIFI4RSJWWXUSOOU3ZD7".into(),
         rpc_url: "https://soroban-testnet.stellar.org".into(),
         passphrase: "Test SDF Network ; September 2015".into(),
         read_account: "GBHP5KSF7KDCGHX7MPMXQ5XFLN7AMMGACVLD4HXTVTGECO34N5HLZXRS".into(),
-        token: "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC".into(),
+        token: "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA".into(),
+        oracle: "CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63".into(),
+        oracle_asset: "XLM".into(),
         dstack_socket: None,
         port: 0,
+        batch_secs: 10,
     };
     let reason = tee::find_socket(None).unwrap_err();
     let rpc = Rpc::new(&cfg.rpc_url, &cfg.read_account).unwrap();
@@ -49,11 +52,11 @@ async fn status_explains_setup_required() {
 }
 
 #[tokio::test]
-async fn sessions_and_attestation_are_refused() {
+async fn markets_and_attestation_are_refused() {
     let (s, v) = call(
         "POST",
-        "/games",
-        r#"{"creator":"GA2GRZXGXXQJBMD7TENHF2OXRJ5ZOIHZ7KZRR26ODKREYZIQM6FDONAS","opponent":"GCYGV3SRNF7IZKG572QR3LQXXZJVMBJJLTBJ4NHXYFO3VUOQB5XPWM2Z","stake":"10000000"}"#,
+        "/markets",
+        r#"{"traders":["GA2GRZXGXXQJBMD7TENHF2OXRJ5ZOIHZ7KZRR26ODKREYZIQM6FDONAS","GCYGV3SRNF7IZKG572QR3LQXXZJVMBJJLTBJ4NHXYFO3VUOQB5XPWM2Z"],"stake":"1000000000"}"#,
     )
     .await;
     assert_eq!(s, 503);
@@ -61,6 +64,10 @@ async fn sessions_and_attestation_are_refused() {
     assert!(v["error"].as_str().unwrap().contains("Setup required: no TDX quote"));
     let (s, _) = call("GET", "/attestation", "").await;
     assert_eq!(s, 503);
-    let (s, _) = call("POST", "/games/abc/session", r#"{"sessionId":1}"#).await;
+    let (s, _) = call("POST", "/markets/abc/session", r#"{"sessionId":1}"#).await;
     assert_eq!(s, 503);
+    let (s, _) = call("POST", "/markets/abc/settlement", "").await;
+    assert_eq!(s, 503);
+    let (s, _) = call("GET", "/markets/abc/ws", "").await;
+    assert!(s == 503 || s == 400, "no socket without a TEE (got {s})");
 }

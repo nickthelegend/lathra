@@ -1,0 +1,164 @@
+//! The enclave's keys, all generated inside the TD at boot and never exported:
+//!
+//! - ed25519 session key and ML-DSA-65 key: the hybrid pair that signs every
+//!   checkpoint and settlement. SessionHub verifies BOTH on chain.
+//! - X25519 order key: traders encrypt orders to it (ECIES below), so the
+//!   network and the host only ever see ciphertext.
+//!
+//! All three are committed in the TDX quote's report_data (digest::report_data).
+use chacha20poly1305::{aead::Aead, aead::Payload, ChaCha20Poly1305, KeyInit, Nonce};
+use ed25519_dalek::{Signer, SigningKey};
+use hkdf::Hkdf;
+use ml_dsa::{MlDsa65, SigningKey as PqSigningKey};
+use sha2::Sha256;
+use x25519_dalek::{PublicKey as XPublic, StaticSecret};
+
+use crate::digest;
+
+/// FIPS 204 context string of every Lathra ML-DSA-65 signature.
+pub const PQ_CONTEXT: &[u8] = b"lathra/v2";
+/// HKDF info string of the order envelope.
+pub const ORDER_INFO: &[u8] = b"lathra/order/v1";
+
+pub struct EnclaveKeys {
+    ed: SigningKey,
+    pq: PqSigningKey<MlDsa65>,
+    order: StaticSecret,
+    pub ed_public: [u8; 32],
+    pub pq_public: Vec<u8>,
+    pub order_public: [u8; 32],
+}
+
+/// ed25519 (64 bytes) + ML-DSA-65 (3309 bytes) over the same 32-byte digest.
+pub struct HybridSignature {
+    pub ed: [u8; 64],
+    pub pq: Vec<u8>,
+}
+
+impl EnclaveKeys {
+    /// Fresh keys from the OS RNG (inside the TD: the TD's RNG).
+    pub fn generate() -> Self {
+        let ed_seed: [u8; 32] = rand::random();
+        let pq_seed: [u8; 32] = rand::random();
+        let order_seed: [u8; 32] = rand::random();
+        Self::from_seeds(ed_seed, pq_seed, order_seed)
+    }
+
+    /// Deterministic keys, for tests and cross-language vectors only.
+    pub fn from_seeds(ed_seed: [u8; 32], pq_seed: [u8; 32], order_seed: [u8; 32]) -> Self {
+        let ed = SigningKey::from_bytes(&ed_seed);
+        let pq = PqSigningKey::<MlDsa65>::from_seed(&pq_seed.into());
+        let order = StaticSecret::from(order_seed);
+        EnclaveKeys {
+            ed_public: ed.verifying_key().to_bytes(),
+            pq_public: pq.expanded_key().verifying_key().encode().to_vec(),
+            order_public: XPublic::from(&order).to_bytes(),
+            ed,
+            pq,
+            order,
+        }
+    }
+
+    pub fn report_data(&self) -> [u8; 64] {
+        digest::report_data(&self.ed_public, &self.pq_public, &self.order_public)
+    }
+
+    pub fn pq_key_hash(&self) -> [u8; 32] {
+        digest::sha256(&[&self.pq_public])
+    }
+
+    pub fn sign_hybrid(&self, digest: &[u8; 32]) -> HybridSignature {
+        let ed = self.ed.sign(digest).to_bytes();
+        let pq = self
+            .pq
+            .expanded_key()
+            .sign_deterministic(digest, PQ_CONTEXT)
+            .expect("context is under 255 bytes")
+            .encode()
+            .to_vec();
+        HybridSignature { ed, pq }
+    }
+
+    /// Opens an order envelope sealed to the order key. `aad` binds it to one
+    /// market and one trader, so a sealed order cannot be replayed elsewhere.
+    pub fn open_order(&self, env: &OrderEnvelope, aad: &[u8]) -> anyhow::Result<Vec<u8>> {
+        let eph = XPublic::from(env.eph);
+        let shared = self.order.diffie_hellman(&eph);
+        if !shared.was_contributory() {
+            anyhow::bail!("order envelope uses a low-order ephemeral key");
+        }
+        let key = envelope_key(shared.as_bytes(), &env.eph, &self.order_public);
+        let cipher = ChaCha20Poly1305::new(&key.into());
+        cipher
+            .decrypt(Nonce::from_slice(&env.nonce), Payload { msg: &env.ct, aad })
+            .map_err(|_| anyhow::anyhow!("order envelope does not decrypt (wrong key, market or trader, or tampered)"))
+    }
+}
+
+/// HKDF-SHA256(ikm = X25519 shared secret, salt = eph || enclave order key, info = "lathra/order/v1").
+pub fn envelope_key(shared: &[u8; 32], eph: &[u8; 32], order_key: &[u8; 32]) -> [u8; 32] {
+    let mut salt = [0u8; 64];
+    salt[..32].copy_from_slice(eph);
+    salt[32..].copy_from_slice(order_key);
+    let hk = Hkdf::<Sha256>::new(Some(&salt), shared);
+    let mut out = [0u8; 32];
+    hk.expand(ORDER_INFO, &mut out).expect("32 bytes is a valid HKDF length");
+    out
+}
+
+/// The additional data an order envelope is bound to.
+pub fn order_aad(market_id: &str, trader: &str) -> Vec<u8> {
+    format!("lathra/order/v1:{market_id}:{trader}").into_bytes()
+}
+
+#[derive(Debug, Clone, serde::Deserialize, serde::Serialize)]
+pub struct OrderEnvelope {
+    #[serde(with = "hex32")]
+    pub eph: [u8; 32],
+    #[serde(with = "hex12")]
+    pub nonce: [u8; 12],
+    #[serde(with = "hexv")]
+    pub ct: Vec<u8>,
+}
+
+/// Seals an order like the SDK does (tests and tools; traders seal in the browser).
+pub fn seal_order(order_key: &[u8; 32], plaintext: &[u8], aad: &[u8], eph_seed: [u8; 32], nonce: [u8; 12]) -> OrderEnvelope {
+    let eph = StaticSecret::from(eph_seed);
+    let eph_pub = XPublic::from(&eph).to_bytes();
+    let shared = eph.diffie_hellman(&XPublic::from(*order_key));
+    let key = envelope_key(shared.as_bytes(), &eph_pub, order_key);
+    let ct = ChaCha20Poly1305::new(&key.into())
+        .encrypt(Nonce::from_slice(&nonce), Payload { msg: plaintext, aad })
+        .expect("encrypts");
+    OrderEnvelope { eph: eph_pub, nonce, ct }
+}
+
+macro_rules! hex_fixed {
+    ($name:ident, $n:expr) => {
+        mod $name {
+            use serde::{Deserialize, Deserializer, Serializer};
+            pub fn serialize<S: Serializer>(v: &[u8; $n], s: S) -> Result<S::Ok, S::Error> {
+                s.serialize_str(&hex::encode(v))
+            }
+            pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<[u8; $n], D::Error> {
+                let s = String::deserialize(d)?;
+                hex::decode(&s)
+                    .map_err(serde::de::Error::custom)?
+                    .try_into()
+                    .map_err(|_| serde::de::Error::custom(concat!("expected ", stringify!($n), " bytes")))
+            }
+        }
+    };
+}
+hex_fixed!(hex32, 32);
+hex_fixed!(hex12, 12);
+
+mod hexv {
+    use serde::{Deserialize, Deserializer, Serializer};
+    pub fn serialize<S: Serializer>(v: &[u8], s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(&hex::encode(v))
+    }
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<u8>, D::Error> {
+        hex::decode(String::deserialize(d)?).map_err(serde::de::Error::custom)
+    }
+}

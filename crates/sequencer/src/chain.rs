@@ -28,6 +28,24 @@ pub struct OnChainSession {
     pub timeout_at: u64,
     /// 0 open, 1 settled, 2 refunded
     pub status: u32,
+    /// checkpoints/settle accepted so far
+    pub nonce: u64,
+    /// (feed contract, asset symbol) for oracle sessions
+    pub oracle: Option<(String, String)>,
+}
+
+/// SEP-40 asset argument `Other(symbol)`, as Reflector declares it.
+fn other_asset(symbol: &str) -> Result<ScVal> {
+    Ok(ScVal::Vec(Some(
+        vec![ScVal::Symbol(ScSymbol("Other".try_into()?)), ScVal::Symbol(ScSymbol(symbol.try_into()?))].try_into()?,
+    )))
+}
+
+fn as_i128(v: &ScVal) -> Result<i128> {
+    match v {
+        ScVal::I128(p) => Ok(((p.hi as i128) << 64) | p.lo as i128),
+        _ => bail!("expected i128, got {v:?}"),
+    }
 }
 
 fn account_key(strkey: &str) -> Result<[u8; 32]> {
@@ -149,9 +167,23 @@ impl Rpc {
             ScVal::Vec(Some(d)) => d.iter().map(|b| matches!(b, ScVal::Bool(true))).collect(),
             _ => bail!("deposited is not a vec"),
         };
-        let stake = match field(&v, "stake")? {
-            ScVal::I128(p) => ((p.hi as i128) << 64) | p.lo as i128,
-            _ => bail!("stake is not i128"),
+        let stake = as_i128(field(&v, "stake")?)?;
+        let oracle = match field(&v, "oracle")? {
+            ScVal::Vec(Some(t)) => match (t.first(), t.get(1)) {
+                (Some(ScVal::Symbol(tag)), Some(r)) if tag.to_utf8_string_lossy() == "Sep40" => {
+                    let contract = match field(r, "contract")? {
+                        ScVal::Address(a) => address_string(a),
+                        _ => bail!("oracle contract is not an address"),
+                    };
+                    let asset = match field(r, "asset")? {
+                        ScVal::Symbol(s) => s.to_utf8_string_lossy(),
+                        _ => bail!("oracle asset is not a symbol"),
+                    };
+                    Some((contract, asset))
+                }
+                _ => None,
+            },
+            _ => None,
         };
         let token = match field(&v, "token")? {
             ScVal::Address(a) => address_string(a),
@@ -180,7 +212,28 @@ impl Rpc {
             seed_commitment: hex::encode(as_bytes(field(&v, "seed_commitment")?)?),
             timeout_at: as_u64(field(&v, "timeout_at")?)?,
             status,
+            nonce: as_u64(field(&v, "nonce")?)?,
+            oracle,
         })
+    }
+
+    /// The feed's newest price for `Other(symbol)` (SEP-40 `lastprice`), as stored.
+    pub async fn oracle_last(&self, feed: &[u8; 32], symbol: &str) -> Result<crate::digest::Mark> {
+        match self.simulate(feed, "lastprice", vec![other_asset(symbol)?]).await? {
+            ScVal::Void => bail!("the oracle has no price for {symbol}"),
+            m => Ok(crate::digest::Mark {
+                price: as_i128(field(&m, "price")?)?,
+                timestamp: as_u64(field(&m, "timestamp")?)?,
+            }),
+        }
+    }
+
+    /// The feed's decimals (Reflector: 14).
+    pub async fn oracle_decimals(&self, feed: &[u8; 32]) -> Result<u32> {
+        match self.simulate(feed, "decimals", vec![]).await? {
+            ScVal::U32(d) => Ok(d),
+            other => bail!("unexpected decimals value {other:?}"),
+        }
     }
 
     /// The randomness the beacon contract stored for `round`, if it was posted.
