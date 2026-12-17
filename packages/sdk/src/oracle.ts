@@ -37,6 +37,14 @@ export class PriceFeed {
     const r = await this.h.read<{ price: bigint; timestamp: bigint } | undefined>("lastprice", { asset: this.arg });
     return r ? { price: BigInt(r.price), timestamp: BigInt(r.timestamp) } : null;
   }
+  /** The newest `records` prices, newest first (SEP-40 `prices`). */
+  async history(records: number): Promise<PricePoint[]> {
+    const r = await this.h.read<{ price: bigint; timestamp: bigint }[] | undefined>("prices", {
+      asset: this.arg,
+      records,
+    });
+    return (r ?? []).map((p) => ({ price: BigInt(p.price), timestamp: BigInt(p.timestamp) }));
+  }
   /** The price recorded at exactly `timestamp` (a multiple of the resolution), or null. */
   async at(timestamp: bigint | number): Promise<PricePoint | null> {
     const r = await this.h.read<{ price: bigint; timestamp: bigint } | undefined>("price", {

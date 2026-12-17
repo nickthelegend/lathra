@@ -9,3 +9,5 @@ export * from "./hub.js";
 export * from "./sequencer.js";
 export * from "./pq.js";
 export * from "./oracle.js";
+export * from "./orders.js";
+export * from "./usdc.js";

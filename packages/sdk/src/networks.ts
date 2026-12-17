@@ -8,6 +8,10 @@ export interface LathraNetwork {
   sessionHub: string;
   beacon: string;
   nativeToken: string;
+  /** USDC Stellar Asset Contract: the perps margin token */
+  usdcToken: string;
+  /** SEP-40 price feed for the perps mark price (Reflector) */
+  oracle: string;
   /** an existing account used as the source of read-only simulations */
   readAccount: string;
 }
@@ -21,6 +25,8 @@ export const TESTNET: LathraNetwork = {
   sessionHub: "CDX2GDVRSAHUEGG5XHD5IKSEVFMILJOYNZ32PCO7FJQ5BPDN6S5UZBIF",
   beacon: "CDZBPWVZRELKP7FWRLJAD7G7XQXWTVUVPYEFRIFI4RSJWWXUSOOU3ZD7",
   nativeToken: "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+  usdcToken: "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+  oracle: "CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63",
   readAccount: "GBHP5KSF7KDCGHX7MPMXQ5XFLN7AMMGACVLD4HXTVTGECO34N5HLZXRS",
 };
 
