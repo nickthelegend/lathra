@@ -37,11 +37,15 @@ export class PriceFeed {
     const r = await this.h.read<{ price: bigint; timestamp: bigint } | undefined>("lastprice", { asset: this.arg });
     return r ? { price: BigInt(r.price), timestamp: BigInt(r.timestamp) } : null;
   }
-  /** The newest `records` prices, newest first (SEP-40 `prices`). */
-  async history(records: number): Promise<PricePoint[]> {
+  /**
+   * Recent prices, newest first (SEP-40 `prices`). Reflector's testnet feed
+   * returns records + 1 points and nothing at all above about 20 records
+   * (measured Dec 2026), so `records` is capped at 20 (~105 min at 5 min).
+   */
+  async history(records = 20): Promise<PricePoint[]> {
     const r = await this.h.read<{ price: bigint; timestamp: bigint }[] | undefined>("prices", {
       asset: this.arg,
-      records,
+      records: Math.min(20, Math.max(1, Math.floor(records))),
     });
     return (r ?? []).map((p) => ({ price: BigInt(p.price), timestamp: BigInt(p.timestamp) }));
   }
