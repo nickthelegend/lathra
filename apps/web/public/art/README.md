@@ -16,3 +16,19 @@ PROMPTS.md. Pngquant-compressed. Shown by `src/components/Art.tsx`; `manifest.js
 | `empty.png` | 1024 x 1024 | idle chip | empty states |
 | `mark-512.png` | 512 x 512 | veiled lantern | logo mark, favicon |
 | `og.jpg`, `og.webp` | 1536 x 1024 | social card | Open Graph / Twitter image |
+
+## Component art (redo round, `ui/`)
+
+| File | Size | Subject | Used on |
+|---|---|---|---|
+| `ui/step-open.webp` | 320 x 320 | podium switching on | landing step rail, 01 Open |
+| `ui/step-deposit.webp` | 320 x 320 | coin into a vault | landing step rail, 02 Deposit |
+| `ui/step-batch.webp` | 320 x 320 | hourglass of pink cubes | landing step rail, 03 Batch |
+| `ui/step-settle.webp` | 320 x 320 | two seal halves pressed together | landing step rail, 04 Settle |
+| `ui/empty-book.webp` | 320 x 320 | sealed ledger box | /trade order-book column |
+| `ui/setup-socket.webp` | 320 x 320 | empty chip socket | every Setup required state |
+| `ui/terminal-glyph.webp` | 320 x 320 | floating terminal slab | landing proof terminal |
+| `ui/orbit-rings.webp` | 640 x 640 | three bead rings, top-down | beacon orbit (landing, explorer) |
+| `ui/divider-trace.webp` | 1536 wide | circuit trace strip | landing section divider |
+
+`kit/` holds compressed copies of the approved 2D kit (pattern, bg-fade, x-banner, icons, lantern sticker, two avatars). The avatars are illustrations, never traders. Prompts: `PROMPTS.md`.

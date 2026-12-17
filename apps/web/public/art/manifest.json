@@ -11,5 +11,30 @@
     "hero",
     "og",
     "mark-512"
+  ],
+  "ui": [
+    "ui/step-open.webp",
+    "ui/step-deposit.webp",
+    "ui/step-batch.webp",
+    "ui/step-settle.webp",
+    "ui/empty-book.webp",
+    "ui/setup-socket.webp",
+    "ui/terminal-glyph.webp",
+    "ui/orbit-rings.webp",
+    "ui/divider-trace.webp"
+  ],
+  "kit": [
+    "kit/pattern.webp",
+    "kit/bg-fade.webp",
+    "kit/x-banner.webp",
+    "kit/ico-server.png",
+    "kit/ico-clock.png",
+    "kit/ico-link.png",
+    "kit/ico-lock.png",
+    "kit/ico-shield.png",
+    "kit/ico-chip.png",
+    "kit/st-lantern.png",
+    "kit/av-1.png",
+    "kit/av-6.png"
   ]
 }

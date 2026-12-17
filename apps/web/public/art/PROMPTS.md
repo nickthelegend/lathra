@@ -41,3 +41,50 @@ A close studio group portrait of three objects together: a black-glass enclave c
 ## lathra-mark.png
 
 A simple original abstract veiled-lantern glyph centered on black. Shape a single bold pink luminous silhouette from a lantern hood, one broad sweeping veil and one central light opening. Use generous negative space, thick forms and restrained bloom so it reads at 32 pixels. Keep surface highlights minimal. Original premium infrastructure product art. Glossy black glass and polished chrome, rounded bevels, crisp controlled studio reflections, electric hot-pink (#ff2d95) neon edge light with a soft magenta-to-violet glow fade. No text, letters, numbers, watermarks, logos, real brands or people. 1024x1024 square canvas, opaque near-black (#07060a) background.
+
+
+# Redo round (2026-12-17): component art
+
+Generated with Codex (`gpt-6.2-astra`, built-in image tool) via `assets-codex.sh`; sources in `grokbot/assets-gen/lathra-ui/`. Alpha below 28 zeroed, trimmed, re-padded, then `cwebp -q 82`. Shared style line:
+
+> Glossy black glass and mirror-polished chrome, rounded bevels, crisp controlled studio reflections, electric hot-pink #ff2d95 neon inlays and edge light with a soft magenta-to-violet (#ff5cb8 to #7a2cff) glow fade, key light from the upper left, three-quarter view from about 30 degrees above, one isolated object centred with clear margins. Square cutouts are 1024x1024 PNG on genuine transparent alpha; no backdrop, ground plane, cast shadow or checkerboard. Original artwork, no text or letters, no logos, no real brands, no real people.
+
+## ui/step-open.webp
+
+a small black-glass market podium, a low octagonal plinth with a glowing pink ring on top, like a stage being switched on
+
+## ui/step-deposit.webp
+
+a single plain unmarked chrome coin with a pink rim sliding into the glowing slot of a compact black-glass vault box
+
+## ui/step-batch.webp
+
+an hourglass made of smoked glass and chrome whose falling grains are tiny glowing pink cubes, timing a batch
+
+## ui/step-settle.webp
+
+a two-part chrome stamp, two interlocking halves (one smooth round, one with a diamond lattice face) pressed together into one seal, pink light in the seam
+
+## ui/empty-book.webp
+
+a closed black-glass ledger box with a chrome clasp and a pink lattice lock, its contents hidden, an order book kept sealed
+
+## ui/setup-socket.webp
+
+an empty chip socket on a small black-glass board with its pins dark and one faint pink standby light, the chip missing, waiting for setup
+
+## ui/terminal-glyph.webp
+
+a small floating black-glass terminal window slab with a rounded chrome frame and three short glowing pink lines of light on its screen (no characters)
+
+## ui/orbit-rings.webp
+
+top-down view of three thin concentric pink light rings with small glowing beads spaced around each ring, very flat and graphic, plenty of empty space in the centre
+
+## ui/divider-trace.webp
+
+1536x256 transparent wide strip: a single thin pink circuit trace running left to right with right-angle steps and two small chrome via pads, glowing softly, centred vertically, fading out at both ends
+
+## kit/*
+
+Not generated here: compressed copies of the approved 2D kit (`grokbot/assets-gen/kit/lathra/`): pattern tile, bg-fade, x-banner, icons (server, clock, link, lock, shield, chip), the lantern sticker and two avatars. The avatars are illustration only and are labelled as such where used.
