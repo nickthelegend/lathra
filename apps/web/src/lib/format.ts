@@ -33,3 +33,11 @@ export function bytesOf(hex: string): Uint8Array {
   if (!/^[0-9a-fA-F]*$/.test(h) || h.length % 2) throw new Error("not hex: paste the quote as hex, or upload the binary file");
   return Uint8Array.from(h.match(/../g) ?? [], (x) => parseInt(x, 16));
 }
+
+/** Display name of a session's token (both testnet SACs used here have 7 decimals). */
+export function tokenName(token: string, net: { nativeToken: string; usdcToken: string }): string {
+  return token === net.usdcToken ? "USDC" : token === net.nativeToken ? "XLM" : "units";
+}
+
+/** SEP-40 price with 14 decimals (Reflector) to USD text. */
+export const usd14 = (price: bigint) => (Number(price) / 1e14).toFixed(5);

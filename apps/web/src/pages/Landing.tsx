@@ -1,12 +1,14 @@
 import { Link } from "react-router-dom";
-import { Cup, Die } from "../components/Art";
+import { Cup } from "../components/Art";
 import { Ext, Tray } from "../components/Ui";
 import { NET, RUNS, readBeacon, readHub, txUrl } from "../lib/net";
 import { useAsync } from "../lib/useAsync";
 import { short } from "../lib/format";
 
 const QUOTE_TX = RUNS.find((r) => r.label.startsWith("verify_quote"));
-const REFUND_TX = RUNS.find((r) => /^refund #\d+: timeout passed/.test(r.label));
+const REFUND_TX = RUNS.find((r) => /^refund #\d+: no attested settle before the timeout; 5 USDC/.test(r.label));
+const PQ_TX = RUNS.find((r) => r.label.startsWith("check_hybrid_signature"));
+const MARK_TX = RUNS.find((r) => r.label.startsWith("verify_mark"));
 const REVEAL_TX = RUNS.find((r) => r.label.startsWith("beacon.reveal"));
 const SUBMIT_TX = RUNS.find((r) => /beacon\.submit/.test(r.label));
 
@@ -31,6 +33,10 @@ function LiveStrip() {
         <div className="n">5.1%</div>
         <div className="k">of a tx budget to verify a TDX quote</div>
       </div>
+      <div>
+        <div className="n">ML-DSA-65</div>
+        <div className="k">checked on chain next to ed25519 at every settle</div>
+      </div>
     </div>
   );
 }
@@ -47,15 +53,16 @@ export function Landing() {
           <Cup size={74} />
         </div>
         <h1>
-          Private sessions for <em>Stellar</em>.
+          Post-quantum private sessions for <em>Stellar</em>.
         </h1>
         <p className="lede">
-          Players deposit once on Soroban. Their moves happen privately inside an Intel TDX enclave, and the contract
-          checks the enclave's attestation itself. One signed result settles the pot.
+          Traders deposit USDC once on Soroban. Their perps orders are sealed to an Intel TDX enclave and matched there,
+          unseen. The contract itself checks the enclave's attestation, its ed25519 and ML-DSA-65 signatures, and the
+          oracle price, then settles everyone in one transaction.
         </p>
         <div className="ctas">
-          <Link className="btn primary" to="/docs">Start building</Link>
-          <Link className="btn" to="/explorer">Open explorer</Link>
+          <Link className="btn primary" to="/trade">Trade XLM-PERP privately</Link>
+          <Link className="btn" to="/docs">Start building</Link>
         </div>
         <LiveStrip />
         {QUOTE_TX?.tx && (
@@ -71,40 +78,41 @@ export function Landing() {
         <div className="wrap">
           <div className="section-head">
             <h2>Three rails, each checked where it can be checked.</h2>
-            <p>MagicBlock-style private sessions, rebuilt for Soroban's host functions: P-256, BLS12-381, ed25519.</p>
+            <p>MagicBlock-style private sessions, rebuilt for Soroban's host functions: P-256, BLS12-381, ed25519 and Protocol 30's ML-DSA.</p>
           </div>
           <div className="rails">
             <Tray title="TEE sessions" count="live" className="rail">
               <p>
                 <b>register_enclave</b> parses a TDX DCAP quote and verifies, on chain, the quote signature, the QE report,
-                the PCK chain up to the pinned Intel SGX Root CA, the measurement allowlist and the session key bound in
-                report_data.
+                the PCK chain up to the pinned Intel SGX Root CA, the measurement allowlist, and that report_data binds
+                both the ed25519 and the ML-DSA-65 key.
               </p>
               <div className="facts">
                 <div className="fact"><span>Quote check</span><span>20.4M instr</span></div>
-                <div className="fact"><span>Off chain (dcap-qvl)</span><span>TCB · CRLs · event log</span></div>
-                <div className="fact"><span>Settle needs</span><span>enclave ed25519 sig</span></div>
+                <div className="fact"><span>ed25519 + ML-DSA-65 check</span><span>3.85M instr</span></div>
+                <div className="fact"><span>Mark price</span><span>Reflector, re-read at settle</span></div>
               </div>
             </Tray>
             <Tray title="Beacon randomness" count="live" className="rail">
               <p>
-                drand quicknet rounds are checked with a BLS12-381 pairing inside the beacon contract. A commitment must
-                name a future round, so nobody (including us) can pick the dice after seeing the seed.
+                drand quicknet rounds are checked with a BLS12-381 pairing inside the beacon contract. Each batch is
+                filled in an order fixed by a verified round, so nobody (the sequencer included) picks who fills first.
               </p>
               <div className="facts">
                 <div className="fact"><span>Scheme</span><span>BLS12-381 G1 sigs</span></div>
-                <div className="fact"><span>Commit lead</span><span>≥ 2 rounds (6 s)</span></div>
+                <div className="fact"><span>Use</span><span>fair batch ordering</span></div>
                 <div className="fact"><span>Credits</span><span>Drand-Relay · NebulaVRF</span></div>
               </div>
             </Tray>
             <Tray title="FHE rail" count="experimental" className="rail">
               <p>
-                Inside the enclave, dice and chip stacks are tfhe-rs ciphertexts; challenges are resolved with real
-                homomorphic counts and compares. Defence in depth for state at rest. The contract cannot check this maths.
+                Inside the enclave every position, cost basis and margin is a tfhe-rs FheInt64 ciphertext. Fills, funding,
+                margin and liquidation checks run homomorphically; only yes/no answers are decrypted. The contract cannot
+                check this maths.
               </p>
               <div className="facts">
-                <div className="fact"><span>Count 10 dice</span><span>1.63 s (M4)</span></div>
-                <div className="fact"><span>One challenge</span><span>2.41 s (M4)</span></div>
+                <div className="fact"><span>Margin check</span><span>10.1 s (M4)</span></div>
+                <div className="fact"><span>2-trader batch</span><span>54.4 s (M4)</span></div>
                 <div className="fact"><span>Trust</span><span>same as the TEE</span></div>
               </div>
             </Tray>
@@ -115,32 +123,32 @@ export function Landing() {
       <section className="section">
         <div className="wrap">
           <div className="section-head">
-            <h2>One deposit. Private moves. One settle.</h2>
-            <p>Only the first and last steps touch the chain. Everything between is instant and never leaves the enclave.</p>
+            <h2>One deposit. Sealed orders. One settle.</h2>
+            <p>Only the first and last steps touch the chain. Orders, fills and positions never leave the enclave in the clear.</p>
           </div>
           <div className="flow">
             <div>
               <span className="step">01 · OPEN</span>
-              <h4>Open a session</h4>
-              <p>Players, stake, the enclave key, a future drand round and the hash of the enclave's secret seed.</p>
+              <h4>Open a market</h4>
+              <p>Traders, USDC margin, the enclave key, a future drand round and the Reflector XLM/USD feed for the mark.</p>
               <div className="where"><span className="chip hot">on chain</span></div>
             </div>
             <div>
               <span className="step">02 · DEPOSIT</span>
-              <h4>Escrow the stake</h4>
-              <p>Each player moves the stake into SessionHub through the token's SAC. Timeout starts now.</p>
+              <h4>Deposit margin</h4>
+              <p>Each trader moves USDC into SessionHub through its SAC. The timeout starts now.</p>
               <div className="where"><span className="chip hot">on chain</span></div>
             </div>
             <div>
-              <span className="step">03 · PLAY</span>
-              <h4>Bid and call, privately</h4>
-              <p>Dice come from the verified round and the seed. Each player sees only their own cup.</p>
+              <span className="step">03 · TRADE</span>
+              <h4>Sealed orders, batch clearing</h4>
+              <p>Long or short up to 10x. Orders are encrypted to the enclave; batches clear at one price against the oracle.</p>
               <div className="where"><span className="chip ok">in the enclave</span></div>
             </div>
             <div>
               <span className="step">04 · SETTLE</span>
               <h4>Settle, or refund</h4>
-              <p>The contract pays out only on a result signed by a registered enclave. After the timeout, anyone can refund.</p>
+              <p>The contract pays PnL only on a result with both signatures and the exact oracle price. After the timeout, anyone can refund.</p>
               <div className="where"><span className="chip hot">on chain</span></div>
             </div>
           </div>
@@ -176,12 +184,22 @@ export function Landing() {
                     <td>{QUOTE_TX?.tx && <Ext href={txUrl(NET, QUOTE_TX.tx)}><span className="mono">{short(QUOTE_TX.tx)}</span></Ext>}</td>
                   </tr>
                   <tr>
-                    <td>Session open → deposit → refund after timeout</td>
+                    <td>ed25519 + ML-DSA-65 hybrid signature verified in a transaction (CAP-87)</td>
+                    <td><span className="chip ok">live</span></td>
+                    <td>{PQ_TX?.tx && <Ext href={txUrl(NET, PQ_TX.tx)}><span className="mono">{short(PQ_TX.tx)}</span></Ext>}</td>
+                  </tr>
+                  <tr>
+                    <td>Mark price checked against Reflector XLM/USD by SessionHub</td>
+                    <td><span className="chip ok">live</span></td>
+                    <td>{MARK_TX?.tx && <Ext href={txUrl(NET, MARK_TX.tx)}><span className="mono">{short(MARK_TX.tx)}</span></Ext>}</td>
+                  </tr>
+                  <tr>
+                    <td>USDC margin session open → deposit → refund after timeout</td>
                     <td><span className="chip ok">live</span></td>
                     <td>{REFUND_TX?.tx && <Ext href={txUrl(NET, REFUND_TX.tx)}><span className="mono">{short(REFUND_TX.tx)}</span></Ext>}</td>
                   </tr>
                   <tr>
-                    <td>Our sequencer's own enclave registered; a game settled by its signature</td>
+                    <td>Our sequencer's own enclave registered; a perps market settled by its hybrid signature</td>
                     <td><span className="chip bad">blocked</span></td>
                     <td className="muted" style={{ whiteSpace: "normal" }}>Needs a Phala Cloud account to run the TDX CVM</td>
                   </tr>
@@ -189,14 +207,9 @@ export function Landing() {
               </table>
             </div>
           </Tray>
-          <div style={{ display: "flex", gap: 10, marginTop: 28, alignItems: "center", flexWrap: "wrap" }}>
-            <Die face={1} size={36} />
-            <Die face={4} size={36} />
-            <Die face={6} size={36} />
-            <span className="muted" style={{ marginLeft: 8 }}>
-              The showcase is heads-up Liar's Dice: <Link to="/play" style={{ color: "#ff9a7a" }}>see how it plays</Link>.
-            </span>
-          </div>
+          <p className="muted" style={{ marginTop: 24 }}>
+            The showcase is a private XLM-PERP market: <Link to="/trade" style={{ color: "#ff9a7a" }}>open the trading terminal</Link>.
+          </p>
         </div>
       </section>
     </main>

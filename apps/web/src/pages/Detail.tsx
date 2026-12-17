@@ -2,7 +2,7 @@ import { Link, useParams } from "react-router-dom";
 import { Empty, ErrorState, Ext, Fresh, Loading, Tray } from "../components/Ui";
 import { NET, RUNS, accountUrl, contractUrl, readHub, txUrl } from "../lib/net";
 import { useAsync } from "../lib/useAsync";
-import { short, utc, xlm } from "../lib/format";
+import { short, utc, xlm, tokenName, usd14 } from "../lib/format";
 import { AttestationView } from "./AttestationView";
 
 function Back() {
@@ -58,7 +58,7 @@ export function SessionDetail() {
         <div>
           <Back />
           <h1>Session #{id}</h1>
-          {s && <p>{s.players.length} players · {xlm(s.stake)} XLM each · drand round {String(s.beaconRound)}</p>}
+          {s && <p>{s.players.length} {s.oracle ? "traders" : "players"} · {xlm(s.stake)} {tokenName(s.token, NET)} each{s.oracle ? ` · ${s.oracle.asset}/USD oracle` : ""} · drand round {String(s.beaconRound)}</p>}
         </div>
         {s && (
           <div className="stamp" style={{ textTransform: "none" }}>
@@ -78,14 +78,16 @@ export function SessionDetail() {
                 </dd>
               </div>
               <div className="kv-row"><dt><b>Creator</b></dt><dd>{s.creator}</dd></div>
-              <div className="kv-row"><dt><b>Token</b><span>SAC</span></dt><dd>{s.token === NET.nativeToken ? `${s.token} (native XLM)` : s.token}</dd></div>
-              <div className="kv-row"><dt><b>Enclave key</b><span>only this key can settle</span></dt><dd>{s.enclave}</dd></div>
+              <div className="kv-row"><dt><b>Token</b><span>SAC</span></dt><dd>{s.token === NET.nativeToken ? `${s.token} (native XLM)` : s.token === NET.usdcToken ? `${s.token} (testnet USDC)` : s.token}</dd></div>
+              <div className="kv-row"><dt><b>Enclave key</b><span>ed25519; its ML-DSA-65 twin is bound at registration</span></dt><dd>{s.enclave}</dd></div>
+              <div className="kv-row"><dt><b>Oracle</b><span>SEP-40 feed re-read at settle</span></dt><dd>{s.oracle ? <>{s.oracle.asset}/USD · <a href={contractUrl(NET, s.oracle.contract)} target="_blank" rel="noreferrer">{s.oracle.contract}</a>{s.oracle.contract === NET.oracle ? " (Reflector)" : ""}</> : "none"}</dd></div>
+              {s.oracle && <div className="kv-row"><dt><b>Last mark</b><span>from the latest checkpoint or settle</span></dt><dd>{s.mark.timestamp > 0n ? `${usd14(s.mark.price)} USD at ${utc(Number(s.mark.timestamp))}` : "no checkpoint yet"}</dd></div>}
               <div className="kv-row"><dt><b>Seed commitment</b><span>sha256 of the enclave's secret seed</span></dt><dd>{s.seedCommitment}</dd></div>
               <div className="kv-row"><dt><b>drand round</b><span>named before it existed</span></dt><dd>{String(s.beaconRound)}</dd></div>
               <div className="kv-row"><dt><b>Opened</b></dt><dd>{utc(s.openedAt)}</dd></div>
               <div className="kv-row"><dt><b>Timeout</b><span>refund allowed after</span></dt><dd>{utc(s.timeoutAt)}</dd></div>
               <div className="kv-row"><dt><b>State root · nonce</b></dt><dd>{s.stateRoot} · {String(s.nonce)}</dd></div>
-              {s.payouts.length > 0 && <div className="kv-row"><dt><b>Payouts</b><span>XLM</span></dt><dd>{s.payouts.map((p) => xlm(p)).join(" · ")}</dd></div>}
+              {s.payouts.length > 0 && <div className="kv-row"><dt><b>Payouts</b><span>{tokenName(s.token, NET)}</span></dt><dd>{s.payouts.map((p) => xlm(p)).join(" · ")}</dd></div>}
             </dl>
           )}
         </Tray>

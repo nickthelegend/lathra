@@ -4,7 +4,7 @@ import { fetchRound, parseTdxQuote, verifyRound, type Attestation, type TdxQuote
 import { Empty, ErrorState, Ext, Fresh, Loading, SetupRequired, Tray } from "../components/Ui";
 import { NET, RUNS, contractUrl, readBeacon, readHub, txUrl } from "../lib/net";
 import { useAsync } from "../lib/useAsync";
-import { ago, bytesOf, short, utc, xlm } from "../lib/format";
+import { ago, bytesOf, short, utc, xlm, tokenName } from "../lib/format";
 import { AttestationView } from "./AttestationView";
 
 function Stamp() {
@@ -165,8 +165,8 @@ function Enclaves() {
       {q.loading ? <Loading /> : q.error ? <ErrorState error={q.error} retry={q.reload} /> : !q.data?.length ? (
         <SetupRequired title="No enclave registered yet">
           <p style={{ margin: 0 }}>
-            Registration needs a real TDX quote from our sequencer running on Phala Cloud (dstack), with the session key
-            in report_data and its measurement on the allowlist. That needs a Phala Cloud account, which does not exist yet.
+            Registration needs a real TDX quote from our sequencer running on Phala Cloud (dstack), with the ed25519 and
+            ML-DSA-65 keys bound in report_data and its measurement on the allowlist. That needs a Phala Cloud account, which does not exist yet.
           </p>
           <p style={{ margin: 0 }}>
             Until then settle cannot succeed, by design: there is no dev mode. Open sessions end in a refund after the timeout.
@@ -175,11 +175,12 @@ function Enclaves() {
       ) : (
         <div className="table-scroll">
           <table className="t">
-            <thead><tr><th>Session key</th><th>Measurement</th><th>FMSPC</th><th>Expires</th><th>State</th></tr></thead>
+            <thead><tr><th>Session key (ed25519)</th><th>ML-DSA-65 key hash</th><th>Measurement</th><th>FMSPC</th><th>Expires</th><th>State</th></tr></thead>
             <tbody>
               {q.data.map((e) => (
                 <tr key={e.sessionKey}>
                   <td className="mono">{short(e.sessionKey, 10, 6)}</td>
+                  <td className="mono">{short(e.pqKeyHash, 8, 4)}</td>
                   <td className="mono">{short(e.measurement, 8, 4)}</td>
                   <td className="mono">{e.fmspc}</td>
                   <td className="dim">{utc(e.expiresAt)}</td>
@@ -211,14 +212,15 @@ function Sessions() {
         <div className="table-scroll">
           <table className="t">
             <thead>
-              <tr><th>#</th><th>Players</th><th className="num">Stake (XLM each)</th><th>Deposits</th><th>drand round</th><th>Enclave</th><th>Status</th></tr>
+              <tr><th>#</th><th>Players</th><th className="num">Stake each</th><th>Oracle</th><th>Deposits</th><th>drand round</th><th>Enclave</th><th>Status</th></tr>
             </thead>
             <tbody>
               {q.data.map((s) => (
                 <tr key={String(s.id)} className="link" onClick={() => nav(`/explorer/session/${s.id}`)}>
                   <td className="mono"><Link to={`/explorer/session/${s.id}`}>#{String(s.id)}</Link></td>
                   <td className="mono">{s.players.map((p) => short(p, 4, 4)).join(" · ")}</td>
-                  <td className="num mono">{xlm(s.stake)}</td>
+                  <td className="num mono">{xlm(s.stake)} {tokenName(s.token, NET)}</td>
+                  <td className="mono">{s.oracle ? `${s.oracle.asset}/USD` : "—"}</td>
                   <td className="mono">{s.deposited.filter(Boolean).length}/{s.players.length}</td>
                   <td className="mono">{String(s.beaconRound)}</td>
                   <td className="mono">{short(s.enclave, 6, 4)}</td>

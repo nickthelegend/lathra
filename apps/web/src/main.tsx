@@ -10,7 +10,7 @@ import { Footer, Nav } from "./components/Chrome";
 import { Landing } from "./pages/Landing";
 import { Explorer } from "./pages/Explorer";
 import { AttestationDetail, SessionDetail } from "./pages/Detail";
-import { Play } from "./pages/Play";
+import { Trade } from "./pages/Trade";
 import { Docs } from "./pages/Docs";
 
 function ScrollTop() {
@@ -43,8 +43,8 @@ createRoot(document.getElementById("root")!).render(
         <Route path="/explorer" element={<Explorer />} />
         <Route path="/explorer/attestation/:hash" element={<AttestationDetail />} />
         <Route path="/explorer/session/:id" element={<SessionDetail />} />
-        <Route path="/play" element={<Play />} />
-        <Route path="/play/:gameId" element={<Play />} />
+        <Route path="/trade" element={<Trade />} />
+        <Route path="/trade/:marketId" element={<Trade />} />
         <Route path="/docs" element={<Docs />} />
         <Route path="/docs/:page" element={<Docs />} />
         <Route path="*" element={<NotFound />} />

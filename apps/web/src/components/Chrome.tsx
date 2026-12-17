@@ -13,12 +13,12 @@ export function Nav() {
         </Link>
         <nav className="nav-links" aria-label="Main" onClick={() => setOpen(false)}>
           <NavLink to="/explorer">Explorer</NavLink>
-          <NavLink to="/play">Play</NavLink>
+          <NavLink to="/trade">Trade</NavLink>
           <NavLink to="/docs">Docs</NavLink>
         </nav>
         <div className="nav-cta">
           <Link className="btn small" to="/explorer">Open explorer</Link>
-          <Link className="btn small primary" to="/docs">Start building</Link>
+          <Link className="btn small primary" to="/trade">Trade privately</Link>
         </div>
         <button className="btn small menu-btn" aria-expanded={open} aria-label="Menu" onClick={() => setOpen((o) => !o)}>
           {open ? "Close" : "Menu"}
@@ -37,20 +37,21 @@ export function Footer() {
             <Mark /> lathra
           </Link>
           <p style={{ margin: "12px 0 0", maxWidth: "36ch" }}>
-            Private sessions for Stellar. One deposit, private moves inside an attested enclave, one settle.
+            Post-quantum private sessions for Stellar. Deposit once, trade sealed inside an attested enclave, settle once with signatures the contract checks.
           </p>
           <p className="mono" style={{ fontSize: 12, marginTop: 16 }}>MIT · © 2026 Nivesh Gajengi</p>
         </div>
         <div>
           <h5>Product</h5>
           <Link to="/explorer">Explorer</Link>
-          <Link to="/play">Liar's Dice</Link>
+          <Link to="/trade">Private perps</Link>
           <Link to="/docs">Docs</Link>
         </div>
         <div>
           <h5>Contracts</h5>
           <a href={contractUrl(NET, NET.sessionHub)} target="_blank" rel="noreferrer">SessionHub ↗</a>
           <a href={contractUrl(NET, NET.beacon)} target="_blank" rel="noreferrer">Beacon ↗</a>
+          <a href={contractUrl(NET, NET.oracle)} target="_blank" rel="noreferrer">Reflector feed ↗</a>
         </div>
         <div>
           <h5>Built on</h5>
