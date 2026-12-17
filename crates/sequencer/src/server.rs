@@ -411,6 +411,15 @@ pub fn auth_message(game_id: &str, nonce: &str) -> String {
     format!("lathra-ws-auth:{game_id}:{nonce}")
 }
 
+/// SEP-53: sha256("Stellar Signed Message:\n" || message), signed with ed25519.
+pub fn sep53_digest(message: &str) -> [u8; 32] {
+    use sha2::{Digest, Sha256};
+    let mut h = Sha256::new();
+    h.update(b"Stellar Signed Message:\n");
+    h.update(message.as_bytes());
+    h.finalize().into()
+}
+
 async fn handle_socket(s: Arc<AppState>, e: Arc<Enclave>, game: Arc<Mutex<Game>>, socket: WebSocket) {
     let (mut sink, mut stream) = socket.split();
     let nonce = hex::encode(rand::random::<[u8; 16]>());
@@ -435,7 +444,11 @@ async fn handle_socket(s: Arc<AppState>, e: Arc<Enclave>, game: Arc<Mutex<Game>>
                 .ok()
                 .and_then(|k| VerifyingKey::from_bytes(&k).ok())
                 .zip(hex::decode(&signature).ok().and_then(|b| ed25519_dalek::Signature::from_slice(&b).ok()))
-                .map(|(vk, sig)| vk.verify(auth_message(&gid, &nonce).as_bytes(), &sig).is_ok())
+                .map(|(vk, sig)| {
+                    let msg = auth_message(&gid, &nonce);
+                    // raw ed25519 (a burner key) or SEP-53 signed message (Freighter signMessage)
+                    vk.verify(msg.as_bytes(), &sig).is_ok() || vk.verify(&sep53_digest(&msg), &sig).is_ok()
+                })
                 .unwrap_or(false);
         if !ok {
             let _ = sink

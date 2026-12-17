@@ -6,3 +6,4 @@ export * from "./quote.js";
 export * from "./beacon.js";
 export * from "./beacon-chain.js";
 export * from "./hub.js";
+export * from "./sequencer.js";
