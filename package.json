@@ -1,0 +1,26 @@
+{
+  "name": "lathra",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "pnpm --filter @lathra/sdk run build && pnpm --filter @lathra/web run build",
+    "typecheck": "pnpm -r run typecheck",
+    "test": "pnpm --filter @lathra/sdk run test",
+    "test:testnet": "pnpm --filter @lathra/sdk run test:testnet",
+    "test:contracts": "cd contracts && cargo test --release",
+    "fixtures:drand": "tsx scripts/fetch-drand-fixtures.ts",
+    "relayer": "tsx scripts/beacon-relayer.ts"
+  },
+  "devDependencies": {
+    "@noble/curves": "^2.5.0",
+    "@noble/hashes": "^2.5.0",
+    "@types/node": "^25.0.0",
+    "tsx": "^4.21.0",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.0"
+  }
+}

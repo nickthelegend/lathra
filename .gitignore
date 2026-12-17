@@ -1,0 +1,14 @@
+node_modules/
+dist/
+target/
+.env
+.env.*
+!.env.example
+*.log
+*.secret
+.lathra/
+test-results/
+playwright-report/
+.DS_Store
+*.tsbuildinfo
+.vite/
