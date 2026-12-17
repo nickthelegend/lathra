@@ -16,7 +16,23 @@ use soroban_sdk::{
     token::{StellarAssetClient, TokenClient},
     vec, Address, Bytes, BytesN, Env, String,
 };
+use ml_dsa::{MlDsa65, SigningKey as PqSigningKey};
 use std::vec::Vec as StdVec;
+
+/// A test ML-DSA-65 key from a fixed seed (the enclave's PQ half).
+fn pq_signer(seed: u8) -> PqSigningKey<MlDsa65> {
+    PqSigningKey::<MlDsa65>::from_seed(&[seed; 32].into())
+}
+
+fn pq_pk(env: &Env, k: &PqSigningKey<MlDsa65>) -> BytesN<1952> {
+    let enc = k.expanded_key().verifying_key().encode();
+    BytesN::from_array(env, &<[u8; 1952]>::try_from(enc.as_slice()).unwrap())
+}
+
+fn pq_sig(env: &Env, k: &PqSigningKey<MlDsa65>, digest: &BytesN<32>) -> BytesN<3309> {
+    let sig = k.expanded_key().sign_deterministic(&digest.to_array(), PQ_CONTEXT).unwrap().encode();
+    BytesN::from_array(env, &<[u8; 3309]>::try_from(sig.as_slice()).unwrap())
+}
 
 const SAMPLE_V4: &[u8] = include_bytes!("../../../fixtures/dcap/tdx_quote");
 const SAMPLE_V5_OUTDATED: &[u8] = include_bytes!("../../../fixtures/dcap/tdx_quote_outdated");
@@ -220,7 +236,7 @@ fn register_rejects_a_measurement_not_on_the_allowlist() {
     let t = setup();
     let key = BytesN::from_array(&t.env, &[1u8; 32]);
     assert_eq!(
-        t.hub.try_register_enclave(&quote(&t, SAMPLE_V4), &key),
+        t.hub.try_register_enclave(&quote(&t, SAMPLE_V4), &key, &pq_pk(&t.env, &pq_signer(1))),
         Err(Ok(Error::MeasurementNotAllowed))
     );
 }
@@ -234,12 +250,12 @@ fn register_rejects_a_quote_that_does_not_commit_to_the_key() {
         .allow_measurement(&a.measurement, &String::from_str(&t.env, "dcap-qvl sample (not ours)"));
     let key = BytesN::from_array(&t.env, &[1u8; 32]);
     assert_eq!(
-        t.hub.try_register_enclave(&quote(&t, SAMPLE_V4), &key),
+        t.hub.try_register_enclave(&quote(&t, SAMPLE_V4), &key, &pq_pk(&t.env, &pq_signer(1))),
         Err(Ok(Error::ReportDataMismatch))
     );
     t.hub.disallow_measurement(&a.measurement);
     assert_eq!(
-        t.hub.try_register_enclave(&quote(&t, SAMPLE_V4), &key),
+        t.hub.try_register_enclave(&quote(&t, SAMPLE_V4), &key, &pq_pk(&t.env, &pq_signer(1))),
         Err(Ok(Error::MeasurementNotAllowed))
     );
     assert_eq!(t.hub.enclave_count(), 0);
@@ -273,6 +289,7 @@ fn low_s_normalisation_is_exact() {
 struct S {
     t: T,
     sk: SigningKey,
+    pq: PqSigningKey<MlDsa65>,
     key: BytesN<32>,
     token: Address,
     players: [Address; 2],
@@ -283,19 +300,22 @@ struct S {
 const STAKE: i128 = 50_000_000;
 
 /// Test-only: writes an Enclave record for a key we hold (see module docs).
-fn attest_test_key(t: &T, sk: &SigningKey) -> BytesN<32> {
+fn attest_test_key(t: &T, sk: &SigningKey, pq: &PqSigningKey<MlDsa65>) -> BytesN<32> {
     let key = BytesN::from_array(&t.env, &sk.verifying_key().to_bytes());
+    let pk = pq_pk(&t.env, pq);
     let e = Enclave {
         session_key: key.clone(),
         measurement: BytesN::from_array(&t.env, &[0xaa; 32]),
         quote_hash: BytesN::from_array(&t.env, &[0xbb; 32]),
         fmspc: BytesN::from_array(&t.env, &[0; 6]),
+        pq_key_hash: t.env.crypto().sha256(&Bytes::from_array(&t.env, &pk.to_array())).to_bytes(),
         registered_at: t.env.ledger().timestamp(),
         expires_at: t.env.ledger().timestamp() + ENCLAVE_TTL_SECS,
         revoked: false,
     };
     t.env.as_contract(&t.hub_id, || {
         t.env.storage().persistent().set(&Key::Enclave(key.clone()), &e);
+        t.env.storage().persistent().set(&Key::PqKey(key.clone()), &pk);
     });
     key
 }
@@ -310,7 +330,8 @@ fn open() -> S {
     let round = drand_round();
     t.env.ledger().set_timestamp(round_time(round.round) - 120);
     let sk = SigningKey::from_bytes(&[42u8; 32]);
-    let key = attest_test_key(&t, &sk);
+    let pq = pq_signer(43);
+    let key = attest_test_key(&t, &sk, &pq);
     let issuer = Address::generate(&t.env);
     let token = t.env.register_stellar_asset_contract_v2(issuer).address();
     let players = [Address::generate(&t.env), Address::generate(&t.env)];
@@ -326,10 +347,12 @@ fn open() -> S {
         &round.round,
         &BytesN::from_array(&t.env, &[3u8; 32]),
         &600,
+        &Oracle::None,
     );
     S {
         t,
         sk,
+        pq,
         key,
         token,
         players,
@@ -351,13 +374,44 @@ fn post_round(s: &S) {
         .submit(&s.round.round, &BytesN::from_array(&s.t.env, &s.round.sig));
 }
 
+/// ed25519 signature and (optional) ML-DSA-65 signature: the hybrid pair.
+type Sig = (BytesN<64>, Option<BytesN<3309>>);
+
+fn no_mark() -> PricePoint {
+    PricePoint { price: 0, timestamp: 0 }
+}
+
 fn sign(s: &S, sk: &SigningKey, digest: &BytesN<32>) -> BytesN<64> {
     BytesN::from_array(&s.t.env, &sk.sign(&digest.to_array()).to_bytes())
 }
 
-fn settle_sig(s: &S, sk: &SigningKey, payouts: &soroban_sdk::Vec<i128>, root: &BytesN<32>, nonce: u64, deadline: u64) -> BytesN<64> {
-    let d = s.t.hub.settle_digest(&s.id, payouts, root, &nonce, &deadline);
-    sign(s, sk, &d)
+/// Both halves by the session's enclave.
+fn hybrid(s: &S, digest: &BytesN<32>) -> Sig {
+    (sign(s, &s.sk, digest), Some(pq_sig(&s.t.env, &s.pq, digest)))
+}
+
+fn zero_sig(s: &S) -> Sig {
+    (BytesN::from_array(&s.t.env, &[0u8; 64]), None)
+}
+
+fn settle_digest_of(s: &S, payouts: &soroban_sdk::Vec<i128>, root: &BytesN<32>, nonce: u64, deadline: u64) -> BytesN<32> {
+    s.t.hub.settle_digest(&s.id, payouts, root, &nonce, &deadline, &no_mark())
+}
+
+/// ed25519 half by `sk`, PQ half by the session's real ML-DSA key.
+fn settle_sig(s: &S, sk: &SigningKey, payouts: &soroban_sdk::Vec<i128>, root: &BytesN<32>, nonce: u64, deadline: u64) -> Sig {
+    let d = settle_digest_of(s, payouts, root, nonce, deadline);
+    (sign(s, sk, &d), Some(pq_sig(&s.t.env, &s.pq, &d)))
+}
+
+type TryUnit = Result<Result<(), soroban_sdk::ConversionError>, Result<Error, soroban_sdk::InvokeError>>;
+
+fn try_settle(s: &S, id: &u64, payouts: &soroban_sdk::Vec<i128>, root: &BytesN<32>, nonce: &u64, deadline: &u64, sig: &Sig) -> TryUnit {
+    s.t.hub.try_settle(id, payouts, root, nonce, deadline, &no_mark(), &sig.0, &sig.1)
+}
+
+fn do_settle(s: &S, id: &u64, payouts: &soroban_sdk::Vec<i128>, root: &BytesN<32>, nonce: &u64, deadline: &u64, sig: &Sig) {
+    s.t.hub.settle(id, payouts, root, nonce, deadline, &no_mark(), &sig.0, &sig.1)
 }
 
 fn balance(s: &S, who: &Address) -> i128 {
@@ -374,7 +428,7 @@ fn deposit_then_one_settle_pays_the_signed_result() {
     let root = BytesN::from_array(&s.t.env, &[9u8; 32]);
     let deadline = s.t.env.ledger().timestamp() + 60;
     let sig = settle_sig(&s, &s.sk, &payouts, &root, 1, deadline);
-    s.t.hub.settle(&s.id, &payouts, &root, &1, &deadline, &sig);
+    do_settle(&s, &s.id, &payouts, &root, &1, &deadline, &sig);
     assert_eq!(balance(&s, &s.players[0]), STAKE * 5);
     assert_eq!(balance(&s, &s.players[1]), STAKE * 3);
     assert_eq!(balance(&s, &s.t.hub_id), 0);
@@ -385,7 +439,7 @@ fn deposit_then_one_settle_pays_the_signed_result() {
 
     // replaying the same signed result does nothing
     assert_eq!(
-        s.t.hub.try_settle(&s.id, &payouts, &root, &1, &deadline, &sig),
+        try_settle(&s, &s.id, &payouts, &root, &1, &deadline, &sig),
         Err(Ok(Error::SessionNotOpen))
     );
 }
@@ -400,7 +454,7 @@ fn settle_rejects_a_wrong_signer() {
     let deadline = s.t.env.ledger().timestamp() + 60;
     let mallory = SigningKey::from_bytes(&[7u8; 32]);
     let sig = settle_sig(&s, &mallory, &payouts, &root, 1, deadline);
-    assert!(s.t.hub.try_settle(&s.id, &payouts, &root, &1, &deadline, &sig).is_err());
+    assert!(try_settle(&s, &s.id, &payouts, &root, &1, &deadline, &sig).is_err());
     assert_eq!(s.t.hub.get_session(&s.id).status, Status::Open);
 }
 
@@ -414,9 +468,9 @@ fn settle_rejects_a_result_altered_after_signing() {
     let deadline = s.t.env.ledger().timestamp() + 60;
     let sig = settle_sig(&s, &s.sk, &payouts, &root, 1, deadline);
     let flipped = vec![&s.t.env, STAKE * 2, 0];
-    assert!(s.t.hub.try_settle(&s.id, &flipped, &root, &1, &deadline, &sig).is_err());
+    assert!(try_settle(&s, &s.id, &flipped, &root, &1, &deadline, &sig).is_err());
     let other_root = BytesN::from_array(&s.t.env, &[2u8; 32]);
-    assert!(s.t.hub.try_settle(&s.id, &payouts, &other_root, &1, &deadline, &sig).is_err());
+    assert!(try_settle(&s, &s.id, &payouts, &other_root, &1, &deadline, &sig).is_err());
 }
 
 #[test]
@@ -429,13 +483,13 @@ fn settle_rejects_an_expired_deadline_and_a_bad_nonce() {
     let deadline = s.t.env.ledger().timestamp() - 1;
     let sig = settle_sig(&s, &s.sk, &payouts, &root, 1, deadline);
     assert_eq!(
-        s.t.hub.try_settle(&s.id, &payouts, &root, &1, &deadline, &sig),
+        try_settle(&s, &s.id, &payouts, &root, &1, &deadline, &sig),
         Err(Ok(Error::DeadlinePassed))
     );
     let deadline = s.t.env.ledger().timestamp() + 60;
     let sig = settle_sig(&s, &s.sk, &payouts, &root, 5, deadline);
     assert_eq!(
-        s.t.hub.try_settle(&s.id, &payouts, &root, &5, &deadline, &sig),
+        try_settle(&s, &s.id, &payouts, &root, &5, &deadline, &sig),
         Err(Ok(Error::BadNonce))
     );
 }
@@ -454,6 +508,7 @@ fn a_signature_for_one_session_does_not_settle_another() {
         &s.round.round,
         &BytesN::from_array(&s.t.env, &[3u8; 32]),
         &600,
+        &Oracle::None,
     );
     for p in &s.players {
         s.t.hub.deposit(&id2, p);
@@ -463,8 +518,8 @@ fn a_signature_for_one_session_does_not_settle_another() {
     let root = BytesN::from_array(&s.t.env, &[1u8; 32]);
     let deadline = s.t.env.ledger().timestamp() + 60;
     let sig = settle_sig(&s, &s.sk, &payouts, &root, 1, deadline);
-    assert!(s.t.hub.try_settle(&id2, &payouts, &root, &1, &deadline, &sig).is_err());
-    s.t.hub.settle(&s.id, &payouts, &root, &1, &deadline, &sig);
+    assert!(try_settle(&s, &id2, &payouts, &root, &1, &deadline, &sig).is_err());
+    do_settle(&s, &s.id, &payouts, &root, &1, &deadline, &sig);
 }
 
 #[test]
@@ -473,31 +528,31 @@ fn settle_needs_every_deposit_valid_payouts_and_the_verified_round() {
     s.t.hub.deposit(&s.id, &s.players[0]);
     let root = BytesN::from_array(&s.t.env, &[1u8; 32]);
     let deadline = s.t.env.ledger().timestamp() + 600;
-    let sig = BytesN::from_array(&s.t.env, &[0u8; 64]);
+    let sig = zero_sig(&s);
     let even = vec![&s.t.env, STAKE, STAKE];
     assert_eq!(
-        s.t.hub.try_settle(&s.id, &even, &root, &1, &deadline, &sig),
+        try_settle(&s, &s.id, &even, &root, &1, &deadline, &sig),
         Err(Ok(Error::NotFunded))
     );
     s.t.hub.deposit(&s.id, &s.players[1]);
     let too_much = vec![&s.t.env, STAKE * 2, 1];
     assert_eq!(
-        s.t.hub.try_settle(&s.id, &too_much, &root, &1, &deadline, &sig),
+        try_settle(&s, &s.id, &too_much, &root, &1, &deadline, &sig),
         Err(Ok(Error::BadPayouts))
     );
     let negative = vec![&s.t.env, STAKE * 3, -STAKE];
     assert_eq!(
-        s.t.hub.try_settle(&s.id, &negative, &root, &1, &deadline, &sig),
+        try_settle(&s, &s.id, &negative, &root, &1, &deadline, &sig),
         Err(Ok(Error::BadPayouts))
     );
     let short = vec![&s.t.env, STAKE * 2];
     assert_eq!(
-        s.t.hub.try_settle(&s.id, &short, &root, &1, &deadline, &sig),
+        try_settle(&s, &s.id, &short, &root, &1, &deadline, &sig),
         Err(Ok(Error::BadPayouts))
     );
     // the drand round is not on chain yet
     assert_eq!(
-        s.t.hub.try_settle(&s.id, &even, &root, &1, &deadline, &sig),
+        try_settle(&s, &s.id, &even, &root, &1, &deadline, &sig),
         Err(Ok(Error::BeaconRoundNotVerified))
     );
 }
@@ -514,7 +569,7 @@ fn settle_refuses_unknown_revoked_and_expired_enclaves() {
 
     s.t.hub.revoke_enclave(&s.key);
     assert_eq!(
-        s.t.hub.try_settle(&s.id, &payouts, &root, &1, &deadline, &sig),
+        try_settle(&s, &s.id, &payouts, &root, &1, &deadline, &sig),
         Err(Ok(Error::EnclaveRevoked))
     );
 
@@ -529,12 +584,13 @@ fn settle_refuses_unknown_revoked_and_expired_enclaves() {
         &(s.round.round + 100),
         &BytesN::from_array(&s.t.env, &[3u8; 32]),
         &600,
+        &Oracle::None,
     );
     for p in &s.players {
         s.t.hub.deposit(&id2, p);
     }
     assert_eq!(
-        s.t.hub.try_settle(&id2, &payouts, &root, &1, &deadline, &sig),
+        try_settle(&s, &id2, &payouts, &root, &1, &deadline, &sig),
         Err(Ok(Error::UnknownEnclave))
     );
 }
@@ -558,7 +614,7 @@ fn an_enclave_attestation_expires() {
     let deadline = now + 60;
     let sig = settle_sig(&s, &s.sk, &payouts, &root, 1, deadline);
     assert_eq!(
-        s.t.hub.try_settle(&s.id, &payouts, &root, &1, &deadline, &sig),
+        try_settle(&s, &s.id, &payouts, &root, &1, &deadline, &sig),
         Err(Ok(Error::EnclaveExpired))
     );
 }
@@ -572,9 +628,9 @@ fn refund_returns_every_deposit_after_the_timeout_and_only_then() {
     s.t.env.ledger().set_timestamp(session.timeout_at);
     let payouts = vec![&s.t.env, STAKE, STAKE];
     let root = BytesN::from_array(&s.t.env, &[1u8; 32]);
-    let sig = BytesN::from_array(&s.t.env, &[0u8; 64]);
+    let sig = zero_sig(&s);
     assert_eq!(
-        s.t.hub.try_settle(&s.id, &payouts, &root, &1, &(session.timeout_at + 10), &sig),
+        try_settle(&s, &s.id, &payouts, &root, &1, &(session.timeout_at + 10), &sig),
         Err(Ok(Error::SessionTimedOut))
     );
     assert_eq!(
@@ -598,34 +654,34 @@ fn open_session_validates_its_inputs() {
     let now_round = s.t.beacon.current_round();
     assert_eq!(
         s.t.hub
-            .try_open_session(&s.players[0], &s.key, &s.token, &two, &STAKE, &now_round, &seed, &600),
+            .try_open_session(&s.players[0], &s.key, &s.token, &two, &STAKE, &now_round, &seed, &600, &Oracle::None),
         Err(Ok(Error::BeaconRoundNotInFuture))
     );
     assert_eq!(
         s.t.hub
-            .try_open_session(&s.players[0], &s.key, &s.token, &two, &STAKE, &(now_round + 1), &seed, &600),
+            .try_open_session(&s.players[0], &s.key, &s.token, &two, &STAKE, &(now_round + 1), &seed, &600, &Oracle::None),
         Err(Ok(Error::BeaconRoundNotInFuture))
     );
     let dup = vec![env, s.players[0].clone(), s.players[0].clone()];
     assert_eq!(
         s.t.hub
-            .try_open_session(&s.players[0], &s.key, &s.token, &dup, &STAKE, &s.round.round, &seed, &600),
+            .try_open_session(&s.players[0], &s.key, &s.token, &dup, &STAKE, &s.round.round, &seed, &600, &Oracle::None),
         Err(Ok(Error::InvalidPlayers))
     );
     let one = vec![env, s.players[0].clone()];
     assert_eq!(
         s.t.hub
-            .try_open_session(&s.players[0], &s.key, &s.token, &one, &STAKE, &s.round.round, &seed, &600),
+            .try_open_session(&s.players[0], &s.key, &s.token, &one, &STAKE, &s.round.round, &seed, &600, &Oracle::None),
         Err(Ok(Error::InvalidPlayers))
     );
     assert_eq!(
         s.t.hub
-            .try_open_session(&s.players[0], &s.key, &s.token, &two, &0, &s.round.round, &seed, &600),
+            .try_open_session(&s.players[0], &s.key, &s.token, &two, &0, &s.round.round, &seed, &600, &Oracle::None),
         Err(Ok(Error::InvalidStake))
     );
     assert_eq!(
         s.t.hub
-            .try_open_session(&s.players[0], &s.key, &s.token, &two, &STAKE, &s.round.round, &seed, &10),
+            .try_open_session(&s.players[0], &s.key, &s.token, &two, &STAKE, &s.round.round, &seed, &10, &Oracle::None),
         Err(Ok(Error::InvalidTimeout))
     );
     assert_eq!(s.t.hub.session_count(), 1);
@@ -651,29 +707,270 @@ fn checkpoints_advance_the_nonce_and_cannot_be_replayed() {
     fund(&s);
     let root1 = BytesN::from_array(&s.t.env, &[0x11; 32]);
     let deadline = s.t.env.ledger().timestamp() + 60;
-    let d = s.t.env.as_contract(&s.t.hub_id, || checkpoint_digest(&s.t.env, s.id, 1, deadline, &root1));
-    let sig = sign(&s, &s.sk, &d);
-    s.t.hub.checkpoint(&s.id, &root1, &1, &deadline, &sig);
+    let d = s.t.env.as_contract(&s.t.hub_id, || checkpoint_digest(&s.t.env, s.id, 1, deadline, &root1, &no_mark()));
+    let sig = hybrid(&s, &d);
+    s.t.hub.checkpoint(&s.id, &root1, &1, &deadline, &no_mark(), &sig.0, &sig.1);
     let session = s.t.hub.get_session(&s.id);
     assert_eq!((session.nonce, session.state_root.clone()), (1, root1.clone()));
     assert_eq!(
-        s.t.hub.try_checkpoint(&s.id, &root1, &1, &deadline, &sig),
+        s.t.hub.try_checkpoint(&s.id, &root1, &1, &deadline, &no_mark(), &sig.0, &sig.1),
         Err(Ok(Error::BadNonce))
     );
     // a checkpoint signature is not a settle signature (different domain)
     post_round(&s);
     let payouts = vec![&s.t.env, STAKE, STAKE];
     let wrong_kind = s.t.env.as_contract(&s.t.hub_id, || {
-        checkpoint_digest(&s.t.env, s.id, 2, s.t.env.ledger().timestamp() + 60, &root1)
+        checkpoint_digest(&s.t.env, s.id, 2, s.t.env.ledger().timestamp() + 60, &root1, &no_mark())
     });
     let deadline = s.t.env.ledger().timestamp() + 60;
+    assert!(try_settle(&s, &s.id, &payouts, &root1, &2, &deadline, &hybrid(&s, &wrong_kind)).is_err());
+    // settle continues the nonce sequence
+    let sig = settle_sig(&s, &s.sk, &payouts, &root1, 2, deadline);
+    do_settle(&s, &s.id, &payouts, &root1, &2, &deadline, &sig);
+    assert_eq!(s.t.hub.get_session(&s.id).nonce, 2);
+}
+
+// ---------------------------------------------------------------- post-quantum (ML-DSA-65)
+
+#[test]
+fn settle_rejects_a_missing_pq_signature() {
+    let s = open();
+    fund(&s);
+    post_round(&s);
+    let payouts = vec![&s.t.env, STAKE * 2, 0];
+    let root = BytesN::from_array(&s.t.env, &[9u8; 32]);
+    let deadline = s.t.env.ledger().timestamp() + 60;
+    let (ed, _) = settle_sig(&s, &s.sk, &payouts, &root, 1, deadline);
+    assert_eq!(
+        try_settle(&s, &s.id, &payouts, &root, &1, &deadline, &(ed, None)),
+        Err(Ok(Error::PqSignatureMissing))
+    );
+    assert_eq!(s.t.hub.get_session(&s.id).status, Status::Open);
+}
+
+#[test]
+fn settle_rejects_a_pq_signature_by_the_wrong_key() {
+    let s = open();
+    fund(&s);
+    post_round(&s);
+    let payouts = vec![&s.t.env, STAKE * 2, 0];
+    let root = BytesN::from_array(&s.t.env, &[9u8; 32]);
+    let deadline = s.t.env.ledger().timestamp() + 60;
+    let d = settle_digest_of(&s, &payouts, &root, 1, deadline);
+    // a valid ed25519 half and a well-formed ML-DSA-65 signature by another key
+    let mallory_pq = pq_signer(99);
+    let sig = (sign(&s, &s.sk, &d), Some(pq_sig(&s.t.env, &mallory_pq, &d)));
+    assert!(try_settle(&s, &s.id, &payouts, &root, &1, &deadline, &sig).is_err());
+    // the right key over a different digest fails too
+    let other = BytesN::from_array(&s.t.env, &[1u8; 32]);
+    let sig = (sign(&s, &s.sk, &d), Some(pq_sig(&s.t.env, &s.pq, &other)));
+    assert!(try_settle(&s, &s.id, &payouts, &root, &1, &deadline, &sig).is_err());
+    // a signature with another FIPS 204 context string fails too
+    let wrong_ctx = s.pq.expanded_key().sign_deterministic(&d.to_array(), b"other").unwrap().encode();
+    let sig = (
+        sign(&s, &s.sk, &d),
+        Some(BytesN::from_array(&s.t.env, &<[u8; 3309]>::try_from(wrong_ctx.as_slice()).unwrap())),
+    );
+    assert!(try_settle(&s, &s.id, &payouts, &root, &1, &deadline, &sig).is_err());
+    assert_eq!(s.t.hub.get_session(&s.id).status, Status::Open);
+    // and the honest hybrid signature settles
+    do_settle(&s, &s.id, &payouts, &root, &1, &deadline, &hybrid(&s, &d));
+    assert_eq!(s.t.hub.get_session(&s.id).status, Status::Settled);
+}
+
+#[test]
+fn checkpoint_needs_both_halves_too() {
+    let s = open();
+    fund(&s);
+    let root = BytesN::from_array(&s.t.env, &[0x11; 32]);
+    let deadline = s.t.env.ledger().timestamp() + 60;
+    let d = s.t.env.as_contract(&s.t.hub_id, || checkpoint_digest(&s.t.env, s.id, 1, deadline, &root, &no_mark()));
+    let ed = sign(&s, &s.sk, &d);
+    assert_eq!(
+        s.t.hub.try_checkpoint(&s.id, &root, &1, &deadline, &no_mark(), &ed, &None),
+        Err(Ok(Error::PqSignatureMissing))
+    );
+    let bad = Some(pq_sig(&s.t.env, &pq_signer(5), &d));
+    assert!(s.t.hub.try_checkpoint(&s.id, &root, &1, &deadline, &no_mark(), &ed, &bad).is_err());
+    assert_eq!(s.t.hub.get_session(&s.id).nonce, 0);
+}
+
+#[test]
+fn the_quote_binding_covers_the_pq_key() {
+    let t = setup();
+    let ed = BytesN::from_array(&t.env, &[1u8; 32]);
+    let pk_a = pq_pk(&t.env, &pq_signer(1));
+    let pk_b = pq_pk(&t.env, &pq_signer(2));
+    let a = t.hub.binding_for(&ed, &pk_a);
+    // the binding is sha256("lathra/enclave/v2" || ed25519 || sha256(ml_dsa_pk))
+    let mut pre = StdVec::from(ENCLAVE_DOMAIN);
+    pre.extend_from_slice(&ed.to_array());
+    pre.extend_from_slice(&t.env.crypto().sha256(&Bytes::from_array(&t.env, &pk_a.to_array())).to_array());
+    assert_eq!(a, t.env.crypto().sha256(&Bytes::from_slice(&t.env, &pre)).to_bytes());
+    // a quote bound to (ed, pk_a) cannot register (ed, pk_b), nor (other ed, pk_a)
+    assert_ne!(a, t.hub.binding_for(&ed, &pk_b));
+    assert_ne!(a, t.hub.binding_for(&BytesN::from_array(&t.env, &[2u8; 32]), &pk_a));
+}
+
+#[test]
+fn register_rejects_a_pq_key_the_quote_does_not_bind() {
+    // the real Intel sample, allowlisted for the test: its report_data binds
+    // neither our ed25519 key nor our ML-DSA key, so registration must fail
+    let t = setup();
+    t.env.mock_all_auths();
+    let a = t.hub.verify_quote(&quote(&t, SAMPLE_V4));
+    t.hub
+        .allow_measurement(&a.measurement, &String::from_str(&t.env, "dcap-qvl sample (not ours)"));
+    for seed in [1u8, 2, 3] {
+        let ed = BytesN::from_array(&t.env, &[seed; 32]);
+        assert_eq!(
+            t.hub.try_register_enclave(&quote(&t, SAMPLE_V4), &ed, &pq_pk(&t.env, &pq_signer(seed))),
+            Err(Ok(Error::ReportDataMismatch))
+        );
+    }
+    assert_eq!(t.hub.enclave_count(), 0);
+}
+
+#[test]
+fn check_hybrid_signature_matches_settle() {
+    let s = open();
+    let d = BytesN::from_array(&s.t.env, &[5u8; 32]);
+    let (ed, pq) = hybrid(&s, &d);
+    let pk = pq_pk(&s.t.env, &s.pq);
+    assert!(s.t.hub.check_hybrid_signature(&d, &s.key, &ed, &pk, &pq));
+    assert_eq!(
+        s.t.hub.try_check_hybrid_signature(&d, &s.key, &ed, &pk, &None),
+        Err(Ok(Error::PqSignatureMissing))
+    );
     assert!(s
         .t
         .hub
-        .try_settle(&s.id, &payouts, &root1, &2, &deadline, &sign(&s, &s.sk, &wrong_kind))
+        .try_check_hybrid_signature(&d, &s.key, &ed, &pq_pk(&s.t.env, &pq_signer(77)), &pq)
         .is_err());
-    // settle continues the nonce sequence
-    let sig = settle_sig(&s, &s.sk, &payouts, &root1, 2, deadline);
-    s.t.hub.settle(&s.id, &payouts, &root1, &2, &deadline, &sig);
-    assert_eq!(s.t.hub.get_session(&s.id).nonce, 2);
+    assert_eq!(s.t.hub.get_pq_key(&s.key), Some(pk));
+}
+
+// ---------------------------------------------------------------- oracle (SEP-40)
+
+/// A SEP-40 feed for unit tests only, with Reflector's exact interface
+/// (`price(asset, timestamp)`). The testnet tests use the real Reflector.
+mod test_feed {
+    use super::{OracleAsset, PriceData};
+    use soroban_sdk::{contract, contractimpl, Env};
+
+    #[contract]
+    pub struct TestFeed;
+
+    #[contractimpl]
+    impl TestFeed {
+        pub fn set(env: Env, asset: OracleAsset, timestamp: u64, price: i128) {
+            env.storage().persistent().set(&(asset, timestamp), &PriceData { price, timestamp });
+        }
+        pub fn price(env: Env, asset: OracleAsset, timestamp: u64) -> Option<PriceData> {
+            env.storage().persistent().get(&(asset, timestamp))
+        }
+    }
+}
+
+fn open_with_feed() -> (S, Address, test_feed::TestFeedClient<'static>) {
+    let s = open();
+    let feed_id = s.t.env.register(test_feed::TestFeed, ());
+    let feed = test_feed::TestFeedClient::new(&s.t.env, &feed_id);
+    let xlm = Symbol::new(&s.t.env, "XLM");
+    let id = s.t.hub.open_session(
+        &s.players[0],
+        &s.key,
+        &s.token,
+        &vec![&s.t.env, s.players[0].clone(), s.players[1].clone()],
+        &STAKE,
+        &s.round.round,
+        &BytesN::from_array(&s.t.env, &[3u8; 32]),
+        &600,
+        &Oracle::Sep40(OracleRef { contract: feed_id.clone(), asset: xlm }),
+    );
+    for p in &s.players {
+        s.t.hub.deposit(&id, p);
+    }
+    let s = S { id, ..s };
+    (s, feed_id, feed)
+}
+
+#[test]
+fn settle_checks_the_mark_price_against_the_oracle() {
+    let (s, _feed_id, feed) = open_with_feed();
+    post_round(&s);
+    let ts = s.t.env.ledger().timestamp() - 30;
+    let asset = OracleAsset::Other(Symbol::new(&s.t.env, "XLM"));
+    feed.set(&asset, &ts, &11_911_057_307_404);
+    let payouts = vec![&s.t.env, STAKE + 1_234_567, STAKE - 1_234_567];
+    let root = BytesN::from_array(&s.t.env, &[4u8; 32]);
+    let deadline = s.t.env.ledger().timestamp() + 60;
+    let sign_with = |mark: &PricePoint| {
+        let d = s.t.hub.settle_digest(&s.id, &payouts, &root, &1, &deadline, mark);
+        hybrid(&s, &d)
+    };
+    // a price the oracle never recorded
+    let fake = PricePoint { price: 12_500_000_000_000, timestamp: ts };
+    let sig = sign_with(&fake);
+    assert_eq!(
+        s.t.hub.try_settle(&s.id, &payouts, &root, &1, &deadline, &fake, &sig.0, &sig.1),
+        Err(Ok(Error::OraclePriceMismatch))
+    );
+    // a timestamp the oracle has no price for
+    let stale = PricePoint { price: 11_911_057_307_404, timestamp: ts - 300 };
+    let sig = sign_with(&stale);
+    assert_eq!(
+        s.t.hub.try_settle(&s.id, &payouts, &root, &1, &deadline, &stale, &sig.0, &sig.1),
+        Err(Ok(Error::OraclePriceMismatch))
+    );
+    // no price at all on an oracle session
+    let sig = sign_with(&no_mark());
+    assert_eq!(
+        s.t.hub.try_settle(&s.id, &payouts, &root, &1, &deadline, &no_mark(), &sig.0, &sig.1),
+        Err(Ok(Error::OraclePriceMismatch))
+    );
+    // the recorded price, signed: settles and pays the PnL
+    let mark = PricePoint { price: 11_911_057_307_404, timestamp: ts };
+    let sig = sign_with(&mark);
+    s.t.hub.settle(&s.id, &payouts, &root, &1, &deadline, &mark, &sig.0, &sig.1);
+    let session = s.t.hub.get_session(&s.id);
+    assert_eq!((session.status, session.mark), (Status::Settled, mark));
+    assert_eq!(balance(&s, &s.players[0]), STAKE * 3 + STAKE + 1_234_567);
+}
+
+#[test]
+fn a_session_without_an_oracle_refuses_a_price() {
+    let s = open();
+    fund(&s);
+    post_round(&s);
+    let payouts = vec![&s.t.env, STAKE, STAKE];
+    let root = BytesN::from_array(&s.t.env, &[4u8; 32]);
+    let deadline = s.t.env.ledger().timestamp() + 60;
+    let mark = PricePoint { price: 1, timestamp: 1 };
+    let d = s.t.hub.settle_digest(&s.id, &payouts, &root, &1, &deadline, &mark);
+    let sig = hybrid(&s, &d);
+    assert_eq!(
+        s.t.hub.try_settle(&s.id, &payouts, &root, &1, &deadline, &mark, &sig.0, &sig.1),
+        Err(Ok(Error::OraclePriceMismatch))
+    );
+}
+
+#[test]
+fn a_liquidation_checkpoint_publishes_the_oracle_price_it_used() {
+    let (s, _feed_id, feed) = open_with_feed();
+    let ts = s.t.env.ledger().timestamp() - 10;
+    let asset = OracleAsset::Other(Symbol::new(&s.t.env, "XLM"));
+    feed.set(&asset, &ts, &11_895_529_966_536);
+    let mark = PricePoint { price: 11_895_529_966_536, timestamp: ts };
+    let root = BytesN::from_array(&s.t.env, &[0x22; 32]);
+    let deadline = s.t.env.ledger().timestamp() + 60;
+    let d = s.t.env.as_contract(&s.t.hub_id, || checkpoint_digest(&s.t.env, s.id, 1, deadline, &root, &mark));
+    let sig = hybrid(&s, &d);
+    let wrong = PricePoint { price: 1, timestamp: ts };
+    assert_eq!(
+        s.t.hub.try_checkpoint(&s.id, &root, &1, &deadline, &wrong, &sig.0, &sig.1),
+        Err(Ok(Error::OraclePriceMismatch))
+    );
+    s.t.hub.checkpoint(&s.id, &root, &1, &deadline, &mark, &sig.0, &sig.1);
+    assert_eq!(s.t.hub.get_session(&s.id).mark, mark);
 }

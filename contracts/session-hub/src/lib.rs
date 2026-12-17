@@ -16,7 +16,15 @@
 //!    masked attributes from Intel's TD_QE identity).
 //! 7. `register_enclave` also needs: TD not in debug mode, the measurement
 //!    sha256(MRTD||RTMR0..3) on the operator allowlist, and
-//!    `report_data[0..32] == sha256("lathra/enclave/v1" || session_key)`.
+//!    `report_data[0..32] == sha256("lathra/enclave/v2" || ed25519_key || sha256(ml_dsa_65_key))`.
+//!
+//! Post-quantum: every checkpoint and settlement carries a hybrid signature,
+//! ed25519 AND ML-DSA-65 (FIPS 204, CAP-87 host function), both by keys the
+//! quote bound. Both are verified here; either one failing rejects the call.
+//!
+//! Oracle: a session may name a SEP-40 price feed (Reflector). Then every
+//! signed result names the mark price and its timestamp, and the contract
+//! reads the feed at that timestamp and requires the same price.
 //!
 //! What does NOT run here: CRL revocation, TCB level matching (TCB Info) and
 //! QE TCB levels. `crates/verifier` checks those off chain with Intel's
@@ -28,7 +36,7 @@ pub mod dcap;
 use dcap::{Cert, ParseError, Quote};
 use soroban_sdk::{
     contract, contractclient, xdr::ToXdr, contracterror, contractevent, contractimpl, contracttype, token, Address, Bytes,
-    BytesN, Env, String, Vec,
+    BytesN, Env, String, Symbol, Vec,
 };
 
 // ------------------------------------------------------------ pinned Intel values
@@ -57,9 +65,13 @@ pub const TD_QE_ATTRIBUTES_MASK: [u8; 16] = [0xfb, 0xff, 0xff, 0xff, 0xff, 0xff,
 pub const TD_QE_MISCSELECT: [u8; 4] = [0, 0, 0, 0];
 pub const TD_QE_MISCSELECT_MASK: [u8; 4] = [0xff, 0xff, 0xff, 0xff];
 
-pub const ENCLAVE_DOMAIN: &[u8] = b"lathra/enclave/v1";
-pub const SETTLE_DOMAIN: &[u8] = b"lathra/settle/v1";
-pub const CHECKPOINT_DOMAIN: &[u8] = b"lathra/checkpoint/v1";
+pub const ENCLAVE_DOMAIN: &[u8] = b"lathra/enclave/v2";
+pub const SETTLE_DOMAIN: &[u8] = b"lathra/settle/v2";
+pub const CHECKPOINT_DOMAIN: &[u8] = b"lathra/checkpoint/v2";
+/// FIPS 204 context string for every Lathra ML-DSA signature.
+pub const PQ_CONTEXT: &[u8] = b"lathra/v2";
+pub const ML_DSA_65_PK_LEN: usize = 1952;
+pub const ML_DSA_65_SIG_LEN: usize = 3309;
 
 /// An attested enclave key must re-attest after this long.
 pub const ENCLAVE_TTL_SECS: u64 = 7 * 86_400;
@@ -137,6 +149,11 @@ pub enum Error {
     TimeoutNotReached = 37,
     /// The session timed out: only refund() is possible now.
     SessionTimedOut = 38,
+    /// The result carries no ML-DSA-65 signature: hybrid signatures are mandatory.
+    PqSignatureMissing = 39,
+    /// The signed mark price is missing, unexpected, or not what the oracle
+    /// recorded at the signed timestamp.
+    OraclePriceMismatch = 40,
 }
 
 impl From<ParseError> for Error {
@@ -190,6 +207,8 @@ pub struct Enclave {
     pub measurement: BytesN<32>,
     pub quote_hash: BytesN<32>,
     pub fmspc: BytesN<6>,
+    /// sha256 of the ML-DSA-65 public key bound in the same quote.
+    pub pq_key_hash: BytesN<32>,
     pub registered_at: u64,
     pub expires_at: u64,
     pub revoked: bool,
@@ -233,6 +252,57 @@ pub struct Session {
     pub timeout_at: u64,
     pub status: Status,
     pub payouts: Vec<i128>,
+    /// SEP-40 price feed whose price every signed result must match (perps), if any.
+    pub oracle: Oracle,
+    /// The mark price of the latest checkpoint or settlement (0 if none).
+    pub mark: PricePoint,
+}
+
+/// The session's price source.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Oracle {
+    /// No price: results must carry price 0 and timestamp 0.
+    None,
+    /// A SEP-40 feed: results must carry exactly its price at their timestamp.
+    Sep40(OracleRef),
+}
+
+/// A SEP-40 feed (e.g. Reflector) and the asset symbol to read, e.g. `XLM`.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct OracleRef {
+    pub contract: Address,
+    pub asset: Symbol,
+}
+
+/// A price as the oracle stores it (its own decimals) and its timestamp.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PricePoint {
+    pub price: i128,
+    pub timestamp: u64,
+}
+
+/// SEP-40 asset, as Reflector declares it.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum OracleAsset {
+    Stellar(Address),
+    Other(Symbol),
+}
+
+/// SEP-40 price record, as Reflector declares it.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PriceData {
+    pub price: i128,
+    pub timestamp: u64,
+}
+
+#[contractclient(name = "OracleClient")]
+pub trait Sep40 {
+    fn price(env: Env, asset: OracleAsset, timestamp: u64) -> Option<PriceData>;
 }
 
 #[contracttype]
@@ -246,6 +316,7 @@ enum Key {
     AttestationAt(u32),
     QuoteUsed(BytesN<32>),
     Enclave(BytesN<32>),
+    PqKey(BytesN<32>),
     EnclaveCount,
     EnclaveAt(u32),
     Session(u64),
@@ -303,6 +374,7 @@ pub struct Checkpointed {
     pub id: u64,
     pub nonce: u64,
     pub state_root: BytesN<32>,
+    pub mark: PricePoint,
 }
 
 #[contractevent(topics = ["lathra", "settled"])]
@@ -312,6 +384,7 @@ pub struct Settled {
     pub nonce: u64,
     pub state_root: BytesN<32>,
     pub payouts: Vec<i128>,
+    pub mark: PricePoint,
 }
 
 #[contractevent(topics = ["lathra", "refunded"])]
@@ -467,8 +540,8 @@ fn contract_id(env: &Env) -> [u8; 32] {
     id
 }
 
-/// sha256(domain || network_id || hub_contract_id || session_id || nonce || deadline || state_root)
-fn base_message(env: &Env, domain: &[u8], id: u64, nonce: u64, deadline: u64, root: &BytesN<32>) -> Bytes {
+/// domain || network_id || hub_contract_id || session_id || nonce || deadline || state_root || price || price_ts
+fn base_message(env: &Env, domain: &[u8], id: u64, nonce: u64, deadline: u64, root: &BytesN<32>, mark: &PricePoint) -> Bytes {
     let mut b = Bytes::from_slice(env, domain);
     b.extend_from_array(&env.ledger().network_id().to_array());
     b.extend_from_array(&contract_id(env));
@@ -476,33 +549,91 @@ fn base_message(env: &Env, domain: &[u8], id: u64, nonce: u64, deadline: u64, ro
     b.extend_from_array(&nonce.to_be_bytes());
     b.extend_from_array(&deadline.to_be_bytes());
     b.extend_from_array(&root.to_array());
+    b.extend_from_array(&mark.price.to_be_bytes());
+    b.extend_from_array(&mark.timestamp.to_be_bytes());
     b
 }
 
-/// The 32-byte digest the enclave signs (ed25519) to checkpoint a session.
-pub fn checkpoint_digest(env: &Env, id: u64, nonce: u64, deadline: u64, root: &BytesN<32>) -> BytesN<32> {
-    let b = base_message(env, CHECKPOINT_DOMAIN, id, nonce, deadline, root);
+/// The 32-byte digest the enclave signs (ed25519 + ML-DSA-65) to checkpoint a session.
+pub fn checkpoint_digest(env: &Env, id: u64, nonce: u64, deadline: u64, root: &BytesN<32>, mark: &PricePoint) -> BytesN<32> {
+    let b = base_message(env, CHECKPOINT_DOMAIN, id, nonce, deadline, root, mark);
     env.crypto().sha256(&b).to_bytes()
 }
 
-/// The 32-byte digest the enclave signs (ed25519) to settle a session:
+/// The 32-byte digest the enclave signs (ed25519 + ML-DSA-65) to settle a session:
 /// base fields, then the drand randomness, the player count and each payout (i128 BE).
+#[allow(clippy::too_many_arguments)]
 pub fn settle_digest(
     env: &Env,
     id: u64,
     nonce: u64,
     deadline: u64,
     root: &BytesN<32>,
+    mark: &PricePoint,
     randomness: &BytesN<32>,
     payouts: &Vec<i128>,
 ) -> BytesN<32> {
-    let mut b = base_message(env, SETTLE_DOMAIN, id, nonce, deadline, root);
+    let mut b = base_message(env, SETTLE_DOMAIN, id, nonce, deadline, root, mark);
     b.extend_from_array(&randomness.to_array());
     b.extend_from_array(&payouts.len().to_be_bytes());
     for p in payouts.iter() {
         b.extend_from_array(&p.to_be_bytes());
     }
     env.crypto().sha256(&b).to_bytes()
+}
+
+/// report_data[0..32] an enclave's quote must carry: it binds the ed25519 key
+/// and the ML-DSA-65 key together.
+pub fn enclave_binding(env: &Env, session_key: &BytesN<32>, pq_key: &BytesN<1952>) -> BytesN<32> {
+    let pq_hash = env.crypto().sha256(&Bytes::from_array(env, &pq_key.to_array()));
+    let mut pre = Bytes::from_slice(env, ENCLAVE_DOMAIN);
+    pre.extend_from_array(&session_key.to_array());
+    pre.extend_from_array(&pq_hash.to_array());
+    env.crypto().sha256(&pre).to_bytes()
+}
+
+/// Verifies the hybrid signature: ed25519 by `ed_key` AND ML-DSA-65 by `pq_key`,
+/// both over the same 32-byte digest. A failed check aborts the call.
+fn verify_hybrid(
+    env: &Env,
+    digest: &BytesN<32>,
+    ed_key: &BytesN<32>,
+    signature: &BytesN<64>,
+    pq_key: &BytesN<1952>,
+    pq_signature: &Option<BytesN<3309>>,
+) -> Result<(), Error> {
+    let pq_sig = pq_signature.as_ref().ok_or(Error::PqSignatureMissing)?;
+    let msg = Bytes::from_array(env, &digest.to_array());
+    env.crypto().ed25519_verify(ed_key, &msg, signature);
+    env.crypto()
+        .ml_dsa_65_verify(pq_key, &msg, pq_sig, &Bytes::from_slice(env, PQ_CONTEXT));
+    Ok(())
+}
+
+/// The mark price a signed result names must be exactly the oracle's record.
+fn check_mark(env: &Env, s: &Session, mark: &PricePoint) -> Result<(), Error> {
+    match &s.oracle {
+        Oracle::None => {
+            if mark.price != 0 || mark.timestamp != 0 {
+                return Err(Error::OraclePriceMismatch);
+            }
+        }
+        Oracle::Sep40(o) => {
+            let rec = OracleClient::new(env, &o.contract).price(&OracleAsset::Other(o.asset.clone()), &mark.timestamp);
+            match rec {
+                Some(p) if p.price == mark.price && p.timestamp == mark.timestamp => {}
+                _ => return Err(Error::OraclePriceMismatch),
+            }
+        }
+    }
+    Ok(())
+}
+
+fn pq_key(env: &Env, session_key: &BytesN<32>) -> Result<BytesN<1952>, Error> {
+    env.storage()
+        .persistent()
+        .get(&Key::PqKey(session_key.clone()))
+        .ok_or(Error::UnknownEnclave)
 }
 
 // ------------------------------------------------------------ storage helpers
@@ -625,7 +756,12 @@ impl SessionHub {
     /// Registers the enclave key a quote commits to. The quote must pass
     /// `verify_quote`, come from a non-debug TD with an allowed measurement, and
     /// its report_data must start with sha256("lathra/enclave/v1" || session_key).
-    pub fn register_enclave(env: Env, quote: Bytes, session_key: BytesN<32>) -> Result<Enclave, Error> {
+    pub fn register_enclave(
+        env: Env,
+        quote: Bytes,
+        session_key: BytesN<32>,
+        pq_key: BytesN<1952>,
+    ) -> Result<Enclave, Error> {
         let a = verify_tdx_quote(&env, &quote)?;
         if a.debug {
             return Err(Error::TdDebugMode);
@@ -639,9 +775,7 @@ impl SessionHub {
         if !allowed {
             return Err(Error::MeasurementNotAllowed);
         }
-        let mut pre = Bytes::from_slice(&env, ENCLAVE_DOMAIN);
-        pre.extend_from_array(&session_key.to_array());
-        let binding = env.crypto().sha256(&pre).to_array();
+        let binding = enclave_binding(&env, &session_key, &pq_key).to_array();
         if a.report_data.to_array()[..32] != binding {
             return Err(Error::ReportDataMismatch);
         }
@@ -663,6 +797,7 @@ impl SessionHub {
             measurement: a.measurement.clone(),
             quote_hash: a.quote_hash.clone(),
             fmspc: a.fmspc.clone(),
+            pq_key_hash: env.crypto().sha256(&Bytes::from_array(&env, &pq_key.to_array())).to_bytes(),
             registered_at: now,
             expires_at: now + ENCLAVE_TTL_SECS,
             revoked: false,
@@ -675,6 +810,9 @@ impl SessionHub {
         }
         env.storage().persistent().set(&key, &e);
         bump(&env, &key);
+        let pk = Key::PqKey(e.session_key.clone());
+        env.storage().persistent().set(&pk, &pq_key);
+        bump(&env, &pk);
         bump_instance(&env);
         EnclaveRegistered {
             session_key,
@@ -701,6 +839,7 @@ impl SessionHub {
         beacon_round: u64,
         seed_commitment: BytesN<32>,
         timeout_secs: u64,
+        oracle: Oracle,
     ) -> Result<u64, Error> {
         creator.require_auth();
         let n = players.len();
@@ -748,6 +887,8 @@ impl SessionHub {
             timeout_at: now + timeout_secs,
             status: Status::Open,
             payouts: Vec::new(&env),
+            oracle,
+            mark: PricePoint { price: 0, timestamp: 0 },
         };
         save_session(&env, &s);
         SessionOpened {
@@ -795,7 +936,9 @@ impl SessionHub {
         state_root: BytesN<32>,
         nonce: u64,
         deadline: u64,
+        mark: PricePoint,
         signature: BytesN<64>,
+        pq_signature: Option<BytesN<3309>>,
     ) -> Result<(), Error> {
         let mut s = load_session(&env, id)?;
         if s.status != Status::Open {
@@ -812,13 +955,14 @@ impl SessionHub {
             return Err(Error::BadNonce);
         }
         active_enclave(&env, &s.enclave)?;
-        let digest = checkpoint_digest(&env, id, nonce, deadline, &state_root);
-        env.crypto()
-            .ed25519_verify(&s.enclave, &Bytes::from_array(&env, &digest.to_array()), &signature);
+        check_mark(&env, &s, &mark)?;
+        let digest = checkpoint_digest(&env, id, nonce, deadline, &state_root, &mark);
+        verify_hybrid(&env, &digest, &s.enclave, &signature, &pq_key(&env, &s.enclave)?, &pq_signature)?;
         s.state_root = state_root.clone();
         s.nonce = nonce;
+        s.mark = mark.clone();
         save_session(&env, &s);
-        Checkpointed { id, nonce, state_root }.publish(&env);
+        Checkpointed { id, nonce, state_root, mark }.publish(&env);
         Ok(())
     }
 
@@ -831,7 +975,9 @@ impl SessionHub {
         state_root: BytesN<32>,
         nonce: u64,
         deadline: u64,
+        mark: PricePoint,
         signature: BytesN<64>,
+        pq_signature: Option<BytesN<3309>>,
     ) -> Result<(), Error> {
         let mut s = load_session(&env, id)?;
         if s.status != Status::Open {
@@ -869,14 +1015,15 @@ impl SessionHub {
         let randomness = BeaconClient::new(&env, &beacon)
             .randomness(&s.beacon_round)
             .ok_or(Error::BeaconRoundNotVerified)?;
-        let digest = settle_digest(&env, id, nonce, deadline, &state_root, &randomness, &payouts);
-        env.crypto()
-            .ed25519_verify(&s.enclave, &Bytes::from_array(&env, &digest.to_array()), &signature);
+        check_mark(&env, &s, &mark)?;
+        let digest = settle_digest(&env, id, nonce, deadline, &state_root, &mark, &randomness, &payouts);
+        verify_hybrid(&env, &digest, &s.enclave, &signature, &pq_key(&env, &s.enclave)?, &pq_signature)?;
 
         s.status = Status::Settled;
         s.state_root = state_root.clone();
         s.nonce = nonce;
         s.payouts = payouts.clone();
+        s.mark = mark.clone();
         save_session(&env, &s);
         let tok = token::Client::new(&env, &s.token);
         let me = env.current_contract_address();
@@ -891,6 +1038,7 @@ impl SessionHub {
             nonce,
             state_root,
             payouts,
+            mark,
         }
         .publish(&env);
         Ok(())
@@ -975,13 +1123,39 @@ impl SessionHub {
         state_root: BytesN<32>,
         nonce: u64,
         deadline: u64,
+        mark: PricePoint,
     ) -> Result<BytesN<32>, Error> {
         let s = load_session(&env, id)?;
         let beacon: Address = env.storage().instance().get(&Key::Beacon).unwrap();
         let randomness = BeaconClient::new(&env, &beacon)
             .randomness(&s.beacon_round)
             .ok_or(Error::BeaconRoundNotVerified)?;
-        Ok(settle_digest(&env, id, nonce, deadline, &state_root, &randomness, &payouts))
+        Ok(settle_digest(&env, id, nonce, deadline, &state_root, &mark, &randomness, &payouts))
+    }
+
+    /// The ML-DSA-65 public key an enclave registered with (its hash is in `get_enclave`).
+    pub fn get_pq_key(env: Env, session_key: BytesN<32>) -> Option<BytesN<1952>> {
+        env.storage().persistent().get(&Key::PqKey(session_key))
+    }
+
+    /// The report_data[0..32] a quote must carry to register this key pair.
+    pub fn binding_for(env: Env, session_key: BytesN<32>, pq_key: BytesN<1952>) -> BytesN<32> {
+        enclave_binding(&env, &session_key, &pq_key)
+    }
+
+    /// Checks a hybrid (ed25519 + ML-DSA-65) signature over a 32-byte digest,
+    /// exactly as checkpoint/settle do. Pure; it stores nothing. Used to
+    /// measure the on-chain cost of the PQ check and by SDKs to self-test.
+    pub fn check_hybrid_signature(
+        env: Env,
+        digest: BytesN<32>,
+        ed_key: BytesN<32>,
+        signature: BytesN<64>,
+        pq_key: BytesN<1952>,
+        pq_signature: Option<BytesN<3309>>,
+    ) -> Result<bool, Error> {
+        verify_hybrid(&env, &digest, &ed_key, &signature, &pq_key, &pq_signature)?;
+        Ok(true)
     }
 }
 

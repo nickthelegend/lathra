@@ -1149,6 +1149,7 @@ version = "0.1.0"
 dependencies = [
  "ed25519-dalek",
  "lathra-beacon",
+ "ml-dsa",
  "serde_json",
  "soroban-sdk",
 ]

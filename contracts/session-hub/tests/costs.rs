@@ -3,7 +3,9 @@
 //! the network meters it. Needs `stellar contract build` first:
 //!
 //!   cd contracts && stellar contract build && cargo test --release --test costs -- --ignored --nocapture
-use lathra_session_hub::{SessionHubClient, MAX_QUOTE_LEN};
+use ed25519_dalek::{Signer, SigningKey};
+use lathra_session_hub::{SessionHubClient, MAX_QUOTE_LEN, PQ_CONTEXT};
+use ml_dsa::{MlDsa65, SigningKey as PqSigningKey};
 use soroban_sdk::{testutils::{Address as _, Ledger}, Address, Bytes, BytesN, Env};
 
 const NOW: u64 = 1_797_465_600;
@@ -45,8 +47,34 @@ fn measure_quote_verification_in_wasm() {
         );
         assert!(r.instructions < 400_000_000);
         let key = BytesN::from_array(&env, &[1u8; 32]);
-        let _ = hub.try_register_enclave(&Bytes::from_slice(&env, &raw), &key);
+        let _ = hub.try_register_enclave(&Bytes::from_slice(&env, &raw), &key, &BytesN::from_array(&env, &[0u8; 1952]));
         let r = env.cost_estimate().resources();
         println!("COST register_enclave {name} (rejected at the allowlist): {} instructions", r.instructions);
     }
+}
+
+#[test]
+#[ignore]
+fn measure_hybrid_signature_in_wasm() {
+    let (env, hub) = setup();
+    let digest = [7u8; 32];
+    let ed = SigningKey::from_bytes(&[1u8; 32]);
+    let pq = PqSigningKey::<MlDsa65>::from_seed(&[2u8; 32].into());
+    let pk = pq.expanded_key().verifying_key().encode();
+    let pq_sig = pq.expanded_key().sign_deterministic(&digest, PQ_CONTEXT).unwrap().encode();
+    let args = (
+        BytesN::from_array(&env, &digest),
+        BytesN::from_array(&env, &ed.verifying_key().to_bytes()),
+        BytesN::from_array(&env, &ed.sign(&digest).to_bytes()),
+        BytesN::<1952>::from_array(&env, &<[u8; 1952]>::try_from(pk.as_slice()).unwrap()),
+        BytesN::<3309>::from_array(&env, &<[u8; 3309]>::try_from(pq_sig.as_slice()).unwrap()),
+    );
+    // ed25519 only, then hybrid: the difference is the ML-DSA-65 check
+    let none: Option<BytesN<3309>> = None;
+    let _ = hub.try_check_hybrid_signature(&args.0, &args.1, &args.2, &args.3, &none);
+    let missing = env.cost_estimate().resources().instructions;
+    assert!(hub.check_hybrid_signature(&args.0, &args.1, &args.2, &args.3, &Some(args.4.clone())));
+    let r = env.cost_estimate().resources();
+    println!("COST check_hybrid_signature (ed25519 + ML-DSA-65, whole call): {} instructions, {} memory bytes", r.instructions, r.mem_bytes);
+    println!("COST same call rejected before verifying (no PQ signature): {missing} instructions");
 }
