@@ -1,6 +1,6 @@
 import { Link, useParams } from "react-router-dom";
 import { Empty, ErrorState, Ext, Fresh, Loading, Tray } from "../components/Ui";
-import { NET, RUNS, accountUrl, contractUrl, readHub, txUrl } from "../lib/net";
+import { NET, RUNS, accountUrl, contractUrl, deployment, readHub, txUrl } from "../lib/net";
 import { useAsync } from "../lib/useAsync";
 import { short, utc, xlm, tokenName, usd14 } from "../lib/format";
 import { AttestationView } from "./AttestationView";
@@ -50,7 +50,8 @@ export function SessionDetail() {
   const { id = "0" } = useParams();
   const q = useAsync(async () => (await readHub()).getSession(BigInt(id)), [id]);
   const re = new RegExp(`#${id}(?![0-9])|session #${id}(?![0-9])`);
-  const txs = RUNS.filter((r) => re.test(r.label)).slice().reverse();
+  // session ids restart per SessionHub deployment: only runs against the current hub
+  const txs = RUNS.filter((r) => r.at >= deployment.deployedAt && re.test(r.label)).slice().reverse();
   const s = q.data;
   return (
     <main className="wrap">
