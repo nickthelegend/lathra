@@ -1,0 +1,20 @@
+{
+  "network": "testnet",
+  "rpc": "https://soroban-testnet.stellar.org",
+  "passphrase": "Test SDF Network ; September 2015",
+  "deployedAt": "2026-12-17T11:39:46.749Z",
+  "admin": "GBHP5KSF7KDCGHX7MPMXQ5XFLN7AMMGACVLD4HXTVTGECO34N5HLZXRS",
+  "nativeToken": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+  "beacon": {
+    "contract": "CDZBPWVZRELKP7FWRLJAD7G7XQXWTVUVPYEFRIFI4RSJWWXUSOOU3ZD7",
+    "wasmHash": "33dabd73af7e3d58d9fea2338532d359c77609e4f941f028d95f405f2a05a4c2",
+    "uploadTx": "9c178dcf72e4888dac2e6f24dab9cada28134d34ddd389f62ea51b8b3310b978",
+    "deployTx": "07bba4fe38fbfbf12a3ea582c82d5d76d67136d54a9358b14ba3b2da19a8f2dd"
+  },
+  "sessionHub": {
+    "contract": "CBK7S5M6GR3HXPLIQNEQSUDLYARDIVUIEWRTTEUQVKWNM2FY4SIHPG6L",
+    "wasmHash": "466a25561fe5abcb17ec255d5e1a48eca9aee0db007b3b437227e66ad9508ee3",
+    "uploadTx": "454985600b6af27aabce7b4378d8e7801960cc3036ca882834d8311b423b5953",
+    "deployTx": "d8830f722e8660d9e7a5c9e032babff0ea736fcbbd46b153c738251d7ec46f36"
+  }
+}
