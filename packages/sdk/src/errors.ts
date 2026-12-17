@@ -1,0 +1,76 @@
+/** SessionHub and Beacon contract error codes, mirrored from the Rust enums. */
+export const HUB_ERRORS: Record<number, string> = {
+  1: "QuoteTooLarge",
+  2: "QuoteTruncated",
+  3: "QuoteUnsupportedVersion",
+  4: "QuoteUnsupportedKeyType",
+  5: "QuoteNotTdx",
+  6: "QuoteUnknownQeVendor",
+  7: "QuoteUnsupportedBody",
+  8: "QuoteUnsupportedCertData",
+  9: "PckChainMalformed",
+  10: "QeReportDataMismatch",
+  11: "PckRootNotIntel",
+  12: "PckIssuerMismatch",
+  13: "PckIntermediateNotIntelCa",
+  14: "PckLeafNotPck",
+  15: "PckCertificateExpired",
+  16: "QeIdentityMismatch",
+  17: "TdDebugMode",
+  18: "MeasurementNotAllowed",
+  19: "ReportDataMismatch",
+  20: "QuoteAlreadyUsed",
+  21: "UnknownEnclave",
+  22: "EnclaveRevoked",
+  23: "EnclaveExpired",
+  24: "InvalidPlayers",
+  25: "InvalidStake",
+  26: "InvalidTimeout",
+  27: "BeaconRoundNotInFuture",
+  28: "UnknownSession",
+  29: "NotAPlayer",
+  30: "AlreadyDeposited",
+  31: "SessionNotOpen",
+  32: "NotFunded",
+  33: "DeadlinePassed",
+  34: "BadNonce",
+  35: "BadPayouts",
+  36: "BeaconRoundNotVerified",
+  37: "TimeoutNotReached",
+  38: "SessionTimedOut",
+};
+
+export const BEACON_ERRORS: Record<number, string> = {
+  1: "InvalidSignature",
+  2: "SignatureNotInSubgroup",
+  3: "InvalidRound",
+  4: "RoundNotInFuture",
+  5: "RoundTooFarAhead",
+  6: "UnknownCommitment",
+  7: "AlreadyRevealed",
+  8: "RoundNotPublished",
+};
+
+/** A contract call that the chain (or its simulation) refused. */
+export class LathraError extends Error {
+  constructor(
+    public readonly code: string,
+    message: string,
+  ) {
+    super(message);
+    this.name = "LathraError";
+  }
+}
+
+/** Turns an RPC / simulation error into a LathraError with the contract's error name. */
+export function explain(e: unknown, table: Record<number, string>): LathraError {
+  const text = e instanceof Error ? e.message : typeof e === "string" ? e : JSON.stringify(e);
+  const m = /Error\(Contract, #(\d+)\)/.exec(text);
+  if (m) {
+    const name = table[Number(m[1])] ?? `ContractError${m[1]}`;
+    return new LathraError(name, `${name} (contract error #${m[1]})`);
+  }
+  if (/secp256r1|ecdsa/i.test(text)) return new LathraError("SignatureInvalid", "a P-256 signature in the quote did not verify");
+  if (/ed25519/i.test(text)) return new LathraError("SignatureInvalid", "the enclave signature did not verify");
+  return new LathraError("Rpc", text.split("\n")[0].slice(0, 400));
+}
