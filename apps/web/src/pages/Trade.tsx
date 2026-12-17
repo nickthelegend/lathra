@@ -24,6 +24,7 @@ import {
   type Side,
 } from "@lathra/sdk";
 import { Empty, ErrorState, Ext, Loading, SetupRequired, Tray } from "../components/Ui";
+import { Art } from "../components/Art";
 import { NET, SEQUENCER_URL, accountUrl, contractUrl, txUrl } from "../lib/net";
 import { useAsync } from "../lib/useAsync";
 import { ago, short, utc } from "../lib/format";
@@ -489,7 +490,7 @@ export function Trade() {
         </section>
 
         <aside className="tray ticket-tray">
-          <div className="tray-head"><h3>Order</h3><span className="end chip plain">sealed to enclave</span></div>
+          <div className="tray-head"><Art name="order-ticket" alt="Sealed order ticket" size={36} float={false} /><h3>Order</h3><span className="end chip plain">sealed to enclave</span></div>
           <div className="well">
             <Ticket markMicro={markMicro} enabled={!blocked} blocked={blocked} onSubmit={live.submit} sent={live.sent} />
           </div>

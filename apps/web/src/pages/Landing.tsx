@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { ArtSlot } from "../components/Art";
+import { Art } from "../components/Art";
 import { Ext, Tray } from "../components/Ui";
 import { NET, RUNS, readBeacon, readHub, txUrl } from "../lib/net";
 import { useAsync } from "../lib/useAsync";
@@ -44,22 +44,34 @@ function LiveStrip() {
 export function Landing() {
   return (
     <main>
-      <section className="hero wrap">
-        <ArtSlot name="enclave-chip" label="An attested enclave chip" className="hero-art" />
-        <span className="kicker">Stellar testnet · Protocol 30</span>
-        <h1>
-          Post-quantum private sessions for <em>Stellar</em>.
-        </h1>
-        <p className="lede">
-          Traders deposit USDC once on Soroban. Their perps orders are sealed to an Intel TDX enclave and matched there,
-          unseen. The contract itself checks the enclave's attestation, its ed25519 and ML-DSA-65 signatures, and the
-          oracle price, then settles everyone in one transaction.
-        </p>
-        <div className="ctas">
-          <Link className="btn primary" to="/trade">Trade XLM-PERP privately</Link>
-          <Link className="btn" to="/docs">Start building</Link>
+      <section className="hero">
+        <div className="hero-media">
+          <img
+            src="/art/hero.webp"
+            width={1536}
+            height={1024}
+            alt="A black-glass enclave chip with a glowing pink core: scrambled light enters one side and leaves the other as straight beams"
+            fetchPriority="high"
+            decoding="async"
+          />
         </div>
-        <LiveStrip />
+        <div className="wrap hero-in">
+          <div className="hero-copy">
+            <span className="kicker">Stellar testnet · Protocol 30</span>
+            <h1>
+              Post-quantum private sessions for <em>Stellar</em>.
+            </h1>
+            <p className="lede">
+              Traders deposit USDC once on Soroban. Their perps orders are sealed to an Intel TDX enclave and matched there,
+              unseen. The contract itself checks the enclave's attestation, its ed25519 and ML-DSA-65 signatures, and the
+              oracle price, then settles everyone in one transaction.
+            </p>
+            <div className="ctas">
+              <Link className="btn primary" to="/trade">Trade XLM-PERP privately</Link>
+              <Link className="btn" to="/docs">Start building</Link>
+            </div>
+          </div>
+          <LiveStrip />
         {QUOTE_TX?.tx && (
           <p className="dim" style={{ fontSize: 13.5, marginTop: 14 }}>
             5.1% = 20,412,952 of 400,000,000 instructions, measured on testnet in{" "}
@@ -67,6 +79,7 @@ export function Landing() {
             (Intel's sample quote, not ours).
           </p>
         )}
+        </div>
       </section>
 
       <section className="section">
@@ -77,7 +90,7 @@ export function Landing() {
           </div>
           <div className="rails">
             <Tray title="TEE sessions" count="live" className="rail">
-              <ArtSlot name="enclave-chip" label="Enclave chip" />
+              <Art name="enclave-chip" alt="Pink-chrome enclave chip" />
               <p>
                 <b>register_enclave</b> parses a TDX DCAP quote and verifies, on chain, the quote signature, the QE report,
                 the PCK chain up to the pinned Intel SGX Root CA, the measurement allowlist, and that report_data binds
@@ -90,7 +103,7 @@ export function Landing() {
               </div>
             </Tray>
             <Tray title="Post-quantum signatures" count="live" className="rail">
-              <ArtSlot name="pq-seal" label="Post-quantum seal" />
+              <Art name="pq-seal" alt="Pink-chrome post-quantum seal with a lattice face" />
               <p>
                 Every settlement and checkpoint carries an ed25519 <b>and</b> an ML-DSA-65 (FIPS 204) signature over the
                 same digest. SessionHub verifies both with Protocol 30's <b>ml_dsa_65_verify</b>; a forger has to break both.
@@ -102,7 +115,7 @@ export function Landing() {
               </div>
             </Tray>
             <Tray title="Beacon randomness" count="live" className="rail">
-              <ArtSlot name="beacon-orb" label="Beacon orb" />
+              <Art name="beacon-orb" alt="Chrome beacon orb with pink rings" />
               <p>
                 drand quicknet rounds are checked with a BLS12-381 pairing inside the beacon contract. Each batch is
                 filled in an order fixed by a verified round, so nobody (the sequencer included) picks who fills first.
@@ -114,7 +127,7 @@ export function Landing() {
               </div>
             </Tray>
             <Tray title="FHE rail" count="experimental" className="rail">
-              <ArtSlot name="order-ticket" label="Encrypted order ticket" />
+              <Art name="fhe" alt="Glass cube holding a pink lattice: encrypted state" />
               <p>
                 Inside the enclave every position, cost basis and margin is a tfhe-rs FheInt64 ciphertext. Fills, funding,
                 margin and liquidation checks run homomorphically; only yes/no answers are decrypted. The contract cannot
@@ -133,6 +146,7 @@ export function Landing() {
       <section className="section">
         <div className="wrap">
           <div className="section-head">
+            <Art name="order-ticket" alt="Sealed order ticket in pink chrome" size={72} />
             <h2>One deposit. Sealed orders. One settle.</h2>
             <p>Only the first and last steps touch the chain. Orders, fills and positions never leave the enclave in the clear.</p>
           </div>
@@ -168,6 +182,7 @@ export function Landing() {
       <section className="section">
         <div className="wrap">
           <div className="section-head">
+            <Art name="attest" alt="Shield with a check: verified on chain" size={72} />
             <h2>What runs today, and what does not yet.</h2>
             <p>Every row links to a testnet transaction you can check yourself.</p>
           </div>
@@ -223,6 +238,7 @@ export function Landing() {
       <section className="section">
         <div className="wrap">
           <div className="cta-band">
+            <Art name="perps" alt="Pink candles behind a privacy veil" size={120} className="cta-art" />
             <h2>Build a private session on Stellar.</h2>
             <p>
               One SDK for the hub, the beacon, hybrid signatures, the oracle and sealed orders. The private XLM-PERP market

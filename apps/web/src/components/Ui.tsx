@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Art } from "./Art";
 
 export function Tray(props: {
   title: ReactNode;
@@ -58,6 +59,7 @@ export function ErrorState({ error, retry }: { error: Error; retry?: () => void 
 export function Empty({ title, children }: { title: string; children?: ReactNode }) {
   return (
     <div className="state empty">
+      <Art name="empty" alt="Idle enclave chip" size={56} float={false} />
       <span className="tag">Empty</span>
       <h4>{title}</h4>
       {children && <p>{children}</p>}
