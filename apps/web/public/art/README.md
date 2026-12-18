@@ -31,4 +31,8 @@ PROMPTS.md. Pngquant-compressed. Shown by `src/components/Art.tsx`; `manifest.js
 | `ui/orbit-rings.webp` | 640 x 640 | three bead rings, top-down | beacon orbit (landing, explorer) |
 | `ui/divider-trace.webp` | 1536 wide | circuit trace strip | landing section divider |
 
+## More art (Dec 18, `more/`)
+
+22 more 512 x 512 WebP cutouts in the same style, shown by `More` in `src/components/Art.tsx`: page-head objects (explorer, session open/refunded, attestation), the verify box and its rejected result, the error state, the 404 lantern, per-case empty states (sessions, beacon, position, fills/orders, batches, oracle history), the wallet and open-market trays, the "What the network sees" tab, and one spot per docs page. Full list, placements, alt text and prompts: `docs/ART.md`.
+
 `kit/` holds compressed copies of the approved 2D kit (pattern, bg-fade, x-banner, icons, lantern sticker, two avatars). The avatars are illustrations, never traders. Prompts: `PROMPTS.md`.

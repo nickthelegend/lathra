@@ -5,6 +5,7 @@ import { useAsync } from "../lib/useAsync";
 import { short, utc, xlm, tokenName, usd14 } from "../lib/format";
 import { AttestationView } from "./AttestationView";
 import { Reveal as RowIn } from "../motion/kit";
+import { More } from "../components/Art";
 
 function Back() {
   return <Link className="back" to="/explorer">← Explorer</Link>;
@@ -27,6 +28,7 @@ export function AttestationDetail() {
           <h1>Attestation</h1>
           <p className="mono" style={{ overflowWrap: "anywhere" }}>{hash}</p>
         </div>
+        <More name="attestation-head" size={120} className="head-art" eager />
       </div>
       <Tray
         title="Report"
@@ -62,6 +64,9 @@ export function SessionDetail() {
           <h1>Session #{id}</h1>
           {s && <p>{s.players.length} {s.oracle ? "traders" : "players"} · {xlm(s.stake)} {tokenName(s.token, NET)} each{s.oracle ? ` · ${s.oracle.asset}/USD oracle` : ""} · drand round {String(s.beaconRound)}</p>}
         </div>
+        {s && (s.status === "settled"
+          ? <img className="art float head-art" src="/art/ui/step-settle.webp" width={120} height={120} alt="Two halves of a seal pressed together: settled" decoding="async" />
+          : <More name={s.status === "refunded" ? "session-refund" : "session-open"} size={120} className="head-art" eager />)}
         {s && (
           <div className="stamp" style={{ textTransform: "none" }}>
             {s.status === "settled" ? <span className="chip ok">settled</span> : s.status === "refunded" ? <span className="chip plain">refunded</span> : <span className="chip hot">open</span>}
@@ -94,7 +99,7 @@ export function SessionDetail() {
           )}
         </Tray>
         <Tray title="Transactions" count={txs.length} flush foot={<span>Recorded by this repo's tests and scripts</span>}>
-          {txs.length === 0 ? <Empty title="No recorded transactions for this session">Sessions opened by others still appear above; their txs are on stellar.expert.</Empty> : (
+          {txs.length === 0 ? <Empty title="No recorded transactions for this session" art="empty-sessions">Sessions opened by others still appear above; their txs are on stellar.expert.</Empty> : (
             <div className="table-scroll">
               <table className="t">
                 <thead><tr><th>When (UTC)</th><th>What</th><th>Transaction</th></tr></thead>

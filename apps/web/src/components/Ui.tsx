@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
-import { Art } from "./Art";
+import { Art, More, type MoreName } from "./Art";
 import { Btn } from "../motion/kit";
 
 export function Tray(props: {
   title: ReactNode;
+  art?: ReactNode;
   count?: ReactNode;
   end?: ReactNode;
   foot?: ReactNode;
@@ -15,6 +16,7 @@ export function Tray(props: {
   return (
     <section className={`tray ${props.className ?? ""}`}>
       <div className="tray-head">
+        {props.art}
         <h3>{props.title}</h3>
         {props.count !== undefined && <span className="count">{props.count}</span>}
         {props.end && <div className="end">{props.end}</div>}
@@ -49,6 +51,7 @@ export function Loading({ rows = 3 }: { rows?: number }) {
 export function ErrorState({ error, retry }: { error: Error; retry?: () => void }) {
   return (
     <div className="state error" role="alert">
+      <More name="error-unplugged" size={56} float={false} />
       <span className="tag">Error</span>
       <h4>Could not read this from the chain</h4>
       <p className="mono" style={{ fontSize: 13 }}>{error.message}</p>
@@ -57,10 +60,10 @@ export function ErrorState({ error, retry }: { error: Error; retry?: () => void 
   );
 }
 
-export function Empty({ title, children }: { title: string; children?: ReactNode }) {
+export function Empty({ title, children, art }: { title: string; children?: ReactNode; art?: MoreName }) {
   return (
     <div className="state empty">
-      <Art name="empty" alt="Idle enclave chip" size={56} float={false} />
+      {art ? <More name={art} size={56} float={false} /> : <Art name="empty" alt="Idle enclave chip" size={56} float={false} />}
       <span className="tag">Empty</span>
       <h4>{title}</h4>
       {children && <p>{children}</p>}

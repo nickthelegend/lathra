@@ -6,6 +6,7 @@ import { NET, RUNS, contractUrl, readBeacon, readHub, txUrl } from "../lib/net";
 import { useAsync } from "../lib/useAsync";
 import { ago, bytesOf, short, utc, xlm, tokenName } from "../lib/format";
 import { AttestationView } from "./AttestationView";
+import { More } from "../components/Art";
 import { BeaconOrbit, Reveal, StatTicker } from "../components/Kit";
 import { deployment } from "../lib/net";
 import { AnimatePresence, Btn, motion, Reveal as RowIn, SPRING, useReducedMotion } from "../motion/kit";
@@ -62,7 +63,10 @@ function VerifyQuote() {
       footEnd={<span className="chip plain">simulation · no fee</span>}
     >
       <div className="verify">
-        <label className="label" htmlFor="quote">Paste a hex quote, or upload the binary</label>
+        <div className="verify-head">
+          <label className="label" htmlFor="quote">Paste a hex quote, or upload the binary</label>
+          <More name="quote-drop" size={72} />
+        </div>
         <textarea
           id="quote"
           spellCheck={false}
@@ -107,12 +111,13 @@ function VerifyQuote() {
           {res.ok ? (
             <AttestationView att={res.att} info={res.info} sample />
           ) : (
-            <div className="banner bad" role="alert">
+            <div className="banner bad has-art" role="alert">
               <div className="ico">✕</div>
               <div>
                 <h4>REJECTED{res.tampered ? " (as it should be: one MRTD bit was flipped)" : ""}</h4>
                 <p className="mono" style={{ fontSize: 13 }}>{res.error}</p>
               </div>
+              <More name="verify-rejected" size={64} float={false} className="banner-art" />
             </div>
           )}
         </motion.div>
@@ -220,7 +225,7 @@ function Sessions() {
       footEnd={<Fresh at={q.at} loading={q.loading} />}
     >
       {q.loading ? <Loading rows={4} /> : q.error ? <ErrorState error={q.error} retry={q.reload} /> : !q.data?.length ? (
-        <Empty title="No sessions yet" />
+        <Empty title="No sessions yet" art="empty-sessions" />
       ) : (
         <div className="table-scroll">
           <table className="t">
@@ -284,7 +289,7 @@ function Beacon() {
           </div>
         </div>
       ) : (
-        <Empty title="No round posted yet">Run <code>pnpm relayer</code> to post the latest round.</Empty>
+        <Empty title="No round posted yet" art="empty-beacon">Run <code>pnpm relayer</code> to post the latest round.</Empty>
       )}
     </Tray>
   );
@@ -377,6 +382,7 @@ export function Explorer() {
           <h1>Enclaves, sessions and rounds, <em>read live</em>.</h1>
           <p>Straight from the SessionHub and beacon contracts on Stellar testnet. Reads are simulations: no wallet, no fee.</p>
         </div>
+        <More name="explorer-head" size={120} className="head-art" eager />
         <Stamp />
       </div>
       <div className="stack">

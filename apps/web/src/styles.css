@@ -528,6 +528,18 @@ table.t { width: 100%; border-collapse: collapse; font-size: 14px; }
 /* docked phone actions */
 .dock { display: none; }
 
+/* ---------------------------------------------------------------- more art (Dec 18): page-head objects, verify, docs spots */
+.page-head .head-art { margin-left: auto; align-self: center; flex: none; filter: drop-shadow(0 14px 30px rgba(255, 45, 149, 0.22)); }
+.page-head .head-art + .stamp { margin-left: 0; }
+.verify-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.verify-head .art { margin: -14px 0 -6px; flex: none; }
+.banner.has-art > div:not(.ico) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.banner .banner-art { flex: none; align-self: center; margin: -6px 0; }
+.seen-head { display: flex; align-items: center; gap: 12px; }
+.seen-head p { margin: 0; }
+.docs-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
+.docs-top .docs-spot { flex: none; margin: -12px 0 6px; filter: drop-shadow(0 12px 26px rgba(255, 45, 149, 0.2)); }
+
 /* ---------------------------------------------------------------- reduced motion */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
@@ -628,4 +640,12 @@ table.t { width: 100%; border-collapse: collapse; font-size: 14px; }
   .dock-btn.short { background: linear-gradient(180deg, #ff6b6b, #e24848); color: #1f0404; }
   .docs-pager { grid-template-columns: minmax(0, 1fr); }
   .prose h1 { font-size: 34px; }
+}
+
+/* more art on phones */
+@media (max-width: 760px) {
+  .page-head .head-art { width: 72px; height: 72px; margin-left: 0; }
+  .verify-head .art { width: 56px; height: 56px; }
+  .banner .banner-art { display: none; }
+  .docs-top .docs-spot { width: 64px; height: 64px; }
 }

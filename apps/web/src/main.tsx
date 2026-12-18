@@ -8,6 +8,7 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter, Route, Routes, useLocation } from "react-router-dom";
 import { MotionRoot, RouteFade } from "./motion/kit";
 import { Footer, Nav } from "./components/Chrome";
+import { More } from "./components/Art";
 import { Landing } from "./pages/Landing";
 import { Explorer } from "./pages/Explorer";
 import { AttestationDetail, SessionDetail } from "./pages/Detail";
@@ -26,7 +27,7 @@ function NotFound() {
   return (
     <main className="wrap" style={{ padding: "96px 20px" }}>
       <div className="state empty center">
-        <img src="/art/kit/st-lantern.png" width={78} height={101} alt="A small pink lantern" />
+        <More name="lantern-404" size={128} eager />
         <span className="tag">404</span>
         <h4>Nothing behind this veil</h4>
         <p>That page does not exist.</p>

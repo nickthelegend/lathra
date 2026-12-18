@@ -36,5 +36,29 @@
     "kit/st-lantern.png",
     "kit/av-1.png",
     "kit/av-6.png"
+  ],
+  "more": [
+    "more/explorer-head.webp",
+    "more/session-open.webp",
+    "more/session-refund.webp",
+    "more/attestation-head.webp",
+    "more/quote-drop.webp",
+    "more/verify-rejected.webp",
+    "more/error-unplugged.webp",
+    "more/lantern-404.webp",
+    "more/empty-sessions.webp",
+    "more/empty-position.webp",
+    "more/empty-fills.webp",
+    "more/empty-batches.webp",
+    "more/empty-beacon.webp",
+    "more/oracle-prism.webp",
+    "more/wallet-card.webp",
+    "more/market-invite.webp",
+    "more/seen-veil.webp",
+    "more/doc-architecture.webp",
+    "more/doc-sdk.webp",
+    "more/doc-security.webp",
+    "more/doc-comparison.webp",
+    "more/doc-testing.webp"
   ]
 }

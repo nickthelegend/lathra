@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { BtnLink, Indicator } from "../motion/kit";
 import { Link, NavLink, Navigate, useParams } from "react-router-dom";
 import { marked } from "marked";
+import { More, type MoreName } from "../components/Art";
 import architecture from "../../../../docs/ARCHITECTURE.md?raw";
 import sdk from "../../../../docs/SDK.md?raw";
 import security from "../../../../docs/SECURITY.md?raw";
@@ -86,7 +87,10 @@ export function Docs() {
         </div>
       </nav>
       <div className="docs-main">
-        <div className="docs-crumb mono"><span>Docs</span> / <span>{p.group}</span></div>
+        <div className="docs-top">
+          <div className="docs-crumb mono"><span>Docs</span> / <span>{p.group}</span></div>
+          <More key={p.slug} name={`doc-${p.slug}` as MoreName} size={96} className="docs-spot" eager />
+        </div>
         <article className="prose" dangerouslySetInnerHTML={{ __html: doc.html }} />
         <nav className="docs-pager" aria-label="Previous and next page">
           {prev ? (

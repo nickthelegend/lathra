@@ -24,7 +24,7 @@ import {
   type Side,
 } from "@lathra/sdk";
 import { Empty, ErrorState, Ext, Loading, SetupRequired, Tray } from "../components/Ui";
-import { Art } from "../components/Art";
+import { Art, More } from "../components/Art";
 import { ActionDock, Segmented } from "../components/Kit";
 import { NET, SEQUENCER_URL, accountUrl, contractUrl, txUrl } from "../lib/net";
 import { useAsync } from "../lib/useAsync";
@@ -82,7 +82,7 @@ function useSequencer(): SeqState {
 function PriceChart({ points }: { points: PricePoint[] }) {
   const [hover, setHover] = useState<number | null>(null);
   const data = useMemo(() => [...points].reverse().map((p) => ({ t: Number(p.timestamp), v: priceToMicro(p.price, DECIMALS) })), [points]);
-  if (data.length < 2) return <Empty title="Not enough oracle history yet">Reflector keeps one record every 5 minutes.</Empty>;
+  if (data.length < 2) return <Empty title="Not enough oracle history yet" art="oracle-prism">Reflector keeps one record every 5 minutes.</Empty>;
   const W = 720, H = 260, P = 8;
   const lo = Math.min(...data.map((d) => d.v)), hi = Math.max(...data.map((d) => d.v));
   const pad = Math.max(1, (hi - lo) * 0.12);
@@ -213,7 +213,7 @@ function Wallet({ kp }: { kp: Keypair }) {
   }
   const b = bal.data;
   return (
-    <Tray title="Your testnet wallet" end={<span className="chip plain">burner, this browser</span>}>
+    <Tray title="Your testnet wallet" art={<More name="wallet-card" size={32} float={false} alt="" />} end={<span className="chip plain">burner, this browser</span>}>
       <dl className="kv tight">
         <div className="kv-row"><dt>Address</dt><dd><a className="mono" href={accountUrl(NET, kp.publicKey())} target="_blank" rel="noreferrer">{short(kp.publicKey(), 8, 6)}</a></dd></div>
         <div className="kv-row"><dt>XLM</dt><dd className="mono">{bal.loading ? "…" : b ? Number(b.xlm).toFixed(2) : "not funded"}</dd></div>
@@ -275,7 +275,7 @@ function OpenMarket({ kp }: { kp: Keypair }) {
     }
   }
   return (
-    <Tray title="Open a private market" foot={<span>Send the market link to the other trader; they deposit from their own browser.</span>}>
+    <Tray title="Open a private market" art={<More name="market-invite" size={32} float={false} alt="" />} foot={<span>Send the market link to the other trader; they deposit from their own browser.</span>}>
       <div className="form">
         <label className="field"><span className="label">Other trader's address (their burner)</span>
           <input className="mono" value={other} onChange={(e) => setOther(e.target.value)} placeholder="G…" /></label>
@@ -394,7 +394,7 @@ function useMarket(kp: Keypair, marketId: string | undefined, orderKey: string |
 }
 
 function Tape({ batches }: { batches: BatchRecord[] }) {
-  if (!batches.length) return <Empty title="No batches yet">Each batch publishes the oracle price it used, the drand round that ordered it, and its clearing price. Never sizes or sides.</Empty>;
+  if (!batches.length) return <Empty title="No batches yet" art="empty-batches">Each batch publishes the oracle price it used, the drand round that ordered it, and its clearing price. Never sizes or sides.</Empty>;
   return (
     <div className="table-scroll">
       <table>
@@ -424,7 +424,7 @@ function Position({ a, mark }: { a: AccountMsg | null; mark: number | null }) {
       <div className="table-scroll">
         <table className="t empty-table">
           <thead><tr><th>Market</th><th>Size</th><th>Entry</th><th>Mark</th><th>Equity</th><th>Unrealized PnL</th><th>Cash</th></tr></thead>
-          <tbody><tr><td colSpan={7}><Empty title="No open position">Your position, margin and PnL appear here, decrypted by the enclave for you alone.</Empty></td></tr></tbody>
+          <tbody><tr><td colSpan={7}><Empty title="No open position" art="empty-position">Your position, margin and PnL appear here, decrypted by the enclave for you alone.</Empty></td></tr></tbody>
         </table>
       </div>
     );
@@ -444,7 +444,7 @@ function Position({ a, mark }: { a: AccountMsg | null; mark: number | null }) {
 
 function Events({ events }: { events: PrivateEvent[] }) {
   const rowIn = itemIn(useReducedMotion());
-  if (!events.length) return <Empty title="No fills yet">Fills, rejections and liquidations are sent to you alone.</Empty>;
+  if (!events.length) return <Empty title="No fills yet" art="empty-fills">Fills, rejections and liquidations are sent to you alone.</Empty>;
   return (
     <ul className="history">
       <AnimatePresence initial={false}>
@@ -465,7 +465,10 @@ function Events({ events }: { events: PrivateEvent[] }) {
 function Seen() {
   return (
     <div className="prose small">
-      <p>What leaves your browser when you trade, and who can read it:</p>
+      <div className="seen-head">
+        <More name="seen-veil" size={64} />
+        <p>What leaves your browser when you trade, and who can read it:</p>
+      </div>
       <ul>
         <li><b>The order</b> (side, size, limit, leverage) is sealed in the browser to the enclave's X25519 order key: X25519 + HKDF-SHA256 + ChaCha20-Poly1305, bound to this market and your address. The network, the host and the cloud see only <code>{"{eph, nonce, ct}"}</code>.</li>
         <li><b>The order key</b> is committed in the TDX quote's report_data[32..64]; the ed25519 and ML-DSA-65 settlement keys in report_data[0..32], checked by SessionHub on chain.</li>
@@ -594,7 +597,7 @@ export function Trade() {
             <ul className="history"><AnimatePresence initial={false}>{live.account.openOrders.map((o) => (
               <motion.li layout="position" key={o.id} className="mono" {...rowIn}>#{o.id} {o.order.side} {o.remaining}/{o.order.size} XLM {o.order.kind === "limit" ? `@ ${px(o.order.limit!)}` : "market"} {o.order.leverage}x <Btn className="btn small" onClick={() => live.cancel(o.id)}>Cancel</Btn></motion.li>
             ))}</AnimatePresence></ul>
-          ) : <Empty title="No open orders">Limit orders rest inside the enclave until they cross or you cancel them.</Empty>)}
+          ) : <Empty title="No open orders" art="empty-fills">Limit orders rest inside the enclave until they cross or you cancel them.</Empty>)}
           {tab === "fills" && <Events events={live.events} />}
           {tab === "tape" && <Tape batches={live.state?.batches ?? []} />}
           {tab === "seen" && <Seen />}

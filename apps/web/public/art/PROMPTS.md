@@ -88,3 +88,95 @@ top-down view of three thin concentric pink light rings with small glowing beads
 ## kit/*
 
 Not generated here: compressed copies of the approved 2D kit (`grokbot/assets-gen/kit/lathra/`): pattern tile, bg-fade, x-banner, icons (server, clock, link, lock, shield, chip), the lantern sticker and two avatars. The avatars are illustration only and are labelled as such where used.
+
+# More round (2026-12-18): `more/`
+
+Same shared style line as the component round, same pipeline (Codex `gpt-6.2-astra`, `assets-codex.sh`), 512 px WebP. Placements and alt text: `docs/ART.md`.
+
+## more/explorer-head.webp
+
+transparent 1024x1024 PNG cutout: a mirror-chrome magnifying loupe hovering at an angle over a small fanned stack of three thin black-glass ledger tiles, each tile edge lit hot pink, the lens showing a brighter pink glow through it
+
+## more/session-open.webp
+
+transparent 1024x1024 PNG cutout: a round black-glass session medallion with a raised chrome rim, two small chrome pins set opposite each other on its face and a hot-pink timer ring glowing around its edge, partly lit as if counting down
+
+## more/session-refund.webp
+
+transparent 1024x1024 PNG cutout: a single plain unmarked chrome coin with a pink rim rising back out of the glowing slot of a compact black-glass vault box, a curved ribbon of pink light arcing upward and back, a refund
+
+## more/attestation-head.webp
+
+transparent 1024x1024 PNG cutout: an upright black-glass certificate plate in a rounded chrome frame, a raised circular chrome emblem with concentric bevels in its lower half and a short hot-pink light ribbon hanging from the emblem, the plate face blank and unprinted
+
+## more/quote-drop.webp
+
+transparent 1024x1024 PNG cutout: a low black-glass reader slab with a chrome-lipped slot on top and a thin smoked-glass card half inserted into the slot, pink light glowing from inside the slot around the card, the card blank
+
+## more/verify-rejected.webp
+
+transparent 1024x1024 PNG cutout: a thin smoked-glass card in a chrome frame split by one clean diagonal crack, the two halves slightly offset, a hot-pink glow leaking from the fracture line, a rejected credential
+
+## more/error-unplugged.webp
+
+transparent 1024x1024 PNG cutout: a short braided chrome cable whose plug has come out of a small black-glass port block, the plug hovering a little away from the dark socket, two tiny pink sparks between them, the port light dim
+
+## more/lantern-404.webp
+
+transparent 1024x1024 PNG cutout: a small chrome-and-black-glass lantern with a domed hood and a smoked-glass veil draped over one side, its inside dark and unlit, only a faint pink rim glow on the hood edge, lost and empty
+
+## more/empty-sessions.webp
+
+transparent 1024x1024 PNG cutout: a shallow empty black-glass tray with two vacant round coin recesses lined in chrome, one faint pink standby light at the tray edge, nothing inside, waiting for a session
+
+## more/empty-position.webp
+
+transparent 1024x1024 PNG cutout: a compact black-glass seesaw balance seen from about 35 degrees above, a chunky rounded chrome beam resting perfectly level on a solid wedge-shaped black-glass pivot, two small empty round chrome pans at its ends, a thin pink light line along the beam; the object is sturdy and fills most of the square
+
+## more/empty-fills.webp
+
+transparent 1024x1024 PNG cutout: an empty open black-glass inbox tray with a polished chrome lip and a faint pink glow along its inner floor seam, nothing in it
+
+## more/empty-batches.webp
+
+transparent 1024x1024 PNG cutout: a mirror-chrome gavel lying at rest beside a round black-glass sound block whose rim glows faint pink, not striking, a clearing waiting to happen
+
+## more/empty-beacon.webp
+
+transparent 1024x1024 PNG cutout: a small round chrome radio dish on a rounded black-glass pedestal, the dish tilted up toward the sky and dark, its feed horn tipped with a tiny unlit glass bulb showing only a faint pink standby glow, no signal rings
+
+## more/oracle-prism.webp
+
+transparent 1024x1024 PNG cutout: a faceted triangular chrome-and-smoked-glass prism, a single thin hot-pink beam enters one face and leaves the other as one precise straight line, a price feed refracted
+
+## more/wallet-card.webp
+
+transparent 1024x1024 PNG cutout: a slim black-glass wallet card with rounded corners and a small chrome clasp, a soft hot-pink edge glow like a gentle flame along one edge, a disposable burner wallet, face blank
+
+## more/market-invite.webp
+
+transparent 1024x1024 PNG cutout: two slim smoked-glass tickets with chrome edges floating side by side, joined by a short glowing hot-pink chain of light links between them, an invitation to a private two-person market, tickets blank
+
+## more/seen-veil.webp
+
+transparent 1024x1024 PNG cutout: an upright black-glass pane in a chrome stand, its left half perfectly clear and its right half frosted, behind the frosted half a soft blur of pink light that cannot be read, what an outsider can and cannot see
+
+## more/doc-architecture.webp
+
+transparent 1024x1024 PNG cutout: three thin rounded black-glass slabs stacked in a loose tower with gaps between them, connected by short vertical pillars of hot-pink light, a small enclave chip glowing on the middle slab, a system layout
+
+## more/doc-sdk.webp
+
+transparent 1024x1024 PNG cutout: two interlocking rounded black-glass building modules, a chrome jack plug on one clicking into a pink-lit port on the other, a developer kit
+
+## more/doc-security.webp
+
+transparent 1024x1024 PNG cutout: a round mirror-chrome vault door set in a black-glass block, its locking bolts arranged in a ring and its centre wheel inlaid with a glowing pink diamond lattice, firmly shut
+
+## more/doc-comparison.webp
+
+transparent 1024x1024 PNG cutout: a black-glass balance scale with two shallow mirror-chrome pans hanging from a slender arm, a hot-pink glowing fulcrum, the pans holding two different small glass cubes, one clear and one pink, weighing alternatives
+
+## more/doc-testing.webp
+
+transparent 1024x1024 PNG cutout: a small black-glass rack holding three chrome-capped glass test vials, each vial filled to a different level with glowing hot-pink liquid, a lab test bench in miniature
