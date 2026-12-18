@@ -8,7 +8,7 @@ import { ago, bytesOf, short, utc, xlm, tokenName } from "../lib/format";
 import { AttestationView } from "./AttestationView";
 import { BeaconOrbit, Reveal, StatTicker } from "../components/Kit";
 import { deployment } from "../lib/net";
-import { AnimatePresence, Btn, motion, Reveal as RowIn, SPRING } from "../motion/kit";
+import { AnimatePresence, Btn, motion, Reveal as RowIn, SPRING, useReducedMotion } from "../motion/kit";
 
 function Stamp() {
   return (
@@ -23,6 +23,7 @@ type VerifyResult =
   | { ok: false; error: string; info?: TdxQuoteInfo; tampered: boolean };
 
 function VerifyQuote() {
+  const reduce = useReducedMotion();
   const [hex, setHex] = useState("");
   const [busy, setBusy] = useState(false);
   const [res, setRes] = useState<VerifyResult | null>(null);
@@ -98,7 +99,7 @@ function VerifyQuote() {
         <motion.div
           key={res.ok ? "ok" : res.tampered ? "tampered" : "bad"}
           style={{ marginTop: 18 }}
-          initial={{ opacity: 0, y: 8 }}
+          initial={{ opacity: 0, y: reduce ? 0 : 8 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, transition: { duration: 0.12 } }}
           transition={SPRING}

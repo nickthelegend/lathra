@@ -31,13 +31,13 @@ import { useAsync } from "../lib/useAsync";
 import { ago, short, utc } from "../lib/format";
 import { AnimatePresence, Btn, EASE, Indicator, SPRING, TapButton, motion, useGroupId, usePulse, useReducedMotion } from "../motion/kit";
 
-/** Rows that arrive (fills, open orders) slide in; rows that leave fade out. */
-const itemIn = {
-  initial: { opacity: 0, y: 6 },
+/** Rows that arrive (fills, open orders) slide in; rows that leave fade out. No offset under reduced motion. */
+const itemIn = (reduce: boolean | null) => ({
+  initial: { opacity: 0, y: reduce ? 0 : 6 },
   animate: { opacity: 1, y: 0 },
   exit: { opacity: 0, transition: { duration: 0.12 } },
   transition: { duration: 0.2, ease: EASE },
-} as const;
+});
 
 const seq = new SequencerClient(SEQUENCER_URL);
 const DECIMALS = 14;
@@ -443,12 +443,13 @@ function Position({ a, mark }: { a: AccountMsg | null; mark: number | null }) {
 }
 
 function Events({ events }: { events: PrivateEvent[] }) {
+  const rowIn = itemIn(useReducedMotion());
   if (!events.length) return <Empty title="No fills yet">Fills, rejections and liquidations are sent to you alone.</Empty>;
   return (
     <ul className="history">
       <AnimatePresence initial={false}>
       {events.map((e, i) => (
-        <motion.li layout="position" key={events.length - i} className="mono" {...itemIn}>
+        <motion.li layout="position" key={events.length - i} className="mono" {...rowIn}>
           {e.type === "fill" && `Batch #${e.batch}: ${e.side} ${e.size} XLM at ${px(e.price)} (order #${e.order})`}
           {e.type === "rejected" && `Batch #${e.batch}: order #${e.order} rejected: ${e.reason}`}
           {e.type === "expired" && `Batch #${e.batch}: market order #${e.order} expired with ${e.unfilled} XLM unfilled`}
@@ -525,6 +526,7 @@ export function Trade() {
   const me = live.state?.traders.indexOf(kp.publicKey()) ?? -1;
   const [tab, setTab] = useState<"position" | "orders" | "fills" | "tape" | "seen">("position");
   const tabGroup = useGroupId("acct-tab");
+  const rowIn = itemIn(useReducedMotion());
   const phasePulse = usePulse<HTMLSpanElement>(live.state?.phase);
   const [side, setSide] = useState<Side>("long");
   const ticketRef = useRef<HTMLElement>(null);
@@ -590,7 +592,7 @@ export function Trade() {
           {tab === "position" && <Position a={live.account} mark={markMicro} />}
           {tab === "orders" && (live.account?.openOrders.length ? (
             <ul className="history"><AnimatePresence initial={false}>{live.account.openOrders.map((o) => (
-              <motion.li layout="position" key={o.id} className="mono" {...itemIn}>#{o.id} {o.order.side} {o.remaining}/{o.order.size} XLM {o.order.kind === "limit" ? `@ ${px(o.order.limit!)}` : "market"} {o.order.leverage}x <Btn className="btn small" onClick={() => live.cancel(o.id)}>Cancel</Btn></motion.li>
+              <motion.li layout="position" key={o.id} className="mono" {...rowIn}>#{o.id} {o.order.side} {o.remaining}/{o.order.size} XLM {o.order.kind === "limit" ? `@ ${px(o.order.limit!)}` : "market"} {o.order.leverage}x <Btn className="btn small" onClick={() => live.cancel(o.id)}>Cancel</Btn></motion.li>
             ))}</AnimatePresence></ul>
           ) : <Empty title="No open orders">Limit orders rest inside the enclave until they cross or you cancel them.</Empty>)}
           {tab === "fills" && <Events events={live.events} />}
