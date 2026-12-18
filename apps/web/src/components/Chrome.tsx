@@ -1,31 +1,59 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, NavLink } from "react-router-dom";
 import { Mark } from "./Art";
 import { NET, contractUrl } from "../lib/net";
+import { Btn, BtnLink, Indicator, SPRING, motion, useReducedMotion } from "../motion/kit";
+
+const LINKS = [["/explorer", "Explorer"], ["/trade", "Trade"], ["/docs", "Docs"]] as const;
 
 export function Nav() {
   const [open, setOpen] = useState(false);
+  const menu = useRef<HTMLElement>(null);
+  const reduce = useReducedMotion();
+  // the phone menu springs open (it is a plain row on wider screens, so only animate when it opens)
+  useEffect(() => {
+    if (!open || reduce || !menu.current) return;
+    let stop = () => {};
+    void import("../motion/features").then(({ animate }) => {
+      if (!menu.current) return;
+      const c = animate(menu.current, { opacity: [0, 1], y: [-8, 0] }, SPRING);
+      stop = () => c.stop();
+    });
+    const el = menu.current;
+    return () => {
+      stop();
+      el.style.opacity = "";
+      el.style.transform = "";
+    };
+  }, [open, reduce]);
   return (
-    <header className={`nav${open ? " open" : ""}`}>
+    <motion.header className={`nav${open ? " open" : ""}`} layoutRoot>
       <div className="wrap nav-in">
         <Link to="/" className="brand" onClick={() => setOpen(false)}>
           <Mark /> lathra <small>TESTNET</small>
         </Link>
-        <nav className="nav-links" aria-label="Main" onClick={() => setOpen(false)}>
-          <NavLink to="/explorer">Explorer</NavLink>
-          <NavLink to="/trade">Trade</NavLink>
-          <NavLink to="/docs">Docs</NavLink>
+        <nav className="nav-links" aria-label="Main" onClick={() => setOpen(false)} ref={menu}>
+          {LINKS.map(([to, label]) => (
+            <NavLink key={to} to={to}>
+              {({ isActive }) => (
+                <>
+                  {isActive && <Indicator group="nav-active" />}
+                  {label}
+                </>
+              )}
+            </NavLink>
+          ))}
           <Link className="nav-only-menu" to="/docs/sdk">Start building</Link>
         </nav>
         <div className="nav-cta">
-          <Link className="pill small" to="/trade">Open terminal</Link>
-          <Link className="pill small primary" to="/docs/sdk">Start building</Link>
+          <BtnLink className="pill small" to="/trade">Open terminal</BtnLink>
+          <BtnLink className="pill small primary" to="/docs/sdk">Start building</BtnLink>
         </div>
-        <button className="btn small menu-btn" aria-expanded={open} aria-label="Menu" onClick={() => setOpen((o) => !o)}>
+        <Btn className="btn small menu-btn" aria-expanded={open} aria-label="Menu" onClick={() => setOpen((o) => !o)}>
           {open ? "Close" : "Menu"}
-        </button>
+        </Btn>
       </div>
-    </header>
+    </motion.header>
   );
 }
 

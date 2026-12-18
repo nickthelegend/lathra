@@ -29,6 +29,15 @@ import { ActionDock, Segmented } from "../components/Kit";
 import { NET, SEQUENCER_URL, accountUrl, contractUrl, txUrl } from "../lib/net";
 import { useAsync } from "../lib/useAsync";
 import { ago, short, utc } from "../lib/format";
+import { AnimatePresence, Btn, EASE, Indicator, SPRING, TapButton, motion, useGroupId, usePulse, useReducedMotion } from "../motion/kit";
+
+/** Rows that arrive (fills, open orders) slide in; rows that leave fade out. */
+const itemIn = {
+  initial: { opacity: 0, y: 6 },
+  animate: { opacity: 1, y: 0 },
+  exit: { opacity: 0, transition: { duration: 0.12 } },
+  transition: { duration: 0.2, ease: EASE },
+} as const;
 
 const seq = new SequencerClient(SEQUENCER_URL);
 const DECIMALS = 14;
@@ -124,6 +133,8 @@ function Ticket(props: { side: Side; setSide: (s: Side) => void; markMicro: numb
   const [size, setSize] = useState("250");
   const [limit, setLimit] = useState("");
   const [lev, setLev] = useState(5);
+  const levGroup = useGroupId("lev");
+  const reduce = useReducedMotion();
   const sz = Number(size);
   const limitMicro = Math.round(Number(limit) * 1e6);
   const ref = kind === "limit" && limitMicro > 0 ? limitMicro : props.markMicro;
@@ -153,7 +164,7 @@ function Ticket(props: { side: Side; setSide: (s: Side) => void; markMicro: numb
         <input id="lev" type="range" min={1} max={10} step={1} value={lev} onChange={(e) => setLev(Number(e.target.value))} aria-valuetext={`${lev}x`} />
         <div className="lev-chips" role="group" aria-label="Leverage presets">
           {[1, 2, 5, 10].map((l) => (
-            <button key={l} type="button" className={l === lev ? "on" : ""} aria-pressed={l === lev} onClick={() => setLev(l)}>{l}x</button>
+            <TapButton key={l} type="button" className={l === lev ? "on" : ""} aria-pressed={l === lev} onClick={() => setLev(l)}>{l === lev && <Indicator group={levGroup} />}{l}x</TapButton>
           ))}
         </div>
       </div>
@@ -162,15 +173,17 @@ function Ticket(props: { side: Side; setSide: (s: Side) => void; markMicro: numb
         <div className="kv-row"><dt>Initial margin</dt><dd className="mono">{notional ? `${usd(notional / lev)} USDC` : "—"}</dd></div>
         <div className="kv-row"><dt>Fill price</dt><dd className="mono">batch clearing</dd></div>
       </dl>
-      <button
+      <Btn
         className={`btn wide ${side === "long" ? "go-long" : "go-short"}`}
         disabled={!props.enabled || !valid}
         onClick={() => props.onSubmit({ side, kind, size: sz, leverage: lev, ...(kind === "limit" ? { limit: limitMicro } : {}) })}
       >
         Seal and send {side}
-      </button>
+      </Btn>
       {props.blocked && <p className="muted small">{props.blocked}</p>}
-      {props.sent && <p className="mono small sealed" aria-live="polite">{props.sent}</p>}
+      <AnimatePresence mode="wait" initial={false}>
+        {props.sent && <motion.p key={props.sent} className="mono small sealed" aria-live="polite" initial={{ opacity: 0, y: reduce ? 0 : 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={SPRING}>{props.sent}</motion.p>}
+      </AnimatePresence>
     </div>
   );
 }
@@ -208,12 +221,12 @@ function Wallet({ kp }: { kp: Keypair }) {
       </dl>
       {bal.error && <ErrorState error={bal.error} retry={() => setTick((t) => t + 1)} />}
       <div className="row-btns">
-        {!b && <button className="btn small" disabled={!!busy} onClick={() => run("fund", async () => { await friendbot(NET, kp.publicKey()); return { text: "Funded with 10,000 testnet XLM by friendbot." }; })}>{busy === "fund" ? "Funding…" : "Fund with friendbot"}</button>}
+        {!b && <Btn className="btn small" disabled={!!busy} onClick={() => run("fund", async () => { await friendbot(NET, kp.publicKey()); return { text: "Funded with 10,000 testnet XLM by friendbot." }; })}>{busy === "fund" ? "Funding…" : "Fund with friendbot"}</Btn>}
         {b && (
-          <button className="btn small" disabled={!!busy} onClick={() => run("usdc", async () => {
+          <Btn className="btn small" disabled={!!busy} onClick={() => run("usdc", async () => {
             const r = await buyTestUsdc(NET, kp, "50");
             return { text: `Swapped 50 XLM for USDC on the testnet DEX. Balance ${Number(r.received).toFixed(2)} USDC.`, tx: r.txHash };
-          })}>{busy === "usdc" ? "Swapping on the DEX…" : "Swap 50 XLM for test USDC"}</button>
+          })}>{busy === "usdc" ? "Swapping on the DEX…" : "Swap 50 XLM for test USDC"}</Btn>
         )}
       </div>
       {msg && (
@@ -269,7 +282,7 @@ function OpenMarket({ kp }: { kp: Keypair }) {
         <label className="field"><span className="label">Margin per trader</span>
           <span className="input-wrap"><input className="mono" inputMode="decimal" value={margin} onChange={(e) => setMargin(e.target.value)} /><span className="unit">USDC</span></span></label>
         <div className="row-btns">
-          <button className="btn primary" disabled={!!step || !other.trim().startsWith("G")} onClick={start}>Open session and deposit</button>
+          <Btn className="btn primary" disabled={!!step || !other.trim().startsWith("G")} onClick={start}>Open session and deposit</Btn>
           {step && <span className="muted small" role="status">{step}</span>}
         </div>
         {err && <p className="bad-text small mono" role="alert">{err}</p>}
@@ -323,20 +336,20 @@ function MarketActions({ kp, state, me }: { kp: Keypair; state: MarketState; me:
   return (
     <div className="row-btns" style={{ marginTop: 12 }}>
       {me >= 0 && state.phase === "awaiting-deposits" && state.sessionId && !state.deposited[me] && (
-        <button className="btn primary" disabled={!!busy} onClick={() => run("deposit", async (hub) => {
+        <Btn className="btn primary" disabled={!!busy} onClick={() => run("deposit", async (hub) => {
           const r = await hub.deposit(BigInt(state.sessionId!), kp.publicKey());
           return { text: "Margin deposited.", tx: r.txHash };
-        })}>{busy ? "Depositing…" : `Deposit ${(Number(state.stake) / 1e7).toFixed(2)} USDC margin`}</button>
+        })}>{busy ? "Depositing…" : `Deposit ${(Number(state.stake) / 1e7).toFixed(2)} USDC margin`}</Btn>
       )}
       {s && (
-        <button className="btn primary" disabled={!!busy} onClick={() => run("settle", async (hub) => {
+        <Btn className="btn primary" disabled={!!busy} onClick={() => run("settle", async (hub) => {
           const r = await hub.settle({
             id: BigInt(s.sessionId), payouts: s.payouts.map(BigInt), stateRoot: s.stateRoot, nonce: BigInt(s.nonce),
             deadline: BigInt(s.deadline), mark: { price: BigInt(s.mark.price), timestamp: BigInt(s.mark.timestamp) },
             signature: s.signature, pqSignature: s.pqSignature,
           });
           return { text: "Settled: SessionHub checked the TDX-attested ed25519 and ML-DSA-65 signatures and the Reflector price, then paid out.", tx: r.txHash };
-        })}>{busy ? "Settling…" : "Submit the signed settlement"}</button>
+        })}>{busy ? "Settling…" : "Submit the signed settlement"}</Btn>
       )}
       {msg && (
         <p className={`small ${msg.ok ? "muted" : "bad-text"}`} role={msg.ok ? "status" : "alert"}>
@@ -433,15 +446,17 @@ function Events({ events }: { events: PrivateEvent[] }) {
   if (!events.length) return <Empty title="No fills yet">Fills, rejections and liquidations are sent to you alone.</Empty>;
   return (
     <ul className="history">
+      <AnimatePresence initial={false}>
       {events.map((e, i) => (
-        <li key={i} className="mono">
+        <motion.li layout="position" key={events.length - i} className="mono" {...itemIn}>
           {e.type === "fill" && `Batch #${e.batch}: ${e.side} ${e.size} XLM at ${px(e.price)} (order #${e.order})`}
           {e.type === "rejected" && `Batch #${e.batch}: order #${e.order} rejected: ${e.reason}`}
           {e.type === "expired" && `Batch #${e.batch}: market order #${e.order} expired with ${e.unfilled} XLM unfilled`}
           {e.type === "liquidated" && `Batch #${e.batch}: LIQUIDATED ${Math.abs(e.size)} XLM at ${px(e.mark)}`}
           {e.type === "deleveraged" && `Batch #${e.batch}: auto-deleveraged ${Math.abs(e.size)} XLM at ${px(e.mark)}`}
-        </li>
+        </motion.li>
       ))}
+      </AnimatePresence>
     </ul>
   );
 }
@@ -509,6 +524,8 @@ export function Trade() {
   const live = useMarket(kp, ready ? marketId : undefined, ready ? st.s.orderKey : undefined);
   const me = live.state?.traders.indexOf(kp.publicKey()) ?? -1;
   const [tab, setTab] = useState<"position" | "orders" | "fills" | "tape" | "seen">("position");
+  const tabGroup = useGroupId("acct-tab");
+  const phasePulse = usePulse<HTMLSpanElement>(live.state?.phase);
   const [side, setSide] = useState<Side>("long");
   const ticketRef = useRef<HTMLElement>(null);
   const blocked =
@@ -566,15 +583,15 @@ export function Trade() {
       <section className="tray bottom-tabs">
         <div className="tray-head tabs" role="tablist" aria-label="Account">
           {([["position", "Positions"], ["orders", "Open orders"], ["fills", "Fills"], ["tape", "Batch tape"], ["seen", "What the network sees"]] as const).map(([k, l]) => (
-            <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>
+            <TapButton key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{tab === k && <Indicator group={tabGroup} />}{l}</TapButton>
           ))}
         </div>
         <div className="well">
           {tab === "position" && <Position a={live.account} mark={markMicro} />}
           {tab === "orders" && (live.account?.openOrders.length ? (
-            <ul className="history">{live.account.openOrders.map((o) => (
-              <li key={o.id} className="mono">#{o.id} {o.order.side} {o.remaining}/{o.order.size} XLM {o.order.kind === "limit" ? `@ ${px(o.order.limit!)}` : "market"} {o.order.leverage}x <button className="btn small" onClick={() => live.cancel(o.id)}>Cancel</button></li>
-            ))}</ul>
+            <ul className="history"><AnimatePresence initial={false}>{live.account.openOrders.map((o) => (
+              <motion.li layout="position" key={o.id} className="mono" {...itemIn}>#{o.id} {o.order.side} {o.remaining}/{o.order.size} XLM {o.order.kind === "limit" ? `@ ${px(o.order.limit!)}` : "market"} {o.order.leverage}x <Btn className="btn small" onClick={() => live.cancel(o.id)}>Cancel</Btn></motion.li>
+            ))}</AnimatePresence></ul>
           ) : <Empty title="No open orders">Limit orders rest inside the enclave until they cross or you cancel them.</Empty>)}
           {tab === "fills" && <Events events={live.events} />}
           {tab === "tape" && <Tape batches={live.state?.batches ?? []} />}
@@ -594,7 +611,7 @@ export function Trade() {
         )}
         {ready && !marketId && <OpenMarket kp={kp} />}
         {ready && marketId && (
-          <Tray title={`Market ${marketId}`} end={<span className="chip plain">{live.state?.phase ?? "connecting"}</span>}>
+          <Tray title={`Market ${marketId}`} end={<span ref={phasePulse} className="chip plain">{live.state?.phase ?? "connecting"}</span>}>
             {live.state ? (
               <dl className="kv tight">
                 <div className="kv-row"><dt>Session</dt><dd>{live.state.sessionId ? <Link className="mono" to={`/explorer/session/${live.state.sessionId}`}>#{live.state.sessionId}</Link> : "not opened"}</dd></div>
@@ -611,8 +628,8 @@ export function Trade() {
 
       <ActionDock label="Quick order">
         <div className="dock-mark"><span className="label">Mark</span><b className="mono">{markMicro ? px(markMicro) : "…"}</b></div>
-        <button className="dock-btn long" onClick={() => toTicket("long")}>Long</button>
-        <button className="dock-btn short" onClick={() => toTicket("short")}>Short</button>
+        <TapButton className="dock-btn long" onClick={() => toTicket("long")}>Long</TapButton>
+        <TapButton className="dock-btn short" onClick={() => toTicket("short")}>Short</TapButton>
       </ActionDock>
     </main>
   );

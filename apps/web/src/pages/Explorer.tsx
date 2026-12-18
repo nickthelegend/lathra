@@ -8,6 +8,7 @@ import { ago, bytesOf, short, utc, xlm, tokenName } from "../lib/format";
 import { AttestationView } from "./AttestationView";
 import { BeaconOrbit, Reveal, StatTicker } from "../components/Kit";
 import { deployment } from "../lib/net";
+import { AnimatePresence, Btn, motion, Reveal as RowIn, SPRING } from "../motion/kit";
 
 function Stamp() {
   return (
@@ -70,12 +71,12 @@ function VerifyQuote() {
           style={{ marginTop: 8 }}
         />
         <div className="row">
-          <button className="btn primary" disabled={busy || !hex.trim()} onClick={() => {
+          <Btn className="btn primary" disabled={busy || !hex.trim()} onClick={() => {
             try { run(bytesOf(hex)); } catch (e) { setRes({ ok: false, error: (e as Error).message, tampered: false }); }
           }}>
             {busy ? "Verifying on chain…" : "Verify"}
-          </button>
-          <button className="btn" disabled={busy} onClick={() => file.current?.click()}>Upload file</button>
+          </Btn>
+          <Btn className="btn" disabled={busy} onClick={() => file.current?.click()}>Upload file</Btn>
           <input ref={file} type="file" hidden onChange={async (e) => {
             const f = e.target.files?.[0];
             if (!f) return;
@@ -84,16 +85,24 @@ function VerifyQuote() {
             run(b);
           }} />
           <span className="dim" style={{ fontSize: 14 }}>or</span>
-          <button className="btn small" disabled={busy} onClick={() => sample(false)}>Intel sample quote</button>
-          <button className="btn small" disabled={busy} onClick={() => sample(true)}>Sample with one bit flipped</button>
+          <Btn className="btn small" disabled={busy} onClick={() => sample(false)}>Intel sample quote</Btn>
+          <Btn className="btn small" disabled={busy} onClick={() => sample(true)}>Sample with one bit flipped</Btn>
         </div>
         <p className="dim" style={{ fontSize: 13, margin: "12px 0 0" }}>
           The sample is an Intel-signed TDX v4 quote from Phala's dcap-qvl test vectors (MIT). It is someone else's machine,
           not Lathra's enclave. The contract runs the same checks a registration does, minus the allowlist.
         </p>
       </div>
+      <AnimatePresence mode="wait" initial={false}>
       {res && (
-        <div style={{ marginTop: 18 }}>
+        <motion.div
+          key={res.ok ? "ok" : res.tampered ? "tampered" : "bad"}
+          style={{ marginTop: 18 }}
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, transition: { duration: 0.12 } }}
+          transition={SPRING}
+        >
           {res.ok ? (
             <AttestationView att={res.att} info={res.info} sample />
           ) : (
@@ -105,8 +114,9 @@ function VerifyQuote() {
               </div>
             </div>
           )}
-        </div>
+        </motion.div>
       )}
+      </AnimatePresence>
     </Tray>
   );
 }
@@ -136,15 +146,15 @@ function Attestations() {
               <tr><th>Quote hash</th><th>TDX</th><th>FMSPC</th><th>Measurement</th><th>Allowlisted</th><th>Verified</th></tr>
             </thead>
             <tbody>
-              {q.data.map(({ a, allowed }) => (
-                <tr key={a.quoteHash} className="link" onClick={() => nav(`/explorer/attestation/${a.quoteHash}`)}>
+              {q.data.map(({ a, allowed }, ri) => (
+                <RowIn as="tr" i={ri} key={a.quoteHash} className="link" onClick={() => nav(`/explorer/attestation/${a.quoteHash}`)}>
                   <td className="mono"><Link to={`/explorer/attestation/${a.quoteHash}`}>{short(a.quoteHash, 10, 6)}</Link></td>
                   <td className="mono">v{a.version}</td>
                   <td className="mono">{a.fmspc}</td>
                   <td className="mono">{short(a.measurement, 8, 4)}</td>
                   <td>{allowed.allowed ? <span className="chip ok">yes</span> : <span className="chip plain">no</span>}</td>
                   <td className="dim">{ago(a.verifiedAt)}</td>
-                </tr>
+                </RowIn>
               ))}
             </tbody>
           </table>
@@ -179,15 +189,15 @@ function Enclaves() {
           <table className="t">
             <thead><tr><th>Session key (ed25519)</th><th>ML-DSA-65 key hash</th><th>Measurement</th><th>FMSPC</th><th>Expires</th><th>State</th></tr></thead>
             <tbody>
-              {q.data.map((e) => (
-                <tr key={e.sessionKey}>
+              {q.data.map((e, ri) => (
+                <RowIn as="tr" i={ri} key={e.sessionKey}>
                   <td className="mono">{short(e.sessionKey, 10, 6)}</td>
                   <td className="mono">{short(e.pqKeyHash, 8, 4)}</td>
                   <td className="mono">{short(e.measurement, 8, 4)}</td>
                   <td className="mono">{e.fmspc}</td>
                   <td className="dim">{utc(e.expiresAt)}</td>
                   <td>{e.revoked ? <span className="chip bad">revoked</span> : e.expiresAt * 1000 < Date.now() ? <span className="chip warn">expired</span> : <span className="chip ok">active</span>}</td>
-                </tr>
+                </RowIn>
               ))}
             </tbody>
           </table>
@@ -217,8 +227,8 @@ function Sessions() {
               <tr><th>#</th><th>Players</th><th className="num">Stake each</th><th>Oracle</th><th>Deposits</th><th>drand round</th><th>Enclave</th><th>Status</th></tr>
             </thead>
             <tbody>
-              {q.data.map((s) => (
-                <tr key={String(s.id)} className="link" onClick={() => nav(`/explorer/session/${s.id}`)}>
+              {q.data.map((s, ri) => (
+                <RowIn as="tr" i={ri} key={String(s.id)} className="link" onClick={() => nav(`/explorer/session/${s.id}`)}>
                   <td className="mono"><Link to={`/explorer/session/${s.id}`}>#{String(s.id)}</Link></td>
                   <td className="mono">{s.players.map((p) => short(p, 4, 4)).join(" · ")}</td>
                   <td className="num mono">{xlm(s.stake)} {tokenName(s.token, NET)}</td>
@@ -229,7 +239,7 @@ function Sessions() {
                   <td>
                     {s.status === "settled" ? <span className="chip ok">settled</span> : s.status === "refunded" ? <span className="chip plain">refunded</span> : s.timeoutAt * 1000 < Date.now() ? <span className="chip warn">timed out</span> : <span className="chip hot">open</span>}
                   </td>
-                </tr>
+                </RowIn>
               ))}
             </tbody>
           </table>
@@ -289,18 +299,18 @@ function Activity() {
       count={RUNS.length}
       flush
       foot={<span>From deployments/testnet-runs.jsonl, written by the deploy script, tests and relayer</span>}
-      footEnd={RUNS.length > 12 && <button className="btn small" onClick={() => setAll((a) => !a)}>{all ? "Show fewer" : `Show all ${RUNS.length}`}</button>}
+      footEnd={RUNS.length > 12 && <Btn className="btn small" onClick={() => setAll((a) => !a)}>{all ? "Show fewer" : `Show all ${RUNS.length}`}</Btn>}
     >
       <div className="table-scroll">
         <table className="t">
           <thead><tr><th>When (UTC)</th><th>What</th><th>Transaction</th></tr></thead>
           <tbody>
             {rows.map((r, i) => (
-              <tr key={i}>
+              <RowIn as="tr" i={i} key={i}>
                 <td className="mono dim">{r.at.replace("T", " ").slice(0, 16)}</td>
                 <td style={{ whiteSpace: "normal", minWidth: 280 }}><span className="op"><span className="op-ico" aria-hidden="true"><svg viewBox="0 0 16 16" width="13" height="13"><path d="M9 1L3 9h4l-1 6 6-8H8l1-6z" fill="currentColor" /></svg></span>{r.label}</span></td>
                 <td className="mono">{r.tx ? <Ext href={txUrl(NET, r.tx)}>{short(r.tx, 8, 6)}</Ext> : "—"}</td>
-              </tr>
+              </RowIn>
             ))}
           </tbody>
         </table>

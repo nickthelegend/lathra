@@ -5,6 +5,7 @@ import { BeaconOrbit, BentoCell, Eyebrow, PillCta, ProofMeter, ProofTerminal, Re
 import { NET, RUNS, readBeacon, readHub, txUrl } from "../lib/net";
 import { useAsync } from "../lib/useAsync";
 import { short } from "../lib/format";
+import { Reveal as RowIn } from "../motion/kit";
 
 const QUOTE_TX = RUNS.find((r) => r.label.startsWith("verify_quote"));
 const REFUND_TX = RUNS.find((r) => /^refund #\d+: no attested settle before the timeout; 5 USDC/.test(r.label));
@@ -244,12 +245,12 @@ function Status() {
                   <tr><th>Piece</th><th>Status</th><th>Proof</th></tr>
                 </thead>
                 <tbody>
-                  {rows.map((r) => (
-                    <tr key={r.piece}>
+                  {rows.map((r, ri) => (
+                    <RowIn as="tr" i={ri} key={r.piece}>
                       <td>{r.piece}</td>
                       <td><span className={`chip ${r.status === "live" ? "ok" : r.status === "sample" ? "warn" : "bad"}`}>{r.status}</span></td>
                       <td>{r.tx ? <Ext href={tx(r.tx)}><span className="mono">{short(r.tx)}</span></Ext> : <span className="muted wrap-cell">{r.note}</span>}</td>
-                    </tr>
+                    </RowIn>
                   ))}
                 </tbody>
               </table>

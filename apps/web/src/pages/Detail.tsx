@@ -4,6 +4,7 @@ import { NET, RUNS, accountUrl, contractUrl, deployment, readHub, txUrl } from "
 import { useAsync } from "../lib/useAsync";
 import { short, utc, xlm, tokenName, usd14 } from "../lib/format";
 import { AttestationView } from "./AttestationView";
+import { Reveal as RowIn } from "../motion/kit";
 
 function Back() {
   return <Link className="back" to="/explorer">← Explorer</Link>;
@@ -99,11 +100,11 @@ export function SessionDetail() {
                 <thead><tr><th>When (UTC)</th><th>What</th><th>Transaction</th></tr></thead>
                 <tbody>
                   {txs.map((r, i) => (
-                    <tr key={i}>
+                    <RowIn as="tr" i={i} key={i}>
                       <td className="mono dim">{r.at.replace("T", " ").slice(0, 16)}</td>
                       <td style={{ whiteSpace: "normal", minWidth: 260 }}>{r.label}</td>
                       <td className="mono">{r.tx && <Ext href={txUrl(NET, r.tx)}>{short(r.tx, 8, 6)}</Ext>}</td>
-                    </tr>
+                    </RowIn>
                   ))}
                 </tbody>
               </table>

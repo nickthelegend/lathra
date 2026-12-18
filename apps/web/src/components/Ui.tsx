@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Art } from "./Art";
+import { Btn } from "../motion/kit";
 
 export function Tray(props: {
   title: ReactNode;
@@ -51,7 +52,7 @@ export function ErrorState({ error, retry }: { error: Error; retry?: () => void 
       <span className="tag">Error</span>
       <h4>Could not read this from the chain</h4>
       <p className="mono" style={{ fontSize: 13 }}>{error.message}</p>
-      {retry && <button className="btn small" onClick={retry}>Try again</button>}
+      {retry && <Btn className="btn small" onClick={retry}>Try again</Btn>}
     </div>
   );
 }

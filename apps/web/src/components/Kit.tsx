@@ -15,12 +15,14 @@
  *
  * Every number shown through these is read from the chain, from the repo's
  * own run log, or measured (TESTING.md); loading and error states are explicit.
- * Motion is CSS only and is switched off under prefers-reduced-motion.
+ * Motion comes from the motion kit (src/motion/kit.tsx, Framer Motion) plus a few CSS
+ * loops; all of it is switched off under prefers-reduced-motion.
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { short } from "../lib/format";
 import type { RunTx } from "../lib/net";
+import { BtnA, BtnLink, CountUp as MotionCount, EASE, Indicator, Reveal as MotionReveal, TapButton, motion, useGroupId, usePulse, useReducedMotion } from "../motion/kit";
 
 const reduced = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
@@ -42,36 +44,18 @@ export function useReveal<T extends Element>() {
   return [ref, inView] as const;
 }
 
+/** First reveal as it scrolls into view. `delay` is in ms and maps onto the kit's 40 ms stagger (capped at 8 steps). */
 export function Reveal({ children, className = "", delay = 0, as = "div" }: { children: ReactNode; className?: string; delay?: number; as?: "div" | "section" | "li" }) {
-  const [ref, inView] = useReveal<HTMLDivElement>();
-  const Tag = as as "div";
   return (
-    <Tag ref={ref} className={`reveal ${inView ? "in" : ""} ${className}`} style={{ transitionDelay: `${delay}ms` }}>
+    <MotionReveal as={as} i={Math.round(delay / 40)} className={className}>
       {children}
-    </Tag>
+    </MotionReveal>
   );
 }
 
-/** Counts up to `target` once visible; plain text when motion is reduced. */
+/** Counts up from 0 to a real value once visible (400 ms); plain text when motion is reduced. */
 function CountUp({ value }: { value: number }) {
-  const [ref, inView] = useReveal<HTMLSpanElement>();
-  const [shown, setShown] = useState(reduced() ? value : 0);
-  useEffect(() => {
-    if (!inView) return;
-    if (reduced()) return setShown(value);
-    const t0 = performance.now();
-    const from = 0;
-    let raf = 0;
-    const step = (t: number) => {
-      const p = Math.min(1, (t - t0) / 1100);
-      const e = 1 - Math.pow(1 - p, 3);
-      setShown(Math.round(from + (value - from) * e));
-      if (p < 1) raf = requestAnimationFrame(step);
-    };
-    raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
-  }, [inView, value]);
-  return <span ref={ref}>{shown.toLocaleString("en-US")}</span>;
+  return <MotionCount value={value} format={(n) => Math.round(n).toLocaleString("en-US")} />;
 }
 
 export type Stat = {
@@ -141,8 +125,8 @@ export function PillCta({ to, href, children, primary, arrow = true }: { to?: st
       )}
     </>
   );
-  if (href) return <a className={cls} href={href} target="_blank" rel="noreferrer">{inner}</a>;
-  return <Link className={cls} to={to ?? "/"}>{inner}</Link>;
+  if (href) return <BtnA className={cls} href={href} target="_blank" rel="noreferrer">{inner}</BtnA>;
+  return <BtnLink className={cls} to={to ?? "/"}>{inner}</BtnLink>;
 }
 
 /** Bento cell with a numbered label and a chrome object that breaks out of the top-right corner. */
@@ -173,7 +157,7 @@ export function ProofMeter({ label, value, max, segments = 32, right, sub }: { l
       </div>
       <div className="meter-bar" role="img" aria-label={`${value.toLocaleString("en-US")} of ${max.toLocaleString("en-US")}`}>
         {Array.from({ length: segments }, (_, i) => (
-          <i key={i} className={i < lit ? "on" : ""} style={{ transitionDelay: `${i * 18}ms` }} />
+          <i key={i} className={i < lit ? "on" : ""} style={{ transitionDelay: `${i * 6}ms` }} />
         ))}
       </div>
       {sub && <div className="meter-sub">{sub}</div>}
@@ -185,22 +169,29 @@ export type Step = { title: string; body: ReactNode; where: ReactNode; art: stri
 
 /** Numbered step rail; the rail fills as the section scrolls into view. */
 export function StepRail({ steps }: { steps: Step[] }) {
-  const [ref, inView] = useReveal<HTMLOListElement>();
+  const reduce = useReducedMotion();
   return (
-    <ol className={`steprail ${inView ? "in" : ""}`} ref={ref}>
+    <motion.ol className="steprail" initial="hidden" whileInView="shown" viewport={{ once: true, margin: "0px 0px -8% 0px" }}>
       {steps.map((s, i) => (
-        <li key={s.title} style={{ transitionDelay: `${i * 140}ms` }}>
+        <motion.li
+          key={s.title}
+          variants={{ hidden: { opacity: 0, y: reduce ? 0 : 8 }, shown: { opacity: 1, y: 0, transition: { duration: 0.22, ease: EASE, delay: i * 0.04 } } }}
+        >
           <div className="rail-node">
             <span className="mono">{String(i + 1).padStart(2, "0")}</span>
-            <i className="rail-line" style={{ transitionDelay: `${i * 220}ms` }} />
+            <motion.i
+              className="rail-line"
+              style={{ originX: 0 }}
+              variants={{ hidden: { scaleX: reduce ? 1 : 0 }, shown: { scaleX: 1, transition: { duration: 0.36, ease: EASE, delay: 0.08 + i * 0.04 } } }}
+            />
           </div>
           <img src={s.art} width={112} height={112} alt={s.artAlt} loading="lazy" decoding="async" className="rail-art" />
           <h4>{s.title}</h4>
           <p>{s.body}</p>
           <div className="rail-where">{s.where}</div>
-        </li>
+        </motion.li>
       ))}
-    </ol>
+    </motion.ol>
   );
 }
 
@@ -208,6 +199,8 @@ export function StepRail({ steps }: { steps: Step[] }) {
 export function ProofTerminal({ tabs, foot }: { tabs: { name: string; code: string }[]; foot?: ReactNode }) {
   const [tab, setTab] = useState(0);
   const [copied, setCopied] = useState(false);
+  const tabGroup = useGroupId("term-tab");
+  const copyPulse = usePulse<HTMLButtonElement>(copied);
   const code = tabs[tab].code;
   return (
     <div className="term-card">
@@ -215,10 +208,11 @@ export function ProofTerminal({ tabs, foot }: { tabs: { name: string; code: stri
         <span className="dots" aria-hidden="true"><i /><i /><i /></span>
         <div className="term-tabs" role="tablist" aria-label="Snippet">
           {tabs.map((t, i) => (
-            <button key={t.name} role="tab" aria-selected={i === tab} className={i === tab ? "on" : ""} onClick={() => { setTab(i); setCopied(false); }}>{t.name}</button>
+            <TapButton key={t.name} role="tab" aria-selected={i === tab} className={i === tab ? "on" : ""} onClick={() => { setTab(i); setCopied(false); }}>{i === tab && <Indicator group={tabGroup} />}{t.name}</TapButton>
           ))}
         </div>
-        <button
+        <TapButton
+          ref={copyPulse}
           className="term-copy"
           onClick={async () => {
             try {
@@ -231,7 +225,7 @@ export function ProofTerminal({ tabs, foot }: { tabs: { name: string; code: stri
           aria-label="Copy snippet"
         >
           {copied ? "Copied" : "Copy"}
-        </button>
+        </TapButton>
       </div>
       <pre className="term-body"><code>{code}</code></pre>
       {foot && <div className="term-foot">{foot}</div>}
@@ -262,10 +256,11 @@ export function TxMarquee({ runs, txUrl }: { runs: RunTx[]; txUrl: (tx: string) 
 
 /** Chunky segmented control. */
 export function Segmented<T extends string>({ options, value, onChange, label, size = "md", tone }: { options: { v: T; label: ReactNode; tone?: "long" | "short" }[]; value: T; onChange: (v: T) => void; label: string; size?: "md" | "sm"; tone?: boolean }) {
+  const group = useGroupId("seg");
   return (
     <div className={`segc ${size}`} role="radiogroup" aria-label={label} style={{ gridTemplateColumns: `repeat(${options.length}, 1fr)` }}>
       {options.map((o) => (
-        <button
+        <TapButton
           key={o.v}
           type="button"
           role="radio"
@@ -273,8 +268,9 @@ export function Segmented<T extends string>({ options, value, onChange, label, s
           className={`${o.v === value ? "on" : ""} ${tone && o.tone ? o.tone : ""}`}
           onClick={() => onChange(o.v)}
         >
+          {o.v === value && <Indicator group={group} />}
           {o.label}
-        </button>
+        </TapButton>
       ))}
     </div>
   );

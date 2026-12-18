@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { BtnLink, Indicator } from "../motion/kit";
 import { Link, NavLink, Navigate, useParams } from "react-router-dom";
 import { marked } from "marked";
 import architecture from "../../../../docs/ARCHITECTURE.md?raw";
@@ -75,7 +76,7 @@ export function Docs() {
           <div className="docs-group" key={g}>
             <span className="docs-group-label">{g}</span>
             {PAGES.filter((x) => x.group === g).map((x) => (
-              <NavLink key={x.slug} to={`/docs/${x.slug}`} aria-current={x.slug === page ? "page" : undefined}>{x.title}</NavLink>
+              <NavLink key={x.slug} to={`/docs/${x.slug}`} aria-current={x.slug === page ? "page" : undefined}>{({ isActive }) => <>{isActive && <Indicator group="docs-active" />}{x.title}</>}</NavLink>
             ))}
           </div>
         ))}
@@ -89,10 +90,10 @@ export function Docs() {
         <article className="prose" dangerouslySetInnerHTML={{ __html: doc.html }} />
         <nav className="docs-pager" aria-label="Previous and next page">
           {prev ? (
-            <Link to={`/docs/${prev.slug}`} className="pager prev"><span className="label">Previous</span><b>{prev.title}</b><span className="dim small">{prev.blurb}</span></Link>
+            <BtnLink to={`/docs/${prev.slug}`} className="pager prev"><span className="label">Previous</span><b>{prev.title}</b><span className="dim small">{prev.blurb}</span></BtnLink>
           ) : <span />}
           {next ? (
-            <Link to={`/docs/${next.slug}`} className="pager next"><span className="label">Next</span><b>{next.title}</b><span className="dim small">{next.blurb}</span></Link>
+            <BtnLink to={`/docs/${next.slug}`} className="pager next"><span className="label">Next</span><b>{next.title}</b><span className="dim small">{next.blurb}</span></BtnLink>
           ) : <span />}
         </nav>
       </div>
