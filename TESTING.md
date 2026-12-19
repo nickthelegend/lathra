@@ -2,6 +2,10 @@
 
 All counts below come from runs on Dec 17 2026 on an Apple M4 (10 cores, 16 GB). Nothing that touches a chain uses a mock client or a stub RPC: the testnet suites send real transactions to Stellar testnet, and the unit suites use real Intel-signed TDX quotes, real drand rounds and the real Reflector feed.
 
+## Dec 19 re-run from a clean clone
+
+`pnpm test` 28/28 and `pnpm test:testnet` 13/13 (now one file after another, 385 s) pass from a fresh clone; `pnpm test:contracts` 46/46 passed on the same contract sources in the repo. The crate suites were not re-run: this machine's memory watchdog stops the ~1.4 GB `tfhe` compile. Fixes and the route sweep: [JUDGE-FRESH-CLONE.md](JUDGE-FRESH-CLONE.md).
+
 ## Counts
 
 | Suite | Command | Tests | Result |
@@ -12,7 +16,7 @@ All counts below come from runs on Dec 17 2026 on an Apple M4 (10 cores, 16 GB).
 | Sequencer (digests, drand, TDX gate, keys, orders, perps engine, FHE, HTTP gate) | `cd crates && cargo test --release -p lathra-sequencer` | 26 | pass (209 s wall, 1.23 GB peak RSS) |
 | Off-chain verifier (dcap-qvl) | `cd crates && cargo test --release -p lathra-verifier` | 7 | pass |
 | SDK unit | `pnpm --filter @lathra/sdk test` | 28 | pass |
-| SDK on Stellar testnet | `pnpm --filter @lathra/sdk test:testnet` | 13 | pass (4 files, 124 s) |
+| SDK on Stellar testnet | `pnpm --filter @lathra/sdk test:testnet` | 13 | pass (4 files, 124 s in parallel on Dec 17; one after another since Dec 19, 385 s) |
 | **Total** | | **122** | **all pass** |
 
 ### What the important ones prove
