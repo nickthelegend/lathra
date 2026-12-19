@@ -14,13 +14,11 @@ The first round used a shorter version of the same line; its exact prompts are i
 
 ## Existing art
 
+The first round's hero, rail, ticket, status and social-card images were removed on Dec 19 (replaced by `v2/`, loaded nowhere). Since v2 the screens load only `v2/*`, `mark-512.png` and `ui/divider-trace.webp`; the rows below record the earlier rounds.
+
 | File | What | Where |
 |---|---|---|
-| `more/hero.webp` | enclave chip, scrambled light in, straight beams out | landing hero |
-| `enclave-chip.png`, `pq-seal.png`, `beacon-orb.png`, `fhe.png` | the four rails | landing bento |
-| `order-ticket.png`, `perps.png` | sealed ticket, candles under a veil | /trade, landing CTA |
-| `attest.png`, `empty.png` | shield with a check, idle chip | status section, default empty state |
-| `mark-512.png`, `og.jpg` / `og.webp` | veiled lantern mark, social card | logo, favicon, Open Graph |
+| `mark-512.png` | veiled lantern mark | logo, favicon |
 | `ui/step-*.webp` (4) | podium, coin into vault, hourglass, seal halves | landing step rail; `step-settle` also heads a settled session |
 | `ui/empty-book.webp`, `ui/setup-socket.webp` | sealed ledger, empty chip socket | /trade book, every Setup required state |
 | `ui/terminal-glyph.webp`, `ui/orbit-rings.webp`, `ui/divider-trace.webp` | terminal slab, bead rings, circuit trace | landing proof, beacon orbit, divider |

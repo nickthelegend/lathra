@@ -1,15 +1,5 @@
 {
   "ready": [
-    "enclave-chip",
-    "pq-seal",
-    "beacon-orb",
-    "order-ticket",
-    "fhe",
-    "perps",
-    "attest",
-    "empty",
-    "hero",
-    "og",
     "mark-512"
   ],
   "ui": [

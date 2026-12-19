@@ -5,17 +5,11 @@ PROMPTS.md. Pngquant-compressed. Shown by `src/components/Art.tsx`; `manifest.js
 
 | File | Size | Object | Where it shows |
 |---|---|---|---|
-| `hero.webp` | 1536 x 1024 | enclave chip, scrambled light in, straight beams out | landing hero |
-| `enclave-chip.png` | 1024 x 1024 | the TDX enclave as a chip | TEE rail |
-| `pq-seal.png` | 1024 x 1024 | post-quantum seal | post-quantum rail |
-| `beacon-orb.png` | 1024 x 1024 | drand beacon orb | beacon rail |
-| `fhe.png` | 1024 x 1024 | glass cube with a pink lattice | FHE rail |
-| `order-ticket.png` | 1024 x 1024 | sealed order ticket | /trade order ticket, flow |
-| `perps.png` | 1024 x 1024 | candles under a privacy veil | /trade, perps call to action |
-| `attest.png` | 1024 x 1024 | shield with a check | "verified on chain" status |
-| `empty.png` | 1024 x 1024 | idle chip | empty states |
 | `mark-512.png` | 512 x 512 | veiled lantern | logo mark, favicon |
-| `og.jpg`, `og.webp` | 1536 x 1024 | social card | Open Graph / Twitter image |
+
+The first set's other images (`hero.webp`, `enclave-chip.png`, `pq-seal.png`, `beacon-orb.png`, `fhe.png`, `order-ticket.png`, `perps.png`, `attest.png`, `empty.png`, `og.jpg`, `og.webp`) were removed on Dec 19: the v2 screens (`v2/`) replaced them and nothing loaded them any more. Their prompts stay in PROMPTS.md.
+
+Since v2 the screens load only `v2/*`, `mark-512.png` and `ui/divider-trace.webp`; the `ui/`, `more/` and `kit/` sets below are the earlier rounds' record.
 
 ## Component art (redo round, `ui/`)
 
