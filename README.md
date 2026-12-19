@@ -50,7 +50,7 @@ The showcase is a **private XLM-PERP market**:
 | **USDC margin path, session #15:** two traders swap testnet XLM for USDC on the DEX ([`5b914622…16f4`](https://stellar.expert/explorer/testnet/tx/5b914622f8eaf63771c8c61342465d7d3a041dda0c22c07d74cec94dabaf16f4), [`d958b63b…b852`](https://stellar.expert/explorer/testnet/tx/d958b63bfa2516e1b8e900b975d7639b5e78c0198b16f25ba258276e0a66b852)), then the session opens with Reflector as oracle ([`a6a05223…84ab`](https://stellar.expert/explorer/testnet/tx/a6a05223b666935d6a9064e5aca4e01869166a53842624174aa330a53ab184ab)), both deposit 5 USDC ([`d1c6ae88…18a0`](https://stellar.expert/explorer/testnet/tx/d1c6ae884392a3f878b4e91ef8e70a4a3c993524e157eb50ef6eb6bf353918a0), [`255f362a…0ceb`](https://stellar.expert/explorer/testnet/tx/255f362a043ac7b9fa51b1f3536f06f8f24847d7c03acfb7cfcab07f01fe0ceb)), and with no attested settle both get their 5 USDC back after the timeout | refund [`9fbb8c33c6e914edf0444dec895d42b280dd691842e2eec1d7afae2eb5552149`](https://stellar.expert/explorer/testnet/tx/9fbb8c33c6e914edf0444dec895d42b280dd691842e2eec1d7afae2eb5552149) |
 | Same open → deposit → refund path with native XLM, session #16 | refund [`2be4e751750d7c9f3eddfeeb045c1dad42327524f7e4185a75a8ad37d07462d9`](https://stellar.expert/explorer/testnet/tx/2be4e751750d7c9f3eddfeeb045c1dad42327524f7e4185a75a8ad37d07462d9) |
 
-Session ids restart with each SessionHub deployment: #1–#4 are on v1, and #1–#16 on v2.
+Session ids restart with each SessionHub deployment: #1–#4 are on v1, and v2 counts up from #1 (every `pnpm test:testnet` run opens a few more, so the explorer shows a higher number than the sessions listed above).
 
 ## BLOCKED: our own enclave, its settlement, and live two-browser trading
 
