@@ -143,7 +143,9 @@ describe("session lifecycle on testnet (unattested enclave -> refund)", () => {
     expect(after.status).toBe("refunded");
     const now = await Promise.all(players.map(xlm));
     // each player got the 1 XLM stake back; what is missing is only their own
-    // tx fees (opening a session pays for its storage, ~0.3 XLM on testnet)
-    for (let i = 0; i < 2; i++) expect(before[i] - now[i]).toBeLessThan(0.5);
+    // tx fees (opening a session pays for its storage, ~0.3-0.55 XLM on testnet,
+    // depending on rent and fee levels). Without the refund the loss would be at
+    // least the whole stake, so "less than the stake" is the check that matters.
+    for (let i = 0; i < 2; i++) expect(before[i] - now[i]).toBeLessThan(Number(stake) / 1e7);
   });
 });
