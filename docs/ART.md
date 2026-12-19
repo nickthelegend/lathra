@@ -144,3 +144,66 @@ transparent 1024x1024 PNG cutout: a black-glass balance scale with two shallow m
 #### more/doc-testing.webp
 
 transparent 1024x1024 PNG cutout: a small black-glass rack holding three chrome-capped glass test vials, each vial filled to a different level with glowing hot-pink liquid, a lab test bench in miniature
+
+## v2 round (Dec 19): `v2/`, generated with ChatGPT in Chrome
+
+Nick's note on Dec 19: "Lathra not good ui. Generate more assets using chatgpt and improve every screen, make it premium." The v2 art keeps the pink-chrome identity but moves it from glossy toy-like neon to engineered hardware: objects read like industrial-design renders of real devices (Lithic-style dark card hero, Hyperliquid-grade terminal around them), lit from inside rather than outlined in neon.
+
+- **Style:** premium 3D product render. Obsidian smoked glass and satin dark chrome, precise industrial-design objects with softly rounded bevels, lit from within by electric pink (light-pipe edges, a glowing core), a faint ultraviolet bounce, low-key studio light from the upper left, three-quarter view from about 30 degrees above. No faces, no cartoon proportions.
+- **Palette:** pink `#ff2d95` (light source), hot highlight `#ff5cb8`, ultraviolet bounce `#7a2cff`, obsidian `#07060a` / `#100d14`, satin chrome `#c9bccf`. No cyan or teal (kept apart from Agon), no titanium + ember (Pasu), no copper (Orak), no XORR purple, no clay.
+- **Subjects:** the product's own metaphors made literal: an enclave monolith, sealed order slips, a lattice seal (ML-DSA), a drand orb, an oracle prism, a settlement press, a session capsule, ledgers, a quote reader.
+- **Banned:** readable text, letters, digits, logos, real brands, people; never Dribbble or Lapa images as input.
+- **Formats:** square objects 1024 x 1024 on true transparent alpha; scenes 1536 x 1024 on a near-black studio backdrop. Each is converted to WebP (objects 512 px, `cwebp -q 84 -alpha_q 90`; scenes 1600 px, `-q 80`), all under 300 KB.
+
+Shared style line, appended to every object prompt:
+
+> Premium 3D product render. Obsidian smoked glass and satin dark chrome, a precise industrial-design object with softly rounded bevels, lit from within by electric hot-pink #ff2d95 light (light-pipe edges, glowing core) with a faint ultraviolet #7a2cff bounce; low-key studio lighting, one soft key light from the upper left, crisp controlled reflections, three-quarter view from about 30 degrees above, one centred object with generous margins. Transparent background (true alpha: no backdrop, no floor, no cast shadow, no checkerboard). Square 1024x1024. No text, letters, numbers, logos, real brands or people.
+
+Scene line, appended to every landscape prompt:
+
+> Cinematic premium 3D render on a near-black #07060a studio backdrop, soft atmospheric electric-pink #ff2d95 and ultraviolet #7a2cff glow, obsidian smoked glass and satin dark chrome, low-key light, shallow depth of field, landscape 1536x1024. No text, letters, numbers, logos, real brands or people.
+
+
+### v2 files
+
+Every image was generated in one ChatGPT chat in Chrome (one image per message, downloaded as a blob, PNG originals kept outside the repo in `grokbot/assets-gen/lathra-v2/`). Each prompt is `Create an image: <subject> <style line>`, with the scene line for `hero`, `og` and `docs-banner`. The subjects, as sent:
+
+| File | Size | Used for | Subject |
+|---|---|---|---|
+| `v2/hero.webp` | 34 KB | landing hero stage | A tall obsidian smoked-glass enclave monolith standing on a low satin-chrome plinth, placed in the right third of the frame, its core glowing electric pink through a fine geometric lattice window; from the left, a loose stream of tiny scrambled glass slips and pink particles drifts into it, and from its right side it emits several perfectly straight, thin, parallel pink light beams; the left half of the frame stays dark, calm and empty for a headline. |
+| `v2/og.webp` | 28 KB | landing CTA band; OG card (og-card.jpg, 1200x630 crop) | Two slim obsidian glass order slips, each sealed with a round glowing pink lattice seal, float on either side of a small glowing obsidian enclave cube, all three joined by straight thin pink light beams; centred symmetric composition with calm dark space around it. |
+| `v2/docs-banner.webp` | 20 KB | /docs index banner | A wide, calm panorama: a row of thin obsidian glass slabs standing in perspective like pages of a manual, each lit along its edge with a thin pink light line, fading into darkness on both sides; plenty of empty dark space in the upper half. |
+| `v2/feat-tee.webp` | 27 KB | landing bento 01 | A square obsidian enclave chip with a satin dark-chrome heat spreader and fine contact edges, its core glowing electric pink through a small geometric lattice window in the top face. |
+| `v2/feat-pq.webp` | 50 KB | landing bento 02 | A round satin dark-chrome seal disc, thick like a coin, its face precisely embossed with a geometric lattice of small holes through which electric-pink light shines from inside; it stands upright at a slight angle. |
+| `v2/feat-beacon.webp` | 34 KB | explorer beacon card, beacon empty state | A clear smoked-glass orb resting in a slim satin dark-chrome ring stand, inside the orb a slow constellation of tiny glowing pink points of light arranged like a precise random scatter, a faint ultraviolet haze. |
+| `v2/feat-fhe.webp` | 38 KB | landing bento 04 | A perfect obsidian smoked-glass cube, sealed, holding a smaller floating cube made of a glowing electric-pink lattice of thin bars suspended in its centre. |
+| `v2/feat-oracle.webp` | 18 KB | flow step 3, chart empty state | A faceted triangular smoked-glass prism standing on one end on a thin satin-chrome base, a single thin electric-pink beam enters one face and leaves the opposite face as one precise straight line. |
+| `v2/feat-settle.webp` | 31 KB | flow step 4 | A compact satin dark-chrome press device on an obsidian base, pressing two halves of a round glowing pink seal together into one; a precise mechanical, engineered object. |
+| `v2/feat-deposit.webp` | 27 KB | flow step 2, wallet panel | A plain unmarked satin-chrome coin with a thin glowing pink rim sliding into the slot of a compact obsidian glass vault box whose slot glows pink. |
+| `v2/feat-order.webp` | 21 KB | flow step 1, sealed book note, market panels | A slim obsidian glass order slip, folded once and sealed with a small round glowing pink lattice seal, floating at a slight angle. |
+| `v2/head-explorer.webp` | 37 KB | explorer head + summary | A satin dark-chrome loupe lens hovering over a neat fanned stack of thin obsidian glass ledger tiles, each tile edge glowing pink, the lens magnifying a brighter pink glow. |
+| `v2/head-session.webp` | 20 KB | session head | A sealed obsidian glass session capsule, pill-shaped, resting at a slight angle on a small satin-chrome cradle, a thin ring of pink light around its waist like a timer. |
+| `v2/head-attestation.webp` | 14 KB | attestation head, status table | An upright obsidian glass certificate plate in a satin dark-chrome frame with a raised round chrome seal at its lower centre and a short ribbon of pink light hanging from the seal; the plate face is blank. |
+| `v2/head-verify.webp` | 22 KB | verify head | A compact obsidian quote-reader device with a chrome-lipped slot on top and a thin smoked-glass card half inserted into it, pink light glowing from inside the slot around the card; the card is blank. |
+| `v2/head-trade.webp` | 21 KB | trade market strip, 404 links | A slim obsidian glass display slab tilted toward the viewer on a chrome stand, behind its frosted glass face glowing pink candlestick bars are softly blurred by a privacy veil, nothing legible. |
+| `v2/head-docs.webp` | 23 KB | docs nav, 404 links | An open book made of thin obsidian glass pages fanned from a satin-chrome spine, a soft electric-pink glow rising from between the blank pages. |
+| `v2/empty-fills.webp` | 11 KB | fills tab empty | An empty shallow obsidian glass tray with a satin-chrome rim, a faint pink light line along its inner floor, nothing in it, calm and quiet. |
+| `v2/empty-positions.webp` | 22 KB | positions tab empty | A satin dark-chrome balance beam resting perfectly level on a solid obsidian glass pivot, two small empty round chrome pans at its ends, a thin pink light line along the beam; sturdy object filling most of the frame. |
+| `v2/empty-orders.webp` | 16 KB | open orders tab empty | A single blank obsidian glass order slip standing upright in a small satin-chrome clip stand, its sealed edge glowing faint pink, waiting. |
+| `v2/empty-tape.webp` | 29 KB | batch tape empty, session txs empty | A short roll of blank smoked-glass tape coiled on a satin-chrome spool, the free end lying flat, its edge lit faint pink, nothing printed on it. |
+| `v2/att-none.webp` | 20 KB | no attestation recorded | An empty satin dark-chrome display frame standing on a small obsidian plinth with no certificate inside it, only a faint pink glow filling the empty frame, waiting to be filled. |
+| `v2/verify-ok.webp` | 22 KB | verifier accepted | A thin smoked-glass card held upright in a satin-chrome frame, a perfectly intact round lattice seal glowing bright pink at its centre, calm and verified. |
+| `v2/verify-bad.webp` | 18 KB | verifier rejected | A thin smoked-glass card in a satin-chrome frame split cleanly along one diagonal into two slightly offset halves, a hot-pink glow leaking from the fracture line. |
+| `v2/session-missing.webp` | 21 KB | session not found, no sessions | An empty satin-chrome cradle on an obsidian base where a pill-shaped capsule should lie, only a faint pink outline of light marking where the missing capsule would be. |
+| `v2/lost-404.webp` | 20 KB | 404 | A small obsidian glass lantern with a domed satin-chrome hood and a handle, unlit and dark inside, standing alone, only a faint pink rim light on the hood edge. |
+| `v2/setup.webp` | 31 KB | setup required (enclave), ticket blocked | An empty processor socket on a square obsidian circuit tile, satin-chrome contact pins arranged in a precise grid, a tiny pink standby light at one corner, the chip itself missing. |
+| `v2/error.webp` | 26 KB | read errors, bad hash | A short braided satin-chrome cable whose plug has come out of a small obsidian port block, the plug hovering just beside the dark socket, two tiny pink sparks between them. |
+| `v2/loading.webp` | 29 KB | verifier busy, no batch yet | A slim obsidian glass hourglass in a satin-chrome frame, tiny glowing pink cubes falling through its narrow neck. |
+| `v2/seen-veil.webp` | 27 KB | what the network sees | An upright obsidian glass pane in a satin-chrome stand, its left half perfectly clear and its right half frosted, behind the frosted half a soft unreadable pink glow. |
+| `v2/doc-architecture.webp` | 40 KB | docs: Architecture | Three thin rounded obsidian glass slabs stacked in a loose tower with gaps between them, joined by short vertical pillars of pink light, a small enclave chip glowing on the middle slab. |
+| `v2/doc-sdk.webp` | 28 KB | docs: SDK | Two interlocking rounded obsidian building modules, a satin-chrome jack on one clicking into a pink-lit port on the other. |
+| `v2/doc-security.webp` | 46 KB | docs: Security | A round satin dark-chrome vault door set in a square obsidian block, its locking bolts arranged in a ring and its centre wheel inlaid with a glowing pink diamond lattice, firmly shut. |
+| `v2/doc-comparison.webp` | 27 KB | docs: Comparison | An obsidian balance scale with two shallow satin-chrome pans on a slender arm and a glowing pink fulcrum, one pan holding a clear glass cube and the other a glowing pink glass cube. |
+| `v2/doc-testing.webp` | 50 KB | docs: Testing | A small obsidian rack holding three chrome-capped glass test vials, each filled to a different level with glowing pink liquid. |
+
+`v2/og-card.jpg` is a 1200 x 630 centre crop of `og` for link previews.

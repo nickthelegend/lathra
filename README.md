@@ -114,7 +114,7 @@ The testnet suite's admin steps (briefly allowlisting the SAMPLE measurement) si
 - **Drand-Relay, NebulaVRF and VRF-Soroban** showed BLS12-381 randomness on Soroban.
 - **Phala's dcap-qvl** supplies the TDX sample quotes and the off-chain checks.
 - **Reflector** supplies the price feed.
-- **Art generated with ChatGPT** (OpenAI's image model, via the Codex CLI); the prompts are in `apps/web/public/art/PROMPTS.md`.
+- **Art generated with ChatGPT** (OpenAI's image model). The v2 set (35 images in `apps/web/public/art/v2/`) was made in ChatGPT itself; the first set came through the Codex CLI. Prompts: `docs/ART.md` and `apps/web/public/art/PROMPTS.md`.
 
 ## License
 
