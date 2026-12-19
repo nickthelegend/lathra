@@ -280,7 +280,6 @@ export function Segmented<T extends string>({ options, value, onChange, label, s
 export function BeaconOrbit({ round, loading, error, size = 220, caption }: { round?: string; loading?: boolean; error?: boolean; size?: number; caption?: ReactNode }) {
   return (
     <div className="orbit" style={{ width: size, height: size }}>
-      <img src="/art/ui/orbit-rings.webp" alt="" aria-hidden="true" width={size} height={size} className="orbit-bg" loading="lazy" decoding="async" />
       <svg viewBox="0 0 200 200" className="orbit-svg" aria-hidden="true">
         <g className="ring r1"><circle cx="100" cy="100" r="92" /><circle cx="100" cy="8" r="3.2" className="bead" /></g>
         <g className="ring r2"><circle cx="100" cy="100" r="70" /><circle cx="170" cy="100" r="2.6" className="bead" /></g>

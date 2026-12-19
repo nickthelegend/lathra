@@ -15,10 +15,10 @@ const ROWS: [keyof Attestation, string, string][] = [
   ["fmspc", "FMSPC", "platform family, from the PCK certificate"],
 ];
 
-export function AttestationView({ att, info, sample }: { att: Attestation; info?: TdxQuoteInfo; sample?: boolean }) {
+export function AttestationView({ att, info, sample, hideVerified }: { att: Attestation; info?: TdxQuoteInfo; sample?: boolean; hideVerified?: boolean }) {
   return (
     <div className="stack">
-      <div className="banner ok">
+      {!hideVerified && <div className="banner ok">
         <div className="ico">✓</div>
         <div>
           <h4>VERIFIED BY THE SESSIONHUB CONTRACT</h4>
@@ -27,7 +27,7 @@ export function AttestationView({ att, info, sample }: { att: Attestation; info?
             {sample ? " This is Intel's sample quote, not Lathra's enclave." : ""}
           </p>
         </div>
-      </div>
+      </div>}
       <div className="banner warn">
         <div className="ico">!</div>
         <div>
@@ -38,7 +38,7 @@ export function AttestationView({ att, info, sample }: { att: Attestation; info?
           </p>
         </div>
       </div>
-      <dl className="kv" style={{ margin: 0 }}>
+      <dl className="kv attest-kv">
         {ROWS.map(([k, label, hint]) => (
           <div className="kv-row" key={k}>
             <dt><b>{label}</b><span>{hint}</span></dt>

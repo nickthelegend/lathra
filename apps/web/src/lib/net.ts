@@ -25,3 +25,27 @@ export const RUNS: RunTx[] = runsRaw
   .filter((l: string) => l.trim())
   .map((l: string) => JSON.parse(l) as RunTx)
   .reverse();
+
+/** Earlier SessionHub deployments (deployments/testnet.json sessionHubHistory), read live and labelled as retired. */
+export interface RetiredHub { contract: string; deployedAt: string; note: string; version: string }
+export const RETIRED: RetiredHub[] = (deployment.sessionHubHistory as { contract: string; deployedAt: string; note?: string }[]).map((h) => ({
+  contract: h.contract,
+  deployedAt: h.deployedAt,
+  note: h.note ?? "",
+  version: (h.note ?? "").split(":")[0].split(" ")[0] || "earlier",
+}));
+const retired = new Map<string, Promise<SessionHub>>();
+export const readRetiredHub = (contract: string) => {
+  let h = retired.get(contract);
+  if (!h) retired.set(contract, (h = SessionHub.connect({ ...NET, sessionHub: contract })));
+  return h;
+};
+
+/** A quote hash is 32 bytes: exactly 64 hex characters. */
+export const isQuoteHash = (s: string) => /^[0-9a-f]{64}$/i.test(s);
+
+/** The recorded verify_quote / register_enclave tx whose result names exactly this quote hash. */
+export function quoteTx(hash: string): RunTx | undefined {
+  const h = hash.toLowerCase();
+  return RUNS.find((r) => /^(verify_quote|register_enclave)/.test(r.label) && typeof r.result === "string" && /quote_hash ([0-9a-f]{64})/.exec(r.result)?.[1] === h);
+}
