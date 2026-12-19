@@ -99,6 +99,15 @@ export class ContractHandle {
       const sent = await tx.signAndSend({ force: opts?.force ?? false });
       const resp = sent.getTransactionResponse as rpc.Api.GetSuccessfulTransactionResponse | undefined;
       const txHash = resp?.txHash ?? sent.sendTransactionResponse?.hash ?? "";
+      // Included but failed (e.g. another call changed the storage the simulation saw, such as
+      // two sessions opened at once taking the same id): say so with the hash, instead of letting
+      // the result parser trip over the missing return value.
+      if (resp && (resp.status as string) === rpc.Api.GetTransactionStatus.FAILED) {
+        throw new LathraError(
+          "TxFailed",
+          `${name} was included in ledger ${resp.ledger} but failed on chain (tx ${txHash}); the state its simulation read may have changed meanwhile, so retry it`,
+        );
+      }
       // a successful call that returns () can come back without a returnValue
       if (resp?.status === rpc.Api.GetTransactionStatus.SUCCESS && resp.returnValue === undefined) {
         return { result: undefined as T, txHash };
