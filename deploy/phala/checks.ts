@@ -1,0 +1,70 @@
+/**
+ * What a machine measured about itself, checked against its signed quote and the
+ * compose file we sent. No network and no chain: steps.ts does those.
+ */
+import { createHash } from "node:crypto";
+import { bytesToHex } from "@noble/hashes/utils.js";
+
+export interface BootEvent {
+  imr: number;
+  event_type: number;
+  digest: string;
+  event: string;
+  event_payload: string;
+  version?: number | string;
+}
+
+/** The type dstack gives its own events; only those have a digest made from name and payload. */
+const DSTACK_EVENT = 0x08000001;
+const sha384 = (...parts: (string | Uint8Array)[]) => parts.reduce((h, p) => h.update(p), createHash("sha384")).digest();
+export const sha256Hex = (data: string | Uint8Array) => createHash("sha256").update(data).digest("hex");
+
+/** dstack's two digest formats (dstack v0.6.8, dstack/cc-eventlog): the older binary one and the JSON one. */
+function digests(e: BootEvent): string[] {
+  const type = Buffer.alloc(4);
+  type.writeUInt32LE(e.event_type);
+  return [
+    sha384(type, ":", e.event, ":", Buffer.from(e.event_payload, "hex")),
+    sha384(JSON.stringify({ name: e.event, payload: e.event_payload, type: e.event_type })),
+  ].map((d) => d.toString("hex"));
+}
+
+/**
+ * The machine's boot events, if they are the ones the quote signs: every event's
+ * digest is made from the name and payload shown, and together they give the
+ * quote's RTMR3. Throws when either is not so.
+ */
+export function bootEvents(eventLog: string, rtmr3: string): Map<string, string> {
+  const events = (JSON.parse(eventLog) as BootEvent[]).filter((e) => e.imr === 3);
+  let value: Uint8Array = new Uint8Array(48);
+  const out = new Map<string, string>();
+  for (const e of events) {
+    if (e.event_type !== DSTACK_EVENT) throw new Error(`the event log has an unknown kind of event in RTMR3 (type ${e.event_type})`);
+    if (!digests(e).includes(e.digest.toLowerCase())) throw new Error(`the event "${e.event}" shows a value its digest was not made from`);
+    if (out.has(e.event)) throw new Error(`the event "${e.event}" is logged twice`);
+    value = sha384(value, Buffer.from(e.digest, "hex"));
+    out.set(e.event, e.event_payload);
+  }
+  if (bytesToHex(value) !== rtmr3) throw new Error("the event log does not add up to the quote's RTMR3");
+  return out;
+}
+
+/** The compose file inside dstack's app-compose text, if the machine measured exactly this text at boot. */
+export function measuredCompose(appCompose: string, events: Map<string, string>): string {
+  const measured = events.get("compose-hash");
+  if (!measured) throw new Error("the machine logged no compose-hash");
+  if (sha256Hex(appCompose) !== measured) throw new Error(`the machine measured compose-hash ${measured}, which is not this app's`);
+  const file = (JSON.parse(appCompose) as { docker_compose_file?: string }).docker_compose_file;
+  if (!file) throw new Error("the app's settings hold no compose file");
+  return file;
+}
+
+const PINNED = /^[a-z0-9.:/_-]+@sha256:[0-9a-f]{64}$/;
+
+/** docker-compose.yml with the image written into it. The machine measures this file, so it has to name the exact image. */
+export function renderCompose(template: string, image: string): string {
+  if (!PINNED.test(image)) throw new Error(`"${image}" does not name one exact image (…@sha256:<64 hex digits>)`);
+  const out = template.replace(/^(\s*image:).*$/gm, `$1 ${image}`);
+  if (out.split(image).length !== 2) throw new Error("docker-compose.yml must have exactly one image line");
+  return out;
+}

@@ -1,27 +1,26 @@
-# dstack app manifest for Phala Cloud (TDX CVM).
-# Deploy:  phala deploy --compose deploy/phala/docker-compose.yml   (needs a Phala account + API key)
-# dstack measures this file: its sha256 ("compose-hash") is extended into
-# RTMR3, so the on-chain measurement allowlist pins this exact compose file
-# and image digest. Pin the image by digest before deploying for real.
+# What runs on the secure machine. docs/PHALA.md says how it gets there.
+# `scripts/phala.sh deploy` writes the exact image into a copy of this file and sends that copy:
+# dstack measures the text it is sent (its sha256 is the "compose-hash" in RTMR3), so the
+# measurement the hub allows covers this file and the image inside it.
 services:
   sequencer:
-    image: ${LATHRA_IMAGE:?set LATHRA_IMAGE to the pushed image, pinned by @sha256 digest}
+    image: set-by-scripts/phala.sh
     restart: unless-stopped
     ports:
       - "8790:8790"
     volumes:
-      # dstack guest agent: GetQuote returns an Intel-signed TDX quote
+      # dstack's guest agent: hands out Intel-signed quotes and nothing else we use
       - /var/run/dstack.sock:/var/run/dstack.sock
     environment:
       DSTACK_SOCKET: /var/run/dstack.sock
       PORT: "8790"
       LATHRA_HUB: CDM23UVUHDT3QQIV4JEENKIFXEEOXIS7RATFW3Q7HZ4QB6FWTSVVPQ2P
       LATHRA_BEACON: CD76ADCVDLHKQ32EJERZLY6HXPOAPPYTQ24KOF2AH7LFLMIAHJMLFE3G
-      # testnet USDC SAC (perps margin) and the Reflector XLM/USD feed (mark price)
+      # testnet USDC (margin) and the Reflector XLM/USD feed (mark price)
       LATHRA_TOKEN: CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA
       LATHRA_ORACLE: CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63
       LATHRA_ORACLE_ASSET: XLM
-      # a 2-trader batch on FHE accounts takes ~54 s on an Apple M4 (TESTING.md)
+      # a batch for two traders on encrypted accounts takes about 54 s on an Apple M4 (TESTING.md)
       LATHRA_BATCH_SECS: "60"
       LATHRA_RPC_URL: https://soroban-testnet.stellar.org
       LATHRA_NETWORK_PASSPHRASE: "Test SDF Network ; September 2015"
