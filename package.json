@@ -15,7 +15,8 @@
     "test:testnet": "pnpm --filter @lathra/sdk run test:testnet",
     "test:contracts": "cd contracts && cargo test --release",
     "fixtures:drand": "tsx scripts/fetch-drand-fixtures.ts",
-    "relayer": "tsx scripts/beacon-relayer.ts"
+    "relayer": "tsx scripts/beacon-relayer.ts",
+    "extend:storage": "tsx scripts/extend-storage.ts"
   },
   "devDependencies": {
     "@noble/curves": "^2.5.0",
