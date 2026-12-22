@@ -28,6 +28,7 @@ import {
   offerFor,
   parseTdxQuote,
   priceToMicro,
+  roundTime,
   txUrl,
   type AccountMsg,
   type LathraNetwork,
@@ -44,9 +45,6 @@ const REPO = "nickthelegend/lathra";
 const IMAGE = "ghcr.io/nickthelegend/lathra-sequencer";
 const NAME = process.env.LATHRA_PHALA_NAME ?? "lathra-sequencer";
 const TYPE = process.env.LATHRA_PHALA_TYPE ?? "tdx.large";
-/** Encrypted accounts need cores: smaller machines are refused before they cost anything. */
-const MIN_VCPU = 4;
-const MIN_MEMORY_MB = 8192;
 const DISK_GB = 20;
 const TEMPLATE = `${ROOT}deploy/phala/docker-compose.yml`;
 /** The newest production system on https://cloud.phala.com/reference-values/os-images on 22 December 2026. */
@@ -101,7 +99,7 @@ async function agree(question: string) {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const usd = (n: number) => `$${n.toFixed(n < 1 ? 3 : 2)}`;
-const xlm = (stroops: bigint) => `${(Number(stroops) / 1e7).toFixed(1)} XLM`;
+const xlm = (stroops: bigint) => `${(Number(stroops) / 1e7).toFixed(stroops < 10_000_000n ? 4 : 1)} XLM`;
 const short = (h: string) => `${h.slice(0, 8)}…${h.slice(-6)}`;
 
 // ------------------------------------------------------------ what earlier steps left behind
@@ -110,6 +108,8 @@ interface State {
   image?: { ref: string; source: string };
   url?: string;
   attested?: { measurement: string; sessionKey: string; at: string };
+  /** every key registered from this computer: a restarted machine forgets its rounds, the hub does not */
+  keys?: string[];
 }
 const DIR = process.env.LATHRA_PHALA_STATE ?? `${ROOT}.lathra`;
 const STATE = `${DIR}/${rehearsal ? "phala-rehearsal" : "phala"}.json`;
@@ -197,7 +197,7 @@ async function anyoneCanPull(ref: string): Promise<"yes" | "private" | "absent">
   const down = (why: string) => stop(`The image registry ${host} is not answering (${why}).\n  Nothing was started and nothing was charged. Try again later.`);
   const headers: Record<string, string> = { accept: "application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json" };
   const get = async (url: string) => {
-    const res = await fetch(url, { headers, signal: AbortSignal.timeout(20_000) }).catch((e: Error) => down(((e.cause as Error | undefined) ?? e).message || e.name));
+    const res = await fetch(url, { headers, signal: AbortSignal.timeout(20_000) }).catch((e: Error & { cause?: { code?: string } }) => down(e.cause?.code ?? e.message));
     return res.status >= 500 ? down(`HTTP ${res.status}`) : res;
   };
   if (!local) {
@@ -392,9 +392,7 @@ async function deploy() {
   const { type, hour, disk } = await price();
   say(`Starts one secure machine at Phala (${type.id}, ${type.vcpu} vCPU, ${type.memory_mb / 1024} GB, ${DISK_GB} GB disk, ${OS_IMAGE}) with our image.`);
   say(`Costs ${usd(hour)} an hour from now until you stop it: ${usd(hour * 24)} a day. Stopped but kept: ${usd(disk * 24)} a day. Deleted: nothing.\n`);
-  if (type.vcpu < MIN_VCPU || type.memory_mb < MIN_MEMORY_MB) {
-    stop(`${type.id} is too small: ${type.vcpu} vCPU and ${type.memory_mb / 1024} GB. Encrypted accounts need ${MIN_VCPU} vCPU and ${MIN_MEMORY_MB / 1024} GB (tdx.large). Nothing was started.`);
-  }
+  if (type.vcpu < 4) say(`  NOTE    ${type.id} has only ${type.vcpu} vCPU, so matching takes longer. docs/PHALA.md, "Which machine", has the measured times.`);
   const img = state.image ?? missing("the image", "scripts/phala.sh image");
   const pull = await anyoneCanPull(img.ref);
   if (pull === "absent") stop(`The registry does not have ${img.ref}.\n  Nothing was started. Build it again: scripts/phala.sh image`);
@@ -527,8 +525,7 @@ async function register() {
   const s = await liveStatus();
   const hub = await hubFor();
   const e = await hub.getEnclave(s.enclaveKey!);
-  const until = (t: number) => new Date(t * 1000).toISOString().slice(0, 16).replace("T", " ");
-  if (e && !e.revoked && e.expiresAt > Date.now() / 1000) return ok(`already registered, until ${until(e.expiresAt)} UTC`);
+  if (e && !e.revoked && e.expiresAt > Date.now() / 1000) return ok(`already registered, until ${utc(e.expiresAt)}`);
   if (e?.revoked) stop("The admin revoked this key. Restart the machine to make new ones.");
   if (e) stop("This key's 7 days are over, and a quote works only once. Restart the machine to make new keys, then attest and register again.");
   const att = await client().attestation();
@@ -537,15 +534,22 @@ async function register() {
   const kp = await freshAccount();
   say(`Costs only ${rehearsal ? "play" : "testnet"} money, paid by a throwaway account made for this.\n`);
   const r = await (await hubFor(kp)).registerEnclave(quote, att.sessionKey, att.pqKey);
-  ok(`registered until ${until(r.result.expiresAt)} UTC: ${shown(r.txHash)}`);
+  remember({ keys: [...new Set([...(state.keys ?? []), att.sessionKey])] });
+  ok(`registered until ${utc(r.result.expiresAt)}: ${shown(r.txHash)}`);
   say("\nNext: scripts/phala.sh round");
 }
 
 /** Collects a trader's messages and waits for the one that fits. */
 function inbox() {
   const all: ServerMsg[] = [];
+  /** seconds each match took: from the drand round it read first (3 to 6 s old by then) until its result was here */
+  const matches: { cleared: boolean; seconds: number }[] = [];
   return {
-    push: (m: ServerMsg) => all.push(m),
+    matches,
+    push(m: ServerMsg) {
+      all.push(m);
+      if (m.type === "batch") matches.push({ cleared: m.batch.cleared, seconds: Math.max(0, Math.round(Date.now() / 1000 - roundTime(m.batch.drand_round) - 4.5)) });
+    },
     async until<T>(what: string, pick: (m: ServerMsg) => T | false | null | undefined, seconds: number): Promise<T> {
       for (const end = Date.now() + seconds * 1000; Date.now() < end; await sleep(500)) {
         for (const m of all) {
@@ -609,6 +613,7 @@ async function round() {
   const holds = (p: number) => (x: ServerMsg): AccountMsg | false => x.type === "account" && x.position === p && x;
   await Promise.all([boxes[0].until("fill for the buyer", holds(SIZE), 1500), boxes[1].until("fill for the seller", holds(-SIZE), 1500)]);
   ok(`matched: ${SIZE} XLM at $${(limit / 1e6).toFixed(5)}; each trader sees only their own side`);
+  ok(`the machine needed about ${boxes[0].matches.find((x) => x.cleared)?.seconds} s for that match, on ${s.accounts?.scheme ?? "plain numbers"}`);
 
   tables.forEach((t) => t.settle());
   const done = await boxes[0].until("signed result", inState((x) => x.settlement !== null), 600);
@@ -624,12 +629,14 @@ async function round() {
   say(rehearsal ? "\nThis was a rehearsal on a private network. Nothing about it is attested." : "\nThat was a real private round. The app shows it at /explorer.");
 }
 
-/** Rounds this machine's keys still have to finish. Stopping it means their deposits go back instead. */
+/** Open rounds with money in them: those the machine can still settle, and those whose keys are gone. */
 async function openRounds(key: string | undefined) {
-  if (!key) return [];
-  const all = await (await hubFor()).listSessions(48);
-  return all.filter((r) => r.status === "open" && r.enclave === key && r.deposited.some(Boolean));
+  const ours = new Set([...(state.keys ?? []), ...(key ? [key] : [])]);
+  const open = ours.size ? (await (await hubFor()).listSessions(48)).filter((r) => r.status === "open" && ours.has(r.enclave) && r.deposited.some(Boolean)) : [];
+  return { live: open.filter((r) => r.enclave === key), lost: open.filter((r) => r.enclave !== key) };
 }
+const utc = (seconds: number) => `${new Date(seconds * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC`;
+const refundHint = (r: { id: bigint; timeoutAt: number }) => note(`scripts/phala.sh refund ${r.id}, from ${utc(r.timeoutAt)}`);
 
 async function status() {
   say("What is running, what it costs, and what the hub knows. Costs nothing.\n");
@@ -645,16 +652,20 @@ async function status() {
     if (!m) return;
   }
   const url = sequencerUrl();
-  const s = await client().status().catch((e: Error) => void say(`  round   ${e.message}`));
-  if (!s) return;
-  if (!s.ready) return say(`  round   the sequencer at ${url} takes no rounds:\n          ${s.reason}`);
-  say(`  round   the sequencer at ${url} takes rounds${rehearsal ? " (REHEARSAL, NOT ATTESTED)" : ""}`);
+  const s = await client().status().catch((e: Error) => void say(`  program ${e.message}`));
+  if (s && !s.ready) say(`  program the sequencer at ${url} takes no rounds:\n          ${s.reason}`);
+  if (s?.ready) say(`  program the sequencer at ${url} takes rounds${rehearsal ? " (REHEARSAL, NOT ATTESTED)" : ""}`);
+  const { live, lost } = await openRounds(s?.enclaveKey);
+  if (lost.length) {
+    say(`  rounds  ${lost.length} can't be settled any more, because the machine that made the keys restarted. The deposits go back:`);
+    lost.forEach(refundHint);
+  }
+  if (!s?.ready) return;
   const hub = await hubFor();
   const e = await hub.getEnclave(s.enclaveKey!);
   const left = e ? (e.expiresAt * 1000 - Date.now()) / 86_400_000 : 0;
   say(`  hub     ${e ? (left > 0 ? `knows its keys for another ${left.toFixed(1)} days` : "its keys' 7 days are over: restart the machine, then attest and register") : "does not know its keys yet: attest, allow, register"}`);
-  const open = await openRounds(s.enclaveKey);
-  say(`  rounds  ${open.length} open${open.length ? `: ${open.map((r) => r.id).join(", ")}` : ""}`);
+  say(`  rounds  ${live.length} open${live.length ? `: ${live.map((r) => r.id).join(", ")}` : ""}`);
 }
 
 async function refund() {
@@ -662,7 +673,7 @@ async function refund() {
   say(`Returns the deposits of round ${id} to the people who made them. Anyone can do this once the round's time is over.`);
   const r = await (await hubFor()).getSession(BigInt(id));
   if (r.status !== "open") return ok(`nothing to return: the round is ${r.status}`);
-  if (r.timeoutAt > Date.now() / 1000) stop(`Not yet: the round's time ends ${new Date(r.timeoutAt * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC.`);
+  if (r.timeoutAt > Date.now() / 1000) stop(`Not yet: the round's time ends ${utc(r.timeoutAt)}.`);
   const done = await (await hubFor(await freshAccount())).refund(BigInt(id));
   ok(`returned ${(Number(done.result) / 1e7).toFixed(2)}: ${shown(done.txHash)}`);
 }
@@ -670,11 +681,10 @@ async function refund() {
 /** Shared by stop and delete: names what is lost. */
 async function beforeEnding() {
   const s = await client().status().catch(() => null);
-  const open = await openRounds(s?.enclaveKey);
-  if (open.length) {
-    say(`  NOTE    ${open.length} round${open.length > 1 ? "s are" : " is"} still open. The keys that could settle ${open.length > 1 ? "them" : "it"} are gone for good when the machine ends.`);
-    note(`The deposits are safe: scripts/phala.sh refund ${open.map((r) => r.id).join(" / ")}, after ${new Date(Math.max(...open.map((r) => r.timeoutAt)) * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC.`);
-  }
+  const { live } = await openRounds(s?.enclaveKey);
+  if (!live.length) return;
+  say(`  NOTE    ${live.length} round${live.length > 1 ? "s are" : " is"} still open, and the keys that could settle ${live.length > 1 ? "them" : "it"} end with the machine. The deposits are safe:`);
+  live.forEach(refundHint);
 }
 
 async function stopMachine() {

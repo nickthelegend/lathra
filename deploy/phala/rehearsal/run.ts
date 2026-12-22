@@ -14,8 +14,9 @@ import { randomBytes } from "node:crypto";
 import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { fileURLToPath } from "node:url";
-import { Config, Keypair } from "@stellar/stellar-sdk";
+import { Account, Config, Contract, Keypair, TransactionBuilder, nativeToScVal, rpc, scValToNative } from "@stellar/stellar-sdk";
 import {
+  HUB_ERRORS,
   PriceFeed,
   SequencerClient,
   SessionHub,
@@ -164,6 +165,22 @@ async function up(name: string, c: SequencerClient, seconds = 60): Promise<Seque
     return c.status();
   }, seconds);
 }
+/** What a hub says about a quote, in its own words: the call is simulated, nothing is sent. */
+async function verdict(net: LathraNetwork, quote: Uint8Array): Promise<string> {
+  const tx = new TransactionBuilder(new Account(net.readAccount, "0"), { fee: "100", networkPassphrase: net.passphrase })
+    .addOperation(new Contract(net.sessionHub).call("verify_quote", nativeToScVal(Buffer.from(quote), { type: "bytes" })))
+    .setTimeout(60)
+    .build();
+  const sim = await new rpc.Server(net.rpcUrl).simulateTransaction(tx);
+  if (!rpc.Api.isSimulationError(sim)) return "accepted";
+  const why = sim.events
+    .map((e) => e.event.body.value)
+    .map((b) => ({ topics: b.topics.map((t) => scValToNative(t) as unknown), data: scValToNative(b.data) as unknown }))
+    .find((e) => e.topics[0] === "error")?.data;
+  const [line] = sim.error.split("\n");
+  const code = /Error\(Contract, #(\d+)\)/.exec(line);
+  return `${line}: ${code ? HUB_ERRORS[Number(code[1])] : String(why)}`;
+}
 /** Starts a sequencer that has to refuse, and returns the reason it gives. */
 async function refusal(v: Venue): Promise<string> {
   const c = sequencer(v);
@@ -211,19 +228,19 @@ async function shippedRefuses(sock: Record<"plain" | "seeded" | "old" | "stale",
   must(!readFileSync(`${WORK}/shipped`).includes("REHEARSAL, NOT ATTESTED"), "and its program does not contain the rehearsal's words");
 
   // the hub on testnet, asked by simulation: nothing is sent
-  const hub = await SessionHub.connect(TESTNET);
   const real = JSON.parse(readFileSync(`${ROOT}fixtures/dstack/tdx-lite-getquote.json`, "utf8")) as { quote: string };
-  const verdict = (h: SessionHub, quote: Uint8Array) => h.h.cost("verify_quote", { quote: Buffer.from(quote) }); // pricing the call runs it
-  await verdict(hub, Buffer.from(real.quote, "hex"));
-  proven("The hub on testnet accepts what dstack 0.6 makes on real Intel hardware (a recorded quote of someone else's machine)", `measurement ${parseTdxQuote(Buffer.from(real.quote, "hex")).measurement}`);
-  proven("It refuses the simulator's quote", await refused(verdict(hub, await quoteFrom(sock.plain))));
+  const theirs = Buffer.from(real.quote, "hex");
+  must((await verdict(TESTNET, theirs)) === "accepted", "The hub on testnet accepts what dstack 0.6 makes on real Intel hardware (a recorded quote of someone else's machine)", `measurement ${parseTdxQuote(theirs).measurement}`);
+  const sim = await verdict(TESTNET, await quoteFrom(sock.plain));
+  must(sim.includes("failed secp256r1 verification"), "It refuses the simulator's quote: Intel's signature does not cover the data the simulator wrote in", sim);
+  proven("The same stored quote before the simulator writes in it, for comparison", await verdict(TESTNET, await quoteFrom(sock.stale)));
   const mine = await quoteFrom(sock.seeded);
-  const no = await refused(verdict(hub, mine));
-  must(no.startsWith("PckRootNotIntel"), "and the test key's quote", no);
+  const no = await verdict(TESTNET, mine);
+  must(no.includes("PckRootNotIntel"), "It refuses the test key's quote", no);
 
   run("stellar", ["contract", "fetch", "--id", TESTNET.sessionHub, "--rpc-url", TESTNET.rpcUrl, "--network-passphrase", TESTNET.passphrase, "--out-file", `${WORK}/deployed.wasm`]);
   const wasm = readFileSync(`${WORK}/deployed.wasm`);
-  const intel = signerOf(Buffer.from(real.quote, "hex"));
+  const intel = signerOf(theirs);
   const ours = signerOf(mine);
   must(wasm.includes(intel.rootCertSha256) && !wasm.includes(ours.rootCertSha256), "The code deployed on testnet holds Intel's root, not this run's test root", `Intel ${Buffer.from(intel.rootCertSha256).toString("hex")}, test ${Buffer.from(ours.rootCertSha256).toString("hex")}`);
 }
@@ -331,7 +348,7 @@ async function privatePath(sock: Record<"seeded" | "expired", string>, meanwhile
   const start = () => sequencer({ name: "rehearsal", image: REHEARSAL, port: 8790, sock: sock.seeded, net, env: { LATHRA_BATCH_SECS: "15" }, flags: ["--restart", "unless-stopped"] });
   const seq = start();
   const s = await up("rehearsal", seq, 600);
-  must(s.ready && (s.venue as string) === "rehearsal" && s.warning?.includes("NOT ATTESTED"), "The sequencer makes its keys inside, fetches a quote over them, and says it is a rehearsal", `encryption keys made in ${s.accounts?.keygenMs} ms; ${s.warning}`);
+  must(s.ready && (s.venue as string) === "rehearsal" && s.warning?.includes("NOT ATTESTED"), "The sequencer makes its keys inside, fetches a quote over them, and says it is a rehearsal", `${s.accounts?.scheme}, keys made in ${s.accounts?.keygenMs} ms; ${s.warning}`);
   const att = await seq.attestation();
   const bound = checkAttestationKeys(att);
   must(bound.enclaveBound && bound.orderKeyBound, "/attestation serves the quote, and it covers all three keys", `report data ${bound.reportData}`);
@@ -361,23 +378,25 @@ async function privatePath(sock: Record<"seeded" | "expired", string>, meanwhile
   const peak = Number(run("docker", ["exec", "rehearsal", "cat", "/sys/fs/cgroup/memory.peak"]).out);
   proven("What it took on this computer", `${minutes} minutes for the round on ${sh("nproc", []).out} cores; ${(peak / 1e9).toFixed(2)} GB of memory at most`);
 
-  // a round that loses its machine: trading runs from about 2 to 4 minutes after opening
-  const doomed = await openRound(net, seq, 540);
+  // a round that loses its machine: trading runs from about 2 to 6 minutes after opening
+  const doomed = await openRound(net, seq, 660);
   const before = await until("trading in the second round", async () => {
     const m = await seq.market(doomed.market);
-    return m.phase === "trading" && m;
-  }, 200);
-  proven("A second round is in the middle of trading", `${before.batches.length} batches so far`);
+    return m.phase === "trading" && m.batches.length > 0 && m;
+  }, 330);
+  proven("A second round is in the middle of trading", `matches so far: ${before.batches.length}`);
   run("docker", ["restart", "rehearsal"]);
   const s2 = await until("the sequencer after the restart", async () => (await seq.status()).ready && seq.status(), 600);
   must(s2.enclaveKey !== s.enclaveKey && s2.orderKey !== s.orderKey && s2.registered === false, "The machine restarts: it has new keys, and the hub does not know them", `${s.enclaveKey!.slice(0, 16)}… became ${s2.enclaveKey!.slice(0, 16)}…`);
   proven("It knows nothing of the round it was in", await refused(seq.market(doomed.market)));
   const soon = phala("refund", env, String(doomed.id));
   must(soon.code !== 0 && soon.all.includes("Not yet"), "The deposits cannot be taken back while the round's time runs", said(soon));
-  for (const step of ["attest", "allow", "register", "status"] as const) {
+  for (const step of ["attest", "allow", "register"] as const) {
     const r = phala(step, env);
     must(r.code === 0, `After the restart: phala.sh ${step}`, said(r));
   }
+  const left = phala("status", env);
+  must(left.code === 0 && left.all.includes(`refund ${doomed.id}`), "phala.sh status names the round that was lost and how its deposits go back", said({ all: left.all }));
   end("rehearsal");
   await meanwhile();
 
@@ -439,8 +458,6 @@ async function registryAndSize(sock: string) {
   must(stops.code !== 0 && stops.all.includes("the registry serves the image") && stops.all.includes("Setup required: a Phala account"), "phala.sh deploy finds the image, prices the machine, and stops at the missing account", said(stops));
   const compose = readFileSync(`${WORK}/state/phala-compose.yml`, "utf8");
   must(compose.includes(`image: ${ref}\n`), "It wrote the exact image into the compose file the machine will measure", /image: .*/.exec(compose)?.[0]);
-  const small = phala("deploy", { ...noAccount, LATHRA_PHALA_TYPE: "tdx.small" });
-  must(small.code !== 0 && small.all.includes("too small"), "A machine that is too small is refused before it costs anything", said(small));
   image(`localhost:5000/lathra-sequencer@sha256:${"0".repeat(64)}`);
   const absent = phala("deploy", noAccount);
   must(absent.code !== 0 && absent.all.includes("The registry does not have"), "An image that is not there: nothing is started", said(absent));
@@ -449,9 +466,19 @@ async function registryAndSize(sock: string) {
   const down = phala("deploy", noAccount);
   must(down.code !== 0 && down.all.includes("is not answering"), "The registry is down: nothing is started", said(down));
 
-  // what a machine that is too small does, if one is started by hand anyway
+  // small machines: how slow, and when it stops working
   const net = JSON.parse(readFileSync(`${WORK}/network.json`, "utf8")) as LathraNetwork;
-  for (const mb of [512, 256, 128]) {
+  sequencer({ name: "one-core", image: REHEARSAL, port: 8822, sock, net, env: { LATHRA_BATCH_SECS: "15" }, flags: ["--cpus", "1", "--memory", "2g", "--memory-swap", "2g"] });
+  await up("one-core", new SequencerClient("http://localhost:8822"), 300);
+  writeFileSync(`${WORK}/one-core.json`, JSON.stringify({ ...net, sequencer: "http://localhost:8822" }));
+  const slow = { LATHRA_REHEARSAL: `${WORK}/one-core.json`, LATHRA_PHALA_STATE: `${WORK}/one-core` };
+  for (const step of ["attest", "allow", "register", "round"] as const) {
+    const r = phala(step, slow);
+    if (r.code !== 0) throw new Error(`one core, ${step}: ${r.all}`);
+    if (step === "round") proven("With one core and 2 GB, the size of the smallest machine, a whole round still works", r.all.split("\n").filter((l) => /needed|settled/.test(l)).map((l) => l.replace(/^\s*ok\s*/, "")).join("\n"));
+  }
+  end("one-core");
+  for (const mb of [256, 128]) {
     const c = sequencer({ name: "small", image: REHEARSAL, port: 8821, sock, net, flags: ["--memory", `${mb}m`, "--memory-swap", `${mb}m`, "--cpus", "1"] });
     const began = Date.now();
     const what = await until("answer or end", async () => {
