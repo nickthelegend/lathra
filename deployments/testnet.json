@@ -12,11 +12,12 @@
     "deployedAt": "2026-12-22T04:57:08.136Z"
   },
   "sessionHub": {
-    "contract": "CD4S2EKGYAQUXAQJ5SAS64D22X5AQ5C4QK3WNA4GMRAHLK5XVKI5GJNN",
-    "wasmHash": "f240406ee4e7265b64e179d33c361abb0490268c5fc956e4a33409e46189c6fe",
-    "uploadTx": "f3dba1581e002160aed6226d84b57e729289bd50930d78209ad41bcee31fc97a",
-    "deployTx": "b23e0208ff0378606569edccf1eeadc1565b9595341c7b94f93ffc625b2e4284",
-    "deployedAt": "2026-12-22T04:57:23.689Z"
+    "contract": "CDM23UVUHDT3QQIV4JEENKIFXEEOXIS7RATFW3Q7HZ4QB6FWTSVVPQ2P",
+    "wasmHash": "be1bf32b8ae06b78613ea27ba9ecb2fe675e4818d047ed7681ed523bb54d0619",
+    "uploadTx": "35a24962ba56efb4b182f4973472259b2277711e0ffb150065a36c18a346bc4d",
+    "deployTx": "576c3f5cf16a4fd3a15a0110f4089b8a9433b0e1c85c5cdc729a71155df188c0",
+    "deployedAt": "2026-12-22T05:08:38.767Z",
+    "note": "v3: caller-salted session ids, constant-size shared entries"
   },
   "history": [
     {
@@ -46,7 +47,8 @@
       "uploadTx": "9c178dcf72e4888dac2e6f24dab9cada28134d34ddd389f62ea51b8b3310b978",
       "deployTx": "07bba4fe38fbfbf12a3ea582c82d5d76d67136d54a9358b14ba3b2da19a8f2dd",
       "deployedAt": "2026-12-17T11:39:46.749Z",
-      "retiredBy": "CD76ADCVDLHKQ32EJERZLY6HXPOAPPYTQ24KOF2AH7LFLMIAHJMLFE3G"
+      "retiredBy": "CD76ADCVDLHKQ32EJERZLY6HXPOAPPYTQ24KOF2AH7LFLMIAHJMLFE3G",
+      "note": "v1: numbered commit ids"
     },
     {
       "name": "sessionHub",
@@ -57,13 +59,34 @@
       "note": "v2: hybrid ed25519 + ML-DSA-65 settle, SEP-40 mark price",
       "deployedAt": "2026-12-17T12:31:20.456Z",
       "retiredBy": "CD4S2EKGYAQUXAQJ5SAS64D22X5AQ5C4QK3WNA4GMRAHLK5XVKI5GJNN"
+    },
+    {
+      "name": "sessionHub",
+      "contract": "CD4S2EKGYAQUXAQJ5SAS64D22X5AQ5C4QK3WNA4GMRAHLK5XVKI5GJNN",
+      "wasmHash": "f240406ee4e7265b64e179d33c361abb0490268c5fc956e4a33409e46189c6fe",
+      "uploadTx": "f3dba1581e002160aed6226d84b57e729289bd50930d78209ad41bcee31fc97a",
+      "deployTx": "b23e0208ff0378606569edccf1eeadc1565b9595341c7b94f93ffc625b2e4284",
+      "deployedAt": "2026-12-22T04:57:23.689Z",
+      "retiredBy": "CDM23UVUHDT3QQIV4JEENKIFXEEOXIS7RATFW3Q7HZ4QB6FWTSVVPQ2P",
+      "note": "v3 build whose session list grew with every open; replaced the same hour, after our own test of four simultaneous opens failed on it"
+    },
+    {
+      "name": "practiceHub",
+      "contract": "CDVXL6JESPEO45DKLDC2QG2DVDCML5KQJL7VYNTUK7RKLUEUKP44MSCC",
+      "wasmHash": "6078df54f5fc28a44cb23b2ac5a9d23fa48a76d3c586f83f3306975f4a4e9aaf",
+      "uploadTx": "c24523f27202fac64ca163ecc0528adf136a6504ca5c6387c6b081b94ebf2be2",
+      "deployTx": "8cbaa58afdedd607c7dd36f1fbb5609912317f3f5cf9c48a9e79eee6aba5f26a",
+      "deployedAt": "2026-12-22T04:57:34.448Z",
+      "retiredBy": "CAVM2KO2QAR3K5WEQD6N37XHMTLAJ6TRQEEIIRBFMTQP3IVFWFUEGR3O",
+      "note": "practice v3 build whose session list grew with every open"
     }
   ],
   "practiceHub": {
-    "contract": "CDVXL6JESPEO45DKLDC2QG2DVDCML5KQJL7VYNTUK7RKLUEUKP44MSCC",
-    "wasmHash": "6078df54f5fc28a44cb23b2ac5a9d23fa48a76d3c586f83f3306975f4a4e9aaf",
-    "uploadTx": "c24523f27202fac64ca163ecc0528adf136a6504ca5c6387c6b081b94ebf2be2",
-    "deployTx": "8cbaa58afdedd607c7dd36f1fbb5609912317f3f5cf9c48a9e79eee6aba5f26a",
-    "deployedAt": "2026-12-22T04:57:34.448Z"
+    "contract": "CAVM2KO2QAR3K5WEQD6N37XHMTLAJ6TRQEEIIRBFMTQP3IVFWFUEGR3O",
+    "wasmHash": "54707a535091f5f1e9ea0e611a79a4535f1e55ece8527d8bb8f5f30f7fa39dba",
+    "uploadTx": "3dc400f34d70d960164d02c3cf0552d5892bf0b8c12ce9f05a2d361797b6c240",
+    "deployTx": "08540d6a171c6c9e4030d0c5ddf53e004687915a9f7273b6276eee79305a5dde",
+    "deployedAt": "2026-12-22T05:08:58.633Z",
+    "note": "UNATTESTED practice build of v3 (cargo feature `practice`)"
   }
 }

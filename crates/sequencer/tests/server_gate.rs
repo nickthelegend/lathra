@@ -9,7 +9,7 @@ use tower::ServiceExt;
 
 fn app() -> axum::Router {
     let cfg = Config {
-        hub: "CD4S2EKGYAQUXAQJ5SAS64D22X5AQ5C4QK3WNA4GMRAHLK5XVKI5GJNN".into(),
+        hub: "CDM23UVUHDT3QQIV4JEENKIFXEEOXIS7RATFW3Q7HZ4QB6FWTSVVPQ2P".into(),
         beacon: "CD76ADCVDLHKQ32EJERZLY6HXPOAPPYTQ24KOF2AH7LFLMIAHJMLFE3G".into(),
         rpc_url: "https://soroban-testnet.stellar.org".into(),
         passphrase: "Test SDF Network ; September 2015".into(),
