@@ -45,6 +45,7 @@ const { result: id, txHash } = await hub.openSession(signer.publicKey, {
   timeoutSecs: market.timeoutSecs,
   oracle: { contract: TESTNET.oracle, asset: "XLM" },   // Reflector XLM/USD; omit for none
 });
+// ids are salted by the caller, so they are known before sending: hub.sessionIdFor(creator, salt)
 await hub.deposit(id, signer.publicKey);   // each trader, with their own signer
 
 // after trading: the enclave's hybrid-signed settlement, from the sequencer
@@ -98,7 +99,22 @@ conn.cancel(orderId);
 
 `sealOrder(orderKey, order, marketId, trader)` is what `conn.order` uses: X25519 + HKDF-SHA256 + ChaCha20-Poly1305, with the market and the trader as associated data. Prices are micro-USD per XLM (`priceToMicro(reflectorPrice)`).
 
-Without a TDX quote, every market route answers HTTP 503 with `setupRequired: true`. `SequencerError.setupRequired` tells you so.
+`conn.settle()` asks to end the round early; the sequencer signs the settlement once every trader has asked.
+
+### The practice venue
+
+`pnpm start` runs a sequencer without attestation, on its own contract. `practiceNet` points the SDK at it:
+
+```ts
+import { practiceNet } from "@lathra/sdk";
+
+const status = await new SequencerClient("http://localhost:8790").status();   // { venue: "practice", warning, house, ... }
+const hub = await SessionHub.connect(practiceNet(TESTNET), signer);
+await hub.venue();                              // "practice"; "attested" on TESTNET.sessionHub
+await seq.operatorView(market.marketId);        // what the operator can read: every order in plain text
+```
+
+Without a TDX quote and without `--unattested-dev`, every market route answers HTTP 503 with `setupRequired: true`. `SequencerError.setupRequired` tells you so.
 
 ## Verify randomness
 
@@ -122,6 +138,7 @@ await beacon.reveal(cid);                   // after the round is posted
 | `SequencerError` with `setupRequired: true` | The sequencer has no TDX quote |
 | `SignatureInvalid` (a P-256 signature failed in the host), `QeReportDataMismatch`, `PckRootNotIntel`, `PckIssuerMismatch`, `PckCertificateExpired`, `QeIdentityMismatch`, … | An on-chain DCAP check failed |
 | `MeasurementNotAllowed`, `ReportDataMismatch`, `TdDebugMode` | Registration policy |
+| `SessionExists`, `PracticeKeyTaken` | The same creator reused a salt; a practice key is already registered with another ML-DSA key |
 | `UnknownEnclave`, `EnclaveExpired`, `EnclaveRevoked` | Settle by an enclave that is not attested |
 | `PqSignatureMissing`, `PqSignatureInvalid` | Settle or checkpoint without a valid ML-DSA-65 half |
 | `OraclePriceMismatch` | The signed mark is not the oracle's price at that timestamp |

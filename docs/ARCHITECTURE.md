@@ -6,7 +6,7 @@ Lathra has three parts:
 |---|---|---|
 | **SessionHub** contract | Stellar (Soroban, Protocol 30) | `contracts/session-hub` |
 | **Beacon** contract | Stellar (Soroban) | `contracts/beacon` |
-| **Sequencer** | an Intel TDX confidential VM on Phala Cloud (dstack) | `crates/sequencer`, `deploy/phala` |
+| **Sequencer** | an Intel TDX confidential VM on Phala Cloud (dstack), or your own computer as the unattested practice venue | `crates/sequencer`, `deploy/phala` |
 
 The pieces around them:
 
@@ -14,6 +14,19 @@ The pieces around them:
 - `@lathra/sdk` (`packages/sdk`): TypeScript clients for the contracts, the sequencer and drand.
 - The beacon relayer (`scripts/beacon-relayer.ts`).
 - The web app (`apps/web`).
+- The house (`apps/house`): a labelled bot that trades on the practice venue, so one person can finish a round.
+
+## Two venues, two contracts
+
+| | Attested | Practice |
+|---|---|---|
+| Contract | `sessionHub` | `practiceHub`: the same source, built with the `practice` feature |
+| How a signing key gets in | `register_enclave`: a TDX quote the contract verifies | `register_practice_key`: the key signs for itself, valid one day |
+| Sequencer | TDX image, FHE accounts, 60 s batches | `--unattested-dev`, plain accounts, 6 s batches |
+| Who can read orders | nobody outside the enclave | whoever runs the sequencer |
+| Runs today | no: needs a TDX machine | yes: `pnpm start` |
+
+Everything after registration is the same code in both: deposits, sealed orders, matching, hybrid signatures, the oracle check, settle and refund. A practice key means nothing to the attested contract.
 
 ## A private XLM-PERP market, step by step
 
@@ -32,6 +45,7 @@ The showcase is a private perpetuals market: XLM-PERP, margined in testnet USDC,
 2. **Open.**
    - The sequencer creates a market: a fresh secret seed, and a drand round about 2 minutes ahead.
    - A trader calls `open_session` with the traders, the USDC margin each, the enclave key, that round, `sha256(seed)`, a timeout, and the oracle (`Sep40 { contract: Reflector, asset: "XLM" }`).
+   - The session id is the first 8 bytes of `sha256("lathra/session-id/v3" ‖ creator ‖ salt)`. The caller picks the salt, so the id is known before the transaction is sent and two people opening at once never compete for one.
    - The contract rejects a round that is not at least 2 rounds (6 s) in the future, measured by ledger time.
 3. **Deposit.** Each trader calls `deposit`; the margin moves into the hub through the USDC SAC.
 4. **Trade (off chain, in the enclave).**
@@ -47,7 +61,7 @@ The showcase is a private perpetuals market: XLM-PERP, margined in testnet USDC,
    - Each trader gets their own fills, rejections, liquidations and decrypted account over their own socket.
    - Public per batch: the oracle price and timestamp used, the drand round, whether and where it cleared, the funding rate, which traders were liquidated, and the state root. Each batch also yields a **checkpoint** signed with both keys (state root + oracle mark) that anyone can post to the hub; a liquidation is published that way with the oracle round it used.
 5. **Settle.**
-   - When the trading window closes (5 minutes before the timeout), the enclave signs `settle_digest` with ed25519 **and** ML-DSA-65 (context `lathra/v2`). The digest covers:
+   - When the trading window closes (5 minutes before the timeout), or as soon as every trader has asked to settle, the enclave signs `settle_digest` with ed25519 **and** ML-DSA-65 (context `lathra/v2`). The digest covers:
      - the network id and the hub contract id;
      - the session id, nonce and deadline;
      - the state root;

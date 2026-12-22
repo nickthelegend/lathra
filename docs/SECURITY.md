@@ -2,6 +2,25 @@
 
 Lathra is hackathon software on Stellar **testnet**. It is unaudited. This page says what each part protects, what it trusts and what it does not do.
 
+## What can the operator see?
+
+The operator is whoever runs the sequencer. There are two venues, on two separate contracts.
+
+| | Practice venue (runs today) | Attested venue (needs a TDX machine) |
+|---|---|---|
+| Your order before it is matched | **Yes, in plain text** | No: opened only inside the enclave |
+| Your position and margin | **Yes** | No: encrypted memory, and FHE ciphertext inside it |
+| When you send an order, and its length | Yes | Yes |
+| Can they trade ahead of you? | **Yes, if they are dishonest** | Not without changing the image, which changes its measurement |
+| Can they invent a result? | **Yes: a practice key can sign any payouts that add up to the pot** | No: only the measured image holds the signing keys |
+| Can they pay themselves from outside the round? | No: the contract pays the pot to the round's traders only | No: same check |
+| Can they fake the price? | No: the contract re-reads Reflector at settle | No: same check |
+| Can they stop the service? | Yes: everyone is refunded after the timeout | Yes: same refund |
+| What other traders and the network see | Ciphertext and batch results | Ciphertext and batch results |
+| Contract | `practiceHub`: `venue()` returns `practice` | `sessionHub`: `venue()` returns `attested` |
+
+Play the practice venue with test money and people you trust. It exists so the matching, the settlement and the contract can be tried for real without a TDX machine.
+
 ## Who is trusted for what
 
 | Party | Trusted for | Not trusted for |
@@ -22,9 +41,11 @@ Lathra is hackathon software on Stellar **testnet**. It is unaudited. This page 
   - an allowlisted MRTD/RTMR measurement;
   - `report_data[0..32]` binding that exact ed25519 key **and** the ML-DSA-65 key registered with it.
 - A registered key expires after 7 days and can be revoked by the admin.
-- **There is no dev mode.** Nothing in the deployed WASM accepts a key without a quote:
-  - the test helper `attest_test_key` exists only in `src/test.rs`, which is compiled only for `cargo test` (`#[cfg(test)] mod test`);
-  - the sequencer refuses to start sessions without a dstack quote, and it refuses the dstack simulator.
+- **The attested contract has no way in without a quote.**
+  - The practice venue is a different contract, built from the same source with the `practice` feature. Its `register_practice_key` does not exist in the attested build, and the attested build's `register_enclave` does not exist in the practice one.
+  - A practice key that signs a valid settlement for the attested hub is refused with `UnknownEnclave`. That is a test and a real failed transaction (README, proof table).
+  - The sequencer opens the practice venue only when it is built with the `practice` feature **and** started with `--unattested-dev`. The TDX image is built without the feature. Without the flag, it refuses to start sessions without a dstack quote, and it refuses the dstack simulator.
+- **Session ids cannot collide or be raced.** An id is the first 8 bytes of `sha256("lathra/session-id/v3" ‖ creator ‖ salt)`, so the caller knows it before sending, and nobody else can claim it: the creator signs. Shared lists have a constant size, so sessions opened in the same ledger do not outgrow each other's resource limits. Four opens sent at the same moment all succeed on testnet.
 - **Hybrid post-quantum signatures.** `settle` and `checkpoint` need an ed25519 signature **and** an ML-DSA-65 signature (FIPS 204, context `lathra/v2`) over the same digest, by the registered pair. No PQ signature: `PqSignatureMissing`. A PQ signature by another key, over another digest or with another context: the host's `ml_dsa_65_verify` fails the call. Tests cover each case.
 - **Oracle-checked mark.** On a session with an oracle, the signed mark `{price, timestamp}` must equal the oracle's `price(asset, timestamp)` (`OraclePriceMismatch`). A session without an oracle must sign `0/0`.
 - **Funds only go to depositors.** `settle` pays exactly the pot (stake × traders) to the session's traders, in amounts the enclave signed. `refund` returns each deposit to its own trader after the timeout, and anyone may call it.
