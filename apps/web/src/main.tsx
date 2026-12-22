@@ -4,17 +4,19 @@ import "@fontsource/maple-mono/400.css";
 import "@fontsource/maple-mono/600.css";
 import "./styles.css";
 import "./veil.css";
+import "./rooms.css";
 import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { MotionRoot, RouteFade } from "./motion/kit";
 import { Footer, Nav } from "./components/Chrome";
-import { Obj } from "./components/Art";
 import { BtnLink } from "./motion/kit";
 import { Landing } from "./pages/Landing";
 import { ProofPage } from "./pages/Proof";
-import { Explorer, VerifyPage } from "./pages/Explorer";
-import { AttestationDetail, SessionDetail } from "./pages/Detail";
+import { Explorer } from "./pages/Explorer";
+import { VerifyPage } from "./pages/Verify";
+import { AttestationPage } from "./pages/Attestation";
+import { SessionPage } from "./pages/Session";
 import { Trade } from "./pages/Trade";
 import { Docs } from "./pages/Docs";
 
@@ -26,22 +28,13 @@ function ScrollTop() {
   return null;
 }
 
+/** The lantern is out: one line, one way back. */
 function NotFound() {
-  const { pathname } = useLocation();
   return (
-    <main className="wrap nf">
-      <div className="state empty center">
-        <Obj name="lost-404" size={160} className="st-art lg" eager float alt="An unlit lantern standing alone" />
-        <span className="tag">404</span>
-        <h4 style={{ fontSize: 28, letterSpacing: "-0.02em" }}>Nothing behind this veil</h4>
-        <p>There is no page at <code>{pathname}</code>. Sessions and attestations live under the explorer.</p>
-        <div className="st-act"><BtnLink className="btn primary" to="/">Back home</BtnLink></div>
-      </div>
-      <nav className="nf-links" aria-label="Where to go">
-        <Link to="/trade"><Obj name="head-trade" size={48} alt="" /><span><b>Trade</b><span>XLM-PERP, sealed</span></span></Link>
-        <Link to="/explorer"><Obj name="head-explorer" size={48} alt="" /><span><b>Explorer</b><span>Read SessionHub live</span></span></Link>
-        <Link to="/docs"><Obj name="head-docs" size={48} alt="" /><span><b>Docs</b><span>Architecture to tests</span></span></Link>
-      </nav>
+    <main className="lost4">
+      <img src="/art/v3/scene-lost.webp" alt="An unlit lantern beside a curtain" width={1536} height={1024} />
+      <h1>Nothing back here.</h1>
+      <BtnLink className="btn4 hot xl" to="/">Back to the light</BtnLink>
     </main>
   );
 }
@@ -55,8 +48,8 @@ function Pages() {
         <Route path="/explorer" element={<Explorer />} />
         <Route path="/explorer/verify" element={<VerifyPage />} />
         <Route path="/explorer/attestation" element={<Navigate to="/explorer?tab=attestations" replace />} />
-        <Route path="/explorer/attestation/:hash" element={<AttestationDetail />} />
-        <Route path="/explorer/session/:id" element={<SessionDetail />} />
+        <Route path="/explorer/attestation/:hash" element={<AttestationPage />} />
+        <Route path="/explorer/session/:id" element={<SessionPage />} />
         <Route path="/trade" element={<Trade />} />
         <Route path="/trade/:marketId" element={<Trade />} />
         <Route path="/proof" element={<ProofPage />} />

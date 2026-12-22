@@ -45,8 +45,16 @@ export async function findSession(id: string): Promise<{ session: Session; hub: 
   return null;
 }
 
+/** The hubs whose rounds the explorer lists. */
+const LISTED = [ATTESTED, PRACTICE, NUMBERED[0]];
+
 /** The newest sessions of the live hubs and of v2, newest first. */
 export async function recentSessions(limit = 20): Promise<{ session: Session; hub: HubRef }[]> {
-  const lists = await Promise.all([ATTESTED, PRACTICE, NUMBERED[0]].map(async (hub) => (await (await hub.connect()).listSessions(limit)).map((session) => ({ session, hub }))));
+  const lists = await Promise.all(LISTED.map(async (hub) => (await (await hub.connect()).listSessions(limit)).map((session) => ({ session, hub }))));
   return lists.flat().sort((a, b) => b.session.openedAt - a.session.openedAt).slice(0, limit);
+}
+
+/** How many sessions those hubs hold. */
+export async function countSessions(): Promise<number> {
+  return (await Promise.all(LISTED.map(async (hub) => (await hub.connect()).sessionCount()))).reduce((a, b) => a + b, 0);
 }
