@@ -19,7 +19,9 @@ use consts::{FP_HALF, G2_GENERATOR, QUICKNET_PK};
 use soroban_sdk::{
     contract, contracterror, contractevent, contractimpl, contracttype,
     crypto::bls12_381::{Bls12381G1Affine, Bls12381G2Affine},
-    vec, Address, Bytes, BytesN, Env,
+    vec,
+    xdr::ToXdr,
+    Address, Bytes, BytesN, Env,
 };
 
 pub const GENESIS: u64 = 1_692_803_367;
@@ -53,6 +55,8 @@ pub enum Error {
     AlreadyRevealed = 7,
     /// reveal() needs the committed round to be published (and its signature).
     RoundNotPublished = 8,
+    /// This owner already committed to this round with this tag.
+    AlreadyCommitted = 9,
 }
 
 #[contracttype]
@@ -84,7 +88,6 @@ pub struct Commitment {
 enum Key {
     Round(u64),
     Latest,
-    NextCommit,
     Commit(u64),
 }
 
@@ -157,6 +160,18 @@ pub fn verify_quicknet(env: &Env, round: u64, signature: &BytesN<96>) -> Result<
     Ok(env.crypto().sha256(&Bytes::from_array(env, &compressed)).to_bytes())
 }
 
+/// First 8 bytes of sha256("lathra/commit-id/v2" || owner XDR || round || tag).
+fn commit_id(env: &Env, owner: &Address, round: u64, tag: &BytesN<32>) -> u64 {
+    let mut pre = Bytes::from_slice(env, b"lathra/commit-id/v2");
+    pre.append(&owner.to_xdr(env));
+    pre.extend_from_array(&round.to_be_bytes());
+    pre.extend_from_array(&tag.to_array());
+    let h = env.crypto().sha256(&pre).to_array();
+    let mut id = [0u8; 8];
+    id.copy_from_slice(&h[..8]);
+    u64::from_be_bytes(id)
+}
+
 fn current_round_at(ts: u64) -> u64 {
     if ts < GENESIS {
         0
@@ -226,7 +241,13 @@ impl Beacon {
         current_round_at(env.ledger().timestamp())
     }
 
-    /// Locks a future round for `owner`. The output is fixed by drand once that
+    /// The id `commit` will give these arguments.
+    pub fn commit_id_for(env: Env, owner: Address, round: u64, tag: BytesN<32>) -> u64 {
+        commit_id(&env, &owner, round, &tag)
+    }
+
+    /// Locks a future round for `owner`. The id comes from the arguments, not a
+    /// counter, so commits in the same ledger never collide. The output is fixed by drand once that
     /// round is published and nobody, including the owner, can choose it.
     pub fn commit(env: Env, owner: Address, round: u64, tag: BytesN<32>) -> Result<u64, Error> {
         owner.require_auth();
@@ -238,8 +259,10 @@ impl Beacon {
         if round > current + MAX_LEAD_ROUNDS {
             return Err(Error::RoundTooFarAhead);
         }
-        let id: u64 = env.storage().instance().get(&Key::NextCommit).unwrap_or(1);
-        env.storage().instance().set(&Key::NextCommit, &(id + 1));
+        let id = commit_id(&env, &owner, round, &tag);
+        if env.storage().persistent().has(&Key::Commit(id)) {
+            return Err(Error::AlreadyCommitted);
+        }
         let c = Commitment {
             id,
             owner: owner.clone(),

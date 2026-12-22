@@ -132,7 +132,7 @@ fn commit_refuses_a_round_that_is_already_public() {
     assert_eq!(c.try_commit(&owner, &target, &tag), Err(Ok(Error::RoundNotInFuture)));
     env.ledger().set_timestamp(time_of(target) - 30);
     assert!(c.try_commit(&owner, &(target + MAX_LEAD_ROUNDS + 100), &tag).is_err());
-    assert_eq!(c.commit(&owner, &target, &tag), 1);
+    assert_eq!(c.commit(&owner, &target, &tag), c.commit_id_for(&owner, &target, &tag));
 }
 
 #[test]
@@ -181,6 +181,24 @@ fn reveal_uses_a_round_the_relayer_already_posted() {
     c.submit(&f.round, &BytesN::from_array(&env, &f.sig));
     let out = c.reveal(&id, &None);
     assert_eq!(c.get_commitment(&id).output, Some(out));
+}
+
+/// Commit ids came from a counter once, so two commits in one ledger predicted
+/// the same storage key and the second trapped. Now each id follows from its own arguments.
+#[test]
+fn commit_ids_do_not_depend_on_other_commits() {
+    let (env, c) = setup();
+    env.mock_all_auths();
+    let f = &fixtures()[4];
+    env.ledger().set_timestamp(time_of(f.round) - 60);
+    let (a, b) = (Address::generate(&env), Address::generate(&env));
+    let tag = BytesN::from_array(&env, &[1u8; 32]);
+    let predicted = c.commit_id_for(&a, &f.round, &tag);
+    let other = c.commit(&b, &f.round, &tag); // lands first
+    assert_eq!(c.commit(&a, &f.round, &tag), predicted);
+    assert_ne!(other, predicted);
+    assert_eq!(c.try_commit(&a, &f.round, &tag), Err(Ok(Error::AlreadyCommitted)));
+    assert_ne!(c.commit(&a, &f.round, &BytesN::from_array(&env, &[2u8; 32])), predicted);
 }
 
 #[test]
