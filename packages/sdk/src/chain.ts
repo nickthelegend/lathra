@@ -88,13 +88,11 @@ export class ContractHandle {
     return v as T;
   }
 
-  /** Simulates a call and returns its value (no transaction). */
+  /** Simulates a call and returns its value (no transaction). Nobody pays, so it works at any price of storage. */
   async read<T>(name: string, args?: object): Promise<T> {
     try {
       return await throttled(async () => {
-        const tx = await this.method(name)(args, { simulate: true });
-        const err = this.simError(tx);
-        if (err) throw err;
+        const tx = await this.simulated(name, args);
         return this.unwrap<T>(tx.result);
       });
     } catch (e) {
