@@ -337,7 +337,7 @@ async function check() {
 
 async function image() {
   const source = sourceTag();
-  say(`Builds the program in GitHub Actions and stores it at ${IMAGE}.\nCosts about 12 of the GitHub account's free minutes, no money.\n`);
+  say(`Builds the program in GitHub Actions and stores it at ${IMAGE}.\nCosts no money. Takes about 15 minutes, and about 30 of the GitHub account's free minutes the first time (15 after that).\n`);
   if (state.image?.source === source) {
     ok(`already built from this source: ${state.image.ref}`);
     return imageNext(state.image.ref);
@@ -405,6 +405,8 @@ async function deploy() {
   writeFileSync(file, compose);
 
   const now = machine(true);
+  const size = now?.resource.instance_type;
+  if (size && size !== TYPE) stop(`"${NAME}" is a ${size}, and this step is set to ${TYPE}. Nothing was changed.\n  To keep it:   LATHRA_PHALA_TYPE=${size} scripts/phala.sh deploy\n  To change it: scripts/phala.sh delete, then deploy again`);
   const same = now && composeOf(now).trim() === compose.trim();
   if (now && same && now.status === "running") ok(`"${NAME}" already runs this image; nothing to start`);
   else if (now && same) {
@@ -483,9 +485,13 @@ async function attest() {
     const img = state.image ?? missing("the image this computer built", "scripts/phala.sh image");
     if (app.compose.trim() !== renderCompose(readFileSync(TEMPLATE, "utf8"), img.ref).trim()) stop(`The machine runs another compose file than ours:\n${app.compose}`);
     ok(`the machine measured our compose file, which names exactly our image (${short(img.ref.split("sha256:")[1])})`);
-    if (app.extras.length && !registryEnv) stop(`Something besides our compose file can run on the machine: ${app.extras.join(", ")}. Delete it and deploy again.`);
-    if (app.extras.length) say(`  NOTE    besides our compose file the machine runs Phala's own start script, which fetches the private image (${app.extras.join(", ")}).`);
-    else ok("nothing else was given to the machine to run");
+    const extras = Object.entries(app.extras);
+    if (!extras.length) ok("nothing else was given to the machine to run");
+    else {
+      say("  NOTE    besides our compose file, the machine was also given this (it is measured too):");
+      for (const [k, v] of extras) note(`${k}: ${(typeof v === "string" ? v : JSON.stringify(v)).trim().slice(0, 2000).replace(/\n/g, "\n            ")}`);
+      await agree("Read it. Is it only Phala's own start script, with nothing that opens a door into the machine?");
+    }
     await osCheck(sequencerUrl(), q.reportData);
   }
   remember({ attested: { measurement: q.measurement, sessionKey: att.sessionKey, at: new Date().toISOString() } });

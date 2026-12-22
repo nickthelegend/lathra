@@ -47,12 +47,12 @@ describe("the compose file", () => {
 
   it("is the one the machine measured, or it is refused", () => {
     const app = settings();
-    expect(measuredApp(app, booted(app))).toEqual({ compose: renderCompose(template, image), extras: [] });
+    expect(measuredApp(app, booted(app))).toEqual({ compose: renderCompose(template, image), extras: {} });
     expect(() => measuredApp(app.replace("ab", "cd"), booted(app))).toThrow("which is not this app's");
     expect(() => measuredApp(app, new Map())).toThrow("no compose-hash");
   });
   it("is not everything: a script or a value added beside it is named", () => {
     const app = settings({ pre_launch_script: "echo hi", allowed_envs: ["LATHRA_HUB"], init_script: "" });
-    expect(measuredApp(app, booted(app)).extras).toEqual(["allowed_envs", "pre_launch_script"]);
+    expect(measuredApp(app, booted(app)).extras).toEqual({ pre_launch_script: "echo hi", allowed_envs: ["LATHRA_HUB"] });
   });
 });

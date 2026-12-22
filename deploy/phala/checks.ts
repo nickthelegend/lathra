@@ -53,7 +53,7 @@ export function bootEvents(eventLog: string, rtmr3: string): Map<string, string>
 export interface AppSettings {
   compose: string;
   /** anything that can change what runs without changing the compose file: scripts before the start, values sent in later */
-  extras: string[];
+  extras: Record<string, unknown>;
 }
 
 /** Reads the app's settings, if the machine measured exactly this text at boot. */
@@ -64,7 +64,7 @@ export function measuredApp(appCompose: string, events: Map<string, string>): Ap
   const app = JSON.parse(appCompose) as Record<string, unknown>;
   if (typeof app.docker_compose_file !== "string") throw new Error("the app's settings hold no compose file");
   const filled = (v: unknown) => (Array.isArray(v) ? v.length > 0 : typeof v === "string" ? v.trim() !== "" : Boolean(v));
-  const extras = Object.keys(app).filter((k) => (k.includes("script") || k === "allowed_envs") && filled(app[k]));
+  const extras = Object.fromEntries(Object.entries(app).filter(([k, v]) => (k.includes("script") || k === "allowed_envs") && filled(v)));
   return { compose: app.docker_compose_file, extras };
 }
 
