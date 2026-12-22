@@ -288,6 +288,7 @@
 
   .unattested { justify-content: flex-start; font-size: 15px; }
   .say { font-size: 36px; }
+  .fee4 { max-width: 290px; text-wrap: balance; }
   .past4 { flex-wrap: wrap; justify-content: space-between; margin-top: 14px; padding: 18px; }
   .past4 nav { width: 100%; }
   .past4 nav a { flex: 1; padding: 0 6px; }
