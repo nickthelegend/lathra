@@ -196,12 +196,12 @@ scripts/phala.sh status
 
 ## Which machine
 
-The script rents a `tdx.large` (4 vCPU, 8 GB). Matching on encrypted accounts is the only heavy work. We measured one match per size, on GitHub's computers and not on Phala's:
+The script rents a `tdx.large` (4 vCPU, 8 GB). Matching on encrypted accounts is the only heavy work. We measured two matches per size, on GitHub's computers and not on Phala's:
 
 | Cores | One match, two traders | Phala machine of that size | An hour, disk included |
 |---:|---|---|---|
-| 1 | about 114 seconds | `tdx.small` | $0.061 |
-| 2 | about 99 seconds | `tdx.medium` | $0.119 |
+| 1 | 114 and 143 seconds | `tdx.small` | $0.061 |
+| 2 | 99 and 132 seconds | `tdx.medium` | $0.119 |
 | 4 | not measured; step 7 prints it | `tdx.large` | $0.235 |
 
 The second core helped little, so the smallest machine may well be enough. Nobody has measured four cores.
@@ -241,7 +241,7 @@ VITE_SEQUENCER_URL=https://…-8790.….phala.network pnpm --filter @lathra/web 
 - The yellow line "Not attested. The operator can see your orders" is gone from the trade page.
 - **Peek** shows only what the network sees. There is no operator's view to show.
 - There is no bot to play against. The bot belongs to the practice venue. Choose **Play a friend** and use a second browser.
-- Orders wait longer. The machine pauses a minute between matches, and a match itself took about 100 seconds in the rehearsal. The practice venue pauses 6 seconds.
+- Orders wait longer. The machine pauses a minute between matches, and a match itself took about two minutes in the rehearsal. The practice venue pauses 6 seconds.
 - A round pays out on the attested contract, not the practice one, and the explorer drops its "Not attested" label.
 
 Three places in the app and the docs say in fixed words that our own machine is missing: the last card on `/proof`, "The attested venue" in `docs/RUN.md`, and the status table in the README. Change them only once step 7 has worked, and put its transactions beside the words.
@@ -296,7 +296,7 @@ If the price climbs past the limit **while the machine runs**:
 
 Don't let the machine restart while you wait: it would make new keys.
 
-How we know the price without a machine: nobody can ask the hub to price a registration without a real quote over our own keys. But rent is paid by the byte, and we know what a registration stores. The rehearsal measures it: about 31 times as much as `allow` stores. So `check` asks the hub for the price of `allow` and multiplies. Later registrations on the same hub cost about half, because two lists are made only once.
+How we know the price without a machine: nobody can ask the hub to price a registration without a real quote over our own keys. But rent is paid by the byte, and we know what a registration stores. The rehearsal measures it: 7,836 bytes, about 31 times as much as `allow` stores. So `check` asks the hub for the price of `allow` and multiplies. Later registrations on the same hub cost about half, because two lists are made only once.
 
 ## Living with it
 
@@ -331,7 +331,7 @@ Our script never opens the file; it hands the path to Phala's program, which enc
 | How | The matcher runs inside the locked machine | The matcher works on encrypted numbers. Three guards hold the key in parts; two must agree to open anything | The matcher in one locked machine, each guard in its own, with three different owners |
 | Who could read your order | Someone who breaks Intel's chip | Two dishonest guards together | Someone who breaks the chip **and** two guards |
 | Who you trust | Intel, and Phala to run its machines properly | Two of three guards | Neither alone |
-| Speed | About 100 seconds a match in the rehearsal, and a minute's pause between two. Plain numbers inside would be much faster; not measured | Goal: 20 seconds for two traders. Not measured on this page | Like B |
+| Speed | About two minutes a match in the rehearsal, and a minute's pause between two. Plain numbers inside would be much faster; not measured | Goal: 20 seconds for two traders. Not measured on this page | Like B |
 | Can a judge run it at home? | No | Yes, free | No |
 | Machines | one tdx.large: $0.235 an hour, $5.63 a day, $169 for 30 days | none on your own computer; three ordinary servers for three real owners | one tdx.large and three tdx.small: $0.42 an hour, $10 a day, $300 for 30 days, if a guard fits the smallest machine (not measured) |
 | State | Ready to deploy; rehearsed | Being built, on the branch `encrypted-round` | Not built |
@@ -346,7 +346,7 @@ Our script never opens the file; it hands the path to Phala's program, which enc
 
 ## What the rehearsal proves
 
-GitHub ran all of this on 22 December 2026 ([the run](https://github.com/nickthelegend/lathra/actions/runs/51116002362), which needs access to the repo): the image that ships, dstack's own simulator in place of the machine, and a private Stellar network for the parts the real hub must refuse.
+GitHub ran all of this on 22 December 2026 ([the run](https://github.com/nickthelegend/lathra/actions/runs/51123935311), which needs access to the repo): the image that ships, dstack's own simulator in place of the machine, and a private Stellar network for the parts the real hub must refuse.
 
 **Shown, with nothing pretended:**
 
@@ -366,6 +366,7 @@ GitHub ran all of this on 22 December 2026 ([the run](https://github.com/nickthe
 |---|---|
 | Steps `attest`, `allow`, `register`, `round`, `status` and `refund`. `allow` and `register` also twice; `register` and `refund` also too early | They work, say it is already done, or name what is missing |
 | A whole round on encrypted accounts | Opened, matched, signed twice, paid out |
+| What registering stores | 7,836 bytes the first time. The second registration cost half as much |
 | A machine nobody allowed; someone else's key with our quote; an expired certificate | Refused: `MeasurementNotAllowed`, `ReportDataMismatch`, `PckCertificateExpired` |
 | The machine restarts in the middle of a round | New keys. The old round can't be settled; after its time both traders get their full deposit back |
 
@@ -374,7 +375,7 @@ GitHub ran all of this on 22 December 2026 ([the run](https://github.com/nickthe
 **Not shown yet:**
 
 - that GitHub stores the image at ghcr.io. We stored it in a registry of our own instead, because nothing is published yet;
-- two parts of the script written after that run: `deploy` refusing to change a machine's size, tried only against a stand-in for Phala's program, and `attest` showing you a script Phala added, where only the part that finds the script has a test;
+- two parts of the script that the rehearsal doesn't reach: `deploy` refusing to change a machine's size, tried only against a stand-in for Phala's program, and `attest` showing you a script Phala added, where only the part that finds the script has a test;
 - that Phala's program starts, stops and deletes it the way its documentation says. We checked its answers against its published code, not against an account;
 - that a real quote names *our* compose file. The simulator describes dstack's sample app;
 - how much testnet really charges for `register`. The price above is worked out, not paid;
