@@ -82,6 +82,7 @@
 .rl-tags { display: flex; align-items: center; justify-content: flex-end; gap: 6px 12px; font-size: 16px; white-space: nowrap; }
 .rl li.on .rl-tags { flex-direction: column; align-items: flex-end; font-size: 20px; font-weight: 600; }
 .rl li.on :is(.st-open, .st-stopped, .st-empty) { color: inherit; }
+.rl li:not(.on) .c4.warn { background: none; color: var(--warn); font-weight: 500; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 45%, transparent); }
 .rl li.on .c4:not(.warn) { background: rgba(21, 11, 28, 0.1); color: #150b1c; box-shadow: none; }
 
 .ex-table { width: min(1180px, 100% - 48px); margin: 0 auto; padding: 24px 0 84px; display: grid; gap: 18px; justify-items: center; }

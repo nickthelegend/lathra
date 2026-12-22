@@ -158,13 +158,14 @@ function Book({ round, status }: { round: Round; status: SequencerStatus }) {
         {peek === "network" ? <Network round={round} /> : (
           <ul className={`bk-seen ${part && !peek ? "gone" : ""}`} aria-label="Orders waiting">
             <AnimatePresence initial={false}>
-              {waiting.map((o) => (
+              {waiting.slice(0, waiting.length > ROWS ? ROWS - 1 : ROWS).map((o) => (
                 <motion.li key={o.id} layout="position" initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.12 } }} transition={SPRING}>
                   <span>{o.trader === round.mine ? "You" : house && o.address === house ? "Bot" : "Them"}</span>
                   {peek ? <b className={o.terms.side}>{orderText(o.terms)}</b> : <i className="bar4" role="img" aria-label="sealed" />}
                 </motion.li>
               ))}
             </AnimatePresence>
+            {waiting.length > ROWS && <li><span>+{waiting.length - ROWS + 1}</span></li>}
           </ul>
         )}
         <Slip round={round} />
@@ -173,6 +174,8 @@ function Book({ round, status }: { round: Round; status: SequencerStatus }) {
   );
 }
 
+/** The order list never cuts a row off: past this many, the last one counts the rest. */
+const ROWS = 5;
 interface Waiting { id: number; trader: number; address: string; terms: PerpOrder }
 /** Orders waiting for the next match. The unattested venue shows its operator all of them; an attested one shows you only yours. */
 function useWaiting(round: Round, practice: boolean): Waiting[] {
@@ -189,7 +192,7 @@ function useWaiting(round: Round, practice: boolean): Waiting[] {
   const all: Waiting[] = practice
     ? (seen?.orders ?? []).map((o) => ({ id: o.order, trader: o.trader, address: seen!.traders[o.trader], terms: o.terms }))
     : (round.account?.openOrders ?? []).map((o) => ({ id: o.id, trader: o.trader, address: "", terms: o.order }));
-  return all.reverse().sort((x, y) => mine(y.trader) - mine(x.trader)).slice(0, 6);
+  return all.reverse().sort((x, y) => mine(y.trader) - mine(x.trader));
 }
 
 /** What anyone watching the wire and the ledger gets: the public values as they are, the rest blacked out. */
