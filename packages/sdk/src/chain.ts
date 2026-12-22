@@ -98,6 +98,22 @@ export class ContractHandle {
   }
 
   /**
+   * Persistent entries read straight from the ledger, all in one request, decoded as the contract's own `type`.
+   * An entry the ledger no longer keeps live comes back as undefined.
+   */
+  async entries<T>(type: string, keys: StorageKey[]): Promise<(T | undefined)[]> {
+    if (!keys.length) return [];
+    const want = keys.map((k) => storageKey(this.contractId, k));
+    const { entries } = await throttled(() => new rpc.Server(this.net.rpcUrl).getLedgerEntries(...want));
+    const udt = xdr.ScSpecTypeDef.scSpecTypeUdt(new xdr.ScSpecTypeUdt({ name: type }));
+    const found = new Map(entries.map((e) => [e.key.toXDR("base64"), e.val]));
+    return want.map((k) => {
+      const e = found.get(k.toXDR("base64"));
+      return e?.type === "contractData" ? this.client.spec.scValToNative<T>(e.contractData.val, udt) : undefined;
+    });
+  }
+
+  /**
    * Simulates, signs and sends a call; resolves when the transaction is in a
    * ledger. `force` sends calls that write nothing (verification proofs).
    */

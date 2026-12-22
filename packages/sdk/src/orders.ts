@@ -38,6 +38,8 @@ export interface OrderEnvelope {
 
 export const MAX_LEVERAGE = 10;
 export const MAX_ORDER_XLM = 50_000;
+/** Maintenance margin is 1/20 = 5% of notional (MM_DIVISOR in crates/sequencer/src/perps.rs). */
+export const MM_DIVISOR = 20;
 
 /** Throws a readable error for an order the enclave would refuse. */
 export function validateOrder(o: PerpOrder): void {
@@ -45,6 +47,18 @@ export function validateOrder(o: PerpOrder): void {
   if (!Number.isInteger(o.leverage) || o.leverage < 1 || o.leverage > MAX_LEVERAGE) throw new Error(`leverage must be 1..${MAX_LEVERAGE}`);
   if (o.kind === "limit" && !(Number.isInteger(o.limit) && (o.limit as number) > 0)) throw new Error("a limit order needs a positive limit price (micro-USD)");
   if (o.kind === "market" && o.limit !== undefined) throw new Error("a market order has no limit price");
+}
+
+/**
+ * The oracle price at which a position is liquidated: where equity falls below
+ * 1/20 of notional. `position` in signed XLM, `equity` in micro-USD at `mark`.
+ * Null when no positive price would do it.
+ */
+export function liquidationPrice(position: number, equity: number, mark: number): number | null {
+  if (!position) return null;
+  // equity + position * (p - mark) = |position| * p / MM_DIVISOR
+  const p = (position * mark - equity) / (position - Math.abs(position) / MM_DIVISOR);
+  return p > 0 ? p : null;
 }
 
 /** The JSON the enclave parses: field order matches the Rust struct. */

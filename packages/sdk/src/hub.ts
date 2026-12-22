@@ -255,7 +255,7 @@ export class SessionHub {
   async getSession(id: bigint | number): Promise<Session> {
     return toSession(await this.h.read<Raw>("get_session", { id: BigInt(id) }));
   }
-  /** Newest first. Hubs before v3 numbered sessions 1, 2, 3; since v3 the contract keeps a list. */
+  /** Newest first, in two requests. Hubs before v3 numbered sessions 1, 2, 3; since v3 the contract keeps a list. */
   async listSessions(limit = 20): Promise<Session[]> {
     let ids: bigint[];
     if (this.h.has("recent_sessions")) {
@@ -264,7 +264,8 @@ export class SessionHub {
       const n = await this.sessionCount();
       ids = Array.from({ length: Math.min(n, limit) }, (_, i) => BigInt(n - i));
     }
-    return Promise.all(ids.map((id) => this.getSession(id)));
+    const raw = await this.h.entries<Raw>("Session", ids.map((id) => ["Session", xdr.ScVal.scvU64(xdr.Uint64.fromString(String(id)))]));
+    return Promise.all(raw.map((r, i) => (r ? toSession(r) : this.getSession(ids[i]))));
   }
   /** `attested` or `practice`: what a signing key needs to get into this contract. */
   async venue(): Promise<Venue> {

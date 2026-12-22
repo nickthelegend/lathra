@@ -1,7 +1,7 @@
 import { x25519 } from "@noble/curves/ed25519.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { describe, expect, it } from "vitest";
-import { orderJson, priceToMicro, sealOrder, validateOrder } from "../../src/index.js";
+import { MM_DIVISOR, liquidationPrice, orderJson, priceToMicro, sealOrder, validateOrder } from "../../src/index.js";
 
 const TRADER = "GA2GRZXGXXQJBMD7TENHF2OXRJ5ZOIHZ7KZRR26ODKREYZIQM6FDONAS";
 // crates/sequencer/tests/keys_orders.rs: EnclaveKeys::from_seeds([1;32],[2;32],[3;32]), eph [4;32], nonce [5;12]
@@ -38,5 +38,22 @@ describe("sealed orders", () => {
 
   it("converts Reflector prices like the engine", () => {
     expect(priceToMicro(11911057307404n)).toBe(119110);
+  });
+});
+
+describe("liquidation price", () => {
+  // the enclave's rule: Account::below_maintenance in crates/sequencer/src/plain.rs
+  const liquidated = (pos: number, equity: number, mark: number, at: number) => (equity + pos * (at - mark)) * MM_DIVISOR < Math.abs(pos) * at;
+
+  it.each([[4000, 100_000_000, 230_000], [-4000, 100_000_000, 230_000], [900, 37_500_000, 101_250]])("sits exactly where the enclave starts liquidating (%d XLM)", (pos, equity, mark) => {
+    const p = liquidationPrice(pos, equity, mark)!;
+    const worse = Math.sign(pos) * -1;
+    expect(liquidated(pos, equity, mark, p + worse)).toBe(true);
+    expect(liquidated(pos, equity, mark, p - worse)).toBe(false);
+  });
+
+  it("has none without a position, or when margin covers a fall to zero", () => {
+    expect(liquidationPrice(0, 100_000_000, 230_000)).toBeNull();
+    expect(liquidationPrice(400, 100_000_000, 230_000)).toBeNull();
   });
 });
