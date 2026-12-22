@@ -91,7 +91,7 @@ function Search() {
 }
 
 /** Rounds on one screen; the button shows the rest. */
-const FIRST = 7;
+const FIRST = 6;
 
 function Rounds() {
   const nav = useNavigate();
