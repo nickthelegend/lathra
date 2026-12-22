@@ -9,7 +9,7 @@ use lathra_sequencer::{
     digest,
     keys::EnclaveKeys,
     server::{router, AppState, Config, Enclave, Proof, Readiness, Timing},
-    tee,
+    tee::{self, Trust},
 };
 use sha2::{Digest, Sha256};
 
@@ -23,7 +23,7 @@ fn env(name: &str, default: &str) -> String {
 }
 
 /// Boots the TEE path. Any failure leaves the sequencer in "Setup required".
-async fn attest(cfg: &Config, rpc: &Rpc) -> Readiness {
+async fn attest(cfg: &Config, rpc: &Rpc, trust: Trust) -> Readiness {
     if cfg!(not(feature = "fhe")) {
         return Readiness::Setup("this is a practice build without FHE accounts: it only runs with --unattested-dev".into());
     }
@@ -37,8 +37,11 @@ async fn attest(cfg: &Config, rpc: &Rpc) -> Readiness {
     let report_data = keys.report_data();
     let quote = match tee::get_quote(&socket, &report_data).await {
         Ok(q) => q,
-        Err(e) => return Readiness::Setup(format!("{}. GetQuote on {socket} failed: {e}", tee::SETUP_REQUIRED)),
+        Err(e) => return Readiness::Setup(format!("{}. No quote from {socket}: {e}", tee::SETUP_REQUIRED)),
     };
+    if let Err(e) = trust.check_signer(&quote.quote) {
+        return Readiness::Setup(format!("{}. {e}", tee::SETUP_REQUIRED));
+    }
     // the same verifier the contract runs, by simulation, before we accept sessions
     let hub = digest::contract_id_bytes(&cfg.hub).expect("LATHRA_HUB is a contract id");
     if let Err(e) = rpc.check_quote(&hub, &quote.quote).await {
@@ -51,7 +54,7 @@ async fn attest(cfg: &Config, rpc: &Rpc) -> Readiness {
     m.update(&q[at + 328..at + 520]); // RTMR0..3
     let measurement = hex::encode(m.finalize());
     let quote_hash = hex::encode(Sha256::digest(q));
-    tracing::info!("TDX quote verified by the hub; generating FHE keys");
+    tracing::info!("the hub accepts the quote ({}); generating FHE keys", quote.api);
     let accounts = tokio::task::spawn_blocking(Engine::generate).await.expect("FHE keygen");
     Readiness::Ready(Arc::new(Enclave {
         keys,
@@ -60,9 +63,9 @@ async fn attest(cfg: &Config, rpc: &Rpc) -> Readiness {
     }))
 }
 
-/// `--unattested-dev` is the only argument, and only the practice build knows it.
-fn practice_flag() -> anyhow::Result<bool> {
-    match std::env::args().skip(1).collect::<Vec<_>>().as_slice() {
+/// `--unattested-dev` is the only other argument, and only the practice build knows it.
+fn practice_flag(args: &[String]) -> anyhow::Result<bool> {
+    match args {
         [] => Ok(false),
         #[cfg(feature = "practice")]
         [f] if f == lathra_sequencer::practice::FLAG => Ok(true),
@@ -79,7 +82,9 @@ async fn main() -> anyhow::Result<()> {
     tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
         .init();
-    let practice = practice_flag()?;
+    let mut args = std::env::args().skip(1).collect();
+    let trust = Trust::from_args(&mut args);
+    let practice = practice_flag(&args)?;
     #[cfg(feature = "practice")]
     let mut timing = if practice { lathra_sequencer::practice::TIMING } else { Timing::ATTESTED };
     #[cfg(not(feature = "practice"))]
@@ -102,18 +107,27 @@ async fn main() -> anyhow::Result<()> {
         dstack_socket: std::env::var("DSTACK_SOCKET").ok(),
         port: env("PORT", "8790").parse()?,
     };
+    #[cfg(feature = "rehearsal")]
+    if trust == Trust::TestRoot {
+        tee::rehearsal::check_network(&cfg.passphrase)?;
+        tracing::warn!("{}", tee::rehearsal::WARNING);
+    }
     let rpc = Rpc::new(&cfg.rpc_url, &cfg.read_account)?;
     #[cfg(feature = "practice")]
     let readiness = if practice {
         lathra_sequencer::practice::start(&cfg, &rpc, std::env::var("LATHRA_HOUSE").ok()).await?
     } else {
-        attest(&cfg, &rpc).await
+        attest(&cfg, &rpc, trust).await
     };
     #[cfg(not(feature = "practice"))]
-    let readiness = attest(&cfg, &rpc).await;
+    let readiness = attest(&cfg, &rpc, trust).await;
     match &readiness {
         Readiness::Setup(reason) => tracing::error!("{reason}. Sessions are refused until this is fixed."),
         Readiness::Ready(e) => match &e.proof {
+            #[cfg(feature = "rehearsal")]
+            Proof::Tdx { measurement, .. } if trust == Trust::TestRoot => {
+                tracing::warn!("rehearsal, not attested: key {} measurement {measurement}", hex::encode(e.keys.ed_public))
+            }
             Proof::Tdx { measurement, .. } => {
                 tracing::info!("attested: enclave key {} measurement {measurement}", hex::encode(e.keys.ed_public))
             }
@@ -124,10 +138,13 @@ async fn main() -> anyhow::Result<()> {
     // the practice venue listens on this computer only, unless told otherwise
     let host: IpAddr = env("LATHRA_BIND", if practice { "127.0.0.1" } else { "0.0.0.0" }).parse()?;
     let addr = SocketAddr::from((host, cfg.port));
-    let state = AppState::new(cfg, readiness, rpc);
+    let evidence = tee::evidence_route(&readiness);
+    let app = router(AppState::new(cfg, readiness, rpc)).merge(evidence);
+    #[cfg(feature = "rehearsal")]
+    let app = if trust == Trust::TestRoot { tee::rehearsal::label(app) } else { app };
     let listener = tokio::net::TcpListener::bind(addr).await?;
     tracing::info!("lathra-sequencer listening on {addr}");
-    axum::serve(listener, router(state))
+    axum::serve(listener, app)
         .with_graceful_shutdown(async {
             let _ = tokio::signal::ctrl_c().await;
         })
