@@ -48,13 +48,16 @@ async function download(tag: string, asset: string, dir: string): Promise<Uint8A
   return bytes;
 }
 
+/** Why it has to be compiled here. */
+let why = "LATHRA_BUILD=source asks for it";
+const without = (reason: string) => ((why = reason), null);
+
 async function prebuilt(): Promise<string | null> {
   const pinned = JSON.parse(readFileSync(`${ROOT}scripts/lib/prebuilt.json`, "utf8")) as Prebuilt;
   const want = pinned.files[platform]?.sha256;
-  if (!want) return null;
+  if (!want) return without(`there is no ready-made sequencer for ${platform}`);
   if (sourceHash() !== pinned.source) {
-    console.log("The sequencer's source differs from the prebuilt one, so it is compiled here.");
-    return null;
+    return without("the sequencer's source differs from the ready-made one");
   }
   const dir = `${ROOT}target/prebuilt`;
   const bin = `${dir}/${NAME}-${want.slice(0, 12)}`;
@@ -62,7 +65,7 @@ async function prebuilt(): Promise<string | null> {
   mkdirSync(dir, { recursive: true });
   const tag = releaseTag(pinned.source);
   const gz = await download(tag, `${NAME}-${platform}.gz`, dir);
-  if (!gz) return null;
+  if (!gz) return without(`the ready-made sequencer (release ${tag} of github.com/${REPO}) could not be downloaded`);
   const bytes = gunzipSync(gz);
   if (sha256(bytes) !== want) {
     throw new Error(`The downloaded sequencer does not match the sha256 pinned in scripts/lib/prebuilt.json, so it was not run. LATHRA_BUILD=source compiles it instead.`);
@@ -76,9 +79,9 @@ async function prebuilt(): Promise<string | null> {
 
 function compile(): string {
   if (spawnSync("cargo", ["--version"]).status !== 0) {
-    throw new Error("Setup required: Rust builds the sequencer. Install it from https://rustup.rs, or run `docker compose up` instead.");
+    throw new Error(`Setup required: Rust. The sequencer has to be compiled here, because ${why}.\nInstall Rust from https://rustup.rs, open a new terminal and run pnpm start again. Or use Docker instead: docker compose up --build`);
   }
-  console.log("Building the sequencer (the first time takes a few minutes)...");
+  console.log(`Compiling the sequencer here, because ${why}. The first time takes a few minutes...`);
   const args = ["build", "--locked", "--profile", "practice", "-p", NAME, "--bin", NAME, "--no-default-features", "--features", "practice"];
   const cwd = `${ROOT}crates`;
   if (spawnSync("cargo", args, { cwd, stdio: "inherit" }).status !== 0) throw new Error("the sequencer did not build");

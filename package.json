@@ -8,7 +8,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "start": "tsx scripts/start.ts",
+    "start": "node scripts/run.mjs start",
     "build": "pnpm --filter @lathra/sdk run build && pnpm --filter @lathra/web run build",
     "typecheck": "pnpm -r run typecheck",
     "test": "pnpm --filter @lathra/sdk run test && pnpm --filter @lathra/house run test",
