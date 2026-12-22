@@ -47,7 +47,8 @@ process.on("SIGINT", () => stop());
 process.on("SIGTERM", () => stop());
 process.on("SIGHUP", () => stop());
 
-function run(name: string, cmd: string, args: string[], cwd: string, env: NodeJS.ProcessEnv = {}) {
+/** `again` may answer an exit by starting it once more. */
+function run(name: string, cmd: string, args: string[], cwd: string, env: NodeJS.ProcessEnv = {}, again?: (said: string) => boolean) {
   // own process group: Ctrl-C reaches only this script, which then stops its children in order
   const c = spawn(cmd, args, { cwd, env: { ...process.env, ...env }, stdio: ["ignore", "pipe", "pipe"], detached: true });
   children.push(c);
@@ -56,7 +57,8 @@ function run(name: string, cmd: string, args: string[], cwd: string, env: NodeJS
   c.stdout!.on("data", keep);
   c.stderr!.on("data", keep);
   c.on("exit", (code) => {
-    if (!stopping.signal.aborted) stop(1, `${name} stopped (exit ${code}):\n${tail.join("\n")}`);
+    if (stopping.signal.aborted || again?.(tail.join("\n"))) return;
+    stop(1, `${name} stopped (exit ${code}):\n${tail.join("\n")}`);
   });
   c.on("error", (e) => stop(1, `${name} could not start: ${e.message}`));
   return c;
@@ -86,12 +88,22 @@ async function main() {
   const house = Keypair.random();
   const seq = new SequencerClient(SEQ_URL);
   const venue = async () => {
-    run("sequencer", await sequencerBinary(), ["--unattested-dev"], ROOT, {
-      PORT: String(SEQ_PORT),
-      LATHRA_HOUSE: house.publicKey(),
-      ...(inDocker ? { LATHRA_BIND: "0.0.0.0" } : {}),
-    });
-    await until("the sequencer", async () => (await seq.status()).ready, 40);
+    const bin = await sequencerBinary();
+    // it reads its contract as it starts, and Stellar's public RPC turns readers away when it is busy
+    let tries = 0;
+    const launch = () =>
+      run("sequencer", bin, ["--unattested-dev"], ROOT, {
+        PORT: String(SEQ_PORT),
+        LATHRA_HOUSE: house.publicKey(),
+        ...(inDocker ? { LATHRA_BIND: "0.0.0.0" } : {}),
+      }, (said) => {
+        if (!/RPC error|error sending request/i.test(said) || ++tries > 12) return false;
+        if (tries === 1) console.log("Stellar's public RPC is busy. Trying again...");
+        setTimeout(() => !stopping.signal.aborted && launch(), 3000);
+        return true;
+      });
+    launch();
+    await until("the sequencer", async () => (await seq.status()).ready, 60);
   };
   const web = async () => {
     const vite = `${ROOT}apps/web/node_modules/vite/bin/vite.js`;
