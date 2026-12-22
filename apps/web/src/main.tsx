@@ -3,6 +3,7 @@ import "@fontsource-variable/inclusive-sans/wght.css";
 import "@fontsource/maple-mono/400.css";
 import "@fontsource/maple-mono/600.css";
 import "./styles.css";
+import "./veil.css";
 import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
@@ -11,6 +12,7 @@ import { Footer, Nav } from "./components/Chrome";
 import { Obj } from "./components/Art";
 import { BtnLink } from "./motion/kit";
 import { Landing } from "./pages/Landing";
+import { ProofPage } from "./pages/Proof";
 import { Explorer, VerifyPage } from "./pages/Explorer";
 import { AttestationDetail, SessionDetail } from "./pages/Detail";
 import { Trade } from "./pages/Trade";
@@ -57,11 +59,12 @@ function Pages() {
         <Route path="/explorer/session/:id" element={<SessionDetail />} />
         <Route path="/trade" element={<Trade />} />
         <Route path="/trade/:marketId" element={<Trade />} />
+        <Route path="/proof" element={<ProofPage />} />
         <Route path="/docs" element={<Docs />} />
         <Route path="/docs/:page" element={<Docs />} />
         <Route path="*" element={<NotFound />} />
       </Routes>
-      <Footer />
+      {!loc.pathname.startsWith("/trade") && <Footer big={loc.pathname === "/"} />}
     </RouteFade>
   );
 }

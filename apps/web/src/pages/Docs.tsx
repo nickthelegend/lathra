@@ -4,6 +4,7 @@ import { Link, NavLink, Navigate, useParams } from "react-router-dom";
 import { marked } from "marked";
 import { Obj, type V2Name } from "../components/Art";
 import { Reveal } from "../components/Kit";
+import run from "../../../../docs/RUN.md?raw";
 import architecture from "../../../../docs/ARCHITECTURE.md?raw";
 import sdk from "../../../../docs/SDK.md?raw";
 import security from "../../../../docs/SECURITY.md?raw";
@@ -11,11 +12,12 @@ import comparison from "../../../../docs/COMPARISON.md?raw";
 import testing from "../../../../TESTING.md?raw";
 
 const PAGES = [
+  { slug: "run", title: "Run it", group: "Get started", file: "RUN.md", md: run, blurb: "One command, one round, test money." },
   { slug: "architecture", title: "Architecture", group: "Get started", file: "ARCHITECTURE.md", md: architecture, blurb: "What runs where: contract, enclave, beacon, oracle." },
   { slug: "sdk", title: "SDK", group: "Build", file: "SDK.md", md: sdk, blurb: "Hub, beacon, hybrid signatures, oracle and sealed orders." },
   { slug: "security", title: "Security", group: "Trust", file: "SECURITY.md", md: security, blurb: "What the contract enforces, and what it does not." },
   { slug: "comparison", title: "Comparison", group: "Trust", file: "COMPARISON.md", md: comparison, blurb: "Against dark pools, TEEs and randomness projects on Stellar." },
-  { slug: "testing", title: "Testing", group: "Trust", file: "TESTING.md", md: testing, blurb: "122 tests, on-chain costs and FHE timings." },
+  { slug: "testing", title: "Testing", group: "Trust", file: "TESTING.md", md: testing, blurb: "152 tests, on-chain costs and FHE timings." },
 ];
 const GROUPS = ["Get started", "Build", "Trust"];
 
@@ -63,7 +65,7 @@ function useActiveHeading(ids: string[]) {
   return active;
 }
 
-const ART: Record<string, V2Name> = { architecture: "doc-architecture", sdk: "doc-sdk", security: "doc-security", comparison: "doc-comparison", testing: "doc-testing" };
+const ART: Record<string, V2Name> = { run: "head-trade", architecture: "doc-architecture", sdk: "doc-sdk", security: "doc-security", comparison: "doc-comparison", testing: "doc-testing" };
 const titleOf = (md: string) => /^# (.+)$/m.exec(md)?.[1] ?? "";
 
 /** Copy buttons in rendered code blocks (event delegation: the markdown is plain HTML). */
