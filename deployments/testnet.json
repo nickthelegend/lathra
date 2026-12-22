@@ -2,25 +2,25 @@
   "network": "testnet",
   "rpc": "https://soroban-testnet.stellar.org",
   "passphrase": "Test SDF Network ; September 2015",
-  "deployedAt": "2026-12-17T12:31:20.456Z",
   "admin": "GBHP5KSF7KDCGHX7MPMXQ5XFLN7AMMGACVLD4HXTVTGECO34N5HLZXRS",
   "nativeToken": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
   "beacon": {
-    "contract": "CDZBPWVZRELKP7FWRLJAD7G7XQXWTVUVPYEFRIFI4RSJWWXUSOOU3ZD7",
-    "wasmHash": "33dabd73af7e3d58d9fea2338532d359c77609e4f941f028d95f405f2a05a4c2",
-    "uploadTx": "9c178dcf72e4888dac2e6f24dab9cada28134d34ddd389f62ea51b8b3310b978",
-    "deployTx": "07bba4fe38fbfbf12a3ea582c82d5d76d67136d54a9358b14ba3b2da19a8f2dd"
+    "contract": "CD76ADCVDLHKQ32EJERZLY6HXPOAPPYTQ24KOF2AH7LFLMIAHJMLFE3G",
+    "wasmHash": "1f2d4d6bade271ff399e78984f8de54d0701e12ac2f0f81e3544c6fd52da9f19",
+    "uploadTx": "d85582db0a98e4021e72c5d938a1446740bd8d0e3879d245ccb063fd7114c5db",
+    "deployTx": "8f5f2557b78a8ce0994d69a55e0a66865f6b476c511f06198a4aa0b707c097ae",
+    "deployedAt": "2026-12-22T04:57:08.136Z"
   },
   "sessionHub": {
-    "contract": "CDX2GDVRSAHUEGG5XHD5IKSEVFMILJOYNZ32PCO7FJQ5BPDN6S5UZBIF",
-    "wasmHash": "2bb779ecde2df02cf352ac2ea23bcad1d7e7ad3d98eb7f029488872ea5cd4c63",
-    "uploadTx": "cf5aa885e62afe8d8689680e05b32c85b6c3d0f6af6af1b1873934f7a70e8435",
-    "deployTx": "33c8b5de14697aded9691359a97d1a8cd0a9da0ee5ce031549f618316c125468",
-    "note": "v2: hybrid ed25519 + ML-DSA-65 settle, SEP-40 mark price"
+    "contract": "CD4S2EKGYAQUXAQJ5SAS64D22X5AQ5C4QK3WNA4GMRAHLK5XVKI5GJNN",
+    "wasmHash": "f240406ee4e7265b64e179d33c361abb0490268c5fc956e4a33409e46189c6fe",
+    "uploadTx": "f3dba1581e002160aed6226d84b57e729289bd50930d78209ad41bcee31fc97a",
+    "deployTx": "b23e0208ff0378606569edccf1eeadc1565b9595341c7b94f93ffc625b2e4284",
+    "deployedAt": "2026-12-22T04:57:23.689Z"
   },
-  "beaconDeployedAt": "2026-12-17T11:39:46.749Z",
-  "sessionHubHistory": [
+  "history": [
     {
+      "name": "sessionHub",
       "contract": "CBK7S5M6GR3HXPLIQNEQSUDLYARDIVUIEWRTTEUQVKWNM2FY4SIHPG6L",
       "wasmHash": "466a25561fe5abcb17ec255d5e1a48eca9aee0db007b3b437227e66ad9508ee3",
       "uploadTx": "454985600b6af27aabce7b4378d8e7801960cc3036ca882834d8311b423b5953",
@@ -30,6 +30,7 @@
       "note": "v1: ed25519-only settle, no oracle"
     },
     {
+      "name": "sessionHub",
       "contract": "CCQ6U6SIXXH4FDEPGUWDE5J7HQXDNO7DNNMSACBFUD7PGCPY736XC6IY",
       "wasmHash": "b1dc92c7fcd025a98e5270bd32008be8a752061179759701913a7000fd840eaa",
       "uploadTx": "f7e0f0b00199c80cfc5c4b862f66c57a40117ca9f6d4872a14e076bdbf1cf8c7",
@@ -37,6 +38,32 @@
       "deployedAt": "2026-12-17T12:30:25.140Z",
       "retiredBy": "CDX2GDVRSAHUEGG5XHD5IKSEVFMILJOYNZ32PCO7FJQ5BPDN6S5UZBIF",
       "note": "v2 build without the verify_mark view; replaced 5 minutes later before any session was opened"
+    },
+    {
+      "name": "beacon",
+      "contract": "CDZBPWVZRELKP7FWRLJAD7G7XQXWTVUVPYEFRIFI4RSJWWXUSOOU3ZD7",
+      "wasmHash": "33dabd73af7e3d58d9fea2338532d359c77609e4f941f028d95f405f2a05a4c2",
+      "uploadTx": "9c178dcf72e4888dac2e6f24dab9cada28134d34ddd389f62ea51b8b3310b978",
+      "deployTx": "07bba4fe38fbfbf12a3ea582c82d5d76d67136d54a9358b14ba3b2da19a8f2dd",
+      "deployedAt": "2026-12-17T11:39:46.749Z",
+      "retiredBy": "CD76ADCVDLHKQ32EJERZLY6HXPOAPPYTQ24KOF2AH7LFLMIAHJMLFE3G"
+    },
+    {
+      "name": "sessionHub",
+      "contract": "CDX2GDVRSAHUEGG5XHD5IKSEVFMILJOYNZ32PCO7FJQ5BPDN6S5UZBIF",
+      "wasmHash": "2bb779ecde2df02cf352ac2ea23bcad1d7e7ad3d98eb7f029488872ea5cd4c63",
+      "uploadTx": "cf5aa885e62afe8d8689680e05b32c85b6c3d0f6af6af1b1873934f7a70e8435",
+      "deployTx": "33c8b5de14697aded9691359a97d1a8cd0a9da0ee5ce031549f618316c125468",
+      "note": "v2: hybrid ed25519 + ML-DSA-65 settle, SEP-40 mark price",
+      "deployedAt": "2026-12-17T12:31:20.456Z",
+      "retiredBy": "CD4S2EKGYAQUXAQJ5SAS64D22X5AQ5C4QK3WNA4GMRAHLK5XVKI5GJNN"
     }
-  ]
+  ],
+  "practiceHub": {
+    "contract": "CDVXL6JESPEO45DKLDC2QG2DVDCML5KQJL7VYNTUK7RKLUEUKP44MSCC",
+    "wasmHash": "6078df54f5fc28a44cb23b2ac5a9d23fa48a76d3c586f83f3306975f4a4e9aaf",
+    "uploadTx": "c24523f27202fac64ca163ecc0528adf136a6504ca5c6387c6b081b94ebf2be2",
+    "deployTx": "8cbaa58afdedd607c7dd36f1fbb5609912317f3f5cf9c48a9e79eee6aba5f26a",
+    "deployedAt": "2026-12-22T04:57:34.448Z"
+  }
 }

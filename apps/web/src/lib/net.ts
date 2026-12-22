@@ -26,9 +26,9 @@ export const RUNS: RunTx[] = runsRaw
   .map((l: string) => JSON.parse(l) as RunTx)
   .reverse();
 
-/** Earlier SessionHub deployments (deployments/testnet.json sessionHubHistory), read live and labelled as retired. */
+/** Earlier SessionHub deployments (deployments/testnet.json history), read live and labelled as retired. */
 export interface RetiredHub { contract: string; deployedAt: string; note: string; version: string }
-export const RETIRED: RetiredHub[] = (deployment.sessionHubHistory as { contract: string; deployedAt: string; note?: string }[]).map((h) => ({
+export const RETIRED: RetiredHub[] = (deployment.history as { name: string; contract: string; deployedAt: string; note?: string }[]).filter((h) => h.name === "sessionHub").map((h) => ({
   contract: h.contract,
   deployedAt: h.deployedAt,
   note: h.note ?? "",
