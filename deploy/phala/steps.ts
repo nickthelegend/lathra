@@ -1,0 +1,678 @@
+/**
+ * The steps from a new Phala Cloud account to a private round on testnet.
+ * Run them through scripts/phala.sh; docs/PHALA.md walks through every one.
+ *
+ * Each step says what it will do and what it costs, asks before it spends or
+ * deletes anything, and can be run again. No key is ever read or printed here:
+ * Phala's is used by Phala's own program, the hub's by the stellar program.
+ */
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createInterface } from "node:readline/promises";
+import { Buffer } from "node:buffer";
+import { fileURLToPath } from "node:url";
+import { hexToBytes } from "@noble/hashes/utils.js";
+import { Config, Keypair } from "@stellar/stellar-sdk";
+import {
+  BeaconContract,
+  PriceFeed,
+  SequencerClient,
+  SessionHub,
+  TESTNET,
+  buyTestUsdc,
+  checkAttestationKeys,
+  friendbot,
+  keypairSigner,
+  parseTdxQuote,
+  priceToMicro,
+  txUrl,
+  type AccountMsg,
+  type LathraNetwork,
+  type MarketState,
+  type SequencerAttestation,
+  type SequencerStatus,
+  type ServerMsg,
+} from "../../packages/sdk/src/index.js";
+import { bootEvents, measuredApp, renderCompose, sha256Hex } from "./checks.js";
+
+const ROOT = fileURLToPath(new URL("../../", import.meta.url));
+const REPO = "nickthelegend/lathra";
+const IMAGE = "ghcr.io/nickthelegend/lathra-sequencer";
+const NAME = process.env.LATHRA_PHALA_NAME ?? "lathra-sequencer";
+const TYPE = process.env.LATHRA_PHALA_TYPE ?? "tdx.large";
+/** Encrypted accounts need cores: smaller machines are refused before they cost anything. */
+const MIN_VCPU = 4;
+const MIN_MEMORY_MB = 8192;
+const DISK_GB = 20;
+const TEMPLATE = `${ROOT}deploy/phala/docker-compose.yml`;
+/** The newest production system on https://cloud.phala.com/reference-values/os-images on 22 December 2026. */
+const OS_IMAGE = process.env.LATHRA_PHALA_OS ?? "dstack-0.6.7";
+/** https://cloud.phala.com/about/pricing, read on 22 December 2026. The machine's own price is read live. */
+const DISK_USD_PER_GB_HOUR = 0.000139;
+const PHALA_API = "https://cloud-api.phala.com/api/v1";
+const ADMIN = process.env.LATHRA_ADMIN ?? "lathra-deployer";
+const STAKE = 1_000_000_000n; // 100 USDC each
+const SIZE = 1000; // XLM
+
+// ------------------------------------------------------------ which network
+
+/**
+ * Testnet, unless LATHRA_REHEARSAL names a file with a private network: CI runs
+ * these same steps there against dstack's simulator. Nothing in a rehearsal is attested.
+ */
+interface Rehearsal extends LathraNetwork {
+  sequencer: string;
+}
+const PUBLIC = ["Test SDF Network ; September 2015", "Test SDF Future Network ; October 2022", "Public Global Stellar Network ; September 2015"];
+const rehearsal: Rehearsal | null = process.env.LATHRA_REHEARSAL ? JSON.parse(readFileSync(process.env.LATHRA_REHEARSAL, "utf8")) : null;
+if (rehearsal) {
+  if (PUBLIC.includes(rehearsal.passphrase)) throw new Error("a rehearsal runs on a private network only");
+  Config.setAllowHttp(true);
+}
+const net: LathraNetwork = rehearsal ?? TESTNET;
+
+// ------------------------------------------------------------ talking
+
+const yes = process.argv.includes("--yes");
+const say = (s = "") => console.log(s);
+const ok = (s: string) => say(`  ok      ${s}`);
+const note = (s: string) => say(`          ${s}`);
+/** Stops the step: nothing after it ran. */
+class Stop extends Error {}
+function stop(s: string): never {
+  throw new Stop(s);
+}
+function missing(what: string, how: string): never {
+  stop(`Setup required: ${what}\n${how.replace(/^/gm, "  ")}`);
+}
+
+async function agree(question: string) {
+  if (yes) return;
+  if (!process.stdin.isTTY) stop(`${question}\n  Nobody is here to answer. Add --yes to go ahead without being asked.`);
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  const a = await rl.question(`${question} Type yes: `);
+  rl.close();
+  if (a.trim().toLowerCase() !== "yes") stop("Nothing was done.");
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const usd = (n: number) => `$${n.toFixed(n < 1 ? 3 : 2)}`;
+const xlm = (stroops: bigint) => `${(Number(stroops) / 1e7).toFixed(1)} XLM`;
+const short = (h: string) => `${h.slice(0, 8)}…${h.slice(-6)}`;
+
+// ------------------------------------------------------------ what earlier steps left behind
+
+interface State {
+  image?: { ref: string; source: string };
+  url?: string;
+  attested?: { measurement: string; sessionKey: string; at: string };
+}
+const DIR = process.env.LATHRA_PHALA_STATE ?? `${ROOT}.lathra`;
+const STATE = `${DIR}/${rehearsal ? "phala-rehearsal" : "phala"}.json`;
+const state: State = existsSync(STATE) ? JSON.parse(readFileSync(STATE, "utf8")) : {};
+function remember(s: Partial<State>) {
+  Object.assign(state, s);
+  mkdirSync(DIR, { recursive: true });
+  writeFileSync(STATE, JSON.stringify(state, null, 2) + "\n");
+}
+
+// ------------------------------------------------------------ other programs
+
+function run(cmd: string, args: string[], opts: { show?: boolean } = {}) {
+  const r = spawnSync(cmd, args, {
+    encoding: "utf8",
+    cwd: ROOT,
+    maxBuffer: 1 << 26,
+    stdio: ["ignore", "pipe", opts.show ? "inherit" : "pipe"],
+    env: { ...process.env, STELLAR_NO_UPDATE_CHECK: "1" },
+  });
+  return { ok: r.status === 0, found: (r.error as NodeJS.ErrnoException | undefined)?.code !== "ENOENT", out: r.stdout ?? "", err: r.stderr ?? "" };
+}
+
+interface Machine {
+  app_id: string;
+  status: string;
+  resource: { instance_type?: string | null };
+  gateway: { base_domain?: string | null };
+  endpoints?: { app: string }[] | null;
+  compose_file?: { docker_compose_file?: string } | string | null;
+}
+
+/** Runs Phala's program and reads its JSON. A missing program, key or credit is named. */
+function phala<T>(args: string[]): T | null {
+  const r = run("phala", [...args, "--json"]);
+  if (!r.found) missing("Phala's program", "npm install --global phala@1.3.1");
+  let j: Record<string, unknown> = {};
+  try {
+    j = JSON.parse(r.out.slice(r.out.indexOf("{")));
+  } catch {
+    stop(`phala ${args.join(" ")} gave no readable answer:\n${(r.err || r.out).trim().slice(-600)}`);
+  }
+  if (r.ok && j.success !== false) return j as T;
+  if (j.http_status === 401) missing("a Phala account", "Sign up at https://cloud.phala.com/register, then run: phala login\n(or put the key in PHALA_CLOUD_API_KEY, in your shell only)");
+  if (j.http_status === 404) return null;
+  return stop(`Phala refused "phala ${args.join(" ")}": ${String(j.error ?? r.err).slice(0, 400)}`);
+}
+const machine = (compose = false) => phala<Machine>(["cvms", "get", NAME, ...(compose ? ["--include-compose"] : [])]);
+const composeOf = (m: Machine) => (typeof m.compose_file === "string" ? m.compose_file : (m.compose_file?.docker_compose_file ?? ""));
+
+interface Price {
+  id: string;
+  vcpu: number;
+  memory_mb: number;
+  hourly_rate: string | number;
+}
+async function price(): Promise<{ type: Price; hour: number; disk: number }> {
+  const res = await fetch(`${PHALA_API}/instance-types/cpu`);
+  if (!res.ok) stop(`Phala's price list answered HTTP ${res.status}: ${PHALA_API}/instance-types/cpu`);
+  const { items } = (await res.json()) as { items: Price[] };
+  const type = items.find((t) => t.id === TYPE) ?? stop(`Phala has no machine called ${TYPE}. It has: ${items.map((t) => t.id).join(", ")}`);
+  const disk = DISK_GB * DISK_USD_PER_GB_HOUR;
+  return { type, hour: Number(type.hourly_rate) + disk, disk };
+}
+
+// ------------------------------------------------------------ the image
+
+/** Names the source the image is built from: git's own hashes of exactly the files the Dockerfile copies. */
+function sourceTag(): string {
+  const files = ["crates/Cargo.toml", "crates/Cargo.lock", "crates/.cargo", "crates/sequencer", "crates/verifier", "fixtures/drand", "deploy/phala/Dockerfile"];
+  const r = run("git", ["rev-parse", ...files.map((f) => `HEAD:${f}`)]);
+  if (!r.ok) stop(`git could not name the source: ${r.err.trim()}`);
+  return `src-${sha256Hex(r.out).slice(0, 16)}`;
+}
+
+/** Can anyone pull this image without a password? Phala has to. */
+async function anyoneCanPull(ref: string): Promise<"yes" | "private" | "absent"> {
+  const [, host, name, digest] = /^([^/]+)\/(.+)@(sha256:[0-9a-f]{64})$/.exec(ref) ?? stop(`"${ref}" does not name one exact image`);
+  const local = /^(localhost|127\.0\.0\.1)(:|$)/.test(host);
+  const base = `${local ? "http" : "https"}://${host}`;
+  const down = (why: string) => stop(`The image registry ${host} is not answering (${why}).\n  Nothing was started and nothing was charged. Try again later.`);
+  const headers: Record<string, string> = { accept: "application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json" };
+  const get = async (url: string) => {
+    const res = await fetch(url, { headers, signal: AbortSignal.timeout(20_000) }).catch((e: Error) => down(((e.cause as Error | undefined) ?? e).message || e.name));
+    return res.status >= 500 ? down(`HTTP ${res.status}`) : res;
+  };
+  if (!local) {
+    const t = await get(`${base}/token?service=${host}&scope=repository:${name}:pull`);
+    if (!t.ok) return "private";
+    headers.authorization = `Bearer ${((await t.json()) as { token: string }).token}`;
+  }
+  const m = await get(`${base}/v2/${name}/manifests/${digest}`);
+  return m.ok ? "yes" : m.status === 404 ? "absent" : "private";
+}
+
+const publicHow = `Open https://github.com/users/${REPO.split("/")[0]}/packages/container/${IMAGE.split("/").at(-1)}/settings
+and choose "Change visibility", "Public". It holds only the compiled program, no key.
+Or keep it private and give Phala a read-only key: docs/PHALA.md, "If the image stays private".`;
+
+/** A file with DSTACK_DOCKER_USERNAME, DSTACK_DOCKER_PASSWORD and DSTACK_DOCKER_REGISTRY. Its path goes to Phala's program; it is not opened here. */
+const registryEnv = process.env.LATHRA_REGISTRY_ENV;
+
+// ------------------------------------------------------------ the running sequencer
+
+const sequencerUrl = (): string =>
+  process.env.LATHRA_SEQUENCER_URL ?? rehearsal?.sequencer ?? state.url ?? missing("a running machine", "scripts/phala.sh deploy");
+const client = () => new SequencerClient(sequencerUrl());
+
+async function liveStatus(): Promise<SequencerStatus> {
+  const s = await client().status().catch((e: Error) => stop(`${e.message}\n  Is the machine running? scripts/phala.sh status`));
+  if (!s.ready) stop(`The sequencer is up but takes no rounds:\n  ${s.reason}`);
+  if (s.hub !== net.sessionHub) stop(`The sequencer works for hub ${s.hub}, not ${net.sessionHub}.`);
+  if (!rehearsal && s.venue !== "attested") stop(`The sequencer at ${sequencerUrl()} calls itself "${s.venue}". This step only takes an attested one.`);
+  return s;
+}
+const hubFor = (kp?: Keypair) => SessionHub.connect(net, kp && keypairSigner(kp, net.passphrase));
+async function freshAccount() {
+  const kp = Keypair.random();
+  await friendbot(net, kp.publicKey());
+  return kp;
+}
+const shown = (tx: string) => (rehearsal ? tx : txUrl(net, tx));
+
+// ------------------------------------------------------------ steps
+
+async function check() {
+  say("Looks at what is there and what is missing. Costs nothing, changes nothing.\n");
+  let gaps = 0;
+  const gap = (what: string, how: string) => {
+    gaps++;
+    say(`  MISSING ${what}`);
+    how.split("\n").forEach(note);
+  };
+  /** Runs a check that may stop, and lists the reason instead. */
+  const attempt = async (f: () => Promise<void> | void) => {
+    try {
+      await f();
+    } catch (e) {
+      if (!(e instanceof Stop)) throw e;
+      const [first, ...rest] = e.message.replace(/^Setup required: /, "").split("\n");
+      gap(first, rest.map((l) => l.trim()).join("\n"));
+    }
+  };
+
+  await attempt(async () => {
+    const hub = await hubFor();
+    const m = await hub.venue();
+    if (m !== "attested") stop(`the hub ${net.sessionHub} says "${m}", not "attested"`);
+    ok(`the hub on testnet answers and only takes attested keys (${short(net.sessionHub)})`);
+    const admin = await hub.h.read<string>("admin");
+    const mine = run("stellar", ["keys", "address", ADMIN]);
+    if (!mine.found) missing("the stellar program", "https://developers.stellar.org/docs/tools/cli/install-cli");
+    if (mine.out.trim() !== admin) missing(`the hub's admin key, called "${ADMIN}" in the stellar program`, "Only the computer that deployed the hub has it. Run the allow step there.");
+    ok(`this computer has the hub's admin key ("${ADMIN}")`);
+  });
+  await attempt(() => {
+    if (!run("gh", ["auth", "status"]).ok) missing("GitHub's program, signed in", "https://cli.github.com, then: gh auth login");
+    if (!run("gh", ["workflow", "view", "phala.yml", "--repo", REPO]).ok) missing("the workflow phala.yml on the main branch", "Merge the branch that adds it.");
+    ok("GitHub can build the image");
+  });
+  await attempt(() => {
+    phala(["cvms", "list"]);
+    ok("Phala's program is signed in");
+  });
+  await attempt(async () => {
+    const { type, hour, disk } = await price();
+    ok(`${type.id} (${type.vcpu} vCPU, ${type.memory_mb / 1024} GB) with ${DISK_GB} GB of disk costs ${usd(hour)} an hour, ${usd(hour * 24)} a day; stopped, ${usd(disk * 24)} a day`);
+  });
+  await attempt(async () => {
+    if (!state.image) missing("the image", "scripts/phala.sh image");
+    if (state.image!.source !== sourceTag()) note("The program changed since the image was built. Run the image step again to ship the change.");
+    const p = await anyoneCanPull(state.image!.ref);
+    if (p !== "yes" && !registryEnv) missing("a way for Phala to fetch the image: it is private", publicHow);
+    ok(`the image is ready: ${state.image!.ref}`);
+  });
+  say();
+  if (gaps) stop(`${gaps} thing${gaps > 1 ? "s" : ""} missing. Fix the first one and run this again.`);
+  say("Everything is there. Next: scripts/phala.sh deploy");
+}
+
+async function image() {
+  const source = sourceTag();
+  say(`Builds the program in GitHub Actions and stores it at ${IMAGE}.\nCosts about 12 of the GitHub account's free minutes, no money.\n`);
+  if (state.image?.source === source) return ok(`already built from this source: ${state.image.ref}`);
+  if (!run("gh", ["auth", "status"]).ok) missing("GitHub's program, signed in", "https://cli.github.com, then: gh auth login");
+  const head = run("git", ["rev-parse", "HEAD"]).out.trim();
+  const ref = run("git", ["branch", "--show-current"]).out.trim() || "main";
+  if (run("gh", ["api", `repos/${REPO}/commits/${ref}`, "--jq", ".sha"]).out.trim() !== head) stop(`GitHub's ${ref} is not the commit you have here. Push or pull first, so the image is built from what you see.`);
+  await agree("Start the build?");
+  const before = Date.now() - 5000;
+  const start = run("gh", ["workflow", "run", "phala.yml", "--repo", REPO, "--ref", ref, "-f", "job=image"]);
+  if (!start.ok) stop(`GitHub did not start the build: ${start.err.trim()}`);
+  let id = "";
+  for (let i = 0; !id && i < 20; i++) {
+    await sleep(3000);
+    const runs = JSON.parse(run("gh", ["run", "list", "--repo", REPO, "--workflow", "phala.yml", "--event", "workflow_dispatch", "--limit", "5", "--json", "databaseId,createdAt,headSha"]).out || "[]") as { databaseId: number; createdAt: string; headSha: string }[];
+    id = String(runs.find((r) => r.headSha === head && Date.parse(r.createdAt) >= before)?.databaseId ?? "");
+  }
+  if (!id) stop(`The build was started but cannot be found. Look at https://github.com/${REPO}/actions/workflows/phala.yml`);
+  say(`  building: https://github.com/${REPO}/actions/runs/${id}`);
+  if (!run("gh", ["run", "watch", id, "--repo", REPO, "--exit-status", "--interval", "20"]).ok) stop(`The build failed. Its log: https://github.com/${REPO}/actions/runs/${id}`);
+  mkdirSync(DIR, { recursive: true });
+  const got = run("gh", ["run", "download", id, "--repo", REPO, "--name", "image", "--dir", `${DIR}/image-${id}`]);
+  if (!got.ok) stop(`The image was built, but its name could not be downloaded: ${got.err.trim()}`);
+  const built = JSON.parse(readFileSync(`${DIR}/image-${id}/image.json`, "utf8")) as { ref: string; source: string };
+  if (built.source !== source) stop(`GitHub built source ${built.source}, not ${source}.`);
+  remember({ image: built });
+  ok(built.ref);
+  if ((await anyoneCanPull(built.ref)) !== "yes" && !registryEnv) {
+    say("\nOne thing to do by hand: the image is private, so Phala cannot fetch it yet.");
+    say(publicHow.replace(/^/gm, "  "));
+  } else say("\nNext: scripts/phala.sh deploy");
+}
+
+async function waitForSequencer(url: string) {
+  say(`  waiting for ${url} (it makes its encryption keys first, a minute or two)`);
+  const c = new SequencerClient(url);
+  let last = "";
+  for (let i = 0; i < 60; i++) {
+    const s = await c.status().catch((e: Error) => void (last = e.message));
+    if (s?.ready) return ok(`the sequencer is up, with keys made inside: ${short(s.enclaveKey!)}`);
+    if (s) stop(`The machine runs, but the sequencer takes no rounds:\n  ${s.reason}`);
+    await sleep(10_000);
+  }
+  stop(`No answer from the sequencer in 10 minutes (${last}).\n  The machine is still running and still costs money.\n  See what it says:  phala logs --serial --cvm-id ${NAME}\n  Stop paying:       scripts/phala.sh delete`);
+}
+
+async function deploy() {
+  const { type, hour, disk } = await price();
+  say(`Starts one secure machine at Phala (${type.id}, ${type.vcpu} vCPU, ${type.memory_mb / 1024} GB, ${DISK_GB} GB disk, ${OS_IMAGE}) with our image.`);
+  say(`Costs ${usd(hour)} an hour from now until you stop it: ${usd(hour * 24)} a day. Stopped but kept: ${usd(disk * 24)} a day. Deleted: nothing.\n`);
+  if (type.vcpu < MIN_VCPU || type.memory_mb < MIN_MEMORY_MB) {
+    stop(`${type.id} is too small: ${type.vcpu} vCPU and ${type.memory_mb / 1024} GB. Encrypted accounts need ${MIN_VCPU} vCPU and ${MIN_MEMORY_MB / 1024} GB (tdx.large). Nothing was started.`);
+  }
+  const img = state.image ?? missing("the image", "scripts/phala.sh image");
+  const pull = await anyoneCanPull(img.ref);
+  if (pull === "absent") stop(`The registry does not have ${img.ref}.\n  Nothing was started. Build it again: scripts/phala.sh image`);
+  if (pull === "private" && !registryEnv) missing("a way for Phala to fetch the image: it is private", publicHow);
+  ok(pull === "yes" ? "the registry serves the image" : "the image is private; Phala gets the registry key from your file");
+
+  const compose = renderCompose(readFileSync(TEMPLATE, "utf8"), img.ref);
+  const file = `${DIR}/phala-compose.yml`;
+  mkdirSync(DIR, { recursive: true });
+  writeFileSync(file, compose);
+
+  const now = machine(true);
+  const same = now && composeOf(now).trim() === compose.trim();
+  if (now && same && now.status === "running") ok(`"${NAME}" already runs this image; nothing to start`);
+  else if (now && same) {
+    await agree(`"${NAME}" exists and is ${now.status}. Start it again?`);
+    phala(["cvms", "start", NAME, "--wait"]);
+    ok("started");
+  } else {
+    await agree(now ? `"${NAME}" exists with another image. Replace what it runs? Its measurement changes, so attest and allow come again.` : "Start the machine and start paying?");
+    phala([
+      "deploy", ...(now ? ["--cvm-id", NAME] : ["--name", NAME, "--instance-type", TYPE, "--disk-size", `${DISK_GB}G`, "--image", OS_IMAGE, "--no-dev-os"]),
+      "--compose", file, "--no-public-logs", "--no-public-sysinfo", "--public-tcbinfo", "--wait",
+      // Phala's own start script logs in to a private registry; without one, nothing but the compose file runs
+      ...(registryEnv ? ["--env", registryEnv] : ["--no-pre-launch-script"]),
+    ]);
+    ok("the machine runs");
+  }
+  const m = machine() ?? stop(`Phala started something, but "phala cvms get ${NAME}" does not find it. Look at https://cloud.phala.com/dashboard`);
+  const url = m.endpoints?.map((e) => e.app).find((u) => u.includes("-8790.")) ?? (m.gateway.base_domain ? `https://${m.app_id}-8790.${m.gateway.base_domain}` : undefined);
+  if (!url) return stop(`The machine runs, but Phala's answer has no web address.\n  Copy the address of port 8790 from https://cloud.phala.com/dashboard and set it: export LATHRA_SEQUENCER_URL=https://…`);
+  remember({ url: url.replace(/\/$/, ""), attested: undefined });
+  await waitForSequencer(state.url!);
+  say(`\nAddress: ${state.url}\nNext: scripts/phala.sh attest`);
+}
+
+/** dstack's own verifier recomputes the operating system's measurements. It runs in GitHub Actions: it needs Linux and downloads the system image. */
+async function osCheck(url: string, reportData: string) {
+  const start = Date.now() - 5000;
+  const r = run("gh", ["workflow", "run", "phala.yml", "--repo", REPO, "-f", "job=os-check", "-f", `url=${url}`, "-f", `report-data=${reportData}`]);
+  if (!r.ok) return stop(`GitHub did not start the check of the operating system: ${r.err.trim()}`);
+  for (let i = 0; i < 60; i++) {
+    await sleep(10_000);
+    const runs = JSON.parse(run("gh", ["run", "list", "--repo", REPO, "--workflow", "phala.yml", "--event", "workflow_dispatch", "--limit", "3", "--json", "databaseId,createdAt,status,conclusion,displayTitle"]).out || "[]") as { databaseId: number; createdAt: string; status: string; conclusion: string; displayTitle: string }[];
+    const mine = runs.find((x) => Date.parse(x.createdAt) >= start && x.displayTitle.includes("os-check"));
+    if (mine?.status !== "completed") continue;
+    const page = `https://github.com/${REPO}/actions/runs/${mine.databaseId}`;
+    if (mine.conclusion !== "success") stop(`dstack's verifier does not accept the machine's operating system. Its reasons: ${page}`);
+    return ok(`dstack's own verifier recomputed the operating system's measurements and they match (${page})`);
+  }
+  stop("The check of the operating system did not finish in 10 minutes. Run this step again.");
+}
+
+async function attest() {
+  say(rehearsal ? "Asks the simulated machine for its proof and checks it. NOT ATTESTED: there is no secure machine here.\n" : "Asks the machine for its proof and checks it: the hub, Intel's lists, dstack's verifier, and our own files.\nCosts nothing; uses about 2 GitHub minutes.\n");
+  await liveStatus();
+  const att = await client().attestation();
+  const quote = hexToBytes(att.quote);
+  const q = parseTdxQuote(quote);
+
+  // 1. the hub's own code, by simulation: Intel signed it
+  const hub = await hubFor();
+  const seen = await hub.checkAttestation(quote).catch((e: Error) => stop(`The hub refuses the quote: ${e.message}`));
+  if (seen.debug) stop("The machine runs in debug mode: whoever runs it can look inside.");
+  ok(rehearsal ? "the rehearsal hub accepts the quote (signed by a test key, not by Intel)" : "the hub accepts the quote: Intel signed it, and the machine is not in debug mode");
+
+  // 2. the keys that sign results and open orders are the ones in the quote
+  const keys = checkAttestationKeys(att);
+  if (!keys.enclaveBound || !keys.orderKeyBound) stop("The quote does not cover the keys the sequencer shows.");
+  ok("the quote covers all three keys: both signing keys and the one orders are locked to");
+
+  // 3. Intel's current lists: is the machine's hardware patched, are its certificates still good?
+  const file = `${DIR}/attestation.json`;
+  mkdirSync(DIR, { recursive: true });
+  writeFileSync(file, JSON.stringify(att));
+  const events = bootEvents(att.eventLog, q.rtmr3);
+  ok(`the boot record adds up to the quote's RTMR3 (${events.size} events)`);
+  if (rehearsal) note("not checked here: Intel's lists, the operating system and the compose file. A simulator has none of them to show.");
+  else {
+    intelLists(file, att);
+    const m = phala<{ tcb_info?: { app_compose?: string } }>(["cvms", "attestation", NAME]);
+    const text = m?.tcb_info?.app_compose ?? stop("Phala shows no app settings for this machine. It has to be deployed with public tcbinfo, which the deploy step does.");
+    const app = measuredApp(text, events);
+    const img = state.image ?? missing("the image this computer built", "scripts/phala.sh image");
+    if (app.compose.trim() !== renderCompose(readFileSync(TEMPLATE, "utf8"), img.ref).trim()) stop(`The machine runs another compose file than ours:\n${app.compose}`);
+    ok(`the machine measured our compose file, which names exactly our image (${short(img.ref.split("sha256:")[1])})`);
+    if (app.extras.length && !registryEnv) stop(`Something besides our compose file can run on the machine: ${app.extras.join(", ")}. Delete it and deploy again.`);
+    if (app.extras.length) say(`  NOTE    besides our compose file the machine runs Phala's own start script, which fetches the private image (${app.extras.join(", ")}).`);
+    else ok("nothing else was given to the machine to run");
+    await osCheck(sequencerUrl(), q.reportData);
+  }
+  remember({ attested: { measurement: q.measurement, sessionKey: att.sessionKey, at: new Date().toISOString() } });
+  say(`\nMeasurement: ${q.measurement}\nNext: scripts/phala.sh allow`);
+}
+
+/** lathra-verifier (crates/verifier): TCB level, revocation lists, key binding. */
+function intelLists(file: string, att: SequencerAttestation) {
+  const bin = process.env.LATHRA_VERIFIER;
+  const args = [att.quote, "--attestation", file];
+  if (!bin) note("compiling lathra-verifier (first time only, about 3 minutes)");
+  const r = bin ? run(bin, args) : run("cargo", ["run", "--quiet", "--release", "--locked", "--manifest-path", `${ROOT}crates/Cargo.toml`, "-p", "lathra-verifier", "--", ...args]);
+  if (!r.found) missing("the Rust compiler", "https://rustup.rs");
+  if (!r.ok) stop(`Intel's lists do not clear this machine:\n  ${r.err.trim().slice(-600)}`);
+  const report = JSON.parse(r.out) as { tcb_status: string; advisory_ids: string[] };
+  if (report.tcb_status === "UpToDate") ok("Intel's lists say the machine's hardware is up to date and none of its certificates is revoked");
+  else say(`  NOTE    Intel says this machine's hardware is "${report.tcb_status}" (${report.advisory_ids.join(", ") || "no advisory named"}). The hub does not refuse it. docs/PHALA.md says what that means.`);
+}
+
+async function allow() {
+  const a = state.attested ?? missing("a checked machine", "scripts/phala.sh attest");
+  say("Tells the hub to accept this exact machine and program. Only the hub's admin can.");
+  const hub = await hubFor();
+  const label = `${rehearsal ? "REHEARSAL " : "Phala "}${NAME} ${(state.image?.source ?? "").slice(0, 12)}`.trim();
+  if ((await hub.isMeasurementAllowed(a.measurement)).allowed) return ok(`the hub already allows ${a.measurement}`);
+  const cost = await hub.h.cost("allow_measurement", { measurement: Buffer.from(hexToBytes(a.measurement)), label });
+  say(`Costs about ${xlm(cost)} of ${rehearsal ? "play" : "testnet"} money, paid by "${ADMIN}".\n`);
+  await agree(`Allow measurement ${short(a.measurement)}, checked ${a.at}?`);
+  const r = run("stellar", [
+    "contract", "invoke", "--id", net.sessionHub, "--source", ADMIN, "--rpc-url", net.rpcUrl, "--network-passphrase", net.passphrase,
+    "--", "allow_measurement", "--measurement", a.measurement, "--label", label,
+  ]);
+  if (!r.found) missing("the stellar program", "https://developers.stellar.org/docs/tools/cli/install-cli");
+  if (!r.ok) {
+    if (/not found|No such|Failed to find/i.test(r.err) && r.err.includes(ADMIN)) missing(`the hub's admin key, called "${ADMIN}" in the stellar program`, "Only the computer that deployed the hub has it.");
+    stop(`The hub refused: ${r.err.split("\n").filter((l) => /error/i.test(l)).join(" ").slice(0, 400)}`);
+  }
+  if (!(await hub.isMeasurementAllowed(a.measurement)).allowed) stop("The transaction went through, but the hub does not list the measurement.");
+  ok(`allowed as "${label}": ${shown(/Signing transaction: ([0-9a-f]{64})/.exec(r.err)?.[1] ?? "")}`);
+  say("\nNext: scripts/phala.sh register");
+}
+
+async function register() {
+  say("Sends the machine's quote to the hub in a real transaction, so the hub accepts results signed by its keys.");
+  const s = await liveStatus();
+  const hub = await hubFor();
+  const e = await hub.getEnclave(s.enclaveKey!);
+  const until = (t: number) => new Date(t * 1000).toISOString().slice(0, 16).replace("T", " ");
+  if (e && !e.revoked && e.expiresAt > Date.now() / 1000) return ok(`already registered, until ${until(e.expiresAt)} UTC`);
+  if (e?.revoked) stop("The admin revoked this key. Restart the machine to make new ones.");
+  if (e) stop("This key's 7 days are over, and a quote works only once. Restart the machine to make new keys, then attest and register again.");
+  const att = await client().attestation();
+  const quote = hexToBytes(att.quote);
+  if (!(await hub.isMeasurementAllowed(parseTdxQuote(quote).measurement)).allowed) missing("the hub's permission for this machine", "scripts/phala.sh attest\nscripts/phala.sh allow");
+  const kp = await freshAccount();
+  say(`Costs only ${rehearsal ? "play" : "testnet"} money, paid by a throwaway account made for this.\n`);
+  const r = await (await hubFor(kp)).registerEnclave(quote, att.sessionKey, att.pqKey);
+  ok(`registered until ${until(r.result.expiresAt)} UTC: ${shown(r.txHash)}`);
+  say("\nNext: scripts/phala.sh round");
+}
+
+/** Collects a trader's messages and waits for the one that fits. */
+function inbox() {
+  const all: ServerMsg[] = [];
+  return {
+    push: (m: ServerMsg) => all.push(m),
+    async until<T>(what: string, pick: (m: ServerMsg) => T | false | null | undefined, seconds: number): Promise<T> {
+      for (const end = Date.now() + seconds * 1000; Date.now() < end; await sleep(500)) {
+        for (const m of all) {
+          const r = pick(m);
+          if (r) return r;
+        }
+      }
+      return stop(`No ${what} after ${seconds} s. The last message was: ${JSON.stringify(all.at(-1)).slice(0, 300)}\n  The deposits are safe: after the round's hour anyone can return them (scripts/phala.sh refund <round number>).`);
+    },
+  };
+}
+
+/** A throwaway trader with something to deposit: testnet USDC bought on the testnet exchange, or the rehearsal network's own coin. */
+async function trader() {
+  const kp = await freshAccount();
+  if (rehearsal) return kp;
+  for (let have = 0, tries = 0; have * 1e7 < Number(STAKE); tries++) {
+    if (tries === 3) stop("The testnet exchange gave less than 100 USDC for 1,500 XLM. Try again later.");
+    have += Number((await buyTestUsdc(net, kp, "500")).received);
+  }
+  return kp;
+}
+
+async function round() {
+  say("Plays one whole private round between two throwaway accounts: open, deposit, trade, settle.");
+  const s = await liveStatus();
+  const hub = await hubFor();
+  if (!(await hub.getEnclave(s.enclaveKey!))) missing("the machine's keys at the hub", "scripts/phala.sh register");
+  const [a, b] = await Promise.all([trader(), trader()]);
+  const who = [a.publicKey(), b.publicKey()];
+  const seq = client();
+  const m = await seq.createMarket(who, STAKE);
+  const [ha, hb] = await Promise.all([hubFor(a), hubFor(b)]);
+  const terms = {
+    enclave: m.enclaveKey, token: m.token, players: m.traders, stake: STAKE, beaconRound: BigInt(m.beaconRound),
+    seedCommitment: m.seedCommitment, timeoutSecs: m.timeoutSecs, oracle: m.oracle,
+  };
+  const coin = rehearsal ? "XLM" : "USDC";
+  say(`Costs about ${xlm(await ha.openCost(who[0], terms))} of ${rehearsal ? "play" : "testnet"} money, paid by the throwaway accounts. Takes about 6 minutes.\n`);
+  const open = await ha.openSession(who[0], terms);
+  const id = open.result;
+  ok(`round ${id} is open: ${shown(open.txHash)}`);
+  await seq.bindSession(m.marketId, id);
+  const dep = [await ha.deposit(id, who[0]), await hb.deposit(id, who[1])];
+  ok(`both deposited 100 ${coin}: ${dep.map((d) => shown(d.txHash)).join(" ")}`);
+
+  const boxes = [inbox(), inbox()];
+  const tables = [a, b].map((kp, i) => seq.connect(m.marketId, who[i], m.orderKey, (msg) => Buffer.from(kp.sign(Buffer.from(msg))).toString("hex"), boxes[i].push));
+  const inState = (f: (x: MarketState) => boolean) => (x: ServerMsg) => "state" in x && f(x.state) && x.state;
+  await boxes[0].until("start of trading", inState((x) => x.phase === "trading"), 420);
+  const posted = await (await BeaconContract.connect(net, keypairSigner(a, net.passphrase))).submit(m.beaconRound);
+  ok(`trading is open; the round's random number is on chain: ${shown(posted.txHash)}`);
+
+  // the buyer pays 1% over the feed's price, so the result is not a plain draw
+  const feed = await PriceFeed.connect(net, m.oracle.contract, m.oracle.asset);
+  const mark = await feed.last();
+  const limit = Math.round(priceToMicro(mark!.price, await feed.decimals()) * 1.01);
+  const sent = [tables[0].order({ side: "long", kind: "limit", size: SIZE, limit, leverage: 5 }), tables[1].order({ side: "short", kind: "limit", size: SIZE, limit, leverage: 5 })];
+  if (sent.some((o) => /long|short/.test(JSON.stringify(o)))) stop("An order left this computer readable.");
+  ok("two orders sent, locked to the machine's key");
+  const holds = (p: number) => (x: ServerMsg): AccountMsg | false => x.type === "account" && x.position === p && x;
+  await Promise.all([boxes[0].until("fill for the buyer", holds(SIZE), 1500), boxes[1].until("fill for the seller", holds(-SIZE), 1500)]);
+  ok(`matched: ${SIZE} XLM at $${(limit / 1e6).toFixed(5)}; each trader sees only their own side`);
+
+  tables.forEach((t) => t.settle());
+  const done = await boxes[0].until("signed result", inState((x) => x.settlement !== null), 600);
+  tables.forEach((t) => t.close());
+  const r = done.settlement!;
+  const payouts = r.payouts.map(BigInt);
+  const settled = await ha.settle({
+    id, payouts, stateRoot: r.stateRoot, nonce: BigInt(r.nonce), deadline: BigInt(r.deadline),
+    mark: { price: BigInt(r.mark.price), timestamp: BigInt(r.mark.timestamp) }, signature: r.signature, pqSignature: r.pqSignature,
+  });
+  if ((await hub.getSession(id)).status !== "settled") stop("The transaction went through, but the hub does not call the round settled.");
+  ok(`settled: ${payouts.map((p) => (Number(p) / 1e7).toFixed(2)).join(" and ")} ${coin} paid out: ${shown(settled.txHash)}`);
+  say(rehearsal ? "\nThis was a rehearsal on a private network. Nothing about it is attested." : "\nThat was a real private round. The app shows it at /explorer.");
+}
+
+/** Rounds this machine's keys still have to finish. Stopping it means their deposits go back instead. */
+async function openRounds(key: string | undefined) {
+  if (!key) return [];
+  const all = await (await hubFor()).listSessions(48);
+  return all.filter((r) => r.status === "open" && r.enclave === key && r.deposited.some(Boolean));
+}
+
+async function status() {
+  say("What is running, what it costs, and what the hub knows. Costs nothing.\n");
+  if (!rehearsal) {
+    const { type, hour, disk } = await price();
+    const m = machine();
+    if (!m) say(`  Phala   no machine called "${NAME}": nothing is being charged for one`);
+    else {
+      const kind = m.resource.instance_type ?? type.id;
+      say(`  Phala   "${NAME}" is ${m.status} (${kind})`);
+      if (kind === type.id) note(m.status === "stopped" ? `the kept disk costs ${usd(disk * 24)} a day` : `${usd(hour)} an hour, ${usd(hour * 24)} a day`);
+    }
+    if (!m) return;
+  }
+  const url = sequencerUrl();
+  const s = await client().status().catch((e: Error) => void say(`  round   ${e.message}`));
+  if (!s) return;
+  if (!s.ready) return say(`  round   the sequencer at ${url} takes no rounds:\n          ${s.reason}`);
+  say(`  round   the sequencer at ${url} takes rounds${rehearsal ? " (REHEARSAL, NOT ATTESTED)" : ""}`);
+  const hub = await hubFor();
+  const e = await hub.getEnclave(s.enclaveKey!);
+  const left = e ? (e.expiresAt * 1000 - Date.now()) / 86_400_000 : 0;
+  say(`  hub     ${e ? (left > 0 ? `knows its keys for another ${left.toFixed(1)} days` : "its keys' 7 days are over: restart the machine, then attest and register") : "does not know its keys yet: attest, allow, register"}`);
+  const open = await openRounds(s.enclaveKey);
+  say(`  rounds  ${open.length} open${open.length ? `: ${open.map((r) => r.id).join(", ")}` : ""}`);
+}
+
+async function refund() {
+  const id = process.argv.slice(3).find((a) => /^\d+$/.test(a)) ?? stop("Which round? scripts/phala.sh refund <round number>");
+  say(`Returns the deposits of round ${id} to the people who made them. Anyone can do this once the round's time is over.`);
+  const r = await (await hubFor()).getSession(BigInt(id));
+  if (r.status !== "open") return ok(`nothing to return: the round is ${r.status}`);
+  if (r.timeoutAt > Date.now() / 1000) stop(`Not yet: the round's time ends ${new Date(r.timeoutAt * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC.`);
+  const done = await (await hubFor(await freshAccount())).refund(BigInt(id));
+  ok(`returned ${(Number(done.result) / 1e7).toFixed(2)}: ${shown(done.txHash)}`);
+}
+
+/** Shared by stop and delete: names what is lost. */
+async function beforeEnding() {
+  const s = await client().status().catch(() => null);
+  const open = await openRounds(s?.enclaveKey);
+  if (open.length) {
+    say(`  NOTE    ${open.length} round${open.length > 1 ? "s are" : " is"} still open. The keys that could settle ${open.length > 1 ? "them" : "it"} are gone for good when the machine ends.`);
+    note(`The deposits are safe: scripts/phala.sh refund ${open.map((r) => r.id).join(" / ")}, after ${new Date(Math.max(...open.map((r) => r.timeoutAt)) * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC.`);
+  }
+}
+
+async function stopMachine() {
+  const { disk } = await price();
+  say(`Stops the machine and keeps its disk. From then on it costs ${usd(disk * 24)} a day. To pay nothing, use delete.\n`);
+  const m = machine();
+  if (!m) return ok(`there is no machine called "${NAME}"`);
+  if (m.status === "stopped") return ok("already stopped");
+  await beforeEnding();
+  await agree("Stop it?");
+  phala(["cvms", "stop", NAME, "--wait"]);
+  ok("stopped");
+}
+
+async function deleteMachine() {
+  say("Deletes the machine and its disk. From then on it costs nothing. This cannot be undone, but nothing on it is needed again: a new one makes new keys.\n");
+  if (!machine()) return ok(`there is no machine called "${NAME}"`);
+  await beforeEnding();
+  await agree("Delete it for good?");
+  phala(["cvms", "delete", NAME, "--yes"]);
+  if (machine()) stop(`Phala still lists "${NAME}". Look at https://cloud.phala.com/dashboard before you stop thinking about the bill.`);
+  remember({ url: undefined, attested: undefined });
+  ok("deleted");
+}
+
+const STEPS: Record<string, [run: () => Promise<unknown>, what: string]> = {
+  check: [check, "what is ready and what is missing"],
+  image: [image, "build the program and store it where Phala can fetch it"],
+  deploy: [deploy, "start the secure machine (starts costing money)"],
+  attest: [attest, "get its proof and check it"],
+  allow: [allow, "tell the hub to accept this machine (needs the hub's admin key)"],
+  register: [register, "give the hub the machine's keys"],
+  round: [round, "play one whole private round"],
+  status: [status, "what runs and what it costs"],
+  refund: [refund, "return the deposits of a round that never settled"],
+  stop: [stopMachine, "stop the machine, keep its disk (still costs a little)"],
+  delete: [deleteMachine, "delete the machine (costs nothing any more)"],
+};
+
+const name = process.argv[2] ?? "";
+if (name === "source-tag") console.log(sourceTag()); // used by .github/workflows/phala.yml
+else if (!Object.hasOwn(STEPS, name)) {
+  say(`scripts/phala.sh <step> [--yes]\n\n${Object.entries(STEPS).map(([k, [, what]]) => `  ${k.padEnd(9)} ${what}`).join("\n")}\n\nWhat they are for: docs/PHALA.md`);
+  process.exitCode = name === "" || name === "help" ? 0 : 2;
+} else {
+  if (rehearsal) say("REHEARSAL, NOT ATTESTED: a private network, a simulator, and a test key in Intel's place.");
+  await STEPS[name][0]().catch((e: Error) => {
+    console.error(`\n${e instanceof Stop ? e.message : `Failed: ${e.message}`}`);
+    process.exitCode = 1;
+  });
+}
+process.exit();

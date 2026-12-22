@@ -49,14 +49,23 @@ export function bootEvents(eventLog: string, rtmr3: string): Map<string, string>
   return out;
 }
 
-/** The compose file inside dstack's app-compose text, if the machine measured exactly this text at boot. */
-export function measuredCompose(appCompose: string, events: Map<string, string>): string {
+/** What dstack was told to run. */
+export interface AppSettings {
+  compose: string;
+  /** anything that can change what runs without changing the compose file: scripts before the start, values sent in later */
+  extras: string[];
+}
+
+/** Reads the app's settings, if the machine measured exactly this text at boot. */
+export function measuredApp(appCompose: string, events: Map<string, string>): AppSettings {
   const measured = events.get("compose-hash");
   if (!measured) throw new Error("the machine logged no compose-hash");
   if (sha256Hex(appCompose) !== measured) throw new Error(`the machine measured compose-hash ${measured}, which is not this app's`);
-  const file = (JSON.parse(appCompose) as { docker_compose_file?: string }).docker_compose_file;
-  if (!file) throw new Error("the app's settings hold no compose file");
-  return file;
+  const app = JSON.parse(appCompose) as Record<string, unknown>;
+  if (typeof app.docker_compose_file !== "string") throw new Error("the app's settings hold no compose file");
+  const filled = (v: unknown) => (Array.isArray(v) ? v.length > 0 : typeof v === "string" ? v.trim() !== "" : Boolean(v));
+  const extras = Object.keys(app).filter((k) => (k.includes("script") || k === "allowed_envs") && filled(app[k]));
+  return { compose: app.docker_compose_file, extras };
 }
 
 const PINNED = /^[a-z0-9.:/_-]+@sha256:[0-9a-f]{64}$/;

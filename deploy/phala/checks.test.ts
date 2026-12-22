@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { hexToBytes } from "@noble/hashes/utils.js";
 import { describe, expect, it } from "vitest";
 import { parseTdxQuote } from "../../packages/sdk/src/index.js";
-import { bootEvents, measuredCompose, renderCompose, sha256Hex, type BootEvent } from "./checks.js";
+import { bootEvents, measuredApp, renderCompose, sha256Hex, type BootEvent } from "./checks.js";
 
 const read = (f: string) => readFileSync(new URL(f, import.meta.url), "utf8");
 /** A real TDX machine's answer, from dstack's repository (fixtures/dstack/README.md). */
@@ -41,11 +41,18 @@ describe("the compose file", () => {
     expect(out).not.toContain("set-by-scripts");
     expect(() => renderCompose(template, "ghcr.io/nickthelegend/lathra-sequencer:latest")).toThrow("does not name one exact image");
   });
+  const settings = (more: object = {}) =>
+    JSON.stringify({ manifest_version: 2, runner: "docker-compose", docker_compose_file: renderCompose(template, image), allowed_envs: [], ...more });
+  const booted = (app: string) => new Map([["compose-hash", sha256Hex(app)]]);
+
   it("is the one the machine measured, or it is refused", () => {
-    const app = JSON.stringify({ manifest_version: 2, runner: "docker-compose", docker_compose_file: renderCompose(template, image) });
-    const events = new Map([["compose-hash", sha256Hex(app)]]);
-    expect(measuredCompose(app, events)).toContain(image);
-    expect(() => measuredCompose(app.replace("ab", "cd"), events)).toThrow("which is not this app's");
-    expect(() => measuredCompose(app, new Map())).toThrow("no compose-hash");
+    const app = settings();
+    expect(measuredApp(app, booted(app))).toEqual({ compose: renderCompose(template, image), extras: [] });
+    expect(() => measuredApp(app.replace("ab", "cd"), booted(app))).toThrow("which is not this app's");
+    expect(() => measuredApp(app, new Map())).toThrow("no compose-hash");
+  });
+  it("is not everything: a script or a value added beside it is named", () => {
+    const app = settings({ pre_launch_script: "echo hi", allowed_envs: ["LATHRA_HUB"], init_script: "" });
+    expect(measuredApp(app, booted(app)).extras).toEqual(["allowed_envs", "pre_launch_script"]);
   });
 });
