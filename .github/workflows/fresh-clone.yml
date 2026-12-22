@@ -37,7 +37,7 @@ jobs:
           #!/bin/bash
           what="$1"; shift; s=$(date +%s)
           "$@"; code=$?
-          echo "| $what | $(( $(date +%s) - s )) s | $([ $code = 0 ] && echo ok || echo "failed ($code)") |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| $what | $(( $(date +%s) - s )) s | $([ $code = 0 ] && echo ok || echo "failed ($code)") |" | tee -a "$GITHUB_STEP_SUMMARY" >&2
           exit $code
           EOF
           chmod +x /usr/local/bin/timed
@@ -90,7 +90,7 @@ jobs:
       - name: pnpm verify, before there is Rust
         working-directory: lathra
         run: |
-          pnpm verify | tee ../verify.log || true
+          timed "pnpm verify without Rust" pnpm verify | tee ../verify.log || true
           # it checks what it can, says what is missing, and does not claim to have passed
           grep -q "https://rustup.rs" ../verify.log && grep -q "The Rust tests did not run" ../verify.log && ! grep -q FAIL ../verify.log
       - name: Get Rust
@@ -121,5 +121,5 @@ jobs:
           docker compose up --build > ../docker.log 2>&1 &
           for i in $(seq 1 1200); do grep -q "Lathra is running" ../docker.log && curl -sf localhost:5180/trade > /dev/null && ok=1 && break; sleep 1; done
           tail -30 ../docker.log
-          printf '| Step | Time |\n|---|---:|\n| docker compose up --build | %s s |\n' "$(( $(date +%s) - s ))" >> "$GITHUB_STEP_SUMMARY"
+          printf '| Step | Time |\n|---|---:|\n| docker compose up --build | %s s |\n' "$(( $(date +%s) - s ))" | tee -a "$GITHUB_STEP_SUMMARY"
           [ "$ok" = 1 ]

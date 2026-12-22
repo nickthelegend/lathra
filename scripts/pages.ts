@@ -37,6 +37,7 @@ async function step(name: string, see: (p: Page) => Promise<string>) {
     failed++;
     console.log(`  FAIL ${took()}  ${name}: ${(e as Error).message.split("\n")[0]}`);
   }
+  if (SHOTS) await page.waitForTimeout(1_000); // what moves has arrived
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name.replace(/\W+/g, "-").toLowerCase()}.png` });
 }
 const open = (path: string) => page.goto(BASE + path, { waitUntil: "domcontentloaded" });
