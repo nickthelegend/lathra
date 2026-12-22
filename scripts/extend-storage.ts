@@ -2,8 +2,8 @@
  * Pays testnet storage rent for Lathra's contracts from outside, without redeploying them.
  *
  * Every write tops up the contract's instance and code, and a hub's list of recent rounds, to 60 days (the hubs) or
- * 30 days (the beacons), however many are left. When testnet rent spikes, one top-up after a quiet day or two can cost more than a transaction
- * may pay (429 XLM), and the call fails. Entries that already live longer than that are never topped up, so this
+ * 30 days (the beacons), however many are left. When testnet rent spikes, one top-up after a quiet day or two can cost
+ * hundreds of XLM, paid by whoever calls next. Entries that already live longer than that are never topped up, so this
  * moves them far enough out, in steps that each stay under 400 XLM.
  *
  *   pnpm extend:storage                       print expiry dates and today's cost, send nothing

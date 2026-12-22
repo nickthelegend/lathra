@@ -8,7 +8,7 @@ import { SessionHub, BeaconContract, SequencerClient, PriceFeed, TESTNET, keypai
 
 Contract calls go through `@stellar/stellar-sdk`'s contract client:
 - **reads** are simulations, with no fee and no signer;
-- **writes** are signed and sent, with room for rent on top of the simulated fee (25% plus 1 XLM; what is not used is refunded). If the fee is more than one transaction can carry, about 429 XLM, the call throws `FeeTooHigh` before anyone signs. `hub.openCost(creator, args)` gives the fee without sending.
+- **writes** are signed and sent, with room for rent on top of the simulated fee (25% plus 1 XLM; what is not used is refunded). A plain transaction's fee field stops at about 429 XLM. When the offer is bigger, a signer made with `keypairSigner` puts the call inside a fee bump, whose field is 64 bits. If the wallet cannot pay, or the signer cannot make a fee bump, the call throws `FeeTooHigh` before anything is sent. If the network stops answering after a fee bump went out, it throws `SentError` with the hash: read that with `onLedger(net, hash)`, and do not send the call again before you know. `hub.openCost(creator, args)` gives the fee without sending.
 
 A refused call throws a `LathraError` whose `code` is the contract's error name (for example `BeaconRoundNotInFuture`). The SDK parses the code from the simulation error, because the contract spec carries only doc text.
 

@@ -11,10 +11,10 @@ Nothing that touches a chain uses a mock client or a stub RPC: the testnet suite
 | SessionHub, practice build | `cd contracts && cargo test --release -p lathra-session-hub --features practice` | 5 | CI and M4 |
 | Sequencer, practice build (plain accounts) | `cd crates && cargo test -p lathra-sequencer --no-default-features --features practice` | 32 | CI and M4 |
 | Off-chain verifier (dcap-qvl) | `cd crates && cargo test -p lathra-verifier` | 7 | CI and M4 |
-| SDK unit | `pnpm --filter @lathra/sdk test` | 40 | CI and M4 |
+| SDK unit | `pnpm --filter @lathra/sdk test` | 45 | CI and M4 |
 | House quotes | `pnpm --filter @lathra/house test` | 5 | CI and M4 |
-| SDK on Stellar testnet | `pnpm test:testnet`, with `pnpm start` running | 18 | M4, 508 s, one file after another |
-| **Total** | | **161** | **all pass** |
+| SDK on Stellar testnet | `pnpm test:testnet`, with `pnpm start` running | 20 | M4, 517 s, one file after another |
+| **Total** | | **168** | **all pass** |
 
 Two more suites are started by hand in GitHub Actions ("Run workflow"):
 - **FHE build**: the attested sequencer as it ships, with tfhe-rs accounts. 27 tests passed on Dec 22, three of them on real FHE ciphertexts (270 s). They repeat the engine and key tests above, so they are not added to the total.
@@ -63,7 +63,7 @@ Sequencer (32 in the practice build):
 - `practice.rs`: every status says the venue is unattested, there is no attestation to show, its registration is signed by its own key for the practice hub, the operator can read orders, and it will not start against the attested hub.
 - `server_gate.rs`: without a TDX quote, `/status` explains Setup required and every market and attestation route answers 503.
 
-SDK on testnet (18), every transaction recorded in `deployments/testnet-runs.jsonl`:
+SDK on testnet (20), every transaction recorded in `deployments/testnet-runs.jsonl`:
 - beacon:
   - live quicknet rounds are submitted and verified on chain by pairing;
   - commit to a future round, then reveal.
@@ -75,6 +75,8 @@ SDK on testnet (18), every transaction recorded in `deployments/testnet-runs.jso
   - **the attested hub refuses a valid settlement signed by a key without attestation** (`UnknownEnclave`) and a genuine quote of another program (`MeasurementNotAllowed`): both are real failed transactions.
 - practice venue:
   - a fresh venue's key is registered by whoever opens the first round, and only once;
+  - a fee too big for a plain transaction goes inside a fee bump, and what was not used comes back;
+  - a wallet that cannot pay the fee sends nothing;
   - a whole round against the house, from open to settle, on the practice hub.
 - PQ and oracle:
   - **ML-DSA-65 + ed25519 verified in a real transaction**;
@@ -109,13 +111,20 @@ Soroban charges rent for stored data, per KB and per ledger. Testnet's settings 
 | `register_practice_key` (then sent by `pnpm start`, now by the first round) | 10:07 | 52.43 XLM ([`e06525ce…`](https://stellar.expert/explorer/testnet/tx/e06525ce17f951b13aca65b9abeeca6292616e515ad125313a97c056f4bf0dc4)) |
 | `register_practice_key` + `open_session`, first round of a fresh venue | 10:38 | 108.47 + 42.35 XLM ([`fad25982…`](https://stellar.expert/explorer/testnet/tx/fad25982426361c7091a1f34c8f5df4ee8c1cefed53bddd6b46b190c4504f959), [`3492baad…`](https://stellar.expert/explorer/testnet/tx/3492baad17ddedec1b01b1e1981f212408ca32f20d3332c149d12deced361323)) |
 
-The contracts' own code was the bigger risk: every call tops the code up to 60 days (hubs) or 30 days (beacons), and one idle day of a hub's code cost about 250 XLM at 10:42 UTC. After two quiet days the next call would have passed the fee limit. `pnpm extend:storage` pays that rent from outside, from throwaway friendbot accounts. On Dec 22 it sent 69 transactions, 19,659 XLM in all, the largest 334 XLM ([list](deployments/storage-extensions.jsonl)). The hubs are now paid until Mar 25, 2027 and the beacons until Feb 23, so no call tops them up before Jan 24.
+The contracts' own code was the bigger risk: every call tops the code up to 60 days (hubs) or 30 days (beacons), and one idle day of a hub's code cost about 250 XLM at 10:42 UTC. After two quiet days the next caller would have paid about 500 XLM for it. `pnpm extend:storage` pays that rent from outside, from throwaway friendbot accounts. On Dec 22 it sent 69 transactions, 19,659 XLM in all, the largest 334 XLM ([list](deployments/storage-extensions.jsonl)). The hubs are now paid until Mar 25, 2027 and the beacons until Feb 23, so no call tops them up before Jan 24.
 
 What a round still pays for is its own new data, kept 60 days: about 58 XLM to open one at 10:48 UTC, and the sequencer's key on the first round.
 
 Two deposits failed on chain that day with `insufficient_refundable_fee`: [`9a878539…`](https://stellar.expert/explorer/testnet/tx/9a8785391d8c69d6132dc0802b62df907e6a572794963f794a4ac25648c11bed) and [`9bb9bc91…`](https://stellar.expert/explorer/testnet/tx/9bb9bc91ff97a5a6132f785f5b1576007b7132a4cc5cf3ae79af754357b5320d). The hub renews its code and storage on every call, so a call that lands a ledger after its simulation owes a little rent the simulation did not see. At the new rate that was more than the 25% the SDK added. The SDK now adds 1 XLM on top (what is not used is refunded) and sends once more if the network still gives this exact reason. The first deposit after that change, [`c582a403…`](https://stellar.expert/explorer/testnet/tx/c582a403b3e5e782f0fb7f0d4a943a07bc71cdea3a9d794431ed21edc0e29004), was charged 68,270 stroops; the old cap was 18,092.
 
-A transaction's fee is a 32-bit number, so about 429 XLM is the most any call can pay. Over that, the SDK refuses before signing with `FeeTooHigh`. This was checked by raising the fee in a real answer from the hub to 589 XLM: nothing was sent. It has not happened on the live network.
+A plain transaction's fee is a 32-bit number, so about 429 XLM is the most it can offer. The SDK puts a bigger offer inside a fee bump (`packages/sdk/src/fee-bump.ts`). The network takes the whole offer first and gives back what it did not use. Both of these landed on Dec 22:
+
+| Call | UTC | Offered | Charged |
+|---|---|---:|---:|
+| `register_practice_key`, a new key at the price of that minute | 12:16 | 430.28 XLM | 298.63 XLM ([`bbbd6402…`](https://stellar.expert/explorer/testnet/tx/bbbd640271192b71bd8f2192ca6e899f15e798e401dc8b5a582791c258d71fc8)) |
+| the same key again, with 500 XLM of room on purpose | 12:16 | 500.00 XLM | 0.0029 XLM ([`04a1bc00…`](https://stellar.expert/explorer/testnet/tx/04a1bc006c66f6ad17bb7c7ae9e57ad627a473fd20276cfadc2b9c7d47a4a911)) |
+
+A wallet that cannot pay gets `FeeTooHigh`, and nothing is sent.
 
 ## FHE timings (EXPERIMENTAL rail)
 
