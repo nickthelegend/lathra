@@ -70,6 +70,13 @@ export function measuredApp(appCompose: string, events: Map<string, string>): Ap
   return { compose: app.docker_compose_file, extras };
 }
 
+/**
+ * What registering costs, before there is a machine to register: rent is paid per byte, and the
+ * first register_enclave on a hub stores this many times the bytes of an allow_measurement with
+ * this label. The rehearsal measures both (rehearsal/run.ts) and fails if this is no longer true.
+ */
+export const REGISTERING = { times: 31, allowing: "Phala lathra-sequencer src-12345678" };
+
 const PINNED = /^[a-z0-9.:/_-]+@sha256:[0-9a-f]{64}$/;
 
 /** docker-compose.yml with the image written into it. The machine measures this file, so it has to name the exact image. */

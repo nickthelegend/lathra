@@ -28,6 +28,7 @@ import {
   offerFor,
   parseTdxQuote,
   priceToMicro,
+  reach,
   roundTime,
   txUrl,
   type AccountMsg,
@@ -38,7 +39,7 @@ import {
   type ServerMsg,
 } from "../../packages/sdk/src/index.js";
 import { sendOnce, spendable } from "../../packages/sdk/src/fee-bump.js";
-import { bootEvents, measuredApp, renderCompose, sha256Hex } from "./checks.js";
+import { REGISTERING, bootEvents, measuredApp, renderCompose, sha256Hex } from "./checks.js";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const REPO = "nickthelegend/lathra";
@@ -229,7 +230,17 @@ async function liveStatus(): Promise<SequencerStatus> {
   if (!rehearsal && s.venue !== "attested") stop(`The sequencer at ${sequencerUrl()} calls itself "${s.venue}". This step only takes an attested one.`);
   return s;
 }
-const hubFor = (kp?: Keypair) => SessionHub.connect(net, kp && keypairSigner(kp, net.passphrase));
+/** A throwaway account that brings itself more test XLM when a step costs more than it has. Testnet only: nobody gives any elsewhere. */
+const signer = (kp: Keypair) => keypairSigner(kp, net.passphrase, rehearsal ? undefined : (now) => { if (now) note("this costs more than one test account holds: getting more test XLM"); });
+const hubFor = (kp?: Keypair) => SessionHub.connect(net, kp && signer(kp));
+/** The most test money one step can bring together: what Friendbot gives an account, and the SDK's four top-ups. */
+const MOST = reach(100_000_000_000n, 0);
+/** Stops when a step costs more than that. */
+function affordable(step: string, cost: bigint, then: string) {
+  if (cost > MOST) missing("a lower price for testnet storage", `The ${step} step costs about ${xlm(cost)} of test money now, and it can bring together ${xlm(MOST)} at most.\n${then} docs/PHALA.md, "When testnet is too dear".`);
+}
+/** Before there is a quote to register, from the price of the bytes it will store. */
+const registerPrice = async () => BigInt(REGISTERING.times) * (await (await hubFor()).h.cost("allow_measurement", { measurement: Buffer.alloc(32, 1), label: REGISTERING.allowing }));
 async function freshAccount() {
   const kp = Keypair.random();
   await friendbot(net, kp.publicKey());
@@ -324,6 +335,11 @@ async function check() {
     ok(`${type.id} (${type.vcpu} vCPU, ${type.memory_mb / 1024} GB) with ${DISK_GB} GB of disk costs ${usd(hour)} an hour, ${usd(hour * 24)} a day; stopped, ${usd(disk * 24)} a day`);
   });
   await attempt(async () => {
+    const cost = await registerPrice();
+    affordable("register", cost, "Don't start a machine today.");
+    ok(`testnet's storage price is within reach: allow costs about ${xlm(cost / BigInt(REGISTERING.times))} and register about ${xlm(cost)}, in free test money`);
+  });
+  await attempt(async () => {
     if (!state.image) missing("the image", "scripts/phala.sh image");
     if (state.image!.source !== sourceTag()) note("The program changed since the image was built. Run the image step again to ship the change.");
     const p = await anyoneCanPull(state.image!.ref);
@@ -408,6 +424,7 @@ async function deploy() {
   const size = now?.resource.instance_type;
   if (size && size !== TYPE) stop(`"${NAME}" is a ${size}, and this step is set to ${TYPE}. Nothing was changed.\n  To keep it:   LATHRA_PHALA_TYPE=${size} scripts/phala.sh deploy\n  To change it: scripts/phala.sh delete, then deploy again`);
   const same = now && composeOf(now).trim() === compose.trim();
+  if (now?.status !== "running") affordable("register", await registerPrice(), "Nothing was started. A machine would only cost money while you wait.");
   if (now && same && now.status === "running") ok(`"${NAME}" already runs this image; nothing to start`);
   else if (now && same) {
     await agree(`"${NAME}" exists and is ${now.status}. Start it again?`);
@@ -537,8 +554,10 @@ async function register() {
   const att = await client().attestation();
   const quote = hexToBytes(att.quote);
   if (!(await hub.isMeasurementAllowed(parseTdxQuote(quote).measurement)).allowed) missing("the hub's permission for this machine", "scripts/phala.sh attest\nscripts/phala.sh allow");
+  const cost = await hub.h.cost("register_enclave", { quote: Buffer.from(quote), session_key: Buffer.from(hexToBytes(att.sessionKey)), pq_key: Buffer.from(hexToBytes(att.pqKey)) });
+  say(`Costs about ${xlm(cost)} of ${rehearsal ? "play" : "testnet"} money, paid by a throwaway account made for this.\n`);
+  affordable("register", cost, "Nothing was sent. The machine still costs money while you wait.");
   const kp = await freshAccount();
-  say(`Costs only ${rehearsal ? "play" : "testnet"} money, paid by a throwaway account made for this.\n`);
   const r = await (await hubFor(kp)).registerEnclave(quote, att.sessionKey, att.pqKey);
   remember({ keys: [...new Set([...(state.keys ?? []), att.sessionKey])] });
   ok(`registered until ${utc(r.result.expiresAt)}: ${shown(r.txHash)}`);
@@ -606,7 +625,7 @@ async function round() {
   const tables = [a, b].map((kp, i) => seq.connect(m.marketId, who[i], m.orderKey, (msg) => Buffer.from(kp.sign(Buffer.from(msg))).toString("hex"), boxes[i].push));
   const inState = (f: (x: MarketState) => boolean) => (x: ServerMsg) => "state" in x && f(x.state) && x.state;
   await boxes[0].until("start of trading", inState((x) => x.phase === "trading"), 420);
-  const posted = await (await BeaconContract.connect(net, keypairSigner(a, net.passphrase))).submit(m.beaconRound);
+  const posted = await (await BeaconContract.connect(net, signer(a))).submit(m.beaconRound);
   ok(`trading is open; the round's random number is on chain: ${shown(posted.txHash)}`);
 
   // the buyer pays 1% over the feed's price, so the result is not a plain draw

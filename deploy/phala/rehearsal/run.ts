@@ -14,7 +14,7 @@ import { randomBytes } from "node:crypto";
 import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { fileURLToPath } from "node:url";
-import { Account, Config, Contract, Keypair, TransactionBuilder, nativeToScVal, rpc, scValToNative } from "@stellar/stellar-sdk";
+import { Account, Config, Contract, Keypair, TransactionBuilder, nativeToScVal, rpc, scValToNative, type xdr } from "@stellar/stellar-sdk";
 import {
   HUB_ERRORS,
   PriceFeed,
@@ -28,6 +28,7 @@ import {
   type LathraNetwork,
   type SequencerStatus,
 } from "../../../packages/sdk/src/index.js";
+import { REGISTERING } from "../checks.js";
 import { signerOf } from "./hub.js";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
@@ -180,6 +181,13 @@ async function verdict(net: LathraNetwork, quote: Uint8Array): Promise<string> {
   const [line] = sim.error.split("\n");
   const code = /Error\(Contract, #(\d+)\)/.exec(line);
   return `${line}: ${code ? HUB_ERRORS[Number(code[1])] : String(why)}`;
+}
+/** The bytes of new entries a call would store, from its simulation. */
+async function stores(net: LathraNetwork, fn: string, args: xdr.ScVal[]): Promise<number> {
+  const tx = new TransactionBuilder(new Account(net.readAccount, "0"), { fee: "100", networkPassphrase: net.passphrase }).addOperation(new Contract(net.sessionHub).call(fn, ...args)).setTimeout(60).build();
+  const sim = await new rpc.Server(net.rpcUrl).simulateTransaction(tx);
+  if (!rpc.Api.isSimulationSuccess(sim)) throw new Error(`${fn}: ${sim.error}`);
+  return (sim.stateChanges ?? []).reduce((n, c) => n + (c.after && !c.before ? c.after.toXDR().length : 0), 0);
 }
 /** Starts a sequencer that has to refuse, and returns the reason it gives. */
 async function refusal(v: Venue): Promise<string> {
@@ -366,6 +374,12 @@ async function privatePath(sock: Record<"seeded" | "expired", string>, meanwhile
   }
   const other = await refused(mallory.registerEnclave(quote, Buffer.from(Keypair.random().rawPublicKey()).toString("hex"), att.pqKey));
   must(other.startsWith("ReportDataMismatch"), "Someone registering their own key with our quote: refused", other);
+  // phala.sh prices registering before there is a machine, from this ratio
+  const bytes = (b: Uint8Array) => nativeToScVal(Buffer.from(b), { type: "bytes" });
+  const registering = await stores(net, "register_enclave", [bytes(quote), bytes(Buffer.from(att.sessionKey, "hex")), bytes(Buffer.from(att.pqKey, "hex"))]);
+  const allowing = await stores(net, "allow_measurement", [bytes(Buffer.alloc(32, 1)), nativeToScVal(REGISTERING.allowing, { type: "string" })]);
+  const times = registering / allowing;
+  must(times <= REGISTERING.times && times > REGISTERING.times - 2, "The price phala.sh check names for registering fits what registering stores", `${registering} bytes, ${times.toFixed(1)} times the ${allowing} of allowing a machine; the script counts with ${REGISTERING.times}`);
   for (let i = 0; i < 2; i++) {
     const r = phala("register", env);
     must(r.code === 0 && (i === 0 || r.all.includes("already registered")), `phala.sh register${i ? ", run again" : ""}`, said(r));
