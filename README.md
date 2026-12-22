@@ -16,7 +16,7 @@ git clone https://github.com/nickthelegend/lathra && cd lathra
 pnpm start
 ```
 
-After about 20 seconds it says "Lathra is running". Open http://localhost:5180/trade and press:
+When it says "Lathra is running" (10 to 25 seconds on our machines), open http://localhost:5180/trade and press:
 
 1. **Start a round.** Your browser makes a test wallet, gets test USDC and deposits 100 of it on Stellar testnet. The bot does the same. This takes about a minute.
 2. **Long** or **Short**, then the big button. Your order leaves the browser as ciphertext and goes behind the curtain. A match runs every 6 seconds.
@@ -27,7 +27,7 @@ Then look at [a quote the contract checks](http://localhost:5180/explorer/verify
 
 > **This is the practice venue, and it is not attested.** Whoever runs the sequencer can read the orders; here, that is you. Your opponent is a bot, and it is labelled as one. The attested venue uses a different contract and needs an Intel TDX machine we do not have yet. Matching on orders that stay encrypted, so that nobody can read them, is **not in this version**: see [what is real](#what-is-real-and-what-is-not).
 
-**Check it yourself:** `pnpm verify` asks the live contracts, looks up every transaction below and runs the unit and contract tests. It sends nothing and needs no keys. The contract tests need [Rust](https://rustup.rs); without it the rest still runs. [A clean Linux machine on GitHub](.github/workflows/fresh-clone.yml) follows these steps, plays the round in Chrome and times each one: [the times](TESTING.md#from-a-fresh-clone).
+**Check it yourself:** `pnpm verify` asks the live contracts, looks up every transaction below and runs the unit and contract tests. It sends nothing and needs no keys. It takes about 15 seconds. The contract tests need [Rust](https://rustup.rs) and add a few minutes the first time; without Rust the rest still runs. [A clean Linux machine on GitHub](.github/workflows/fresh-clone.yml) follows these steps, plays the round in Chrome and times each one: [the times](TESTING.md#from-a-fresh-clone).
 
 **The sequencer is a ready-made program** that GitHub Actions built from this source, for Macs with Apple silicon and for x64 Linux. `pnpm start` checks its sha256 and the hash of the source before it runs it. On any other computer, or if you change the source, it is compiled on yours, which needs Rust and a few minutes. `LATHRA_BUILD=source pnpm start` always compiles. Docker works too: `docker compose up --build`. We have not tried Windows without WSL or Docker.
 
@@ -144,12 +144,13 @@ Earlier proof transactions:
 ## Tests
 
 ```bash
-pnpm test                 # SDK and house
-pnpm test:contracts       # SessionHub (attested build) and beacon
-pnpm test:testnet         # real testnet transactions; needs `pnpm start` in another terminal
+pnpm verify               # everything that needs no keys, but not the matching engine
+pnpm verify --all         # the matching engine and the quote checker too
+pnpm test:pages --round   # the main pages in Chrome, and a real round; needs `pnpm start` in another terminal
+pnpm test:testnet         # real testnet transactions; needs `pnpm start` too, and the deployer's key for one test
 ```
 
-`pnpm verify --all` runs everything a computer without keys can run, the matching engine included. `pnpm test:pages` opens the main pages in Chrome; with `--round` it also plays one. Counts, commands for the Rust suites, on-chain costs and FHE timings: [TESTING.md](TESTING.md). CI runs the contracts in both builds, the sequencer, the SDK and the web build on every push.
+203 tests pass. Counts, commands for the Rust suites, on-chain costs and FHE timings: [TESTING.md](TESTING.md). CI runs the contracts in both builds, the sequencer, the SDK and the web build on every push.
 
 The testnet suite's admin steps sign with the stellar CLI identity named in `LATHRA_ADMIN` (default `lathra-deployer`). Its key lives in the stellar CLI's config, never in this repo.
 

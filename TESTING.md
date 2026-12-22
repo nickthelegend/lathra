@@ -2,6 +2,8 @@
 
 Nothing that touches a chain uses a mock client or a stub RPC: the testnet suites send real transactions to Stellar testnet, and the unit suites use real Intel-signed TDX quotes, real drand rounds and the real Reflector feed.
 
+Without keys, `pnpm verify` runs the SDK, bot and contract tests and checks the live contracts and the README's transactions. `pnpm verify --all` adds the sequencer and the verifier: 175 of the tests below. [How long that takes on a clean machine](#from-a-fresh-clone).
+
 ## Counts (Dec 22 2026)
 
 | Suite | Command | Tests | Where it ran |
@@ -9,15 +11,16 @@ Nothing that touches a chain uses a mock client or a stub RPC: the testnet suite
 | Beacon contract | `cd contracts && cargo test --release -p lathra-beacon` | 13 | CI and an Apple M4 |
 | SessionHub, attested build | `cd contracts && cargo test --release -p lathra-session-hub` | 41 | CI and M4 |
 | SessionHub, practice build | `cd contracts && cargo test --release -p lathra-session-hub --features practice` | 5 | CI and M4 |
-| Sequencer, practice build (plain accounts) | `cd crates && cargo test -p lathra-sequencer --no-default-features --features practice` | 32 | CI and M4 |
-| Off-chain verifier (dcap-qvl) | `cd crates && cargo test -p lathra-verifier` | 7 | CI and M4 |
-| SDK unit | `pnpm --filter @lathra/sdk test` | 55 | CI and M4 |
+| Sequencer, practice build (plain accounts) | `cd crates && cargo test -p lathra-sequencer --no-default-features --features practice` | 42 | CI |
+| Off-chain verifier (dcap-qvl) | `cd crates && cargo test -p lathra-verifier` | 13 | CI |
+| SDK unit | `pnpm --filter @lathra/sdk test` | 56 | CI and M4 |
 | House quotes | `pnpm --filter @lathra/house test` | 5 | CI and M4 |
-| SDK on Stellar testnet | `pnpm test:testnet`, with `pnpm start` running | 21 | M4, about 560 s, one file after another |
-| **Total** | | **179** | **all pass** |
+| Checks before a machine is registered | `pnpm exec vitest run deploy/phala` | 7 | CI and M4 |
+| SDK on Stellar testnet | `pnpm test:testnet`, with `pnpm start` running | 21 | M4, about 560 s, one file after another. 20 of them again at 19:15 UTC; the one that needs the deployer's key at 12:19 UTC |
+| **Total** | | **203** | **all pass** |
 
 Two more suites are started by hand in GitHub Actions ("Run workflow"):
-- **FHE build**: the attested sequencer as it ships, with tfhe-rs accounts. 27 tests passed on Dec 22, three of them on real FHE ciphertexts (270 s). They repeat the engine and key tests above, so they are not added to the total.
+- **FHE build**: the attested sequencer as it ships, with tfhe-rs accounts. 37 tests passed on Dec 22, three of them on real FHE ciphertexts (318 s). They repeat the engine and key tests above, so they are not added to the total.
 - **Container**: builds `docker compose` on a clean Linux machine, waits for "Lathra is running" and plays one real round on testnet against it. Passed on Dec 22; the round itself took 66 s.
 
 `cd contracts && stellar contract build && cargo test --release --test costs -- --ignored --nocapture` runs 2 more tests that only print costs.
@@ -40,7 +43,7 @@ SessionHub (41 + 5):
 - **Practice build:** it says it is the practice venue, a practice key needs both halves of the pair, cannot be re-pointed at another key and expires after a day, and a practice session settles through the same checks as an attested one.
 - Settle, refund, nonce, deadline, replay across sessions, payouts that do not sum, revoked and expired enclaves, and admin-only allowlisting are all tested.
 
-Sequencer (32 in the practice build):
+Sequencer (42 in the practice build):
 - `perps.rs` (9): the matching engine.
   - Market orders clear at the oracle mark; limits clear at one uniform price nearest the mark.
   - The oversubscribed side is rationed in drand order.
@@ -62,8 +65,11 @@ Sequencer (32 in the practice build):
   - the dstack simulator is refused.
 - `practice.rs`: every status says the venue is unattested, there is no attestation to show, its registration is signed by its own key for the practice hub, the operator can read orders, and it will not start against the attested hub.
 - `server_gate.rs`: without a TDX quote, `/status` explains Setup required and every market and attestation route answers 503.
+- `tee_quote.rs` (10): the quote comes from the machine's guest agent, over its newer interface or the older one; a quote over other data, a machine without TDX and a chain that does not end at Intel's root are refused; this build has no switch for rehearsals.
 
-SDK on testnet (20), every transaction recorded in `deployments/testnet-runs.jsonl`:
+Verifier (13): Intel's samples pass the TCB and CRL checks or fail for the named reason, and the program's hash is read from a machine's event log only if the log adds up to the signed register.
+
+SDK on testnet (21), every transaction recorded in `deployments/testnet-runs.jsonl`:
 - beacon:
   - live quicknet rounds are submitted and verified on chain by pairing;
   - commit to a future round, then reveal.
@@ -176,7 +182,31 @@ A 2-trader batch takes 54 s, which is why `LATHRA_BATCH_SECS` defaults to 60. A 
 
 ## From a fresh clone
 
-Dec 22, Apple M4, cloned from GitHub at `cf905a3`, timed from the first command. The pnpm package cache was already warm, so a first install takes longer:
+[A workflow](.github/workflows/fresh-clone.yml) does what somebody new does: it clones Lathra on a clean Linux machine that has only Node 22, git and Chrome, and follows the README. Nothing is cached. [Its run of Dec 22, 19:05 UTC](https://github.com/nickthelegend/lathra/actions/runs/51144052214). The repository was private then, so that machine also had `gh` to download the sequencer:
+
+| Step | Time |
+|---|---:|
+| `git clone` | 1 s |
+| `npm install -g pnpm@10` | 2 s |
+| `pnpm start`: packages installed, sequencer downloaded and checked, app open | 10 s |
+| Seven pages in Chrome (`pnpm test:pages`), Verify and a past round included | 9 s |
+| A round against the bot on testnet: start, order, Peek, cash out | 62 s |
+| `pnpm verify` without Rust: it checks the rest and says what is missing | 14 s |
+| Rust, with rustup | 8 s |
+| `pnpm verify`, the first time, compiling | 211 s |
+| `pnpm verify`, again | 16 s |
+| `pnpm verify --all`, the first time after that | 134 s |
+| Instead of all that: `docker compose up --build`, clone included | 157 s |
+
+What the first runs tripped over, all fixed:
+- the README did not say how to get pnpm;
+- `pnpm start` straight after `git clone` said "tsx: not found". Now it installs the packages itself;
+- on that machine the web app ran, but `pnpm start` looked for it at another address and gave up after 40 s;
+- without Rust, `pnpm test:contracts` only said "cargo: not found", and with Rust it was silent for minutes. `pnpm verify` says where to get Rust, and that it is still compiling.
+
+**If you rebuild the contracts, the hash of the two hubs differs on Linux.** `stellar contract build` (CLI 30.1.0, Rust 1.94.0) gives the deployed beacon byte for byte. For both hubs it gives the deployed functions, all 137 and all 130 of them, in another order. We compared them one by one, following each call to the function it reaches. The data, the exports and the interface are the same.
+
+By hand on Dec 22, on an Apple M4, cloned from GitHub at `cf905a3`, timed from the first command. The pnpm package cache was already warm, so a first install takes longer:
 
 | Step | Finished at |
 |---|---|

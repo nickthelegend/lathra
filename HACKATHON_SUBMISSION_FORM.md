@@ -40,7 +40,7 @@ There are two venues on two contracts:
 - An ed25519 + ML-DSA-65 hybrid signature is verified on chain: tx `9b7ec375…b7e4`.
 - SessionHub matched Reflector's price: tx `dfb7e162…8434`.
 - Intel's sample TDX quote is verified on chain, labelled as a sample: tx `7b5712b3…8cd7`.
-- 179 tests pass, 21 of them on Stellar testnet. CI is green.
+- 203 tests pass, 21 of them on Stellar testnet. CI is green. A second workflow clones the repo on a clean machine, follows the README, plays a round in Chrome and runs `pnpm verify`.
 
 ## Blocked (stated plainly in the app and the README)
 
