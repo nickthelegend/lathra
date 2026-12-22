@@ -52,7 +52,7 @@ export function Switch<T extends string>({ label, value, onChange, options, id, 
     <div className={`sw ${className}`} role="radiogroup" aria-label={label}>
       {options.map(([v, text]) => (
         <button key={v} type="button" role="radio" aria-checked={v === value} data-v={v} className={v === value ? "on" : ""} onClick={() => onChange(v)}>
-          {v === value && <motion.span layoutId={id} className="sw-thumb" transition={{ type: "spring", stiffness: 500, damping: 38 }} />}
+          {v === value && <motion.span layoutId={id} layoutDependency={value} className="sw-thumb" transition={{ type: "spring", stiffness: 500, damping: 38 }} />}
           <span>{text}</span>
         </button>
       ))}

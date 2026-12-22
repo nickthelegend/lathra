@@ -210,7 +210,7 @@
 .pos4 .btn4 { flex: 1; }
 .st4 span { display: block; font-size: 14px; color: var(--ink-3); }
 .st4 b { font-size: 24px; line-height: 1.15; letter-spacing: -0.03em; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.flat4 { font-size: 18px; color: var(--ink-3); }
+.flat4 { grid-column: 1 / -1; display: flex; align-items: center; font-size: 18px; color: var(--ink-3); }
 .pos4 .btn4 { min-width: 120px; }
 .thumb4, .shade4 { display: none; }
 
@@ -254,6 +254,12 @@
   .tk-box input[type="range"] { height: 38px; }
   .tk-kind { min-height: 44px; }
   .btn4.go { min-height: 52px; }
+}
+@media (min-width: 861px) and (max-height: 760px) {
+  .pos4 { gap: 6px 16px; padding: 10px; }
+  .pos4 > :is(.st4, .flat4) { min-height: 42px; }
+  .pos4 .st4 b { font-size: 20px; }
+  .pos4 .btn4 { min-height: 44px; }
 }
 @media (max-width: 860px) {
   .nav-cta { display: none; }
@@ -322,9 +328,13 @@
 @media (max-width: 860px) and (max-height: 740px) {
   .book4 { height: 196px; }
   .bk-seen li { min-height: 27px; }
+  .ch4 header { padding-top: 8px; }
+  .plot4 { min-height: 70px; margin-top: 6px; }
 }
 @media (max-width: 385px) {
   .unattested { gap: 7px; padding: 6px 10px; font-size: 14px; white-space: nowrap; }
+  .pos4 { gap: 10px 8px; }
+  .pos4 .btn4 { padding: 0 13px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .thread { animation: none; }
