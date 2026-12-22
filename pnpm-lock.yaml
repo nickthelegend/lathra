@@ -30,6 +30,12 @@ importers:
         specifier: ^4.1.0
         version: 4.1.12(@types/node@25.9.13)(vite@8.4.4(@types/node@25.9.13)(esbuild@0.28.2)(tsx@4.23.16))
 
+  apps/house:
+    dependencies:
+      '@stellar/stellar-sdk':
+        specifier: ^17.5.0
+        version: 17.5.0
+
   apps/web:
     dependencies:
       '@fontsource-variable/inclusive-sans':
