@@ -1,1 +1,11 @@
-{ "source": "", "files": {} }
+{
+  "source": "541fdb91070a830dd72464b6cc713a381c21fdb56b2792344b10e8fe7d6fec97",
+  "files": {
+    "darwin-arm64": {
+      "sha256": "568185015627f003c0bc4ce6d489241120910f9b4a805d9f4ca2b3169b7b2b12"
+    },
+    "linux-x64": {
+      "sha256": "7126b68815878ccf7dd923d2668dea9f34d07b42e25b090e9dd76857d4ea8fe6"
+    }
+  }
+}
