@@ -8,19 +8,20 @@ Lathra
 
 ## One line
 
-Post-quantum private sessions for Stellar: attestation and post-quantum signatures are both checked in the contract.
+Trade perps on Stellar without showing the market your order. The contract itself checks the attestation and a post-quantum signature.
 
 ## Summary
 
-Lathra lets a Soroban contract trust a private computation without trusting its operator.
+On a public perps venue everyone sees your size and your liquidation price. Lathra hides them.
 
 - **Deposit once.** Traders put USDC into the SessionHub contract.
-- **Trade unseen.** Their XLM-PERP orders are sealed in the browser to a key that exists only inside an Intel TDX enclave on Phala Cloud. The enclave matches them in batches at one uniform price, ordered by drand. It keeps every position and margin as an FHE ciphertext (experimental).
-- **Settle once, checked on chain.** SessionHub pays out only if:
-  - the enclave's TDX quote passed the contract's own DCAP verification (Intel's chain, measurement allowlist, key binding);
-  - the result carries both an ed25519 and an ML-DSA-65 signature (Protocol 30, CAP-87) from the attested key pair;
-  - the mark price matches Reflector's XLM/USD record, which the contract reads itself.
+- **Trade behind the curtain.** Orders are encrypted in the browser and matched together every few seconds at one uniform price, ordered by drand.
+- **Settle once, checked on chain.** SessionHub pays only if the signing key was registered, the result carries both an ed25519 and an ML-DSA-65 signature (Protocol 30, CAP-87), and the price matches Reflector's record, which the contract reads itself.
 - **Funds are never stuck.** If nothing settles before the timeout, anyone can refund every deposit.
+
+There are two venues on two contracts:
+- **Practice, live today:** `pnpm start`, no keys, a full round on testnet in about a minute. It is **not attested**, and the app says so on every trading screen: whoever runs it can read the orders.
+- **Attested:** keys enter only with an Intel TDX quote that the contract verifies. It is deployed, and it waits for a TDX machine.
 
 ## What is new on Stellar
 
@@ -30,17 +31,18 @@ Lathra lets a Soroban contract trust a private computation without trusting its 
 
 ## What runs today (testnet; every hash is in the README)
 
-- SessionHub v2 `CDX2GDVR…ZBIF` and Beacon `CDZBPWVZ…3ZD7` are deployed.
-- Intel's sample TDX quote is verified on chain, labelled as a sample: tx `7b5712b3…98cd7`.
-- An ed25519 + ML-DSA-65 hybrid signature is verified on chain: tx `8bcfcb7d…8ecf`.
-- SessionHub matched Reflector's price: tx `3eb952d6…ee90`.
-- Real USDC margin path: open → deposit → refund after timeout (session #15, refund `9fbb8c33…2149`).
-- drand rounds are verified by pairing; commit and reveal work.
-- 122 tests pass: 46 contract, 26 sequencer, 7 verifier, 28 SDK unit, 13 on Stellar testnet.
+- SessionHub v3 attested `CDM23UVU…PQ2P`, practice `CAVM2KO2…GR3O`, and Beacon v2 `CD76ADCV…FE3G`.
+- Two browsers traded with each other and settled: settle tx `7cfe852f…28a9`.
+- The attested contract refused a settlement signed without attestation: failed tx `8cf4d9e6…f670`.
+- Four sessions opened at the same moment all succeeded (caller-salted ids).
+- An ed25519 + ML-DSA-65 hybrid signature is verified on chain: tx `9b7ec375…b7e4`.
+- SessionHub matched Reflector's price: tx `dfb7e162…8434`.
+- Intel's sample TDX quote is verified on chain, labelled as a sample: tx `7b5712b3…8cd7`.
+- 152 tests pass, 17 of them on Stellar testnet. CI is green.
 
-## BLOCKED (stated plainly in the app and the README)
+## Blocked (stated plainly in the app and the README)
 
-Our own enclave's registration, a settlement signed by it, and the two-browser trading demo all need a Phala Cloud account, an API key and one TDX CVM. Without them the sequencer refuses with "Setup required: no TDX quote (run on Phala Cloud TDX)". There is no mock enclave and no dev mode.
+Our own enclave's registration, and a settlement signed by it, need a Phala Cloud account, an API key and one TDX CVM. Without them the attested sequencer refuses to start sessions. Nothing fakes an enclave.
 
 ## Target users
 

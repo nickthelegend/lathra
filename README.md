@@ -1,110 +1,137 @@
 # Lathra
 
-**Post-quantum private sessions for Stellar.** Attestation and post-quantum signatures are both checked in the contract.
+**Trade perps on Stellar without showing the market your order.** *Lathra* is Greek for "in secret".
 
-Traders deposit USDC once on Soroban. Their perps orders are sealed to an Intel TDX enclave and matched there, unseen. The **SessionHub contract itself** does three things:
-- verifies the enclave's TDX DCAP quote;
-- requires every settlement to carry an ed25519 **and** an ML-DSA-65 signature from the attested key pair;
-- re-reads the oracle price the enclave used.
+Traders deposit USDC into a Soroban contract. Orders are encrypted in the browser, matched off chain in batches at one price, and paid out in one transaction. The contract checks the sequencer's attestation, two signatures (one of them post-quantum) and the oracle price before it pays.
 
-Then it settles everyone in one transaction. *Lathra* is Greek for "in secret".
-
-Three rails, each checked where it can be checked:
-
-| Rail | What it does | Checked by |
-|---|---|---|
-| **TEE sessions** | An Intel TDX sequencer (Phala dstack) holds orders and positions. Its quote binds an ed25519 key, an ML-DSA-65 key and an X25519 order key. | **The Soroban contract**: quote signature, QE report, PCK chain to the pinned Intel root, QE identity, debug bit, measurement allowlist, key binding. TCB, CRLs and the event log are checked off chain by `lathra-verifier` (dcap-qvl). |
-| **Beacon randomness** | drand quicknet rounds order fills inside each batch and are signed into the settlement. This is beacon randomness, **not a VRF**. | **The beacon contract**: BLS12-381 pairing plus a G1 subgroup check. |
-| **FHE rail (EXPERIMENTAL)** | Positions and margin are tfhe-rs `FheInt64` ciphertexts inside the enclave. Margin and liquidation checks run on ciphertexts. | Nobody on chain. Trust equals the TEE's; see [SECURITY.md](docs/SECURITY.md). |
-
-The showcase is a **private XLM-PERP market**:
-- margined in testnet USDC, up to 10x, long or short, market or limit;
-- frequent batch auctions at one uniform price;
-- funding toward the Reflector XLM/USD mark, and liquidations against it;
-- the network sees only ciphertext.
-
-## Live on Stellar testnet
-
-| Piece | Address / tx | Link |
-|---|---|---|
-| SessionHub v2 (hybrid PQ settle, SEP-40 mark) | `CDX2GDVRSAHUEGG5XHD5IKSEVFMILJOYNZ32PCO7FJQ5BPDN6S5UZBIF` | [contract](https://stellar.expert/explorer/testnet/contract/CDX2GDVRSAHUEGG5XHD5IKSEVFMILJOYNZ32PCO7FJQ5BPDN6S5UZBIF) |
-| SessionHub v2 WASM upload / deploy | `cf5aa885…8435` / `33c8b5de…5468` (WASM sha256 `2bb779ec…4c63`) | [upload](https://stellar.expert/explorer/testnet/tx/cf5aa885e62afe8d8689680e05b32c85b6c3d0f6af6af1b1873934f7a70e8435) · [deploy](https://stellar.expert/explorer/testnet/tx/33c8b5de14697aded9691359a97d1a8cd0a9da0ee5ce031549f618316c125468) |
-| Beacon (drand quicknet, BLS12-381) | `CDZBPWVZRELKP7FWRLJAD7G7XQXWTVUVPYEFRIFI4RSJWWXUSOOU3ZD7` | [contract](https://stellar.expert/explorer/testnet/contract/CDZBPWVZRELKP7FWRLJAD7G7XQXWTVUVPYEFRIFI4RSJWWXUSOOU3ZD7) |
-| Oracle (Reflector XLM/USD, not ours) | `CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63` | [contract](https://stellar.expert/explorer/testnet/contract/CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63) |
-| Margin token (Circle testnet USDC SAC, not ours) | `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA` | [contract](https://stellar.expert/explorer/testnet/contract/CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA) |
-| SessionHub v1 (retired: ed25519 only, no oracle) | `CBK7S5M6GR3HXPLIQNEQSUDLYARDIVUIEWRTTEUQVKWNM2FY4SIHPG6L` | [contract](https://stellar.expert/explorer/testnet/contract/CBK7S5M6GR3HXPLIQNEQSUDLYARDIVUIEWRTTEUQVKWNM2FY4SIHPG6L) |
-
-`deployments/testnet.json` has every id, WASM hash and tx. `deployments/testnet-runs.jsonl` logs every transaction the tests and scripts sent: 108 rows, each with a label saying what it proves.
-
-### Proof transactions
-
-| What it proves | Tx |
-|---|---|
-| **ML-DSA-65 + ed25519 hybrid signature verified in a Soroban transaction** (CAP-87; 4,274,648 instructions) | [`8bcfcb7d77f0b12c16d97c290c82754d40521921b14a4e8ccf181f050e938ecf`](https://stellar.expert/explorer/testnet/tx/8bcfcb7d77f0b12c16d97c290c82754d40521921b14a4e8ccf181f050e938ecf) |
-| same, latest full-suite run | [`30348db658472ca87ea686bc54f30400f4ac795b37078f5f06ac23500029c535`](https://stellar.expert/explorer/testnet/tx/30348db658472ca87ea686bc54f30400f4ac795b37078f5f06ac23500029c535) |
-| **SessionHub reads Reflector and matches the signed mark** (`verify_mark`, 11938490594324 at 1797510600) | [`3eb952d6b338d153e92c2b74b8a6c53f4d8cc40a0d147e7bda9e163a320eee90`](https://stellar.expert/explorer/testnet/tx/3eb952d6b338d153e92c2b74b8a6c53f4d8cc40a0d147e7bda9e163a320eee90) |
-| same, session #14 (11963246771929 at 1797513600) | [`e487ba7a08a0f021e8ca5064e1bfd1510e918cafb1da9f64bb7da249272e9c44`](https://stellar.expert/explorer/testnet/tx/e487ba7a08a0f021e8ca5064e1bfd1510e918cafb1da9f64bb7da249272e9c44) |
-| **Intel's sample TDX v4 quote verified in Soroban**: SAMPLE from dcap-qvl, not our enclave; 20,412,952 instructions, 5.1% of the limit | [`7b5712b3bd6500bb9c9767ec492f9054eeb0f7c2dd27b79821d1f7ababf98cd7`](https://stellar.expert/explorer/testnet/tx/7b5712b3bd6500bb9c9767ec492f9054eeb0f7c2dd27b79821d1f7ababf98cd7) |
-| Live drand round verified on chain by pairing | [`bfafce346a7206074b9117e8654971b81dbe809d6315ecbb8e1492a1fd8b424b`](https://stellar.expert/explorer/testnet/tx/bfafce346a7206074b9117e8654971b81dbe809d6315ecbb8e1492a1fd8b424b) |
-| Commit to a future round, reveal from the verified signature | [`c99b452b24febbc85eeaba1620642e1835b093a4107e3f6148cbfa34bd95cd84`](https://stellar.expert/explorer/testnet/tx/c99b452b24febbc85eeaba1620642e1835b093a4107e3f6148cbfa34bd95cd84) |
-| **USDC margin path, session #15:** two traders swap testnet XLM for USDC on the DEX ([`5b914622…16f4`](https://stellar.expert/explorer/testnet/tx/5b914622f8eaf63771c8c61342465d7d3a041dda0c22c07d74cec94dabaf16f4), [`d958b63b…b852`](https://stellar.expert/explorer/testnet/tx/d958b63bfa2516e1b8e900b975d7639b5e78c0198b16f25ba258276e0a66b852)), then the session opens with Reflector as oracle ([`a6a05223…84ab`](https://stellar.expert/explorer/testnet/tx/a6a05223b666935d6a9064e5aca4e01869166a53842624174aa330a53ab184ab)), both deposit 5 USDC ([`d1c6ae88…18a0`](https://stellar.expert/explorer/testnet/tx/d1c6ae884392a3f878b4e91ef8e70a4a3c993524e157eb50ef6eb6bf353918a0), [`255f362a…0ceb`](https://stellar.expert/explorer/testnet/tx/255f362a043ac7b9fa51b1f3536f06f8f24847d7c03acfb7cfcab07f01fe0ceb)), and with no attested settle both get their 5 USDC back after the timeout | refund [`9fbb8c33c6e914edf0444dec895d42b280dd691842e2eec1d7afae2eb5552149`](https://stellar.expert/explorer/testnet/tx/9fbb8c33c6e914edf0444dec895d42b280dd691842e2eec1d7afae2eb5552149) |
-| Same open → deposit → refund path with native XLM, session #16 | refund [`2be4e751750d7c9f3eddfeeb045c1dad42327524f7e4185a75a8ad37d07462d9`](https://stellar.expert/explorer/testnet/tx/2be4e751750d7c9f3eddfeeb045c1dad42327524f7e4185a75a8ad37d07462d9) |
-
-Session ids restart with each SessionHub deployment: #1–#4 are on v1, and v2 counts up from #1 (every `pnpm test:testnet` run opens a few more, so the explorer shows a higher number than the sessions listed above).
-
-## BLOCKED: our own enclave, its settlement, and live two-browser trading
-
-These need a TDX machine, and nothing here fakes one. There is no mock enclave and no dev mode that passes the on-chain check. Without a quote, the sequencer answers every market route with `Setup required: no TDX quote (run on Phala Cloud TDX)`, and the web terminal shows that state.
-
-What Nick needs to provide:
-1. A **Phala Cloud account**, an **API key** (`PHALA_CLOUD_API_KEY`, kept in a gitignored `.env`) and credit for **one TDX CVM** (at least 4 vCPUs and 4 GB RAM).
-2. A container registry to push `deploy/phala/Dockerfile` to, pinned by `@sha256` digest.
-
-Then the steps in [deploy/phala/README.md](deploy/phala/README.md):
-- `phala deploy`;
-- `lathra-verifier --attestation att.json` checks TCB, CRLs, the key binding and the RTMR3 replay;
-- the admin calls `allow_measurement`;
-- anyone calls `register_enclave(quote, ed25519 key, ML-DSA-65 key)`.
-
-From then on, two people with two browsers on `/trade` can open a market, deposit USDC, trade and settle with the hybrid signature.
-
-## Run it
-
-You need Node 22+, pnpm 10, Rust 1.95+ with the `wasm32v1-none` target, and stellar CLI 30.1+.
+## Try it in 60 seconds
 
 ```bash
 pnpm install
-pnpm test                 # SDK unit tests (28)
-pnpm test:contracts       # SessionHub + beacon (46)
-cd crates && cargo test --release -p lathra-sequencer -p lathra-verifier   # 26 + 7 (FHE tests take ~3 min)
-pnpm test:testnet         # real Stellar testnet transactions (13); funds fresh accounts with friendbot
-pnpm --filter @lathra/web dev    # web app on http://localhost:5180
-pnpm relayer              # posts drand rounds to the beacon contract (anyone may run it)
-cd crates && cargo run --release -p lathra-sequencer   # refuses with Setup required unless on Phala TDX
+pnpm start        # then open http://localhost:5180/trade
 ```
 
-The testnet suite's admin steps (briefly allowlisting the SAMPLE measurement) sign with the stellar CLI identity named in `LATHRA_ADMIN` (default `lathra-deployer`). Its key lives in the stellar CLI's config, never in this repo.
+You need Node 22+, pnpm 10 and Rust 1.94+. No keys, no account. The first start compiles the sequencer, which takes a few minutes; after that it is up in under a minute. Without Rust: `docker compose up --build`.
+
+1. Press **Start a round**. Your browser makes a test wallet, gets test USDC and deposits 100 of it on Stellar testnet.
+2. Press **Long** or **Short**. Your order turns into ciphertext and goes behind the curtain. A match runs every 6 seconds.
+3. Press **Peek** to see what the operator can read.
+4. Press **Cash out**. The contract pays you, and **On chain** shows the session.
+
+> **This is the practice venue, and it is not attested.** Whoever runs the sequencer can read the orders; here, that is you. Your opponent is a bot, and it is labelled as one. The attested venue uses a different contract and needs an Intel TDX machine we do not have yet: see [what is real](#what-is-real-and-what-is-not).
+
+Two people can play each other: [docs/RUN.md](docs/RUN.md).
+
+## Proof
+
+Every row is a real Stellar testnet transaction. Failed ones are failures on purpose.
+
+| Claim | Transaction | Code |
+|---|---|---|
+| Two browsers opened a round, traded with each other and were paid (session 5060408499205126515) | open [`3db88fc1…deb7`](https://stellar.expert/explorer/testnet/tx/3db88fc10958f4edbe350ce3d8fc896f0a0ce817a679a3e2d4a874b5a12bdeb7), deposits [`b81a2063…6300`](https://stellar.expert/explorer/testnet/tx/b81a2063c69cdbdad4d76445a3bce1990857621b8bbe983e333552978c376300) [`000900d9…267b`](https://stellar.expert/explorer/testnet/tx/000900d99184540668a71c987465ce4ca5a6292d99c7bd683d176b11c9cb267b), settle [`7cfe852f…28a9`](https://stellar.expert/explorer/testnet/tx/7cfe852ff64d1bc6af1b6de6427540ea7d4e1faab2831df3c5a0b30b209228a9) | [`round.ts:107`](apps/web/src/lib/round.ts#L107) |
+| A round against the bot settled at 99.88 / 100.12 USDC | open [`216674f1…ff42`](https://stellar.expert/explorer/testnet/tx/216674f1ad4c069ef5705e235534196225007d2ae714dfd816163ad867c0ff42), settle [`e36b642a…81f3`](https://stellar.expert/explorer/testnet/tx/e36b642a646a57649018bdf3d0ceb9848e71d419b0b868e0b191d46ec2d081f3) | [`practice.testnet.test.ts:72`](packages/sdk/test/testnet/practice.testnet.test.ts#L72) |
+| **The attested contract refuses the practice venue's kind of key**: a valid settlement, signed by a key without attestation, fails with `UnknownEnclave` | [`8cf4d9e6…f670`](https://stellar.expert/explorer/testnet/tx/8cf4d9e646d0733ba1083aaa20c5083879c09e74a217f49cd1a76a9e36a1f670) (failed) | [`lib.rs:714`](contracts/session-hub/src/lib.rs#L714) |
+| A genuine Intel quote of some other program cannot register (`MeasurementNotAllowed`) | [`d8c408d8…4c0a`](https://stellar.expert/explorer/testnet/tx/d8c408d8940d6606e0869ef848910358910df36979481bbe229df86b72c04c0a) (failed) | [`lib.rs:1262`](contracts/session-hub/src/lib.rs#L1262) |
+| Four sessions opened at the same moment all succeed: ids cannot be raced | [`6d8c4911…c7ac`](https://stellar.expert/explorer/testnet/tx/6d8c4911c5781de711700e18f1bd198ae154ef4fecdd676d25913ab43c77c7ac) [`683aacae…cd5d`](https://stellar.expert/explorer/testnet/tx/683aacae9f338f84ae88e546f8afd773e4de21744ae3126c024337ab98f7cd5d) [`35dd7119…2f2e`](https://stellar.expert/explorer/testnet/tx/35dd711907be774397a75bc9ad88f0a3f73cf9dca309afc96a5f0fcaf1fe2f2e) [`08c28135…d2bf`](https://stellar.expert/explorer/testnet/tx/08c2813514ed42c4f054d421bb1584e339c896d974bfbbfe35eeeaf35a78d2bf) | [`lib.rs:784`](contracts/session-hub/src/lib.rs#L784) |
+| ed25519 **and** ML-DSA-65 verified in one Soroban call | [`9b7ec375…b7e4`](https://stellar.expert/explorer/testnet/tx/9b7ec3759083dcaef0f9e5c468f288574d434da6b93b206ceba1218304a4b7e4) | [`lib.rs:654`](contracts/session-hub/src/lib.rs#L654) |
+| The contract reads Reflector and matches the signed price | [`dfb7e162…8434`](https://stellar.expert/explorer/testnet/tx/dfb7e1627de4dea6300b59cbc67b73d2d9f48830fffe0f24bdd072b8bf0e8434) | [`lib.rs:670`](contracts/session-hub/src/lib.rs#L670) |
+| Intel's **sample** TDX quote verified in Soroban (from dcap-qvl, not our enclave): 20.4M instructions, 5.1% of the limit | [`7b5712b3…8cd7`](https://stellar.expert/explorer/testnet/tx/7b5712b3bd6500bb9c9767ec492f9054eeb0f7c2dd27b79821d1f7ababf98cd7) | [`lib.rs:469`](contracts/session-hub/src/lib.rs#L469) |
+| A drand round verified on chain by pairing check | [`3d3ef6af…f42e`](https://stellar.expert/explorer/testnet/tx/3d3ef6af6743838fa6fbcc8cfbe5ac489317a3e8b081cc7f982ab6fb7c00f42e) | [`lib.rs:138`](contracts/beacon/src/lib.rs#L138) |
+| A result opened from randomness committed to in advance | [`8f9d2ce7…7b0f`](https://stellar.expert/explorer/testnet/tx/8f9d2ce7ff935fc30f6be8bfa62e2b0a9a3f60922bba76373f367f3d32f27b0f) | [`lib.rs:285`](contracts/beacon/src/lib.rs#L285) |
+| Nobody settles: both traders get their 5 USDC back after the timeout | [`f1c07056…51c2`](https://stellar.expert/explorer/testnet/tx/f1c07056d586e34c2ec7542dd0474c1c977209da63267f31babec8ff83c351c2) | [`lib.rs:1079`](contracts/session-hub/src/lib.rs#L1079) |
+
+`deployments/testnet-runs.jsonl` logs every transaction the tests and scripts sent, with a label for each. The app shows the same list under Explorer and Proof.
+
+## What is real, and what is not
+
+| Part | State |
+|---|---|
+| Matching, deposits, settlement and refunds on the practice venue | **Real**, on testnet with test USDC |
+| Privacy from other traders and from the network | **Real**: they see ciphertext and batch results |
+| Privacy from the operator | **Not on the practice venue.** Only the attested venue gives it |
+| The attested venue | **Not running.** The contract is live and refuses everyone, because no enclave of ours is registered yet |
+| The TDX quote check | **Real**, run on Intel's sample quote. We have no quote of our own |
+| FHE accounts inside the enclave | **Experimental**, and only in the attested build. The practice venue keeps plain numbers |
+| Your opponent when you play alone | **A bot**, labelled in the app. It deposits real test USDC and can lose |
+| Session numbers | Random 64-bit ids since v3. Older contracts counted 1, 2, 3 |
+| Audit | None |
+
+The full comparison of what the operator can see in each venue is in [docs/SECURITY.md](docs/SECURITY.md#what-can-the-operator-see).
+
+### Blocked: the attested venue
+
+It needs a TDX machine, and nothing here fakes one. Still missing:
+1. A **Phala Cloud account**, an API key (`PHALA_CLOUD_API_KEY`, in a gitignored `.env`) and credit for **one TDX CVM** (at least 4 vCPUs and 4 GB RAM).
+2. A container registry for the image built from `deploy/phala/Dockerfile`, pinned by `@sha256` digest.
+
+The steps are in [deploy/phala/README.md](deploy/phala/README.md). Until then the attested sequencer refuses to start sessions with `Setup required: no TDX quote (run on Phala Cloud TDX)`.
+
+## How it works
+
+| Rail | What it does | Checked by |
+|---|---|---|
+| **TEE sessions** | An Intel TDX sequencer holds orders and positions. Its quote binds an ed25519 key, an ML-DSA-65 key and an X25519 order key. | **The Soroban contract**: quote signature, QE report, PCK chain to the pinned Intel root, QE identity, debug bit, measurement allowlist, key binding. TCB, CRLs and the event log are checked off chain by `lathra-verifier` (dcap-qvl). |
+| **Beacon randomness** | drand quicknet rounds order fills inside each batch and are signed into the settlement. This is beacon randomness, **not a VRF**. | **The beacon contract**: BLS12-381 pairing plus a G1 subgroup check. |
+| **FHE rail (experimental)** | Positions and margin are tfhe-rs `FheInt64` ciphertexts inside the enclave. | Nobody on chain. Trust equals the TEE's; see [SECURITY.md](docs/SECURITY.md). |
+
+The market is XLM-PERP: test USDC margin, up to 10x, long or short, market or limit, funding toward the Reflector mark, liquidations against it, and every batch cleared at one price.
+
+## Contracts on Stellar testnet
+
+| Contract | Address | Deploy |
+|---|---|---|
+| SessionHub v3, **attested** | [`CDM23U…PQ2P`](https://stellar.expert/explorer/testnet/contract/CDM23UVUHDT3QQIV4JEENKIFXEEOXIS7RATFW3Q7HZ4QB6FWTSVVPQ2P) | [`576c3f5c…88c0`](https://stellar.expert/explorer/testnet/tx/576c3f5cf16a4fd3a15a0110f4089b8a9433b0e1c85c5cdc729a71155df188c0) |
+| SessionHub v3, **practice (not attested)** | [`CAVM2K…GR3O`](https://stellar.expert/explorer/testnet/contract/CAVM2KO2QAR3K5WEQD6N37XHMTLAJ6TRQEEIIRBFMTQP3IVFWFUEGR3O) | [`08540d6a…5dde`](https://stellar.expert/explorer/testnet/tx/08540d6a171c6c9e4030d0c5ddf53e004687915a9f7273b6276eee79305a5dde) |
+| Beacon v2 (drand quicknet) | [`CD76AD…FE3G`](https://stellar.expert/explorer/testnet/contract/CD76ADCVDLHKQ32EJERZLY6HXPOAPPYTQ24KOF2AH7LFLMIAHJMLFE3G) | [`8f5f2557…97ae`](https://stellar.expert/explorer/testnet/tx/8f5f2557b78a8ce0994d69a55e0a66865f6b476c511f06198a4aa0b707c097ae) |
+| Oracle: Reflector XLM/USD (not ours) | [`CCYOZJ…RN63`](https://stellar.expert/explorer/testnet/contract/CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63) | |
+| Margin: Circle testnet USDC (not ours) | [`CBIELT…DAMA`](https://stellar.expert/explorer/testnet/contract/CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA) | |
+
+<details><summary>Retired contracts and their transactions (still readable in the explorer)</summary>
+
+| Contract | Address | Why it was replaced |
+|---|---|---|
+| SessionHub v2 | [`CDX2GD…ZBIF`](https://stellar.expert/explorer/testnet/contract/CDX2GDVRSAHUEGG5XHD5IKSEVFMILJOYNZ32PCO7FJQ5BPDN6S5UZBIF) · upload [`cf5aa885…8435`](https://stellar.expert/explorer/testnet/tx/cf5aa885e62afe8d8689680e05b32c85b6c3d0f6af6af1b1873934f7a70e8435) · deploy [`33c8b5de…5468`](https://stellar.expert/explorer/testnet/tx/33c8b5de14697aded9691359a97d1a8cd0a9da0ee5ce031549f618316c125468) | Counted ids: two people opening at once could race for one |
+| SessionHub v1 | [`CBK7S5…PG6L`](https://stellar.expert/explorer/testnet/contract/CBK7S5M6GR3HXPLIQNEQSUDLYARDIVUIEWRTTEUQVKWNM2FY4SIHPG6L) | ed25519 only, no oracle |
+| Beacon v1 | [`CDZBPW…3ZD7`](https://stellar.expert/explorer/testnet/contract/CDZBPWVZRELKP7FWRLJAD7G7XQXWTVUVPYEFRIFI4RSJWWXUSOOU3ZD7) | Counted ids |
+
+Two more short-lived v3 deployments are listed in `deployments/testnet.json`: their shared lists grew with every session, so opens in the same ledger ran out of resources.
+
+Earlier proof transactions:
+- Hybrid signature on v2: [`8bcfcb7d…8ecf`](https://stellar.expert/explorer/testnet/tx/8bcfcb7d77f0b12c16d97c290c82754d40521921b14a4e8ccf181f050e938ecf), [`30348db6…c535`](https://stellar.expert/explorer/testnet/tx/30348db658472ca87ea686bc54f30400f4ac795b37078f5f06ac23500029c535)
+- Oracle match on v2: [`3eb952d6…ee90`](https://stellar.expert/explorer/testnet/tx/3eb952d6b338d153e92c2b74b8a6c53f4d8cc40a0d147e7bda9e163a320eee90), [`e487ba7a…9c44`](https://stellar.expert/explorer/testnet/tx/e487ba7a08a0f021e8ca5064e1bfd1510e918cafb1da9f64bb7da249272e9c44)
+- drand submit and reveal on beacon v1: [`bfafce34…424b`](https://stellar.expert/explorer/testnet/tx/bfafce346a7206074b9117e8654971b81dbe809d6315ecbb8e1492a1fd8b424b), [`c99b452b…cd84`](https://stellar.expert/explorer/testnet/tx/c99b452b24febbc85eeaba1620642e1835b093a4107e3f6148cbfa34bd95cd84)
+- USDC margin path, v2 session #15: swaps [`5b914622…16f4`](https://stellar.expert/explorer/testnet/tx/5b914622f8eaf63771c8c61342465d7d3a041dda0c22c07d74cec94dabaf16f4) [`d958b63b…b852`](https://stellar.expert/explorer/testnet/tx/d958b63bfa2516e1b8e900b975d7639b5e78c0198b16f25ba258276e0a66b852), open [`a6a05223…84ab`](https://stellar.expert/explorer/testnet/tx/a6a05223b666935d6a9064e5aca4e01869166a53842624174aa330a53ab184ab), deposits [`d1c6ae88…18a0`](https://stellar.expert/explorer/testnet/tx/d1c6ae884392a3f878b4e91ef8e70a4a3c993524e157eb50ef6eb6bf353918a0) [`255f362a…0ceb`](https://stellar.expert/explorer/testnet/tx/255f362a043ac7b9fa51b1f3536f06f8f24847d7c03acfb7cfcab07f01fe0ceb), refund [`9fbb8c33…2149`](https://stellar.expert/explorer/testnet/tx/9fbb8c33c6e914edf0444dec895d42b280dd691842e2eec1d7afae2eb5552149)
+- Native XLM path, v2 session #16: refund [`2be4e751…62d9`](https://stellar.expert/explorer/testnet/tx/2be4e751750d7c9f3eddfeeb045c1dad42327524f7e4185a75a8ad37d07462d9)
+
+</details>
+
+## Tests
+
+```bash
+pnpm test                 # SDK and house
+pnpm test:contracts       # SessionHub (attested build) and beacon
+pnpm test:testnet         # real testnet transactions; needs `pnpm start` in another terminal
+```
+
+Counts, commands for the Rust suites, on-chain costs and FHE timings: [TESTING.md](TESTING.md). CI runs the contracts in both builds, the sequencer, the SDK and the web build on every push.
+
+The testnet suite's admin steps sign with the stellar CLI identity named in `LATHRA_ADMIN` (default `lathra-deployer`). Its key lives in the stellar CLI's config, never in this repo.
 
 ## Layout
 
 | Path | What |
 |---|---|
-| `contracts/session-hub` | Soroban escrow. It verifies the TDX quote on chain, checks hybrid ed25519 + ML-DSA-65 signatures and the SEP-40 mark, and handles settle and refund. |
+| `contracts/session-hub` | Escrow: TDX quote, hybrid signatures, oracle check, settle, refund. The `practice` feature builds the unattested version |
 | `contracts/beacon` | drand quicknet verification, future-round commit and reveal |
-| `crates/sequencer` | TDX sequencer: dstack quote gate, key generation, sealed orders, the XLM-PERP batch engine, FHE accounts, HTTP + WebSocket |
-| `crates/verifier` | `lathra-verifier`: dcap-qvl TCB/CRL checks, key binding, RTMR3 event-log replay |
-| `packages/sdk` | `@lathra/sdk`: hub, beacon, PQ, oracle, orders, USDC, sequencer clients ([docs](docs/SDK.md)) |
-| `apps/web` | Landing, `/trade` terminal, explorer, docs |
-| `deploy/phala` | Dockerfile and dstack compose for Phala Cloud |
-| `scripts` | Testnet deploy, beacon relayer, refunds, tx cost reader |
+| `crates/sequencer` | Sealed orders, the batch engine, FHE or plain accounts, HTTP and WebSocket |
+| `crates/verifier` | `lathra-verifier`: dcap-qvl TCB and CRL checks, key binding, RTMR3 replay |
+| `packages/sdk` | `@lathra/sdk` ([docs](docs/SDK.md)) |
+| `apps/web` | Landing, trade, explorer, proof, docs |
+| `apps/house` | The bot of the practice venue |
+| `deploy/phala` | Dockerfile and dstack compose for the attested sequencer |
+| `scripts` | `pnpm start`, testnet deploy, beacon relayer (`pnpm relayer`), refunds, cost reader |
 
-## Docs
-
-- [Architecture](docs/ARCHITECTURE.md): what runs where; the attestation table; PQ; oracle; FHE.
-- [Security](docs/SECURITY.md): the trust table, what the contract enforces and what it does not, and the FHE threat model.
-- [SDK](docs/SDK.md).
-- [Comparison](docs/COMPARISON.md): SDF stellar-dark-pool, MagicBlock Private ER, Renegade, Zenex, Moonlight, Drand-Relay, NebulaVRF, VRF-Soroban, OZ Confidential Token.
-- [Testing](TESTING.md): 122 tests, costs, FHE timings.
+More: [Run it](docs/RUN.md) · [Architecture](docs/ARCHITECTURE.md) · [Security](docs/SECURITY.md) · [SDK](docs/SDK.md) · [Comparison](docs/COMPARISON.md) · [Testing](TESTING.md)
 
 ## Credits
 
@@ -114,7 +141,7 @@ The testnet suite's admin steps (briefly allowlisting the SAMPLE measurement) si
 - **Drand-Relay, NebulaVRF and VRF-Soroban** showed BLS12-381 randomness on Soroban.
 - **Phala's dcap-qvl** supplies the TDX sample quotes and the off-chain checks.
 - **Reflector** supplies the price feed.
-- **Art generated with ChatGPT** (OpenAI's image model). The v2 set (35 images in `apps/web/public/art/v2/`) was made in ChatGPT itself; the first set came through the Codex CLI. Prompts: `docs/ART.md` and `apps/web/public/art/PROMPTS.md`.
+- **Art generated with ChatGPT** (OpenAI's image model). The v3 set (8 images in `apps/web/public/art/v3/`) and the v2 set (35 images in `apps/web/public/art/v2/`) were made in ChatGPT itself; the first set came through the Codex CLI. Prompts: `docs/ART.md` and `apps/web/public/art/PROMPTS.md`.
 
 ## License
 
