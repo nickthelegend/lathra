@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { rpc, xdr } from "@stellar/stellar-sdk";
-import { MAX_FEE, rentShort, tooDear, withMargin } from "../../src/chain.js";
+import { MAX_FEE, offerFor, rentShort, tooDear, withMargin } from "../../src/chain.js";
 
+const XLM = 10_000_000n;
 const { FAILED, SUCCESS } = rpc.Api.GetTransactionStatus;
 const result = (b64: string) => xdr.TransactionResult.fromXDR(b64, "base64");
 // what testnet returned for deposit 9a878539…1bed (ledger 6381967, Dec 22 2026): rent rose after the simulation
@@ -15,11 +16,20 @@ const bumped = (inner: string) =>
 describe("room for rent", () => {
   it("leaves 1 XLM even when the simulation saw no rent", () => {
     // that deposit was simulated at 14,393 stroops; 25% on top was not enough
-    expect(withMargin(14_393n)).toBe(14_393n + 3_598n + 10_000_000n);
+    expect(withMargin(14_393n)).toBe(14_393n + 10_000_000n);
+  });
+
+  it("leaves 5% once that is more, however dear storage gets", () => {
+    expect([200n, 1_000n, 23_400n].map((x) => offerFor(x * XLM) / XLM)).toEqual([210n, 1_050n, 24_570n]);
+  });
+
+  it("never offers more than the wallet has", () => {
+    expect(withMargin(100n * XLM, XLM, 102n * XLM)).toBe(102n * XLM);
+    expect(withMargin(100n * XLM, XLM, 200n * XLM)).toBe(105n * XLM);
   });
 
   it("stays inside the 32-bit fee of a transaction, and never goes under the simulated fee", () => {
-    expect(withMargin(4_000_000_000n)).toBeLessThan(2n ** 32n);
+    expect(withMargin(4_200_000_000n)).toBe(MAX_FEE);
     expect(withMargin(4_000_000_000n)).toBeGreaterThan(4_000_000_000n);
     expect(withMargin(5_000_000_000n)).toBe(5_000_000_000n);
   });

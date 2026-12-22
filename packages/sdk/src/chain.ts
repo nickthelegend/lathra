@@ -3,7 +3,9 @@ import { throttled } from "./throttle.js";
 import { Address, BASE_FEE, Contract, Keypair, SorobanDataBuilder, TransactionBuilder, contract, rpc, xdr } from "@stellar/stellar-sdk";
 import { explain, LathraError } from "./errors.js";
 import { payWith, sendOnce, spendable, SentError } from "./fee-bump.js";
+import { HORIZON_TESTNET } from "./usdc.js";
 import type { LathraNetwork } from "./networks.js";
+import { EACH, MOST, topUp, topUpsUsed } from "./top-up.js";
 
 export interface Signer {
   publicKey: string;
@@ -11,10 +13,12 @@ export interface Signer {
   signAuthEntry?: contract.SignAuthEntry;
   /** Held in this process: it can also sign the fee bump that carries a fee no plain transaction can. */
   keypair?: Keypair;
+  /** Set when a fee this wallet cannot pay may bring more test XLM first. Told when that starts and ends. */
+  topUp?: (now: boolean) => void;
 }
 
-export function keypairSigner(kp: Keypair, passphrase: string): Signer {
-  return { publicKey: kp.publicKey(), keypair: kp, ...contract.basicNodeSigner(kp, passphrase) };
+export function keypairSigner(kp: Keypair, passphrase: string, topUp?: Signer["topUp"]): Signer {
+  return { publicKey: kp.publicKey(), keypair: kp, topUp, ...contract.basicNodeSigner(kp, passphrase) };
 }
 
 export interface Sent<T> {
@@ -43,14 +47,14 @@ export class ContractHandle {
   ) {}
 
   static async connect(net: LathraNetwork, contractId: string, errors: Record<number, string>, signer?: Signer) {
-    const client = await contract.Client.from({
+    const client = await throttled(() => contract.Client.from({
       contractId,
       networkPassphrase: net.passphrase,
       rpcUrl: net.rpcUrl,
       publicKey: signer?.publicKey ?? net.readAccount,
       signTransaction: signer?.signTransaction,
       signAuthEntry: signer?.signAuthEntry,
-    });
+    }));
     return new ContractHandle(net, contractId, client, errors, signer);
   }
 
@@ -168,12 +172,20 @@ export class ContractHandle {
 
   private async send<T>(name: string, args: object | undefined, force: boolean, margin: bigint) {
     try {
-      const tx = await this.simulated(name, args);
+      let tx = await this.simulated(name, args);
+      const payer = this.signer?.keypair;
+      let has = payer ? await this.purse(payer) : MAX_FEE;
+      if (payer && this.signer?.topUp && simulatedFee(tx) > has) {
+        await this.fill(name, payer, simulatedFee(tx), has, margin);
+        // that took some seconds, and the price moves with every ledger
+        [tx, has] = [await this.simulated(name, args), await this.purse(payer)];
+      }
       const fee = simulatedFee(tx);
-      if (offerFor(fee, margin) > MAX_FEE && this.signer?.keypair) return await this.sendWide<T>(this.signer.keypair, name, args, margin);
+      if (fee > has && payer) throw tooDear(name, fee, has, "this wallet can spend");
+      if (offerFor(fee, margin) > MAX_FEE && payer) return await this.sendWide<T>(payer, name, args, margin);
       if (fee > MAX_FEE) throw tooDear(name, fee, MAX_FEE, "a plain transaction can carry");
       this.unwrap<T>(tx.result);
-      addFeeMargin(tx, margin);
+      addFeeMargin(tx, margin, has);
       // force: send a call that only reads (e.g. to put a verification on chain)
       const sent = await tx.signAndSend({ force });
       const resp = sent.getTransactionResponse;
@@ -190,6 +202,24 @@ export class ContractHandle {
     }
   }
 
+  /** What this wallet can offer for a fee, in stroops. */
+  private async purse(payer: Keypair): Promise<bigint> {
+    const free = (await throttled(() => spendable(new rpc.Server(this.net.rpcUrl), payer.publicKey()))) - 2n * BigInt(BASE_FEE);
+    return free > 0n ? free : 0n;
+  }
+
+  /** Gets the wallet the test XLM it is missing for this fee, or says that it cannot. */
+  private async fill(name: string, payer: Keypair, fee: bigint, has: bigint, margin: bigint) {
+    const who = payer.publicKey();
+    const short = missing(name, fee, has, await topUpsUsed(who, HORIZON_TESTNET), margin);
+    this.signer?.topUp?.(true);
+    try {
+      await topUp(new rpc.Server(this.net.rpcUrl), who, short, { horizon: HORIZON_TESTNET });
+    } finally {
+      this.signer?.topUp?.(false);
+    }
+  }
+
   /** The same call when its fee does not fit a plain transaction: inside a fee bump, paid by the signer. */
   private async sendWide<T>(payer: Keypair, name: string, args: object | undefined, margin: bigint) {
     const server = new rpc.Server(this.net.rpcUrl);
@@ -201,7 +231,7 @@ export class ContractHandle {
     if (!rpc.Api.isSimulationSuccess(sim)) throw explain(sim.error, this.errors);
     const fee = BigInt(sim.minResourceFee);
     // the network takes the whole offer first and gives back what it did not use
-    const most = (await spendable(server, payer.publicKey())) - 2n * BigInt(BASE_FEE);
+    const most = await this.purse(payer);
     if (fee > most) throw tooDear(name, fee, most, "this wallet can spend");
     const offer = offerFor(fee, margin);
     const { hash, got } = await sendOnce(server, payWith(payer, tx, sim, Number(offer < most ? offer : most)));
@@ -290,24 +320,38 @@ export function tooDear(name: string, fee: bigint, most: bigint, why: string): L
 /**
  * The resource fee to send with. The contract keeps its code and storage alive on every call, so a
  * call that lands a ledger after its simulation owes rent the simulation never saw. A share of the
- * fee cannot cover that when the simulated rent is zero, so a flat amount goes on top of 25%.
+ * fee cannot cover that when the simulated rent is zero, so it is 5% or a flat amount, whichever is more.
+ * The price of storage moves with every ledger, but by far less than 5% in a minute.
  */
-export const offerFor = (fee: bigint, margin = MARGIN): bigint => fee + fee / 4n + margin;
+export const offerFor = (fee: bigint, margin = MARGIN): bigint => fee + (fee / 20n > margin ? fee / 20n : margin);
 
-/** The same offer, held inside what a plain transaction can carry. */
-export function withMargin(fee: bigint, margin = MARGIN): bigint {
+/** The same offer, held inside what a plain transaction can carry and what the wallet has. */
+export function withMargin(fee: bigint, margin = MARGIN, has = MAX_FEE): bigint {
+  const most = has < MAX_FEE ? has : MAX_FEE;
   const padded = offerFor(fee, margin);
-  return padded < MAX_FEE ? padded : fee > MAX_FEE ? fee : MAX_FEE;
+  return padded < most ? padded : fee > most ? fee : most;
 }
 
-function addFeeMargin(tx: contract.AssembledTransaction<unknown>, margin: bigint) {
+/** What a wallet gets for a fee, all top-ups included: `has` now, after `used` of them. */
+export const reach = (has: bigint, used: number): bigint => has + EACH * BigInt(Math.max(0, MOST - used));
+
+/** How much a wallet with `has` is missing for `fee`: 0, or enough for the fee and its margin. Throws when it can never have that much. */
+export function missing(name: string, fee: bigint, has: bigint, used: number, margin = MARGIN): bigint {
+  if (fee <= has) return 0n;
+  const most = reach(has, used);
+  if (fee > most) throw tooDear(name, fee, most, "with all the test XLM it may get, this wallet can spend");
+  const want = offerFor(fee, margin);
+  return (want < most ? want : most) - has;
+}
+
+function addFeeMargin(tx: contract.AssembledTransaction<unknown>, margin: bigint, has: bigint) {
   // sign() rebuilds the tx from simulationData.transactionData, so the margin goes there
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const t = tx as any;
   const data = t.simulationData?.transactionData;
   if (!data) return;
   const fee = BigInt(data.resourceFee ?? data.resourceFee?.());
-  t.simulationTransactionData = new SorobanDataBuilder(data).setResourceFee(withMargin(fee, margin)).build();
+  t.simulationTransactionData = new SorobanDataBuilder(data).setResourceFee(withMargin(fee, margin, has)).build();
 }
 
 /** Did the transaction fail only because its fee did not cover the rent? Such a transaction changed nothing. */

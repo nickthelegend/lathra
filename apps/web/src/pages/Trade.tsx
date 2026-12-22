@@ -21,7 +21,7 @@ export function Trade() {
   const { bal, refresh } = useBalances(kp.publicKey());
   const prices = usePrices();
   const round = useRound(venue, kp, marketId, refresh);
-  const opening = useOpenCost((round.phase === "idle" || round.phase === "lost") && venue.kind === "ready" ? venue.status : null, bal);
+  const opening = useOpenCost((round.phase === "idle" || round.phase === "lost") && venue.kind === "ready" ? venue.status : null, kp.publicKey(), bal);
   const refund = useRefund(kp, round.phase !== "idle" && round.phase !== "lost", refresh);
   const status = venue.kind === "ready" ? venue.status : null;
   const mark = round.batch?.record.mark_micro ?? prices.at(-1)?.micro ?? null;
@@ -67,7 +67,7 @@ export function Trade() {
           )}
           {(phase === "starting" || (phase === "waiting" && venue.kind === "ready")) && (
             <Front key="steps">
-              <Steps step={phase === "waiting" ? 3 : round.step ?? 0} />
+              <Steps step={phase === "waiting" ? 3 : round.step ?? 0} topping={round.topping} />
               {phase === "waiting" && round.state && !round.state.traders.includes(status?.house ?? "") && !round.state.deposited.every(Boolean) && <Copy text={location.href} label="Copy invite link" className="btn4 white xl" />}
             </Front>
           )}
@@ -81,7 +81,7 @@ export function Trade() {
           {phase === "join" && <Front key="join"><p className="say">A trader is waiting.</p><Btn className="btn4 hot xl" onClick={round.join}>Join with 100 USDC</Btn></Front>}
           {phase === "closing" && (
             <Front key="closing">
-              <p className="say" role="status">{round.state?.settlement ? "Paying out on Stellar" : round.state?.phase === "trading" && !allVoted(round) ? "Waiting for the other trader" : "Closing the round"}</p>
+              <p className="say" role="status">{round.topping ? TOPPING : round.state?.settlement ? "Paying out on Stellar" : round.state?.phase === "trading" && !allVoted(round) ? "Waiting for the other trader" : "Closing the round"}</p>
               {round.error && <Btn className="btn4 hot" onClick={round.retryPay}>Try again</Btn>}
             </Front>
           )}
@@ -106,6 +106,8 @@ export function Trade() {
   );
 }
 
+/** While Friendbot's money for a fee this wallet cannot pay is on its way. */
+const TOPPING = "Getting more test XLM";
 const xlm = (x: number) => x.toLocaleString("en-US", { maximumFractionDigits: x < 10 ? 1 : 0 });
 const allVoted = (r: Round) => !!r.state?.settleVotes.every(Boolean);
 
@@ -145,11 +147,11 @@ function PriceLine({ prices }: { prices: Price[] }) {
   );
 }
 
-function Steps({ step }: { step: number }) {
+function Steps({ step, topping }: { step: number; topping: boolean }) {
   return (
     <div className="steps" role="status">
       <AnimatePresence mode="wait" initial={false}>
-        <motion.p key={step} className="say" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.2, ease: EASE }}>{STEPS[step]}</motion.p>
+        <motion.p key={topping ? TOPPING : step} className="say" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.2, ease: EASE }}>{topping ? TOPPING : STEPS[step]}</motion.p>
       </AnimatePresence>
       <div className="ticks" aria-hidden="true">{STEPS.map((s, i) => <i key={s} className={i < step ? "done" : i === step ? "now" : ""} />)}</div>
     </div>
@@ -209,7 +211,7 @@ function Wallet({ address, usdc }: { address: string; usdc: string | null }) {
 }
 
 /** A round that never settled: its margin comes back from the contract after the timeout, by anyone's hand. */
-function Stopped({ at, busy, error, unsure, tx, send, marketId, alive, opening, onNew }: Refund & { alive: boolean; opening: Opening; onNew?: () => void }) {
+function Stopped({ at, busy, topping, error, unsure, tx, send, marketId, alive, opening, onNew }: Refund & { alive: boolean; opening: Opening; onNew?: () => void }) {
   const nav = useNavigate();
   const left = at - useNow() / 1000;
   const again = onNew && <Open opening={opening} className={tx ? "btn4 hot xl" : "link4"} onClick={onNew}>{tx ? "Start a round" : "Start a new round"}</Open>;
@@ -226,7 +228,7 @@ function Stopped({ at, busy, error, unsure, tx, send, marketId, alive, opening, 
       {left > 0
         ? <p className="big-price"><small>Refund in</small><span>{clock(left)}</span></p>
         : unsure ? <a className="btn4 xl" href={txUrl(NET, unsure)} target="_blank" rel="noreferrer">On chain</a>
-        : <Btn className="btn4 hot xl" disabled={busy} onClick={() => void send()}>{busy ? "Refunding" : "Refund 100 USDC"}</Btn>}
+        : <Btn className="btn4 hot xl" disabled={busy} onClick={() => void send()}>{topping ? TOPPING : busy ? "Refunding" : "Refund 100 USDC"}</Btn>}
       {unsure && <p className="fee4" role="status">Your refund may have gone through.</p>}
       {left > 0 && alive && <Btn className="btn4 hot xl" onClick={() => nav(`/trade/${marketId}`)}>Back to it</Btn>}
       {error && <p className="c4 bad" role="alert">Refund failed. Try again.</p>}

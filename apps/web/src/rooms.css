@@ -204,10 +204,11 @@
 .shelf4 { position: relative; display: flex; flex-direction: column; justify-content: flex-end; gap: 26px; min-height: max(640px, calc(100svh - var(--nav))); padding: 26px 24px 28px; overflow: hidden; }
 .shelf4 h1 { margin: 0; font-size: clamp(76px, 12vw, 176px); line-height: 0.86; letter-spacing: -0.065em; font-weight: 600; }
 .spines4 { display: flex; gap: 10px; flex: 1; min-height: 380px; }
-.spine4 { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; padding: 20px 22px 24px; overflow: hidden; border-radius: 26px; background: linear-gradient(180deg, rgba(246, 238, 247, 0.1), rgba(246, 238, 247, 0.03) 40%, rgba(255, 45, 149, 0.16)); box-shadow: var(--rim), inset 0 -3px 0 var(--accent); text-decoration: none; transition: flex-grow 420ms var(--ease), background 200ms var(--ease); }
+.spine4 { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; padding: 20px clamp(14px, 1.7vw, 22px) 24px; overflow: hidden; border-radius: 26px; background: linear-gradient(180deg, rgba(246, 238, 247, 0.1), rgba(246, 238, 247, 0.03) 40%, rgba(255, 45, 149, 0.16)); box-shadow: var(--rim), inset 0 -3px 0 var(--accent); text-decoration: none; transition: flex-grow 420ms var(--ease), background 200ms var(--ease); }
 .spine4:is(:hover, :focus-visible), .spines4:not(:hover, :focus-within) .spine4:first-child { flex-grow: 1.9; background: linear-gradient(180deg, rgba(246, 238, 247, 0.16), rgba(246, 238, 247, 0.05) 40%, rgba(255, 45, 149, 0.34)); }
 .spine4 img { align-self: center; width: min(220px, 100%); height: auto; }
-.spine4 b { font-size: clamp(24px, 2.2vw, 34px); line-height: 1.05; letter-spacing: -0.035em; font-weight: 600; }
+/* the longest titles have to fit a card that is not the open one */
+.spine4 b { font-size: clamp(16px, 2.6vw - 8px, 34px); line-height: 1.05; letter-spacing: -0.035em; font-weight: 600; }
 
 /* proof: the claims, and the one in the light */
 .pf { display: grid; grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.18fr); gap: 48px; max-width: 1440px; margin: 0 auto; padding: 0 24px 60px; }
@@ -334,6 +335,7 @@
   .spines4 { flex-direction: column; min-height: 0; gap: 8px; }
   .spine4, .spines4:not(:hover, :focus-within) .spine4:first-child { flex: 1 1 84px; flex-direction: row-reverse; align-items: center; padding: 10px 14px 10px 22px; }
   .spine4 { gap: 16px; }
+  .spine4 b { font-size: 24px; }
   .spine4 img { width: 66px; align-self: center; }
   .lost4 { padding-bottom: 32px; }
   .lost4 img { height: 66%; bottom: 7%; }
