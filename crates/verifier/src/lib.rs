@@ -126,10 +126,15 @@ pub fn verify_offchain(
     })
 }
 
-/// One dstack event-log entry (only the fields the replay needs).
-#[derive(Debug, serde::Deserialize)]
+/// The type dstack gives its own events. Only those have a digest made from a name and a payload.
+pub const DSTACK_EVENT: u32 = 0x0800_0001;
+
+/// One dstack event-log entry.
+#[derive(Debug, Clone, serde::Deserialize)]
 pub struct Event {
     pub imr: u32,
+    #[serde(default)]
+    pub event_type: u32,
     pub digest: String,
     #[serde(default)]
     pub event: String,
@@ -153,14 +158,50 @@ pub fn replay_rtmr(events: &[Event], index: u32) -> Result<[u8; 48]> {
     Ok(rtmr)
 }
 
+/// The payload, if the event's digest was made from exactly this name and payload.
+///
+/// The quote signs the digests only: names and payloads come from whoever hands over the log.
+/// dstack has two formats (cc-eventlog, v0.6.8): `sha384(type || ":" || name || ":" || payload)`
+/// and `sha384` of a small canonical JSON object.
+fn signed_payload(e: &Event) -> Result<Vec<u8>> {
+    if e.event_type != DSTACK_EVENT {
+        bail!("the event log has an unknown kind of event in RTMR3 (type {:#x})", e.event_type);
+    }
+    // the first format can be split in more than one way if the name holds its separator
+    if e.event.contains(':') {
+        bail!("the event name {:?} holds a ':', so its digest does not say where the payload starts", e.event);
+    }
+    let payload = hex::decode(&e.event_payload).with_context(|| format!("the payload of the event \"{}\" is not hex", e.event))?;
+    let mut binary = Sha384::new();
+    binary.update(e.event_type.to_le_bytes());
+    binary.update(b":");
+    binary.update(e.event.as_bytes());
+    binary.update(b":");
+    binary.update(&payload);
+    let name = serde_json::to_string(&e.event)?;
+    let json = Sha384::digest(format!(r#"{{"name":{name},"payload":"{}","type":{}}}"#, hex::encode(&payload), e.event_type));
+    let digest = hex::decode(&e.digest)?;
+    if digest != binary.finalize().as_slice() && digest != json.as_slice() {
+        bail!("the event \"{}\" shows a value its digest was not made from", e.event);
+    }
+    Ok(payload)
+}
+
 /// Checks RTMR3 against the event log and returns the compose hash dstack logged.
+///
+/// Every event in RTMR3 has to show the name and payload its digest was made from,
+/// and the compose hash may be logged once: a program in the machine can add events later.
 pub fn compose_hash_from_event_log(events: &[Event], quote_rtmr3: &[u8; 48]) -> Result<Option<String>> {
     let replayed = replay_rtmr(events, 3)?;
     if &replayed != quote_rtmr3 {
         bail!("event log does not replay to the quote's RTMR3");
     }
-    Ok(events
-        .iter()
-        .find(|e| e.imr == 3 && e.event == "compose-hash")
-        .map(|e| e.event_payload.clone()))
+    let mut compose = None;
+    for e in events.iter().filter(|e| e.imr == 3) {
+        let payload = signed_payload(e)?;
+        if e.event == "compose-hash" && compose.replace(hex::encode(payload)).is_some() {
+            bail!("the event log has more than one compose-hash");
+        }
+    }
+    Ok(compose)
 }

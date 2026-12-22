@@ -40,6 +40,8 @@ export function bootEvents(eventLog: string, rtmr3: string): Map<string, string>
   const out = new Map<string, string>();
   for (const e of events) {
     if (e.event_type !== DSTACK_EVENT) throw new Error(`the event log has an unknown kind of event in RTMR3 (type ${e.event_type})`);
+    // dstack's older format can be split in more than one way if the name holds its separator
+    if (e.event.includes(":")) throw new Error(`the event name "${e.event}" holds a ":", so its digest does not say where the payload starts`);
     if (!digests(e).includes(e.digest.toLowerCase())) throw new Error(`the event "${e.event}" shows a value its digest was not made from`);
     if (out.has(e.event)) throw new Error(`the event "${e.event}" is logged twice`);
     value = sha384(value, Buffer.from(e.digest, "hex"));

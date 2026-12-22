@@ -25,6 +25,10 @@ describe("the boot events of a real machine", () => {
     const log = edited((l) => (named(l, "compose-hash").event_payload = "00".repeat(32)));
     expect(() => bootEvents(log, rtmr3)).toThrow('"compose-hash" shows a value its digest was not made from');
   });
+  it("are refused when a name takes a part of the payload", () => {
+    const log = edited((l) => (named(l, "compose-hash").event = "compose-hash:x"));
+    expect(() => bootEvents(log, rtmr3)).toThrow('holds a ":"');
+  });
   it("are refused when one is missing", () => {
     const log = edited((l) => l.splice(l.indexOf(named(l, "instance-id")), 1));
     expect(() => bootEvents(log, rtmr3)).toThrow("does not add up to the quote's RTMR3");
