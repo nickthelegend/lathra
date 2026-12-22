@@ -132,15 +132,18 @@ export function useOpenCost(status: SequencerStatus | null) {
     });
     // two transactions, one price for the visitor; the limit holds for each
     const fees = await Promise.all([open, key ? hub.practiceKeyCost(key) : 0n]);
-    return { xlm: Number(fees[0] + fees[1]) / 1e7, over: fees.some((f) => f > MAX_FEE) };
+    const top = fees[0] > fees[1] ? fees[0] : fees[1];
+    return { xlm: Number(fees[0] + fees[1]) / 1e7, top: Number(top) / 1e7, over: top > MAX_FEE };
   }, [enclaveKey, house]);
   const { reload } = q;
   useEffect(() => {
     const id = setInterval(() => document.visibilityState === "visible" && reload(), 60_000);
     return () => clearInterval(id);
   }, [reload]);
-  return { cost: q.data ?? null, checking: q.loading, check: reload };
+  return { cost: q.data ?? null, checking: q.loading, failed: !!q.error, check: reload };
 }
+
+export type Opening = ReturnType<typeof useOpenCost>;
 
 export function useRound(venue: Venue, kp: Keypair, marketId: string | undefined, refresh: () => Promise<Balances | null>) {
   const nav = useNavigate();

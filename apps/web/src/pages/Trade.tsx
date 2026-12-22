@@ -4,7 +4,7 @@ import { MAX_FEE } from "@lathra/sdk";
 import { Curtain } from "../components/Veil";
 import { AnimatePresence, Btn, BtnLink, CountUp, EASE, SPRING, motion } from "../motion/kit";
 import { NET, accountUrl, txUrl } from "../lib/net";
-import { STAKE, STEPS, TOO_DEAR, useBalances, useBurner, useOpenCost, usePrices, useRefund, useRound, useVenue, type Price, type Refund, type Round } from "../lib/round";
+import { STAKE, STEPS, TOO_DEAR, useBalances, useBurner, useOpenCost, usePrices, useRefund, useRound, useVenue, type Opening, type Price, type Refund, type Round } from "../lib/round";
 import { ATTESTED, PRACTICE, recentSessions } from "../lib/sessions";
 import { clock, money, px, short, signed } from "../lib/format";
 import { useAsync } from "../lib/useAsync";
@@ -22,7 +22,7 @@ export function Trade() {
   const { bal, refresh } = useBalances(kp.publicKey());
   const prices = usePrices();
   const round = useRound(venue, kp, marketId, refresh);
-  const opening = useOpenCost(round.phase === "idle" && venue.kind === "ready" ? venue.status : null);
+  const opening = useOpenCost((round.phase === "idle" || round.phase === "lost") && venue.kind === "ready" ? venue.status : null);
   const refund = useRefund(kp, round.phase !== "idle" && round.phase !== "lost", refresh);
   const status = venue.kind === "ready" ? venue.status : null;
   const mark = round.batch?.record.mark_micro ?? prices.at(-1)?.micro ?? null;
@@ -49,11 +49,11 @@ export function Trade() {
       <div className="tr-front" data-phase={phase}>
         {phase === "idle" && !refund && !opening.cost?.over && <PriceLine prices={prices} />}
         <AnimatePresence mode="wait" initial={false}>
-          {(phase === "idle" || phase === "lost") && refund && <Front key="refund"><Stopped {...refund} alive={phase === "idle"} onNew={status?.house ? () => round.start(status.house!) : undefined} /></Front>}
+          {(phase === "idle" || phase === "lost") && refund && <Front key="refund"><Stopped {...refund} alive={phase === "idle"} opening={opening} onNew={status?.house ? () => round.start(status.house!) : undefined} /></Front>}
           {phase === "idle" && !refund && opening.cost?.over && (
             <Front key="dear">
               <p className="say dear">{TOO_DEAR}</p>
-              <p className="fee4">{xlm(opening.cost.xlm)} XLM to open. The limit is {xlm(Number(MAX_FEE) / 1e7)}.</p>
+              <Fee opening={opening} />
               <Btn className="btn4 hot xl" onClick={opening.check} disabled={opening.checking}>Check again</Btn>
               <PastRound />
             </Front>
@@ -61,9 +61,9 @@ export function Trade() {
           {phase === "idle" && !refund && !opening.cost?.over && (
             <Front key="idle">
               <p className="big-price"><small>XLM</small>{mark ? <span>${px(mark)}</span> : <span className="skeleton" aria-label="Loading price" />}</p>
-              {status?.house ? <Btn className="btn4 hot xl" onClick={() => round.start(status.house!)}>Start a round</Btn> : venue.kind !== "loading" && <Watch setup={venue.kind !== "ready"} />}
-              {status?.house && <p className="fee4">{opening.cost ? `Network fee ${xlm(opening.cost.xlm)} XLM` : "\u00a0"}</p>}
-              {status && <Friend me={kp.publicKey()} onStart={round.start} solo={!status.house} />}
+              {status?.house ? <Open opening={opening} onClick={() => round.start(status.house!)}>Start a round</Open> : venue.kind !== "loading" && <Watch setup={venue.kind !== "ready"} />}
+              {status?.house && <Fee opening={opening} />}
+              {status && <Friend me={kp.publicKey()} onStart={round.start} solo={!status.house} ready={!status.house || !!opening.cost} />}
             </Front>
           )}
           {(phase === "starting" || (phase === "waiting" && venue.kind === "ready")) && (
@@ -164,15 +164,26 @@ function Watch({ setup }: { setup: boolean }) {
   );
 }
 
-function Friend({ me, onStart, solo }: { me: string; onStart: (address: string) => void; solo: boolean }) {
+/** The network fee of opening a round, from the network's own simulation. */
+function Fee({ opening: { cost, failed } }: { opening: Opening }) {
+  return <p className="fee4">{failed ? "The network fee did not load." : !cost ? "\u00a0" : cost.over ? `One step costs ${xlm(cost.top)} XLM. The limit is ${xlm(Number(MAX_FEE) / 1e7)}.` : `Network fee ${xlm(cost.xlm)} XLM`}</p>;
+}
+
+/** Opens a round, but only once its fee is on the screen. */
+function Open({ opening: { cost, failed, check }, className = "btn4 hot xl", onClick, children }: { opening: Opening; className?: string; onClick: () => void; children: string }) {
+  if (failed) return <Btn className={className} onClick={check}>Check again</Btn>;
+  return <Btn className={className} onClick={onClick} disabled={!cost || cost.over}>{children}</Btn>;
+}
+
+function Friend({ me, onStart, solo, ready }: { me: string; onStart: (address: string) => void; solo: boolean; ready: boolean }) {
   const [open, setOpen] = useState(solo);
   const [who, setWho] = useState("");
   const ok = /^G[A-Z2-7]{55}$/.test(who.trim()) && who.trim() !== me;
   if (!open) return <button type="button" className="link4" onClick={() => setOpen(true)}>Play a friend</button>;
   return (
-    <motion.form className="friend" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={SPRING} onSubmit={(e) => { e.preventDefault(); if (ok) onStart(who.trim()); }}>
+    <motion.form className="friend" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={SPRING} onSubmit={(e) => { e.preventDefault(); if (ok && ready) onStart(who.trim()); }}>
       <input aria-label="Friend's address" placeholder="Friend's address" value={who} onChange={(e) => setWho(e.target.value)} spellCheck={false} autoComplete="off" />
-      <Btn className="btn4" type="submit" disabled={!ok}>Invite</Btn>
+      <Btn className="btn4" type="submit" disabled={!ok || !ready}>Invite</Btn>
       <Copy text={me} label="Copy mine" />
     </motion.form>
   );
@@ -192,14 +203,15 @@ function Wallet({ address, usdc }: { address: string; usdc: string | null }) {
 }
 
 /** A round that never settled: its margin comes back from the contract after the timeout, by anyone's hand. */
-function Stopped({ at, busy, error, tx, send, marketId, alive, onNew }: Refund & { alive: boolean; onNew?: () => void }) {
+function Stopped({ at, busy, error, tx, send, marketId, alive, opening, onNew }: Refund & { alive: boolean; opening: Opening; onNew?: () => void }) {
   const nav = useNavigate();
   const left = at - useNow() / 1000;
-  const again = onNew && <Btn className={tx ? "btn4 hot xl" : "link4"} onClick={onNew}>{tx ? "Start a round" : "Start a new round"}</Btn>;
+  const again = onNew && <Open opening={opening} className={tx ? "btn4 hot xl" : "link4"} onClick={onNew}>{tx ? "Start a round" : "Start a new round"}</Open>;
   if (tx) return (
     <>
       <p className="say" role="status">100 USDC is back.</p>
       <div className="row4 mid">{again}<a className="btn4 xl" href={txUrl(NET, tx)} target="_blank" rel="noreferrer">On chain</a></div>
+      {onNew && <Fee opening={opening} />}
     </>
   );
   return (
@@ -211,6 +223,7 @@ function Stopped({ at, busy, error, tx, send, marketId, alive, onNew }: Refund &
       {left > 0 && alive && <Btn className="btn4 hot xl" onClick={() => nav(`/trade/${marketId}`)}>Back to it</Btn>}
       {error && <p className="c4 bad" role="alert">Refund failed. Try again.</p>}
       {again}
+      {onNew && <Fee opening={opening} />}
     </>
   );
 }
