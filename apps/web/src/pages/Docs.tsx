@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
-import { BtnLink } from "../motion/kit";
+import { BtnLink, Reveal } from "../motion/kit";
 import { Link, NavLink, Navigate, useParams } from "react-router-dom";
 import { marked } from "marked";
 import { Obj, type V2Name } from "../components/Art";
-import { Reveal } from "../components/Kit";
 import run from "../../../../docs/RUN.md?raw";
 import architecture from "../../../../docs/ARCHITECTURE.md?raw";
 import sdk from "../../../../docs/SDK.md?raw";

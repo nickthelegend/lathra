@@ -5,7 +5,7 @@ import type { Session } from "@lathra/sdk";
 import { Blank, Unread, Wait } from "../components/Blank";
 import { Sheet, type SheetRow } from "../components/Sheet";
 import { NET, RUNS, accountUrl, contractUrl, txUrl } from "../lib/net";
-import { ATTESTED, findSession, isSessionId, sessionName, type HubRef } from "../lib/sessions";
+import { ATTESTED, findSession, sessionName, type HubRef } from "../lib/sessions";
 import { STATE, amount, stateOf } from "../lib/sessionState";
 import { clock, short, tokenName, usd14, utc } from "../lib/format";
 import { useAsync } from "../lib/useAsync";

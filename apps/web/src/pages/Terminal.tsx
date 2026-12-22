@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { MAX_LEVERAGE, liquidationPrice, type BatchRecord, type OperatorView, type OrderKind, type PerpOrder, type PrivateEvent, type RestingOrder, type SequencerStatus, type Side } from "@lathra/sdk";
 import { Cipher, Curtain, Switch, orderText } from "../components/Veil";
-import { AnimatePresence, Btn, EASE, SPRING, motion, useReducedMotion } from "../motion/kit";
+import { AnimatePresence, Btn, SPRING, motion, useReducedMotion } from "../motion/kit";
 import { STAKE, seq, type Price, type Round } from "../lib/round";
 import { ago, clock, money, px, short, signed } from "../lib/format";
 import { useNow } from "../lib/useNow";

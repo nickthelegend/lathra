@@ -69,21 +69,6 @@ export function Reveal({ as = "div", i = 0, children, ...rest }: RevealProps) {
   );
 }
 
-/** Same stagger, but on mount (for app data that is on screen at once, like a bill's events). */
-export function Enter({ as = "div", i = 0, children, ...rest }: RevealProps) {
-  const reduce = useReducedMotion();
-  const M = motion[as] as typeof motion.div;
-  if (i >= MAX_STAGGER) {
-    const Plain = as as "div";
-    return <Plain {...(rest as object)}>{children}</Plain>;
-  }
-  return (
-    <M initial={{ opacity: 0, y: reduce ? 0 : 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, ease: EASE, delay: i * STAGGER }} {...(rest as object)}>
-      {children}
-    </M>
-  );
-}
-
 /** A real number that counts up from 0 the first time it is seen (400 ms), then eases to new values. */
 export function CountUp({ value, format = (n: number) => String(Math.round(n)) }: { value: number; format?: (n: number) => string }) {
   const ref = useRef<HTMLSpanElement>(null);
@@ -181,21 +166,6 @@ export function Indicator({ group, className = "ind" }: { group: string; classNa
 }
 export function useGroupId(name: string) {
   return `${name}-${useId()}`;
-}
-
-/** Sheets, panels, toasts: spring in and out. */
-export function Pop({ show, children, from = 8, ...rest }: { show: boolean; children: ReactNode; from?: number } & HTMLMotionProps<"div">) {
-  const reduce = useReducedMotion();
-  const off = { opacity: 0, y: reduce ? 0 : from, scale: reduce ? 1 : 0.98 };
-  return (
-    <AnimatePresence initial={false}>
-      {show && (
-        <motion.div initial={off} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ ...off, transition: { duration: 0.14, ease: EASE } }} transition={SPRING} {...rest}>
-          {children}
-        </motion.div>
-      )}
-    </AnimatePresence>
-  );
 }
 
 /** A short scale pulse on an element whenever `key` changes (never on first render). */

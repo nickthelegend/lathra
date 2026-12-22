@@ -84,7 +84,6 @@
 .foot-row nav a { display: inline-flex; align-items: center; min-height: 44px; font-size: 16px; color: var(--ink-2); text-decoration: none; }
 .foot-row nav a:hover { color: var(--ink); }
 .foot-word { height: 0.74em; font-size: 34vw; line-height: 0.82; font-weight: 700; letter-spacing: -0.07em; text-align: center; background: url(/art/v3/veil-panel.webp) center bottom / 30% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; }
-.proof-h1 { padding-top: 48px; font-size: 72px; letter-spacing: -0.045em; line-height: 1; margin-bottom: -56px; }
 
 /* trade: the room behind the curtain */
 .tr { position: relative; isolation: isolate; height: calc(100svh - var(--nav)); min-height: 620px; overflow: hidden; }
@@ -240,13 +239,15 @@
   .hero4 h1 { margin-top: 34px; font-size: 20.4vw; }
   .hero-core { background-size: auto 150%; }
   .slip-card { padding: 14px; border-radius: 28px; }
-  .scene4 { min-height: 86svh; }
+  .scene4 { min-height: 80svh; }
+  .scene4.oper { min-height: 92svh; }
   .oper > img { inset: 13svh 0 auto; height: 58svh; }
   .scene-bar { flex-direction: column; gap: 14px; }
   .scene-left { left: 20px; right: 20px; top: 9vh; transform: none; }
   .scene-left.low { top: 9vh; bottom: auto; }
-  .last > img, .refused > img { top: auto; bottom: 0; height: 62%; object-position: 68% 50%; }
-  .refused > img { object-position: 60% 50%; }
+  /* the lower part of the screen is the picture; its top edge fades into the page */
+  .last > img, .refused > img { top: auto; bottom: 0; height: 64%; object-position: 84% 50%; -webkit-mask: linear-gradient(#0000, #000 26%); }
+  .refused > img { object-position: 62% 50%; }
   .foot-row { padding: 20px; }
 
   .unattested { justify-content: flex-start; font-size: 15px; }
@@ -292,7 +293,6 @@
   .dt4 { top: auto; right: 0; bottom: 0; z-index: 8; width: 100%; max-height: calc(100% - 20px); padding: 14px 20px 26px; border-radius: 28px 28px 0 0; }
   .paid { align-items: flex-start; padding: 84px 20px 0; background-size: auto 54%; background-position: 70% 100%; background-repeat: no-repeat; }
   .friend input { width: 100%; }
-  .proof-h1 { font-size: 48px; margin-bottom: -32px; }
 }
 @media (max-width: 385px) {
   .unattested { gap: 7px; padding: 6px 10px; font-size: 14px; white-space: nowrap; }

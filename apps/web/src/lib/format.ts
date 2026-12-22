@@ -1,15 +1,5 @@
 export const short = (s: string, a = 6, b = 4) => (s.length <= a + b + 1 ? s : `${s.slice(0, a)}…${s.slice(-b)}`);
 
-/** stroops (7 decimals) to XLM text */
-export function xlm(stroops: bigint | string | number): string {
-  const v = BigInt(stroops);
-  const neg = v < 0n;
-  const a = neg ? -v : v;
-  const whole = a / 10_000_000n;
-  const frac = (a % 10_000_000n).toString().padStart(7, "0").replace(/0+$/, "");
-  return `${neg ? "-" : ""}${whole.toLocaleString("en-US")}${frac ? "." + frac : ""}`;
-}
-
 export function ago(unixSeconds: number): string {
   const d = Math.floor(Date.now() / 1000) - unixSeconds;
   if (d < 0) return `in ${dur(-d)}`;

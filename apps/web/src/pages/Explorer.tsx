@@ -8,7 +8,7 @@ import { Bytes } from "../components/Bytes";
 import { NET, RETIRED, RUNS, contractUrl, isQuoteHash, readBeacon, readHub, readRetiredHub, txUrl } from "../lib/net";
 import { useAsync } from "../lib/useAsync";
 import { useNow } from "../lib/useNow";
-import { countSessions, isSessionId, recentSessions, sessionName, type HubRef } from "../lib/sessions";
+import { countSessions, isSessionId, recentSessions, sessionName } from "../lib/sessions";
 import { STATE, amount, pot, stateOf } from "../lib/sessionState";
 import { ago, short, tokenName, utc } from "../lib/format";
 import { AnimatePresence, BtnLink, Indicator, Reveal, motion, useGroupId } from "../motion/kit";
