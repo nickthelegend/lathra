@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { MAX_FEE } from "@lathra/sdk";
 import { Curtain } from "../components/Veil";
 import { AnimatePresence, Btn, BtnLink, CountUp, EASE, SPRING, motion } from "../motion/kit";
@@ -7,6 +7,7 @@ import { NET, accountUrl, txUrl } from "../lib/net";
 import { STAKE, STEPS, TOO_DEAR, useBalances, useBurner, useOpenCost, usePrices, useRefund, useRound, useVenue, type Price, type Refund, type Round } from "../lib/round";
 import { ATTESTED, PRACTICE, recentSessions } from "../lib/sessions";
 import { clock, money, px, short, signed } from "../lib/format";
+import { useAsync } from "../lib/useAsync";
 import { useNow } from "../lib/useNow";
 import { Terminal, plot } from "./Terminal";
 
@@ -30,6 +31,12 @@ export function Trade() {
   // the curtain parts a little more with every transaction that lands, and all the way when trading starts
   const open = phase === "trading" || phase === "paid" ? 1 : phase === "starting" ? REST + 0.03 * (round.step ?? 0) : phase === "waiting" ? REST + 0.12 : phase === "idle" || phase === "join" ? REST : 0;
 
+  // the price went over the limit after the page had read it: read it again, so the screen says so too
+  const { check } = opening;
+  useEffect(() => {
+    if (round.error?.startsWith(TOO_DEAR)) check();
+  }, [round.error, check]);
+
   return (
     <main className="tr" data-phase={phase}>
       <h1 className="sr">Trade XLM-PERP</h1>
@@ -40,7 +47,7 @@ export function Trade() {
       {status?.venue === "practice" && <p className="unattested"><b>Not attested</b> The operator can see your orders.</p>}
 
       <div className="tr-front" data-phase={phase}>
-        {phase === "idle" && !refund && <PriceLine prices={prices} />}
+        {phase === "idle" && !refund && !opening.cost?.over && <PriceLine prices={prices} />}
         <AnimatePresence mode="wait" initial={false}>
           {(phase === "idle" || phase === "lost") && refund && <Front key="refund"><Stopped {...refund} alive={phase === "idle"} onNew={status?.house ? () => round.start(status.house!) : undefined} /></Front>}
           {phase === "idle" && !refund && opening.cost?.over && (
@@ -48,6 +55,7 @@ export function Trade() {
               <p className="say dear">{TOO_DEAR}</p>
               <p className="fee4">{xlm(opening.cost.xlm)} XLM to open. The limit is {xlm(Number(MAX_FEE) / 1e7)}.</p>
               <Btn className="btn4 hot xl" onClick={opening.check} disabled={opening.checking}>Check again</Btn>
+              <PastRound />
             </Front>
           )}
           {phase === "idle" && !refund && !opening.cost?.over && (
@@ -77,7 +85,7 @@ export function Trade() {
 
       {(phase === "idle" || phase === "lost") && (
         <footer className="tr-foot">
-          <span className="chips"><span className="c4">Test money</span>{status?.house && <span className="c4">Against a bot</span>}</span>
+          <span className="chips"><span className="c4">Test money</span>{status?.house && !opening.cost?.over && <span className="c4">Against a bot</span>}</span>
           <Wallet address={kp.publicKey()} usdc={bal?.usdc ?? null} />
         </footer>
       )}
@@ -100,6 +108,24 @@ function Front({ children }: { children: ReactNode }) {
 }
 
 // ------------------------------------------------------------ before and after a round
+
+/** A round two people played on Dec 22 (README, proof table): what a round leaves on Stellar, for when a new one cannot be opened. */
+const PAST = {
+  id: "5060408499205126515",
+  deposits: ["b81a2063c69cdbdad4d76445a3bce1990857621b8bbe983e333552978c376300", "000900d99184540668a71c987465ce4ca5a6292d99c7bd683d176b11c9cb267b"],
+  payout: "7cfe852ff64d1bc6af1b6de6427540ea7d4e1faab2831df3c5a0b30b209228a9",
+};
+function PastRound() {
+  const { data } = useAsync(async () => (await PRACTICE.connect()).getSession(BigInt(PAST.id)));
+  const tx = (hash: string, text: string) => <a href={txUrl(NET, hash)} target="_blank" rel="noreferrer">{text}</a>;
+  return (
+    <section className="past4" aria-label="A past round, already paid">
+      <Link to={`/explorer/session/${PAST.id}`}><b>Past round</b><small>{data ? new Date(data.openedAt * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }) : "\u00a0"}</small></Link>
+      <p><small>Paid</small>{data ? <b>{data.payouts.map((x) => money(Number(x) / 1e7)).join(" / ")} <em>USDC</em></b> : <b className="skeleton" aria-label="Reading it from Stellar" />}</p>
+      <nav aria-label="On Stellar">{tx(PAST.deposits[0], "Deposit 1")}{tx(PAST.deposits[1], "Deposit 2")}{tx(PAST.payout, "Payout")}</nav>
+    </section>
+  );
+}
 
 /** The last hours of Reflector XLM/USD as one thread between the two halves of the curtain. */
 function PriceLine({ prices }: { prices: Price[] }) {

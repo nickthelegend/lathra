@@ -18,6 +18,15 @@
 .btn4:disabled { opacity: 0.4; cursor: not-allowed; box-shadow: none; }
 .link4 { display: inline-flex; align-items: center; min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--ink-2); font-size: 16px; text-decoration: underline; text-decoration-color: rgba(246, 238, 247, 0.3); text-underline-offset: 5px; cursor: pointer; }
 .say.dear { font-size: clamp(31px, 4.1vw, 60px); }
+.past4 { display: flex; align-items: center; gap: 14px 40px; margin-top: 26px; padding: 20px 14px 20px 28px; border-radius: 24px; background: var(--ink); color: #150b1c; text-align: left; white-space: nowrap; }
+.past4 > a { text-decoration: none; }
+.past4 b { display: block; font-size: 24px; line-height: 1.2; letter-spacing: -0.03em; font-weight: 600; font-variant-numeric: tabular-nums; }
+.past4 :is(small, em) { font-size: 16px; font-style: normal; font-weight: 400; letter-spacing: 0; color: #5b4467; }
+.past4 > a small { display: block; }
+.past4 p { display: flex; flex-direction: column-reverse; margin: 0; }
+.past4 nav { display: flex; gap: 6px; }
+.past4 nav a { display: grid; place-items: center; min-height: 44px; padding: 0 16px; border-radius: 999px; background: rgba(21, 11, 28, 0.1); font-size: 16px; text-decoration: none; }
+.past4 nav a:hover { background: rgba(21, 11, 28, 0.18); }
 .fee4 { margin: -10px 0 0; font-size: 16px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .link4:hover { color: var(--ink); text-decoration-color: var(--accent); }
 .c4 { display: inline-flex; align-items: center; min-height: 32px; padding: 0 12px; border-radius: 999px; background: rgba(11, 6, 16, 0.66); box-shadow: var(--rim); font-size: 14px; color: var(--ink-2); white-space: nowrap; }
@@ -279,6 +288,9 @@
 
   .unattested { justify-content: flex-start; font-size: 15px; }
   .say { font-size: 36px; }
+  .past4 { flex-wrap: wrap; justify-content: space-between; margin-top: 14px; padding: 18px; }
+  .past4 nav { width: 100%; }
+  .past4 nav a { flex: 1; padding: 0 6px; }
   .big-price { font-size: 19.5vw; }
   .wallet4 span { display: none; }
   .tr-foot { inset: auto 14px 14px; }
