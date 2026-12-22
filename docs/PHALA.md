@@ -63,12 +63,12 @@ Free, and changes nothing. The first time, only the image should be missing:
   ok      GitHub can build the image
   ok      Phala's program is signed in
   ok      tdx.large (4 vCPU, 8 GB) with 20 GB of disk costs $0.235 an hour, $5.63 a day; stopped, $0.067 a day
-  ok      testnet's storage price is within reach: allow costs about 93.8 XLM and register about 2906.9 XLM, in free test money
+  ok      testnet's storage price is within reach: allow costs about 0.1164 XLM and register about 3.6 XLM, in free test money
   MISSING the image
           scripts/phala.sh image
 ```
 
-The XLM is Stellar's test money. It is free and the script gets it by itself. If this line says `MISSING a lower price for testnet storage`, don't start a machine today: see [when testnet is too dear](#when-testnet-is-too-dear).
+The XLM is Stellar's test money. It is free and the script gets it by itself. If this line says `MISSING a lower price for testnet storage`, don't start a machine today: see [when testnet is too dear](#when-testnet-is-too-dear). The price can go from 1 XLM to hundreds within a day, so look again right before you rent.
 
 ### 2. Build the image
 
@@ -133,7 +133,7 @@ Next: scripts/phala.sh allow
 scripts/phala.sh allow
 ```
 
-Only the hub's admin can do this. It is one transaction. The admin's key signs it, and a throwaway account pays for it with free testnet money. The step prints the price first: 94 XLM on 22 December.
+Only the hub's admin can do this. It is one transaction. The admin's key signs it, and a throwaway account pays for it with free testnet money. The step prints the price first: 0.12 XLM at 18:46 UTC on 22 December.
 
 ```text
 Allow measurement 3f96aee4…c21043, checked …? Type yes: yes
@@ -148,10 +148,10 @@ scripts/phala.sh register
 
 Sends the quote to the hub in a real transaction. The hub checks Intel's signatures itself and accepts the machine's keys for 7 days.
 
-This is the dearest step: **about 2,900 test XLM at 17:28 UTC on 22 December**. Nearly all of it is rent for the 8 KB the hub stores for 60 days. A test account starts with 10,000. If the step costs more, the script gets more by itself, up to about 50,000 XLM: 17 times that price. It costs no real money.
+This is the dearest step: **about 3.6 test XLM at 18:46 UTC on 22 December**. At 17:28 UTC the same day it was about 2,900: see [when testnet is too dear](#when-testnet-is-too-dear). Nearly all of it is rent for the 8 KB the hub stores for 60 days. A test account starts with 10,000. If the step costs more, the script gets more by itself, up to about 50,000 XLM. It costs no real money.
 
 ```text
-Costs about 2906.9 XLM of testnet money, paid by a throwaway account made for this.
+Costs about 3.6 XLM of testnet money, paid by a throwaway account made for this.
 
   ok      registered until … UTC: https://stellar.expert/explorer/testnet/tx/…
 ```
@@ -275,7 +275,15 @@ The script stops at the first problem and names it. Nothing after that point has
 
 ## When testnet is too dear
 
-Stellar's test network charges test money for storing data, and the price jumps when the network is full. On 22 December, opening a round went from 1 XLM to 58 in six hours. The tokens are free, but one step can bring together about 50,000 at most: 10,000 for a new account, and four more times 10,000.
+**On 22 December 2026 at 18:42 UTC it was cheap, and it can change within hours.** Stellar's test network charges test money for storing data, and the price jumps when the network is fuller than the target in its settings. That happened on 22 December:
+
+| UTC | `allow` | `register` |
+|---|---:|---:|
+| 17:28 | 93.8 XLM | about 2,900 XLM |
+| 18:40 | the network raised its target from 7 to 9 GB | |
+| 18:46 | 0.12 XLM | about 3.6 XLM |
+
+When testnet holds more than 9 GB, the price climbs again. The tokens are free, but one step can bring together about 50,000 at most: 10,000 for a new account, and four more times 10,000.
 
 `check` prints today's price for the two steps that need the machine. `deploy` looks again before it starts anything, so you don't pay Phala for a day on which you can't register.
 

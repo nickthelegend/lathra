@@ -101,7 +101,9 @@ The WASM probe uses the deployed v2 SessionHub WASM: 42,295 bytes, sha256 `2bb77
 
 ## Storage rent on testnet, Dec 22 2026
 
-Soroban charges rent for stored data, per KB and per ledger. Testnet's settings set a target of 7,000,000,000 bytes for all contract storage; above it the rent rate climbs 5,000 times faster. On Dec 22 the 30-sample average passed the target (7.014 GB at 10:17 UTC, latest sample 7.054 GB). What our calls were charged that day:
+**This is over, and it can come back.** Soroban charges rent for stored data, per KB and per ledger. Testnet's settings name a target for all contract storage, and above it the rent rate climbs 5,000 times faster. On Dec 22 the average passed the target of 7 GB (7.014 GB at 10:17 UTC, 7.229 GB at 18:38), and a new 1 KB entry kept for 30 days went up to 189 XLM. At 18:40:07 UTC, in [ledger 6388230](https://stellar.expert/explorer/testnet/ledger/6388230), the network raised the target to 9 GB. The same entry has cost 0.20 XLM since then. Past 9 GB the price climbs again.
+
+What our calls were charged that day:
 
 | Call | UTC | Charged |
 |---|---|---:|
@@ -110,10 +112,15 @@ Soroban charges rent for stored data, per KB and per ledger. Testnet's settings 
 | `open_session` | 10:08 | 20.69 XLM ([`55a73338…`](https://stellar.expert/explorer/testnet/tx/55a733385b9f193ea688b702dd24da89434b2120b49c7772fcc54662bb2731bb)) |
 | `register_practice_key` (then sent by `pnpm start`, now by the first round) | 10:07 | 52.43 XLM ([`e06525ce…`](https://stellar.expert/explorer/testnet/tx/e06525ce17f951b13aca65b9abeeca6292616e515ad125313a97c056f4bf0dc4)) |
 | `register_practice_key` + `open_session`, first round of a fresh venue | 10:38 | 108.47 + 42.35 XLM ([`fad25982…`](https://stellar.expert/explorer/testnet/tx/fad25982426361c7091a1f34c8f5df4ee8c1cefed53bddd6b46b190c4504f959), [`3492baad…`](https://stellar.expert/explorer/testnet/tx/3492baad17ddedec1b01b1e1981f212408ca32f20d3332c149d12deced361323)) |
+| `open_session` | 15:50 | 239.06 XLM ([`25f24b2c…`](https://stellar.expert/explorer/testnet/tx/25f24b2cfcdd7472fb2462e37ada6348b82d2b99a4134e7c14ebe5bde76412ac)) |
+| **After the change:** `register_practice_key` + `open_session`, first round of a fresh venue | 18:49 | 1.02 + 0.41 XLM ([`bc326536…`](https://stellar.expert/explorer/testnet/tx/bc326536eff082acb4914f7e8cafa63de815321ca97a53b38dde1c4da11bea20), [`df87cf2a…`](https://stellar.expert/explorer/testnet/tx/df87cf2ad6a09e4eff01d51fd187af5151f40394af9aa0c931c2da72a12dbfa2)) |
+| the rest of that round: two deposits, the drand round, settle | 18:49 | 0.07 XLM |
 
-The contracts' own code was the bigger risk: every call tops the code up to 60 days (hubs) or 30 days (beacons), and one idle day of a hub's code cost about 250 XLM at 10:42 UTC. After two quiet days the next caller would have paid about 500 XLM for it. `pnpm extend:storage` pays that rent from outside, from throwaway friendbot accounts. On Dec 22 it sent 69 transactions, 19,659 XLM in all, the largest 334 XLM ([list](deployments/storage-extensions.jsonl)). The hubs are now paid until Mar 25, 2027 and the beacons until Feb 23, so no call tops them up before Jan 24.
+The contracts' own code was the bigger risk: every call tops the code up to 60 days (hubs) or 30 days (beacons), and one idle day of a hub's code cost about 250 XLM at 10:42 UTC. After two quiet days the next caller would have paid about 500 XLM for it.
 
-What a round still pays for is its own new data, kept 60 days: about 58 XLM to open one at 10:48 UTC, and the sequencer's key on the first round.
+So `pnpm extend:storage` pays the rent ahead, from outside, from throwaway Friendbot accounts. It covers all 370 entries of our nine contracts, retired ones included: code, instances, past rounds, registered keys, quotes, allowlist entries and drand rounds. **Everything stored by Dec 22, 18:46 UTC is paid until June 20, 2027**, the longest the network allows (180 days). No call tops up a hub before Apr 21, or a beacon before May 21. That took 14 transactions and 1,832 XLM at the new price. Earlier that day, at the high price, 69 transactions and 19,659 XLM had bought 65 days for the two hubs' code and 33 for the beacons' ([every payment](deployments/storage-extensions.jsonl)).
+
+A round pays only for its own new data, kept 60 days. The Trade page simulates that fee against the live contract every minute and shows it before you start. At 18:49 UTC it said 1.6 XLM; the simulation gave 1.647 and the network charged 1.43.
 
 Two deposits failed on chain that day with `insufficient_refundable_fee`: [`9a878539…`](https://stellar.expert/explorer/testnet/tx/9a8785391d8c69d6132dc0802b62df907e6a572794963f794a4ac25648c11bed) and [`9bb9bc91…`](https://stellar.expert/explorer/testnet/tx/9bb9bc91ff97a5a6132f785f5b1576007b7132a4cc5cf3ae79af754357b5320d). The hub renews its code and storage on every call, so a call that lands a ledger after its simulation owes a little rent the simulation did not see. At the new rate that was more than the 25% the SDK added. The SDK now adds 1 XLM or 5%, whichever is more (what is not used is refunded), and sends once more if the network still gives this exact reason. The first deposit after that change, [`c582a403…`](https://stellar.expert/explorer/testnet/tx/c582a403b3e5e782f0fb7f0d4a943a07bc71cdea3a9d794431ed21edc0e29004), was charged 68,270 stroops; the old cap was 18,092.
 
@@ -126,7 +133,7 @@ A plain transaction's fee is a 32-bit number, so about 429 XLM is the most it ca
 
 A wallet that cannot pay gets `FeeTooHigh`, and nothing is sent.
 
-### If it gets much dearer
+### If it gets dear again
 
 The Trade page and the house bot get more test XLM when a step costs more than the wallet has (`packages/sdk/src/top-up.ts`): Friendbot funds a throwaway account, which merges into the wallet. At most four times per wallet, counted on the ledger, on testnet only. The steps of a new visitor on a fresh venue, in XLM, walked through the SDK's own rules in `prices.test.ts`:
 
@@ -140,7 +147,7 @@ The Trade page and the house bot get more test XLM when a step costs more than t
 | A second round | yes | yes | yes, 1 top-up |
 | Past about 5,490 per KB | | | a past round is shown |
 
-"Per KB" is the price of a new 1 KB entry for 30 days; it was 129 at 15:44 UTC on Dec 22. The costs are what testnet's simulation asked for that day, scaled; what is charged is about 15% less.
+"Per KB" is the price of a new 1 KB entry for 30 days: 0.20 at 18:42 UTC on Dec 22, and 189 four minutes before. The costs are what testnet's simulation asked for that day, scaled; what is charged is about 15% less.
 
 One real top-up, sent by `top-up.testnet.test.ts`: a wallet with 137 XLM got 9,999.999 more ([`4663f5bb…`](https://stellar.expert/explorer/testnet/tx/4663f5bb98eb4ed5c9263959a9befe217ff5b522de008b87e5886b9977dce725)) and opened a session for 239 XLM ([`25f24b2c…`](https://stellar.expert/explorer/testnet/tx/25f24b2cfcdd7472fb2462e37ada6348b82d2b99a4134e7c14ebe5bde76412ac)).
 
