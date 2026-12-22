@@ -2,27 +2,34 @@
 
 **Trade perps on Stellar without showing the market your order.** *Lathra* is Greek for "in secret".
 
-Traders deposit USDC into a Soroban contract. Orders are encrypted in the browser, matched off chain in batches at one price, and paid out in one transaction. The contract checks the sequencer's attestation, two signatures (one of them post-quantum) and the oracle price before it pays.
+Traders put USDC into a Soroban contract. Orders are sealed in the browser, matched off chain in batches at one price, and paid out in one transaction. Before it pays, the contract checks two signatures (one of them post-quantum) and the oracle price.
 
 ![The trade page: the order book is a curtain, and your order sits behind it as ciphertext](docs/shots/trade.webp)
 
 ## Try it
 
+You need [Node 22 or newer](https://nodejs.org) and git. No keys, no account, only test money.
+
 ```bash
-pnpm install
-pnpm start        # then open http://localhost:5180/trade
+npm install -g pnpm@10     # if you don't have pnpm
+git clone https://github.com/nickthelegend/lathra && cd lathra
+pnpm start
 ```
 
-You need Node 22+ and pnpm 10. No keys, no account. It is up in about 25 seconds: the sequencer is a binary that GitHub Actions built from this source, and `pnpm start` checks the source hash and the sha256 before it runs it. On another platform, or if you changed the source, it compiles with Rust 1.94+. To always compile: `LATHRA_BUILD=source pnpm start`. Or `docker compose up --build`.
+After about 20 seconds it says "Lathra is running". Open http://localhost:5180/trade and press:
 
-1. Press **Start a round**. Your browser makes a test wallet, gets test USDC and deposits 100 of it on Stellar testnet.
-2. Press **Long** or **Short**. Your order turns into ciphertext and goes behind the curtain. A match runs every 6 seconds.
-3. Press **Peek** to see what the operator can read, and what the network sees instead.
-4. Press **Cash out**. The contract pays you, and **On chain** shows the round.
+1. **Start a round.** Your browser makes a test wallet, gets test USDC and deposits 100 of it on Stellar testnet. The bot does the same. This takes about a minute.
+2. **Long** or **Short**, then the big button. Your order leaves the browser as ciphertext and goes behind the curtain. A match runs every 6 seconds.
+3. **Peek** to see what the operator can read, and what the network sees instead.
+4. **Cash out.** The contract pays you, and **On chain** shows the round.
 
-> **This is the practice venue, and it is not attested.** Whoever runs the sequencer can read the orders; here, that is you. Your opponent is a bot, and it is labelled as one. The attested venue uses a different contract and needs an Intel TDX machine we do not have yet: see [what is real](#what-is-real-and-what-is-not).
+Then look at [a quote the contract checks](http://localhost:5180/explorer/verify): press **Ask the contract**, then **Break one bit**. And at [a past round](http://localhost:5180/explorer/session/15896274022484011017): somebody was liquidated, and both were still paid.
 
-> **Testnet's fees can jump.** On Dec 22, 2026 Stellar's testnet held more data than its settings aim for, and opening a round went from about 1 XLM in the morning to 239 XLM in the afternoon. At 18:40 UTC the network raised that limit from 7 to 9 GB, and a first round cost 1.4 XLM again. It can come back when testnet passes 9 GB. The Trade page shows the live fee before you start. A big fee goes inside a fee bump, and if the wallet runs short the app gets more free test XLM by itself. Our contracts and past rounds are paid until June 20, 2027. Numbers: [TESTING.md](TESTING.md#storage-rent-on-testnet-dec-22-2026).
+> **This is the practice venue, and it is not attested.** Whoever runs the sequencer can read the orders; here, that is you. Your opponent is a bot, and it is labelled as one. The attested venue uses a different contract and needs an Intel TDX machine we do not have yet. Matching on orders that stay encrypted, so that nobody can read them, is **not in this version**: see [what is real](#what-is-real-and-what-is-not).
+
+**Check it yourself:** `pnpm verify` asks the live contracts, looks up every transaction below and runs the unit and contract tests. It sends nothing and needs no keys. The contract tests need [Rust](https://rustup.rs); without it the rest still runs. [A clean Linux machine on GitHub](.github/workflows/fresh-clone.yml) follows these steps, plays the round in Chrome and times each one: [the times](TESTING.md#from-a-fresh-clone).
+
+**The sequencer is a ready-made program** that GitHub Actions built from this source, for Macs with Apple silicon and for x64 Linux. `pnpm start` checks its sha256 and the hash of the source before it runs it. On any other computer, or if you change the source, it is compiled on yours, which needs Rust and a few minutes. `LATHRA_BUILD=source pnpm start` always compiles. Docker works too: `docker compose up --build`. We have not tried Windows without WSL or Docker.
 
 Two people can play each other: [docs/RUN.md](docs/RUN.md).
 
@@ -58,11 +65,13 @@ Every row is a real Stellar testnet transaction. Failed ones are failures on pur
 | Part | State |
 |---|---|
 | Matching, deposits, settlement and refunds on the practice venue | **Real**, on testnet with test USDC |
-| Privacy from other traders and from the network | **Real**: they see ciphertext and batch results |
-| Privacy from the operator | **Not on the practice venue.** Only the attested venue gives it |
+| Privacy from the network and from everybody reading Stellar | **Real**: they see ciphertext and batch results |
+| Privacy from the other trader | **Not on the practice venue**: Peek is open to everybody on this computer, so in a round between two browsers each can look. The attested build has no such window |
+| Privacy from the operator | **Not on the practice venue**: the sequencer opens each order to match it. Only the attested venue hides orders from its operator |
+| Matching on orders that stay encrypted, so that nobody can open them | **Not in this version** |
 | The attested venue | **Not running.** The contract is live and refuses everyone, because no enclave of ours is registered yet |
 | The TDX quote check | **Real**, run on Intel's sample quote. We have no quote of our own |
-| FHE accounts inside the enclave | **Experimental**, and only in the attested build. The practice venue keeps plain numbers |
+| Accounts as encrypted numbers (FHE) | **Not running.** The code and its tests are here, but only the attested build uses it. The practice venue keeps plain numbers |
 | Your opponent when you play alone | **A bot**, labelled in the app. It deposits real test USDC and can lose |
 | Session numbers | Random 64-bit ids since v3. Older contracts counted 1, 2, 3 |
 | Audit | None |
@@ -71,21 +80,37 @@ The full comparison of what the operator can see in each venue is in [docs/SECUR
 
 ### Blocked: the attested venue
 
-It needs a TDX machine, and nothing here fakes one. Still missing:
-1. A **Phala Cloud account**, an API key (`PHALA_CLOUD_API_KEY`, in a gitignored `.env`) and credit for **one TDX CVM** (at least 4 vCPUs and 4 GB RAM).
-2. A container registry for the image built from `deploy/phala/Dockerfile`, pinned by `@sha256` digest.
-
-The steps are in [deploy/phala/README.md](deploy/phala/README.md). Until then the attested sequencer refuses to start sessions with `Setup required: no TDX quote (run on Phala Cloud TDX)`.
+It needs a TDX machine, and nothing here fakes one. Still missing: a **Phala Cloud account** with credit for one such machine (about $0.24 an hour), and the program's image in a registry it can read. `scripts/phala.sh` does the rest; every step is in [docs/PHALA.md](docs/PHALA.md). CI has rehearsed them against dstack's simulator, which proves nothing about privacy and is never called attested. Until then the attested sequencer refuses to start sessions with `Setup required: no TDX quote (run on Phala Cloud TDX)`.
 
 ## How it works
 
 | Rail | What it does | Checked by |
 |---|---|---|
-| **TEE sessions** | An Intel TDX sequencer holds orders and positions. Its quote binds an ed25519 key, an ML-DSA-65 key and an X25519 order key. | **The Soroban contract**: quote signature, QE report, PCK chain to the pinned Intel root, QE identity, debug bit, measurement allowlist, key binding. TCB, CRLs and the event log are checked off chain by `lathra-verifier` (dcap-qvl). |
+| **Practice venue (what you run today)** | A sequencer on your computer opens the sealed orders, matches them and signs the result with an ed25519 and an ML-DSA-65 key. | **The Soroban contract**: both signatures, the deadline, the oracle price, and that the payouts are the pot. Nobody checks what the sequencer reads. |
+| **TEE sessions (not running yet)** | An Intel TDX sequencer holds orders and positions. Its quote binds an ed25519 key, an ML-DSA-65 key and an X25519 order key. | **The Soroban contract**: quote signature, QE report, PCK chain to the pinned Intel root, QE identity, debug bit, measurement allowlist, key binding. TCB, CRLs and the event log are checked off chain by `lathra-verifier` (dcap-qvl). |
 | **Beacon randomness** | drand quicknet rounds order fills inside each batch and are signed into the settlement. This is beacon randomness, **not a VRF**. | **The beacon contract**: BLS12-381 pairing plus a G1 subgroup check. |
-| **FHE rail (experimental)** | Positions and margin are tfhe-rs `FheInt64` ciphertexts inside the enclave. | Nobody on chain. Trust equals the TEE's; see [SECURITY.md](docs/SECURITY.md). |
+| **FHE rail (experimental, not running yet)** | In the attested build, positions and margin are tfhe-rs `FheInt64` ciphertexts inside the enclave. Orders are not: the enclave opens them to match them. | Nobody on chain. Trust equals the TEE's; see [SECURITY.md](docs/SECURITY.md). |
 
 The market is XLM-PERP: test USDC margin, up to 10x, long or short, market or limit, funding toward the Reflector mark, liquidations against it, and every batch cleared at one price.
+
+**Testnet's fees can jump.** On Dec 22, 2026 Stellar's testnet held more data than its settings aim for, and opening a round went from about 1 XLM in the morning to 239 XLM in the afternoon. At 18:40 UTC the network raised that limit from 7 to 9 GB, and a first round cost 1.4 XLM again. It can come back when testnet passes 9 GB. The Trade page shows the live fee before you start. A big fee goes inside a fee bump, and if the wallet runs short the app gets more free test XLM by itself. Our contracts and past rounds are paid until June 20, 2027. Numbers: [TESTING.md](TESTING.md#storage-rent-on-testnet-dec-22-2026).
+
+## Built during the hackathon
+
+Nothing of Lathra existed before the hackathon opened on Dec 14, 2026: no code, no contract, no design, no art. The first commit is [`c582bec`](https://github.com/nickthelegend/lathra/commit/c582bec) of Dec 17, 11:33 UTC, and our first transaction on testnet is [`9c178dcf…b978`](https://stellar.expert/explorer/testnet/tx/9c178dcf72e4888dac2e6f24dab9cada28134d34ddd389f62ea51b8b3310b978), six minutes later. The whole history is here:
+
+| When | Commits | What was built |
+|---|---|---|
+| Before Dec 14 | none | Nothing |
+| Dec 17 | [`c582bec`](https://github.com/nickthelegend/lathra/commit/c582bec) to [`8f16b84`](https://github.com/nickthelegend/lathra/commit/8f16b84), 31 commits | The beacon and SessionHub contracts, the TDX quote check in Soroban, post-quantum signatures, the SDK, the sequencer (first a dice game, then the XLM-PERP engine), the first web app |
+| Dec 18 and 19 | [`b503b57`](https://github.com/nickthelegend/lathra/commit/b503b57) to [`6ccf915`](https://github.com/nickthelegend/lathra/commit/6ccf915), 11 commits | Motion, art, the second version of every screen, a first run from a fresh clone |
+| Dec 22 on | [`ab8e3c5`](https://github.com/nickthelegend/lathra/commit/ab8e3c5) to the latest | SessionHub v3 and the practice venue, the bot, `pnpm start`, rounds between two browsers, every screen redrawn, fees at any storage price, the steps for a TDX machine, CI, `pnpm verify` |
+
+**Shared with our other Stellar projects of the same days.** The motion helpers (`apps/web/src/motion/kit.tsx`) started in Daka on Dec 18. The fee bump and the top-up (`packages/sdk/src/fee-bump.ts`, `top-up.ts`) started in Orak on Dec 22. The other way round, the drand client (`packages/sdk/src/beacon.ts`) and a deploy helper (`scripts/lib/tx.sh`) started here on Dec 17 and went to Agon and Juno.
+
+**From our older projects: nothing.** We also have an FHE engine of our own, Fhish, from before the hackathon. None of its code is in this version. The FHE accounts here use Zama's tfhe-rs directly.
+
+**Not ours.** Intel's sample quotes and the off-chain quote checker ([dcap-qvl](https://github.com/Phala-Network/dcap-qvl), in `fixtures/dcap`), dstack's sample answers (`fixtures/dstack`), drand's numbers, Reflector's prices, Circle's test USDC, the packages in `package.json` and `Cargo.toml`, and the fonts (Inclusive Sans, Maple Mono).
 
 ## Contracts on Stellar testnet
 
@@ -124,7 +149,7 @@ pnpm test:contracts       # SessionHub (attested build) and beacon
 pnpm test:testnet         # real testnet transactions; needs `pnpm start` in another terminal
 ```
 
-Counts, commands for the Rust suites, on-chain costs and FHE timings: [TESTING.md](TESTING.md). CI runs the contracts in both builds, the sequencer, the SDK and the web build on every push.
+`pnpm verify --all` runs everything a computer without keys can run, the matching engine included. `pnpm test:pages` opens the main pages in Chrome; with `--round` it also plays one. Counts, commands for the Rust suites, on-chain costs and FHE timings: [TESTING.md](TESTING.md). CI runs the contracts in both builds, the sequencer, the SDK and the web build on every push.
 
 The testnet suite's admin steps sign with the stellar CLI identity named in `LATHRA_ADMIN` (default `lathra-deployer`). Its key lives in the stellar CLI's config, never in this repo.
 
@@ -139,8 +164,8 @@ The testnet suite's admin steps sign with the stellar CLI identity named in `LAT
 | `packages/sdk` | `@lathra/sdk` ([docs](docs/SDK.md)) |
 | `apps/web` | Landing, trade, explorer, proof, docs |
 | `apps/house` | The bot of the practice venue |
-| `deploy/phala` | Dockerfile and dstack compose for the attested sequencer |
-| `scripts` | `pnpm start`, testnet deploy, storage rent (`pnpm extend:storage`), beacon relayer (`pnpm relayer`), refunds, cost reader |
+| `deploy/phala` | The attested sequencer's image and the steps behind `scripts/phala.sh` ([guide](docs/PHALA.md)) |
+| `scripts` | `pnpm start`, `pnpm verify`, testnet deploy, storage rent (`pnpm extend:storage`), beacon relayer (`pnpm relayer`), refunds, cost reader |
 
 More: [Run it](docs/RUN.md) · [Architecture](docs/ARCHITECTURE.md) · [Security](docs/SECURITY.md) · [SDK](docs/SDK.md) · [Comparison](docs/COMPARISON.md) · [Testing](TESTING.md)
 
