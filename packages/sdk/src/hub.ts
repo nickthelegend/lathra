@@ -383,8 +383,8 @@ export class SessionHub {
    * Practice hub only: registers a practice sequencer's own key pair. The attested hub has no such call.
    * Anyone may send it: the key pair signed the registration itself.
    */
-  registerPracticeKey(r: PracticeRegistration): Promise<Sent<Enclave>> {
-    return this.h.write<Raw>("register_practice_key", practiceKeyArgs(r)).then((s) => ({ ...s, result: toEnclave(s.result) }));
+  registerPracticeKey(r: PracticeRegistration, opts?: { margin?: bigint }): Promise<Sent<Enclave>> {
+    return this.h.write<Raw>("register_practice_key", practiceKeyArgs(r), opts).then((s) => ({ ...s, result: toEnclave(s.result) }));
   }
   /**
    * Sends a register_enclave the contract will refuse, so the refusal is on the

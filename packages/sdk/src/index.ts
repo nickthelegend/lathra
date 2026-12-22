@@ -1,6 +1,7 @@
 export * from "./networks.js";
 export * from "./errors.js";
 export * from "./chain.js";
+export { SentError } from "./fee-bump.js";
 export * from "./digest.js";
 export * from "./quote.js";
 export * from "./beacon.js";

@@ -8,6 +8,9 @@ const result = (b64: string) => xdr.TransactionResult.fromXDR(b64, "base64");
 const SHORT = "AAAAAAAAIOX/////AAAAAQAAAAAAAAAY////+wAAAAA=";
 // the same result with the "trapped" code: the contract itself failed
 const TRAPPED = "AAAAAAAAIOX/////AAAAAQAAAAAAAAAY/////gAAAAA=";
+// the same results as the network writes them for a fee bump: fee, code -13, the inner hash, the inner result, ext
+const bumped = (inner: string) =>
+  result(Buffer.concat([Buffer.alloc(8), Buffer.from("fffffff3", "hex"), Buffer.alloc(32, 7), Buffer.from(inner, "base64"), Buffer.alloc(4)]).toString("base64"));
 
 describe("room for rent", () => {
   it("leaves 1 XLM even when the simulation saw no rent", () => {
@@ -21,11 +24,11 @@ describe("room for rent", () => {
     expect(withMargin(5_000_000_000n)).toBe(5_000_000_000n);
   });
 
-  it("says plainly when no transaction can carry the fee", () => {
-    const e = tooDear("open_session", 5_890_000_000n);
+  it("says plainly what is missing, and that nothing was sent", () => {
+    const e = tooDear("open_session", 5_890_000_000n, 1_200_000_000n, "this wallet can spend");
     expect(MAX_FEE).toBeLessThan(2n ** 32n);
     expect(e.code).toBe("FeeTooHigh");
-    expect(e.message).toBe("Stellar storage is unusually expensive right now: open_session would cost 589 XLM in network fees, and one transaction can carry 429. Nothing was sent.");
+    expect(e.message).toBe("Stellar storage is unusually expensive right now: open_session would cost 589 XLM in network fees, and this wallet can spend 120. Nothing was sent.");
   });
 
   it("retries only the failure that rent caused", () => {
@@ -33,5 +36,12 @@ describe("room for rent", () => {
     expect(rentShort({ status: FAILED, resultXdr: result(TRAPPED) })).toBe(false);
     expect(rentShort({ status: SUCCESS, resultXdr: result(SHORT) })).toBe(false);
     expect(rentShort(undefined)).toBe(false);
+  });
+
+  it("finds that failure inside a fee bump too", () => {
+    const [short, trapped] = [SHORT, TRAPPED].map((r) => ({ status: FAILED, resultXdr: bumped(r) }));
+    expect(short.resultXdr.result.type).toBe("txFeeBumpInnerFailed");
+    expect(rentShort(short)).toBe(true);
+    expect(rentShort(trapped)).toBe(false);
   });
 });

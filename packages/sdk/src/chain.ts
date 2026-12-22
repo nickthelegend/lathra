@@ -1,19 +1,21 @@
 /** Thin wrapper over @stellar/stellar-sdk's contract client: reads simulate, writes sign + send. */
 import { throttled } from "./throttle.js";
-import { Address, Contract, Keypair, SorobanDataBuilder, TransactionBuilder, contract, rpc, xdr } from "@stellar/stellar-sdk";
+import { Address, BASE_FEE, Contract, Keypair, SorobanDataBuilder, TransactionBuilder, contract, rpc, xdr } from "@stellar/stellar-sdk";
 import { explain, LathraError } from "./errors.js";
+import { payWith, sendOnce, spendable, SentError } from "./fee-bump.js";
 import type { LathraNetwork } from "./networks.js";
 
 export interface Signer {
   publicKey: string;
   signTransaction: contract.SignTransaction;
   signAuthEntry?: contract.SignAuthEntry;
+  /** Held in this process: it can also sign the fee bump that carries a fee no plain transaction can. */
+  keypair?: Keypair;
 }
 
 export function keypairSigner(kp: Keypair, passphrase: string): Signer {
-  return { publicKey: kp.publicKey(), ...contract.basicNodeSigner(kp, passphrase) };
+  return { publicKey: kp.publicKey(), keypair: kp, ...contract.basicNodeSigner(kp, passphrase) };
 }
-
 
 export interface Sent<T> {
   result: T;
@@ -116,9 +118,10 @@ export class ContractHandle {
   /**
    * Simulates, signs and sends a call; resolves when the transaction is in a
    * ledger. `force` sends calls that write nothing (verification proofs).
+   * `margin` is the room for rent on top of the fee, in stroops; what is not used comes back.
    */
-  async write<T>(name: string, args?: object, opts?: { force?: boolean }): Promise<Sent<T>> {
-    let sent = await this.send<T>(name, args, opts?.force ?? false, MARGIN);
+  async write<T>(name: string, args?: object, opts?: { force?: boolean; margin?: bigint }): Promise<Sent<T>> {
+    let sent = await this.send<T>(name, args, opts?.force ?? false, opts?.margin ?? MARGIN);
     // the rent outgrew the margin: nothing was changed, so simulate again at today's price and leave more room
     if (rentShort(sent.resp)) sent = await this.send<T>(name, args, opts?.force ?? false, MARGIN * 10n);
     const { resp, txHash } = sent;
@@ -144,30 +147,31 @@ export class ContractHandle {
   /** What the call would cost right now, in stroops (1 XLM is 10^7). Simulates only: nothing is signed or sent. */
   async cost(name: string, args?: object): Promise<bigint> {
     try {
-      return simulatedFee(await throttled(() => this.simulated(name, args, true)));
+      return simulatedFee(await throttled(() => this.simulated(name, args)));
     } catch (e) {
       if (e instanceof LathraError) throw e;
       throw explain(e, this.errors);
     }
   }
 
-  /** The call with its simulation. A contract error, or a fee no transaction can carry, surfaces here: before anyone signs. */
-  private async simulated(name: string, args?: object, anyFee = false): Promise<contract.AssembledTransaction<unknown>> {
+  /** The call with its simulation. A contract error surfaces here: before anyone signs. */
+  private async simulated(name: string, args?: object): Promise<contract.AssembledTransaction<unknown>> {
     const tx = await this.method(name)(args, { simulate: false });
     let failed: unknown;
     // a fee over the limit does not fit the transaction being built here, so simulate() throws after it learned the fee
     await tx.simulate().catch((e: unknown) => (failed = e));
     const err = this.simError(tx);
     if (err) throw err;
-    if (simulatedFee(tx) > MAX_FEE) {
-      if (!anyFee) throw tooDear(name, simulatedFee(tx));
-    } else if (failed) throw failed;
+    if (failed && simulatedFee(tx) <= MAX_FEE) throw failed;
     return tx;
   }
 
   private async send<T>(name: string, args: object | undefined, force: boolean, margin: bigint) {
     try {
       const tx = await this.simulated(name, args);
+      const fee = simulatedFee(tx);
+      if (offerFor(fee, margin) > MAX_FEE && this.signer?.keypair) return await this.sendWide<T>(this.signer.keypair, name, args, margin);
+      if (fee > MAX_FEE) throw tooDear(name, fee, MAX_FEE, "a plain transaction can carry");
       this.unwrap<T>(tx.result);
       addFeeMargin(tx, margin);
       // force: send a call that only reads (e.g. to put a verification on chain)
@@ -180,9 +184,32 @@ export class ContractHandle {
         result: () => (resp?.status === rpc.Api.GetTransactionStatus.SUCCESS && resp.returnValue === undefined ? (undefined as T) : this.unwrap<T>(sent.result)),
       };
     } catch (e) {
-      if (e instanceof LathraError) throw e;
+      // SentError: it may be on the ledger, and its hash says where to look
+      if (e instanceof LathraError || e instanceof SentError) throw e;
       throw explain(e, this.errors);
     }
+  }
+
+  /** The same call when its fee does not fit a plain transaction: inside a fee bump, paid by the signer. */
+  private async sendWide<T>(payer: Keypair, name: string, args: object | undefined, margin: bigint) {
+    const server = new rpc.Server(this.net.rpcUrl);
+    const tx = new TransactionBuilder(await server.getAccount(payer.publicKey()), { fee: BASE_FEE, networkPassphrase: this.net.passphrase })
+      .addOperation(new Contract(this.contractId).call(name, ...this.client.spec.funcArgsToScVals(name, args ?? {})))
+      .setTimeout(60)
+      .build();
+    const sim = await throttled(() => server.simulateTransaction(tx));
+    if (!rpc.Api.isSimulationSuccess(sim)) throw explain(sim.error, this.errors);
+    const fee = BigInt(sim.minResourceFee);
+    // the network takes the whole offer first and gives back what it did not use
+    const most = (await spendable(server, payer.publicKey())) - 2n * BigInt(BASE_FEE);
+    if (fee > most) throw tooDear(name, fee, most, "this wallet can spend");
+    const offer = offerFor(fee, margin);
+    const { hash, got } = await sendOnce(server, payWith(payer, tx, sim, Number(offer < most ? offer : most)));
+    return {
+      resp: got,
+      txHash: hash,
+      result: () => (got.status === rpc.Api.GetTransactionStatus.SUCCESS && got.returnValue ? this.unwrap<T>(this.client.spec.funcResToNative(name, got.returnValue)) : (undefined as T)),
+    };
   }
 
   /**
@@ -245,7 +272,7 @@ function storageKey(contractId: string, [variant, value]: StorageKey): xdr.Ledge
 
 /** Room left for rent on top of the simulated fee, in stroops: 1 XLM. What is not used is refunded. */
 const MARGIN = 10_000_000n;
-/** A transaction's fee is a 32-bit number, and the network adds the base fee to the resource fee. */
+/** A plain transaction's fee is a 32-bit number, and the network adds the base fee to the resource fee. Above it goes a fee bump. */
 export const MAX_FEE = 4_294_000_000n;
 
 /** The network fee in the simulation's answer, 0 if it gave none. */
@@ -254,9 +281,10 @@ function simulatedFee(tx: contract.AssembledTransaction<unknown>): bigint {
   return sim && "minResourceFee" in sim ? BigInt(sim.minResourceFee) : 0n;
 }
 
-export function tooDear(name: string, fee: bigint): LathraError {
+/** `most` stroops, and why: what a plain transaction can carry, or what the wallet has. */
+export function tooDear(name: string, fee: bigint, most: bigint, why: string): LathraError {
   const xlm = (x: bigint) => (x / 10_000_000n).toLocaleString("en-US");
-  return new LathraError("FeeTooHigh", `Stellar storage is unusually expensive right now: ${name} would cost ${xlm(fee)} XLM in network fees, and one transaction can carry ${xlm(MAX_FEE)}. Nothing was sent.`);
+  return new LathraError("FeeTooHigh", `Stellar storage is unusually expensive right now: ${name} would cost ${xlm(fee)} XLM in network fees, and ${why} ${xlm(most)}. Nothing was sent.`);
 }
 
 /**
@@ -264,8 +292,11 @@ export function tooDear(name: string, fee: bigint): LathraError {
  * call that lands a ledger after its simulation owes rent the simulation never saw. A share of the
  * fee cannot cover that when the simulated rent is zero, so a flat amount goes on top of 25%.
  */
+export const offerFor = (fee: bigint, margin = MARGIN): bigint => fee + fee / 4n + margin;
+
+/** The same offer, held inside what a plain transaction can carry. */
 export function withMargin(fee: bigint, margin = MARGIN): bigint {
-  const padded = fee + fee / 4n + margin;
+  const padded = offerFor(fee, margin);
   return padded < MAX_FEE ? padded : fee > MAX_FEE ? fee : MAX_FEE;
 }
 
@@ -282,9 +313,16 @@ function addFeeMargin(tx: contract.AssembledTransaction<unknown>, margin: bigint
 /** Did the transaction fail only because its fee did not cover the rent? Such a transaction changed nothing. */
 export function rentShort(resp?: Pick<rpc.Api.GetTransactionResponse, "status"> & { resultXdr?: xdr.TransactionResult }): boolean {
   if (resp?.status !== rpc.Api.GetTransactionStatus.FAILED) return false;
-  const result = resp.resultXdr?.result;
+  const outer = resp.resultXdr?.result;
+  // inside a fee bump, the call's own result is one level down
+  const result = outer?.type === "txFeeBumpInnerFailed" ? outer.innerResultPair.result.result : outer;
   const op = result?.type === "txFailed" ? result.results[0] : undefined;
   return op?.type === "opInner" && op.tr.type === "invokeHostFunction" && op.tr.invokeHostFunctionResult.type === "invokeHostFunctionInsufficientRefundableFee";
+}
+
+/** Is the transaction in a ledger, whether it worked or failed? For one the network never answered about (SentError). */
+export async function onLedger(net: LathraNetwork, hash: string): Promise<boolean> {
+  return (await new rpc.Server(net.rpcUrl).getTransaction(hash)).status !== rpc.Api.GetTransactionStatus.NOT_FOUND;
 }
 
 /** Funds a testnet account with friendbot (retries on network errors). */

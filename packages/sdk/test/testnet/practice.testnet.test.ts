@@ -6,6 +6,7 @@
  * Needs a running venue: `pnpm start` in another terminal.
  */
 import { Buffer } from "buffer";
+import { Asset, Horizon, Operation, TransactionBuilder } from "@stellar/stellar-sdk";
 import { beforeAll, describe, expect, it } from "vitest";
 import {
   SequencerClient,
@@ -19,7 +20,7 @@ import {
   type SequencerStatus,
   type ServerMsg,
 } from "../../src/index.js";
-import { fundedAccount, record, sleep } from "./helpers.js";
+import { feesPaid, fundedAccount, record, sleep } from "./helpers.js";
 
 const URL_ = process.env.LATHRA_SEQUENCER_URL ?? "http://localhost:8790";
 const seq = new SequencerClient(URL_);
@@ -73,6 +74,34 @@ describe("the unattested practice venue on testnet", () => {
     expect(await hub.practiceKeyReady(status.enclaveKey!)).toBe(true);
     expect((await seq.status()).registered).toBe(true);
     expect(await hub.getEnclave(status.enclaveKey!)).toMatchObject({ attested: false, revoked: false });
+  });
+
+  it("sends a fee too big for a plain transaction inside a fee bump, and gets back what was not used", async () => {
+    const { kp, signer } = await fundedAccount();
+    const hub = await SessionHub.connect(practiceNet(TESTNET), signer);
+    // renewing the key costs little; 500 XLM of room makes the offer too big at any storage price
+    const { txHash } = await hub.registerPracticeKey(status.registration!, { margin: 5_000_000_000n });
+    const t = (await (await fetch(`https://horizon-testnet.stellar.org/transactions/${txHash}`)).json()) as Record<string, any>;
+    expect(t).toMatchObject({ successful: true, fee_account: kp.publicKey(), inner_transaction: { max_fee: "0" }, fee_bump_transaction: { hash: txHash } });
+    expect(BigInt(t.max_fee)).toBeGreaterThan(2n ** 32n);
+    expect(BigInt(t.fee_charged)).toBeLessThan(5_000_000_000n);
+    expect(await feesPaid(kp.publicKey())).toBe(BigInt(t.fee_charged));
+    record("practice hub: register_practice_key again, inside a fee bump", txHash, { offered: t.max_fee, charged: t.fee_charged });
+  });
+
+  it("sends nothing when the wallet cannot pay the fee", async () => {
+    const { kp, signer } = await fundedAccount();
+    const horizon = new Horizon.Server("https://horizon-testnet.stellar.org");
+    const all = new TransactionBuilder(await horizon.loadAccount(kp.publicKey()), { fee: "100", networkPassphrase: TESTNET.passphrase })
+      .addOperation(Operation.payment({ destination: TESTNET.readAccount, asset: Asset.native(), amount: "9998.9999" }))
+      .setTimeout(60)
+      .build();
+    all.sign(kp);
+    await horizon.submitTransaction(all);
+    const before = (await horizon.loadAccount(kp.publicKey())).sequence;
+    const hub = await SessionHub.connect(practiceNet(TESTNET), signer);
+    await expect(hub.registerPracticeKey(status.registration!, { margin: 5_000_000_000n })).rejects.toMatchObject({ code: "FeeTooHigh", message: expect.stringMatching(/this wallet can spend 0\. Nothing was sent\.$/) });
+    expect((await horizon.loadAccount(kp.publicKey())).sequence).toBe(before);
   });
 
   it("is unknown to the attested contract", async () => {
