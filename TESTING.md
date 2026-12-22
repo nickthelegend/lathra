@@ -11,10 +11,10 @@ Nothing that touches a chain uses a mock client or a stub RPC: the testnet suite
 | SessionHub, practice build | `cd contracts && cargo test --release -p lathra-session-hub --features practice` | 5 | CI and M4 |
 | Sequencer, practice build (plain accounts) | `cd crates && cargo test -p lathra-sequencer --no-default-features --features practice` | 32 | CI and M4 |
 | Off-chain verifier (dcap-qvl) | `cd crates && cargo test -p lathra-verifier` | 7 | CI and M4 |
-| SDK unit | `pnpm --filter @lathra/sdk test` | 45 | CI and M4 |
+| SDK unit | `pnpm --filter @lathra/sdk test` | 55 | CI and M4 |
 | House quotes | `pnpm --filter @lathra/house test` | 5 | CI and M4 |
-| SDK on Stellar testnet | `pnpm test:testnet`, with `pnpm start` running | 20 | M4, 517 s, one file after another |
-| **Total** | | **168** | **all pass** |
+| SDK on Stellar testnet | `pnpm test:testnet`, with `pnpm start` running | 21 | M4, about 560 s, one file after another |
+| **Total** | | **179** | **all pass** |
 
 Two more suites are started by hand in GitHub Actions ("Run workflow"):
 - **FHE build**: the attested sequencer as it ships, with tfhe-rs accounts. 27 tests passed on Dec 22, three of them on real FHE ciphertexts (270 s). They repeat the engine and key tests above, so they are not added to the total.
@@ -115,7 +115,7 @@ The contracts' own code was the bigger risk: every call tops the code up to 60 d
 
 What a round still pays for is its own new data, kept 60 days: about 58 XLM to open one at 10:48 UTC, and the sequencer's key on the first round.
 
-Two deposits failed on chain that day with `insufficient_refundable_fee`: [`9a878539…`](https://stellar.expert/explorer/testnet/tx/9a8785391d8c69d6132dc0802b62df907e6a572794963f794a4ac25648c11bed) and [`9bb9bc91…`](https://stellar.expert/explorer/testnet/tx/9bb9bc91ff97a5a6132f785f5b1576007b7132a4cc5cf3ae79af754357b5320d). The hub renews its code and storage on every call, so a call that lands a ledger after its simulation owes a little rent the simulation did not see. At the new rate that was more than the 25% the SDK added. The SDK now adds 1 XLM on top (what is not used is refunded) and sends once more if the network still gives this exact reason. The first deposit after that change, [`c582a403…`](https://stellar.expert/explorer/testnet/tx/c582a403b3e5e782f0fb7f0d4a943a07bc71cdea3a9d794431ed21edc0e29004), was charged 68,270 stroops; the old cap was 18,092.
+Two deposits failed on chain that day with `insufficient_refundable_fee`: [`9a878539…`](https://stellar.expert/explorer/testnet/tx/9a8785391d8c69d6132dc0802b62df907e6a572794963f794a4ac25648c11bed) and [`9bb9bc91…`](https://stellar.expert/explorer/testnet/tx/9bb9bc91ff97a5a6132f785f5b1576007b7132a4cc5cf3ae79af754357b5320d). The hub renews its code and storage on every call, so a call that lands a ledger after its simulation owes a little rent the simulation did not see. At the new rate that was more than the 25% the SDK added. The SDK now adds 1 XLM or 5%, whichever is more (what is not used is refunded), and sends once more if the network still gives this exact reason. The first deposit after that change, [`c582a403…`](https://stellar.expert/explorer/testnet/tx/c582a403b3e5e782f0fb7f0d4a943a07bc71cdea3a9d794431ed21edc0e29004), was charged 68,270 stroops; the old cap was 18,092.
 
 A plain transaction's fee is a 32-bit number, so about 429 XLM is the most it can offer. The SDK puts a bigger offer inside a fee bump (`packages/sdk/src/fee-bump.ts`). The network takes the whole offer first and gives back what it did not use. Both of these landed on Dec 22:
 
@@ -125,6 +125,26 @@ A plain transaction's fee is a 32-bit number, so about 429 XLM is the most it ca
 | the same key again, with 500 XLM of room on purpose | 12:16 | 500.00 XLM | 0.0029 XLM ([`04a1bc00…`](https://stellar.expert/explorer/testnet/tx/04a1bc006c66f6ad17bb7c7ae9e57ad627a473fd20276cfadc2b9c7d47a4a911)) |
 
 A wallet that cannot pay gets `FeeTooHigh`, and nothing is sent.
+
+### If it gets much dearer
+
+The Trade page and the house bot get more test XLM when a step costs more than the wallet has (`packages/sdk/src/top-up.ts`): Friendbot funds a throwaway account, which merges into the wallet. At most four times per wallet, counted on the ledger, on testnet only. The steps of a new visitor on a fresh venue, in XLM, walked through the SDK's own rules in `prices.test.ts`:
+
+| Step | 500 per KB | 1,500 per KB | 4,000 per KB |
+|---|---:|---:|---:|
+| Register the venue's key | 2,930 | 8,790 | 23,440, 2 top-ups |
+| Open a round | 1,150 | 3,450, 1 top-up | 9,200, 1 top-up |
+| Deposit 100 USDC | under 1 | under 1 | under 1 |
+| Post the drand round (the bot does it) | 145 | 435 | 1,160 |
+| Settle | 45 | 135 | 360 |
+| A second round | yes | yes | yes, 1 top-up |
+| Past about 5,490 per KB | | | a past round is shown |
+
+"Per KB" is the price of a new 1 KB entry for 30 days; it was 129 at 15:44 UTC on Dec 22. The costs are what testnet's simulation asked for that day, scaled; what is charged is about 15% less.
+
+One real top-up, sent by `top-up.testnet.test.ts`: a wallet with 137 XLM got 9,999.999 more ([`4663f5bb…`](https://stellar.expert/explorer/testnet/tx/4663f5bb98eb4ed5c9263959a9befe217ff5b522de008b87e5886b9977dce725)) and opened a session for 239 XLM ([`25f24b2c…`](https://stellar.expert/explorer/testnet/tx/25f24b2cfcdd7472fb2462e37ada6348b82d2b99a4134e7c14ebe5bde76412ac)).
+
+The page was also walked in a browser with every simulated fee raised to 4,000 XLM per KB: "Network fee 32,741 XLM", two top-ups in 22 seconds, and a real round that opened and traded.
 
 ## FHE timings (EXPERIMENTAL rail)
 
