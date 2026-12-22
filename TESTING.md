@@ -13,7 +13,7 @@ Nothing that touches a chain uses a mock client or a stub RPC: the testnet suite
 | Off-chain verifier (dcap-qvl) | `cd crates && cargo test -p lathra-verifier` | 7 | CI and M4 |
 | SDK unit | `pnpm --filter @lathra/sdk test` | 40 | CI and M4 |
 | House quotes | `pnpm --filter @lathra/house test` | 5 | CI and M4 |
-| SDK on Stellar testnet | `pnpm test:testnet`, with `pnpm start` running | 17 | M4, 504 s, one file after another |
+| SDK on Stellar testnet | `pnpm test:testnet`, with `pnpm start` running | 18 | M4, 508 s, one file after another |
 | **Total** | | **161** | **all pass** |
 
 Two more suites are started by hand in GitHub Actions ("Run workflow"):
@@ -63,17 +63,19 @@ Sequencer (32 in the practice build):
 - `practice.rs`: every status says the venue is unattested, there is no attestation to show, its registration is signed by its own key for the practice hub, the operator can read orders, and it will not start against the attested hub.
 - `server_gate.rs`: without a TDX quote, `/status` explains Setup required and every market and attestation route answers 503.
 
-SDK on testnet (17), every transaction recorded in `deployments/testnet-runs.jsonl`:
+SDK on testnet (18), every transaction recorded in `deployments/testnet-runs.jsonl`:
 - beacon:
   - live quicknet rounds are submitted and verified on chain by pairing;
   - commit to a future round, then reveal.
 - hub:
   - Intel's sample quote is verified on chain (labelled SAMPLE: not our enclave);
   - the report_data check is reached with the sample measurement allowlisted briefly, then removed;
-  - open, deposit, beacon round, and refund after the timeout.
+  - open, deposit, beacon round, and refund after the timeout. What each player is missing afterwards is exactly the fees Horizon lists for them;
   - four sessions opened at the same moment all succeed;
   - **the attested hub refuses a valid settlement signed by a key without attestation** (`UnknownEnclave`) and a genuine quote of another program (`MeasurementNotAllowed`): both are real failed transactions.
-- practice venue: a whole round against the house, from open to settle, on the practice hub.
+- practice venue:
+  - a fresh venue's key is registered by whoever opens the first round, and only once;
+  - a whole round against the house, from open to settle, on the practice hub.
 - PQ and oracle:
   - **ML-DSA-65 + ed25519 verified in a real transaction**;
   - **`verify_mark` matched Reflector on chain**.
