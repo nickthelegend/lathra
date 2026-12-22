@@ -53,6 +53,8 @@ export class House {
   private readonly quoted = new Set<string>();
   /** one account, one sequence number: transactions go out one at a time */
   private queue: Promise<unknown> = Promise.resolve();
+  /** the first swap to USDC; deposits wait for it */
+  private funded: Promise<void> = Promise.resolve();
 
   private constructor(
     private readonly o: HouseOptions,
@@ -64,7 +66,7 @@ export class House {
     this.seq = new SequencerClient(o.sequencerUrl);
   }
 
-  /** Buys test USDC, registers the sequencer's key if needed, and is ready to play. */
+  /** Registers the sequencer's key if needed, so rounds can open; test USDC is bought while the first one does. */
   static async open(o: HouseOptions): Promise<House> {
     const net = practiceNet(TESTNET);
     const signer = keypairSigner(o.kp, net.passphrase);
@@ -74,11 +76,11 @@ export class House {
     }
     const [hub, beacon] = await Promise.all([SessionHub.connect(net, signer), BeaconContract.connect(net, signer)]);
     const house = new House(o, hub, beacon, status.orderKey!);
-    await house.refill();
     if (!status.registered) {
       const registration = status.registration;
       await house.send("practice hub: register_practice_key (no attestation)", () => hub.registerPracticeKey(registration));
     }
+    house.funded = house.refill().catch((e: Error) => house.log(`could not buy test USDC: ${e.message}`));
     return house;
   }
 
@@ -128,6 +130,7 @@ export class House {
   }
 
   private async deposit(m: MarketState) {
+    await this.funded;
     const have = Number((await balances(this.address)).usdc ?? 0) * 1e7;
     if (have < Number(m.stake)) await this.refill();
     await this.send(`practice hub: house deposit into session ${m.sessionId}`, () => this.hub.deposit(BigInt(m.sessionId!), this.address));

@@ -1,0 +1,93 @@
+/**
+ * Finds the practice sequencer for `pnpm start`.
+ *
+ * CI builds it for macOS (Apple silicon) and Linux (x64) and attaches it to a
+ * GitHub release (.github/workflows/sequencer-binary.yml). prebuilt.json, which
+ * is part of this repo, pins two hashes, and both must match or cargo builds it:
+ *   - `source`: the Rust sources, lock file and manifests it was built from
+ *   - `sha256`: the binary itself
+ */
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { gunzipSync } from "node:zlib";
+
+const ROOT = fileURLToPath(new URL("../..", import.meta.url));
+const REPO = "nickthelegend/lathra";
+const NAME = "lathra-sequencer";
+export const platform = `${process.platform}-${process.arch}`;
+
+export interface Prebuilt {
+  source: string;
+  files: Record<string, { sha256: string }>;
+}
+
+const sha256 = (b: Uint8Array | string) => createHash("sha256").update(b).digest("hex");
+
+/** One hash over everything cargo reads to build the practice sequencer. */
+export function sourceHash(root = ROOT): string {
+  const src = readdirSync(`${root}crates/sequencer/src`, { recursive: true, withFileTypes: true })
+    .filter((f) => f.isFile() && f.name.endsWith(".rs") && !f.name.startsWith("."))
+    .map((f) => `${f.parentPath}/${f.name}`.slice(root.length));
+  const files = ["crates/Cargo.toml", "crates/Cargo.lock", "crates/sequencer/Cargo.toml", ...src].sort();
+  return sha256(files.map((f) => `${sha256(readFileSync(root + f))}  ${f}\n`).join(""));
+}
+
+export const releaseTag = (source: string) => `sequencer-practice-${source.slice(0, 12)}`;
+
+/** The release asset, over plain HTTPS, or through `gh` for people the repo is shared with while it is private. */
+async function download(tag: string, asset: string, dir: string): Promise<Uint8Array | null> {
+  const res = await fetch(`https://github.com/${REPO}/releases/download/${tag}/${asset}`).catch(() => null);
+  if (res?.ok) return new Uint8Array(await res.arrayBuffer());
+  const gh = spawnSync("gh", ["release", "download", tag, "--repo", REPO, "--pattern", asset, "--dir", dir, "--clobber"], { stdio: "ignore" });
+  if (gh.status !== 0) return null;
+  const file = `${dir}/${asset}`;
+  const bytes = readFileSync(file);
+  rmSync(file);
+  return bytes;
+}
+
+async function prebuilt(): Promise<string | null> {
+  const pinned = JSON.parse(readFileSync(`${ROOT}scripts/lib/prebuilt.json`, "utf8")) as Prebuilt;
+  const want = pinned.files[platform]?.sha256;
+  if (!want) return null;
+  if (sourceHash() !== pinned.source) {
+    console.log("The sequencer's source differs from the prebuilt one, so it is compiled here.");
+    return null;
+  }
+  const dir = `${ROOT}target/prebuilt`;
+  const bin = `${dir}/${NAME}-${want.slice(0, 12)}`;
+  if (existsSync(bin) && sha256(readFileSync(bin)) === want) return bin;
+  mkdirSync(dir, { recursive: true });
+  const tag = releaseTag(pinned.source);
+  const gz = await download(tag, `${NAME}-${platform}.gz`, dir);
+  if (!gz) return null;
+  const bytes = gunzipSync(gz);
+  if (sha256(bytes) !== want) {
+    throw new Error(`The downloaded sequencer does not match the sha256 pinned in scripts/lib/prebuilt.json, so it was not run. LATHRA_BUILD=source compiles it instead.`);
+  }
+  writeFileSync(`${bin}.part`, bytes);
+  chmodSync(`${bin}.part`, 0o755);
+  renameSync(`${bin}.part`, bin);
+  console.log(`Sequencer: built by CI from this source (release ${tag}), sha256 checked.`);
+  return bin;
+}
+
+function compile(): string {
+  if (spawnSync("cargo", ["--version"]).status !== 0) {
+    throw new Error("Setup required: Rust builds the sequencer. Install it from https://rustup.rs, or run `docker compose up` instead.");
+  }
+  console.log("Building the sequencer (the first time takes a few minutes)...");
+  const args = ["build", "--locked", "--profile", "practice", "-p", NAME, "--bin", NAME, "--no-default-features", "--features", "practice"];
+  const cwd = `${ROOT}crates`;
+  if (spawnSync("cargo", args, { cwd, stdio: "inherit" }).status !== 0) throw new Error("the sequencer did not build");
+  const meta = spawnSync("cargo", ["metadata", "--format-version", "1", "--no-deps"], { cwd, encoding: "utf8", maxBuffer: 1 << 26 });
+  return `${(JSON.parse(meta.stdout) as { target_directory: string }).target_directory}/practice/${NAME}`;
+}
+
+/** LATHRA_SEQUENCER_BIN, else the checked prebuilt one, else cargo. LATHRA_BUILD=source always compiles. */
+export async function sequencerBinary(): Promise<string> {
+  if (process.env.LATHRA_SEQUENCER_BIN) return process.env.LATHRA_SEQUENCER_BIN;
+  return (process.env.LATHRA_BUILD !== "source" && (await prebuilt())) || compile();
+}

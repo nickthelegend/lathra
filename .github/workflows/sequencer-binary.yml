@@ -1,0 +1,70 @@
+# Builds the practice sequencer that `pnpm start` downloads, and attaches it to a release.
+# Run it by hand after changing crates/, then put the printed hashes in scripts/lib/prebuilt.json.
+# Running it again on the same source must give the same bytes, or it fails.
+name: Sequencer binary
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        os: [macos-14, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.94.0
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: pnpm install --frozen-lockfile
+      - name: Build
+        working-directory: crates
+        # no machine paths in the binary, so anyone can rebuild the same bytes
+        run: |
+          export RUSTFLAGS="--remap-path-prefix=$PWD=/lathra --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo"
+          cargo build --locked --profile practice -p lathra-sequencer --bin lathra-sequencer --no-default-features --features practice
+      - name: Hash it, and compare with the pinned one
+        run: pnpm exec tsx scripts/prebuilt.ts check target/crates/practice/lathra-sequencer
+      - name: Compress
+        run: |
+          mkdir out
+          name=$(node -p '`lathra-sequencer-${process.platform}-${process.arch}`')
+          gzip -9 -n -c target/crates/practice/lathra-sequencer > "out/$name.gz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.os }}
+          path: out/*.gz
+
+  release:
+    needs: build
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Release, unless this source already has one
+        run: |
+          tag=$(pnpm exec tsx scripts/prebuilt.ts tag)
+          gh release view "$tag" >/dev/null 2>&1 && { echo "$tag exists"; exit 0; }
+          gh release create "$tag" out/*.gz --target "$GITHUB_SHA" --prerelease --title "Practice sequencer" \
+            --notes "The UNATTESTED practice sequencer, built by run $GITHUB_RUN_ID from $GITHUB_SHA. \`pnpm start\` downloads it and checks it against scripts/lib/prebuilt.json."

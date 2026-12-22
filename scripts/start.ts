@@ -2,7 +2,8 @@
  * `pnpm start`: everything one person needs to play a full round on Stellar
  * testnet, with no keys and no account.
  *
- *   1. builds and runs the sequencer as the UNATTESTED practice venue
+ *   1. runs the sequencer as the UNATTESTED practice venue: the binary CI built
+ *      from this source, after checking its hash, or one compiled here
  *   2. starts the web app
  *   3. runs the house trader, a labelled bot to trade against
  *
@@ -10,15 +11,16 @@
  * Intel TDX machine (deploy/phala).
  *
  * Environment: LATHRA_WEB_PORT (5180), LATHRA_SEQUENCER_PORT (8790),
- * LATHRA_SEQUENCER_BIN (a prebuilt practice binary, skips cargo),
+ * LATHRA_BUILD=source (compile the sequencer here), LATHRA_SEQUENCER_BIN (your own practice binary),
  * LATHRA_WEB=preview (serve apps/web/dist instead of the dev server).
  */
-import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { createServer } from "node:net";
 import { fileURLToPath } from "node:url";
 import { Keypair } from "@stellar/stellar-sdk";
 import { SequencerClient, TESTNET, friendbot, txUrl } from "../packages/sdk/src/index.js";
 import { House } from "../apps/house/src/house.js";
+import { sequencerBinary } from "./lib/sequencer.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const WEB_PORT = Number(process.env.LATHRA_WEB_PORT ?? 5180);
@@ -75,41 +77,30 @@ async function until(what: string, ok: () => Promise<boolean>, seconds: number) 
   throw new Error(`${what} did not come up within ${seconds} s`);
 }
 
-function sequencerBinary(): string {
-  if (process.env.LATHRA_SEQUENCER_BIN) return process.env.LATHRA_SEQUENCER_BIN;
-  if (spawnSync("cargo", ["--version"]).status !== 0) {
-    throw new Error("Setup required: Rust builds the sequencer. Install it from https://rustup.rs, or run `docker compose up` instead.");
-  }
-  console.log("Building the sequencer (the first time takes about two minutes)...");
-  const args = ["build", "--locked", "--profile", "practice", "-p", "lathra-sequencer", "--bin", "lathra-sequencer", "--no-default-features", "--features", "practice"];
-  const cwd = `${ROOT}crates`;
-  if (spawnSync("cargo", args, { cwd, stdio: "inherit" }).status !== 0) throw new Error("the sequencer did not build");
-  const meta = spawnSync("cargo", ["metadata", "--format-version", "1", "--no-deps"], { cwd, encoding: "utf8", maxBuffer: 1 << 26 });
-  return `${(JSON.parse(meta.stdout) as { target_directory: string }).target_directory}/practice/lathra-sequencer`;
-}
-
 async function main() {
   for (const [port, name] of [[WEB_PORT, "LATHRA_WEB_PORT"], [SEQ_PORT, "LATHRA_SEQUENCER_PORT"]] as const) {
     if (!(await portFree(port))) throw new Error(`port ${port} is in use; set ${name} to another one`);
   }
-  const bin = sequencerBinary();
   const house = Keypair.random();
-  run("sequencer", bin, ["--unattested-dev"], ROOT, {
-    PORT: String(SEQ_PORT),
-    LATHRA_HOUSE: house.publicKey(),
-    ...(inDocker ? { LATHRA_BIND: "0.0.0.0" } : {}),
-  });
   const seq = new SequencerClient(SEQ_URL);
-  await until("the sequencer", async () => (await seq.status()).ready, 40);
+  const venue = async () => {
+    run("sequencer", await sequencerBinary(), ["--unattested-dev"], ROOT, {
+      PORT: String(SEQ_PORT),
+      LATHRA_HOUSE: house.publicKey(),
+      ...(inDocker ? { LATHRA_BIND: "0.0.0.0" } : {}),
+    });
+    await until("the sequencer", async () => (await seq.status()).ready, 40);
+  };
+  const web = async () => {
+    const vite = `${ROOT}apps/web/node_modules/vite/bin/vite.js`;
+    const mode = inDocker ? ["preview", "--host", "0.0.0.0"] : ["dev"];
+    run("web app", process.execPath, [vite, ...mode, "--port", String(WEB_PORT), "--strictPort"], `${ROOT}apps/web`, { VITE_SEQUENCER_URL: SEQ_URL });
+    await until("the web app", async () => (await fetch(`http://localhost:${WEB_PORT}`)).ok, 40);
+  };
+  console.log("Starting the sequencer and the web app, and funding the house trader on testnet...");
+  await Promise.all([venue(), web(), friendbot(TESTNET, house.publicKey())]);
   if (stopping.signal.aborted) return;
 
-  const vite = `${ROOT}apps/web/node_modules/vite/bin/vite.js`;
-  const mode = inDocker ? ["preview", "--host", "0.0.0.0"] : ["dev"];
-  run("web app", process.execPath, [vite, ...mode, "--port", String(WEB_PORT), "--strictPort"], `${ROOT}apps/web`, { VITE_SEQUENCER_URL: SEQ_URL });
-  await until("the web app", async () => (await fetch(`http://localhost:${WEB_PORT}`)).ok, 40);
-
-  console.log("Funding the house trader on testnet...");
-  await friendbot(TESTNET, house.publicKey());
   const player = await House.open({
     kp: house,
     sequencerUrl: SEQ_URL,
