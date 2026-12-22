@@ -67,3 +67,17 @@
 {"at":"2026-12-22T10:47:03.769Z","contract":"attested hub","tx":"95f6ae676443b9c1999f0a6bf4c59c4f581a05080844b7c670ef45e473a3791d","ledger":6382553,"days":0.05,"xlm":13.4112961}
 {"at":"2026-12-22T10:48:38.453Z","contract":"practice hub","tx":"893c2e4f4c6f1170a00eee19acf85b2ab1a39ede9d25b8a28564ab87c090dcb5","ledger":6382572,"days":32.55,"xlm":18.0412012}
 {"at":"2026-12-22T10:48:38.705Z","contract":"attested hub","tx":"f36a7f91e6a853b564f2fa1dd001e33b69e6757e46202409491d82fa3ed0e15f","ledger":6382572,"days":32.56,"xlm":18.0458193}
+{"at":"2026-12-22T18:44:54.289Z","contract":"practice hub","tx":"2c23cd90cde67c0e3a83045c15fc5f0023857fadace7b6df026da84788e53a21","ledger":6388287,"entries":40,"until":"2027-06-20","xlm":33.8821769999995}
+{"at":"2026-12-22T18:44:58.254Z","contract":"practice hub","tx":"a95ae47fd2002cfaea61bb90f6193fa93a390d6dc6c8a315141331b675ec66ee","ledger":6388288,"entries":40,"until":"2027-06-20","xlm":37.624227500000416}
+{"at":"2026-12-22T18:45:03.557Z","contract":"practice hub","tx":"6a0e9783e95e0408fd2db62a1a435566b8b5885f151998caaf2d2b819cfbfe0d","ledger":6388289,"entries":22,"until":"2027-06-20","xlm":187.55889469999966}
+{"at":"2026-12-22T18:45:08.750Z","contract":"attested hub","tx":"236960827c3dd92ffb6a21ddc17cb49a15c5f914c8def19221c0a6777aa8cb93","ledger":6388290,"entries":40,"until":"2027-06-20","xlm":28.712529899999936}
+{"at":"2026-12-22T18:45:13.874Z","contract":"attested hub","tx":"407a98eef50c09d0642fd19f478183e2a15e453ac15d0c154590ddb44d50d80c","ledger":6388291,"entries":10,"until":"2027-06-20","xlm":180.17595400000027}
+{"at":"2026-12-22T18:45:19.043Z","contract":"beacon","tx":"8fe900bc951b3cf6284f796c002fedf3ad3a0532db33cef1e26cf73088b4c9c0","ledger":6388292,"entries":40,"until":"2027-06-20","xlm":10.059735799999544}
+{"at":"2026-12-22T18:45:24.241Z","contract":"beacon","tx":"b44f3858c3715176134249915d4a3f265ddb9c5ec642c5fc629d964fb9b376cd","ledger":6388293,"entries":38,"until":"2027-06-20","xlm":82.18795120000141}
+{"at":"2026-12-22T18:45:29.347Z","contract":"practice hub v3 build, retired","tx":"7e3ac5c1f5b21c14465149914234356b1f6d90eeb00d5f2ee8ce7f16f3490020","ledger":6388294,"entries":7,"until":"2027-06-20","xlm":229.8400744999999}
+{"at":"2026-12-22T18:45:34.439Z","contract":"hub v3 build, retired","tx":"4ca2c25c7f35cf7d7f5b29f3a7bc780bd45aaf60de1394803e507e3c1fc7b3f4","ledger":6388295,"entries":9,"until":"2027-06-20","xlm":239.4468242999992}
+{"at":"2026-12-22T18:45:38.354Z","contract":"hub v2, retired","tx":"a72c03b71e14866b098465bbf7501df3c5df5323c1f1ae856e5c915d37b23920","ledger":6388296,"entries":37,"until":"2027-06-20","xlm":263.71754320000036}
+{"at":"2026-12-22T18:45:43.550Z","contract":"beacon v1, retired","tx":"094da6e8ed6d3ce3d394c7ba57bd2d50cc5a970e1d7b37dde4882b502694ee0a","ledger":6388297,"entries":40,"until":"2027-06-20","xlm":11.369408599999588}
+{"at":"2026-12-22T18:45:48.770Z","contract":"beacon v1, retired","tx":"92c921a140a786362e40467b726af48379f24097e6c09d99436e49c4aad65030","ledger":6388298,"entries":36,"until":"2027-06-20","xlm":79.57689870000104}
+{"at":"2026-12-22T18:45:53.861Z","contract":"hub v2 build, retired","tx":"9db0d5705e4148edec48bac5dd50f282d7c4ba6511da8b09f011b2cd5926befb","ledger":6388299,"entries":2,"until":"2027-06-20","xlm":236.67819079999936}
+{"at":"2026-12-22T18:45:59.038Z","contract":"hub v1, retired","tx":"8856cf477208737625c5fc33cdbe00dc02ccafcc57f09ec251f0c51cfcd75c7a","ledger":6388300,"entries":9,"until":"2027-06-20","xlm":210.7199142999998}
