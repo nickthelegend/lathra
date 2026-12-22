@@ -80,6 +80,18 @@
                       "val": {
                         "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFCT4"
                       }
+                    },
+                    {
+                      "key": {
+                        "vec": [
+                          {
+                            "symbol": "SessionCount"
+                          }
+                        ]
+                      },
+                      "val": {
+                        "u64": "0"
+                      }
                     }
                   ]
                 }

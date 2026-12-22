@@ -37,7 +37,8 @@
 //!
 //! Session ids are derived from the creator and a caller-chosen salt, never
 //! from a counter: a counter made two sessions opened in the same ledger fight
-//! for one storage key, and the second one trapped on its own footprint.
+//! for one storage key, and the second one trapped on its own footprint. For the
+//! same reason nothing that every `open_session` writes changes its size.
 //!
 //! What does NOT run here: CRL revocation, TCB level matching (TCB Info) and
 //! QE TCB levels. `crates/verifier` checks those off chain with Intel's
@@ -720,25 +721,40 @@ fn active_enclave(env: &Env, key: &BytesN<32>) -> Result<Enclave, Error> {
     Ok(e)
 }
 
-/// Prepends `v` to the list under `key` and drops the oldest past RECENT_CAP.
-fn push_recent<T>(env: &Env, key: &Key, v: T)
+/// Prepends `v` to the list under `key` and drops the oldest. The stored list
+/// always holds RECENT_CAP entries (`blank` until filled), so its size never
+/// changes: a transaction pays for the bytes its simulation saw, and a list that
+/// grew under another transaction in the same ledger would exceed that limit.
+fn push_recent<T>(env: &Env, key: &Key, v: T, blank: T)
 where
-    T: soroban_sdk::IntoVal<Env, soroban_sdk::Val> + soroban_sdk::TryFromVal<Env, soroban_sdk::Val>,
+    T: Clone + soroban_sdk::IntoVal<Env, soroban_sdk::Val> + soroban_sdk::TryFromVal<Env, soroban_sdk::Val>,
 {
-    let mut list: Vec<T> = recent(env, key);
+    let mut list: Vec<T> = env.storage().persistent().get(key).unwrap_or_else(|| {
+        let mut empty = Vec::new(env);
+        for _ in 0..RECENT_CAP {
+            empty.push_back(blank.clone());
+        }
+        empty
+    });
+    list.pop_back();
     list.push_front(v);
-    if list.len() > RECENT_CAP {
-        list.pop_back();
-    }
     env.storage().persistent().set(key, &list);
     bump(env, key);
 }
 
-fn recent<T>(env: &Env, key: &Key) -> Vec<T>
+fn recent<T>(env: &Env, key: &Key, blank: T) -> Vec<T>
 where
-    T: soroban_sdk::IntoVal<Env, soroban_sdk::Val> + soroban_sdk::TryFromVal<Env, soroban_sdk::Val>,
+    T: PartialEq + soroban_sdk::IntoVal<Env, soroban_sdk::Val> + soroban_sdk::TryFromVal<Env, soroban_sdk::Val>,
 {
-    env.storage().persistent().get(key).unwrap_or(Vec::new(env))
+    let mut list: Vec<T> = env.storage().persistent().get(key).unwrap_or(Vec::new(env));
+    while list.last().is_some_and(|v| v == blank) {
+        list.pop_back();
+    }
+    list
+}
+
+fn no_hash(env: &Env) -> BytesN<32> {
+    BytesN::from_array(env, &[0; 32])
 }
 
 fn count<T>(env: &Env, key: &Key, next: impl Fn(T) -> T, zero: T)
@@ -753,7 +769,7 @@ where
 fn save_enclave(env: &Env, e: &Enclave, pq_key: &BytesN<1952>, is_new: bool) {
     if is_new {
         count(env, &Key::EnclaveCount, |n: u32| n + 1, 0);
-        push_recent(env, &Key::RecentEnclaves, e.session_key.clone());
+        push_recent(env, &Key::RecentEnclaves, e.session_key.clone(), no_hash(env));
     }
     let key = Key::Enclave(e.session_key.clone());
     env.storage().persistent().set(&key, e);
@@ -791,7 +807,7 @@ fn record_attestation(env: &Env, a: &Attestation) {
     let key = Key::Attestation(a.quote_hash.clone());
     if !env.storage().persistent().has(&key) {
         count(env, &Key::AttestationCount, |n: u32| n + 1, 0);
-        push_recent(env, &Key::RecentAttestations, a.quote_hash.clone());
+        push_recent(env, &Key::RecentAttestations, a.quote_hash.clone(), no_hash(env));
     }
     env.storage().persistent().set(&key, a);
     bump(env, &key);
@@ -815,6 +831,7 @@ impl SessionHub {
     pub fn __constructor(env: Env, admin: Address, beacon: Address) {
         env.storage().instance().set(&Key::Admin, &admin);
         env.storage().instance().set(&Key::Beacon, &beacon);
+        env.storage().instance().set(&Key::SessionCount, &0u64);
         bump_instance(&env);
     }
 
@@ -878,7 +895,7 @@ impl SessionHub {
             return Err(Error::SessionExists);
         }
         count(&env, &Key::SessionCount, |n: u64| n + 1, 0);
-        push_recent(&env, &Key::RecentSessions, id);
+        push_recent(&env, &Key::RecentSessions, id, 0u64);
         let now = env.ledger().timestamp();
         let mut deposited = Vec::new(&env);
         for _ in 0..n {
@@ -1113,7 +1130,7 @@ impl SessionHub {
 
     /// The newest session ids, newest first (up to RECENT_CAP).
     pub fn recent_sessions(env: Env) -> Vec<u64> {
-        recent(&env, &Key::RecentSessions)
+        recent(&env, &Key::RecentSessions, 0u64)
     }
 
     pub fn session_count(env: Env) -> u64 {
@@ -1130,7 +1147,7 @@ impl SessionHub {
 
     /// The newest registered signing keys, newest first (up to RECENT_CAP).
     pub fn recent_enclaves(env: Env) -> Vec<BytesN<32>> {
-        recent(&env, &Key::RecentEnclaves)
+        recent(&env, &Key::RecentEnclaves, no_hash(&env))
     }
 
     pub fn get_attestation(env: Env, quote_hash: BytesN<32>) -> Option<Attestation> {
@@ -1143,7 +1160,7 @@ impl SessionHub {
 
     /// The newest verified quotes, newest first (up to RECENT_CAP).
     pub fn recent_attestations(env: Env) -> Vec<BytesN<32>> {
-        recent(&env, &Key::RecentAttestations)
+        recent(&env, &Key::RecentAttestations, no_hash(&env))
     }
 
     /// The digest an enclave must sign to settle (helper for SDKs and tests).

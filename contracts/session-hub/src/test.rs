@@ -1070,6 +1070,27 @@ fn recent_sessions_lists_the_newest_first_and_stays_bounded() {
     assert_eq!(s.t.hub.get_session(&ids[0]).id, ids[0]);
 }
 
+/// Sessions opened in one ledger all write this entry. Each was simulated before
+/// the others landed, so it may only write as many bytes as it saw then.
+#[test]
+fn opening_a_session_never_changes_the_size_of_shared_storage() {
+    let s = open();
+    let alice = Address::generate(&s.t.env);
+    let size = || {
+        s.t.env.as_contract(&s.t.hub_id, || {
+            let list: Vec<u64> = s.t.env.storage().persistent().get(&Key::RecentSessions).unwrap();
+            let count: u64 = s.t.env.storage().instance().get(&Key::SessionCount).unwrap();
+            (list.to_xdr(&s.t.env).len(), count.to_xdr(&s.t.env).len())
+        })
+    };
+    let first = size();
+    for n in 0..3 {
+        open_as(&s, &alice, &salt(&s.t.env, n)).unwrap().unwrap();
+        assert_eq!(size(), first);
+    }
+    assert_eq!(s.t.hub.recent_sessions().len(), 4, "blanks are not sessions");
+}
+
 // ---------------------------------------------------------------- the attested build has no practice door
 
 #[test]
