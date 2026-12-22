@@ -147,10 +147,11 @@ export function useOpenCost(status: SequencerStatus | null, bal: Balances | null
     const id = setInterval(() => document.visibilityState === "visible" && reload(), 60_000);
     return () => clearInterval(id);
   }, [reload]);
-  // what the wallet can pay: friendbot's money until it has an account, less the swap to come and what Stellar holds back
-  const purse = Math.floor((bal ? Number(bal.xlm) : FAUCET_XLM) - (Number(bal?.usdc ?? 0) * 1e7 < Number(STAKE) ? Number(SWAP_XLM) : 0) - 2);
-  // a tenth more, for the deposit and for rent that rises meanwhile
-  const cost = q.data == null ? null : { xlm: q.data, purse, over: q.data * 1.1 > purse };
+  // what the wallet has: friendbot's money until it has an account, less the swap to come and what Stellar holds back
+  const free = (bal ? Number(bal.xlm) : FAUCET_XLM) - (Number(bal?.usdc ?? 0) * 1e7 < Number(STAKE) ? Number(SWAP_XLM) : 0) - 2;
+  // a tenth stays for the deposit, and for rent that rises meanwhile
+  const purse = Math.max(0, Math.floor(free * 0.9));
+  const cost = q.data == null ? null : { xlm: q.data, purse, over: q.data > purse };
   return { cost, checking: q.loading, failed: !!q.error, check: reload };
 }
 
