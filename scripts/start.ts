@@ -12,22 +12,19 @@
  * Ctrl-C stops all of it. The attested sequencer is not this: it needs an
  * Intel TDX machine (deploy/phala).
  *
- * Environment: LATHRA_WEB_PORT (5180), LATHRA_SEQUENCER_PORT (8790),
+ * Environment: LATHRA_WEB_PORT (5180), LATHRA_SEQUENCER_PORT (8790): each, or the next one no other app has,
  * LATHRA_BUILD=source (compile the sequencer here), LATHRA_SEQUENCER_BIN (your own practice binary),
  * LATHRA_WEB=preview (serve apps/web/dist instead of the dev server).
  */
 import { spawn, type ChildProcess } from "node:child_process";
-import { createServer } from "node:net";
 import { fileURLToPath } from "node:url";
 import { Keypair } from "@stellar/stellar-sdk";
 import { SequencerClient, TESTNET, txUrl } from "../packages/sdk/src/index.js";
 import { House } from "../apps/house/src/house.js";
+import { freePort } from "./lib/port.js";
 import { sequencerBinary } from "./lib/sequencer.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
-const WEB_PORT = Number(process.env.LATHRA_WEB_PORT ?? 5180);
-const SEQ_PORT = Number(process.env.LATHRA_SEQUENCER_PORT ?? 8790);
-const SEQ_URL = `http://localhost:${SEQ_PORT}`;
 const inDocker = process.env.LATHRA_WEB === "preview";
 
 const children: ChildProcess[] = [];
@@ -65,13 +62,14 @@ function run(name: string, cmd: string, args: string[], cwd: string, env: NodeJS
   return c;
 }
 
-const portFree = (port: number) =>
-  new Promise<boolean>((ok) => {
-    const s = createServer()
-      .once("error", () => ok(false))
-      .once("listening", () => s.close(() => ok(true)))
-      .listen(port);
-  });
+/** The port for `what`: the one asked for, or the next free one. A container publishes only the ports it was given. */
+async function portFor(what: string, name: string, usual: number): Promise<number> {
+  const asked = Number(process.env[name] ?? usual);
+  const port = await freePort(asked, inDocker ? 0 : 20);
+  if (port === undefined) throw new Error(`${inDocker ? `Port ${asked} is` : `Ports ${asked} to ${asked + 20} are all`} taken. Set ${name} to a free one.`);
+  if (port !== asked) console.log(`Port ${asked} is taken by another app, so ${what} uses ${port}.`);
+  return port;
+}
 
 /** What each program printed last, for when it does not come up. */
 const said = new Map<string, string[]>();
@@ -85,18 +83,18 @@ async function until(what: string, name: string, ok: () => Promise<boolean>, sec
 }
 
 async function main() {
-  for (const [port, name] of [[WEB_PORT, "LATHRA_WEB_PORT"], [SEQ_PORT, "LATHRA_SEQUENCER_PORT"]] as const) {
-    if (!(await portFree(port))) throw new Error(`port ${port} is in use; set ${name} to another one`);
-  }
+  const webPort = await portFor("the web app", "LATHRA_WEB_PORT", 5180);
+  const sequencerPort = await portFor("the sequencer", "LATHRA_SEQUENCER_PORT", 8790);
+  const sequencerUrl = `http://localhost:${sequencerPort}`;
   const house = Keypair.random();
-  const seq = new SequencerClient(SEQ_URL);
+  const seq = new SequencerClient(sequencerUrl);
   const venue = async () => {
     const bin = await sequencerBinary();
     // it reads its contract as it starts, and Stellar's public RPC turns readers away when it is busy
     let tries = 0;
     const launch = () =>
       run("sequencer", bin, ["--unattested-dev"], ROOT, {
-        PORT: String(SEQ_PORT),
+        PORT: String(sequencerPort),
         LATHRA_HOUSE: house.publicKey(),
         ...(inDocker ? { LATHRA_BIND: "0.0.0.0" } : {}),
       }, (said) => {
@@ -112,8 +110,8 @@ async function main() {
     const vite = `${ROOT}apps/web/node_modules/vite/bin/vite.js`;
     // by number: "localhost" is ::1 to Vite and 127.0.0.1 to Node's fetch on some Linux machines, and a browser tries both
     const mode = inDocker ? ["preview", "--host", "0.0.0.0"] : ["dev", "--host", "127.0.0.1"];
-    run("web app", process.execPath, [vite, ...mode, "--port", String(WEB_PORT), "--strictPort"], `${ROOT}apps/web`, { VITE_SEQUENCER_URL: SEQ_URL });
-    await until("The web app", "web app", async () => (await fetch(`http://127.0.0.1:${WEB_PORT}`)).ok, 40);
+    run("web app", process.execPath, [vite, ...mode, "--port", String(webPort), "--strictPort"], `${ROOT}apps/web`, { VITE_SEQUENCER_URL: sequencerUrl });
+    await until("The web app", "web app", async () => (await fetch(`http://127.0.0.1:${webPort}`)).ok, 40);
   };
   console.log("Starting the sequencer and the web app...");
   await Promise.all([venue(), web()]);
@@ -121,14 +119,14 @@ async function main() {
 
   const player = await House.open({
     kp: house,
-    sequencerUrl: SEQ_URL,
+    sequencerUrl,
     signal: stopping.signal,
     log: (l) => console.log(`  ${l}`),
     onTx: (label, tx) => console.log(`  ${label}\n    ${txUrl(TESTNET, tx)}`),
   });
   if (stopping.signal.aborted) return;
   console.log(`
-  Lathra is running:  http://localhost:${WEB_PORT}/trade
+  Lathra is running:  http://localhost:${webPort}/trade
 
   UNATTESTED PRACTICE VENUE. Real matching, real testnet USDC, real settlement,
   but this computer runs the sequencer, so whoever runs it can read the orders.
