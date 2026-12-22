@@ -4,6 +4,7 @@ import { fetchRound, parseTdxQuote, verifyRound, type Attestation, type TdxQuote
 import { Cells, Empty, ErrorState, Ext, Fresh, Loading, StateCard, Tray } from "../components/Ui";
 import { NET, RETIRED, RUNS, contractUrl, deployment, isQuoteHash, readBeacon, readHub, readRetiredHub, txUrl } from "../lib/net";
 import { useAsync } from "../lib/useAsync";
+import { ATTESTED, PRACTICE, isSessionId, recentSessions, sessionName } from "../lib/sessions";
 import { ago, bytesOf, short, utc, xlm, tokenName } from "../lib/format";
 import { AttestationView } from "./AttestationView";
 import { Obj } from "../components/Art";
@@ -24,9 +25,9 @@ function Search() {
   function go(e: FormEvent) {
     e.preventDefault();
     const s = v.trim().replace(/^#/, "").replace(/^0x/i, "");
-    if (/^\d{1,9}$/.test(s)) return nav(`/explorer/session/${s}`);
+    if (isSessionId(s)) return nav(`/explorer/session/${s}`);
     if (isQuoteHash(s)) return nav(`/explorer/attestation/${s.toLowerCase()}`);
-    setMsg("Enter a session number (like 3) or a 64-character quote hash.");
+    setMsg("Enter a session number or a 64-character quote hash.");
   }
   return (
     <form onSubmit={go} role="search">
@@ -43,7 +44,7 @@ function Search() {
 function useSummary() {
   return useAsync(async () => {
     const [hub, beacon] = await Promise.all([readHub(), readBeacon()]);
-    const [sessions, latest, atts, encl] = await Promise.all([hub.sessionCount(), beacon.latest(), hub.listAttestations(), hub.listEnclaves()]);
+    const [sessions, latest, atts, encl] = await Promise.all([Promise.all([ATTESTED, PRACTICE].map(async (h) => (await h.connect()).sessionCount())).then((n) => n[0] + n[1]), beacon.latest(), hub.listAttestations(), hub.listEnclaves()]);
     return { sessions: Number(sessions), latest: latest.toString(), atts: atts.length, encl: encl.length };
   });
 }
@@ -69,7 +70,7 @@ function Summary({ q }: { q: ReturnType<typeof useSummary> }) {
   return (
     <div className="summary">
       <Reveal className="sum-card">
-        <div className="sum-head"><Obj name="head-explorer" size={32} alt="" /><h3>SessionHub v2</h3><Fresh at={q.at} loading={q.loading} /></div>
+        <div className="sum-head"><Obj name="head-explorer" size={32} alt="" /><h3>SessionHub v3</h3><Fresh at={q.at} loading={q.loading} /></div>
         {q.error ? <ErrorState error={q.error} retry={q.reload} /> : (
           <div className="sum-counts">
             {([["Sessions", d?.sessions], ["Attestations", d?.atts], ["Enclaves", d?.encl]] as const).map(([k, n]) => (
@@ -83,7 +84,7 @@ function Summary({ q }: { q: ReturnType<typeof useSummary> }) {
         )}
         <dl className="sum-kv">
           <div><dt>Contract</dt><dd><Ext href={contractUrl(NET, NET.sessionHub)}><span className="mono">{short(NET.sessionHub, 6, 6)}</span></Ext></dd></div>
-          <div><dt>Deployed</dt><dd className="mono">{deployment.deployedAt.slice(0, 16).replace("T", " ")} UTC</dd></div>
+          <div><dt>Deployed</dt><dd className="mono">{deployment.sessionHub.deployedAt.slice(0, 16).replace("T", " ")} UTC</dd></div>
           <div><dt>Enclave state</dt><dd>{d && d.encl === 0 ? <span className="chip warn">setup required</span> : d ? <span className="chip ok">{d.encl} active</span> : "…"}</dd></div>
         </dl>
       </Reveal>
@@ -134,7 +135,7 @@ function Attestations() {
   return (
     <>
       {q.loading ? <Loading /> : q.error ? <ErrorState error={q.error} retry={q.reload} /> : !q.data?.length ? (
-        <StateCard kind="empty" art="att-none" tag="None on v2" title="No attestation recorded on SessionHub v2 yet" action={<BtnLink className="btn small primary" to="/explorer/verify">Verify a quote</BtnLink>}>
+        <StateCard kind="empty" art="att-none" tag="None on v2" title="No attestation recorded on SessionHub v3 yet" action={<BtnLink className="btn small primary" to="/explorer/verify">Verify a quote</BtnLink>}>
           <p>
             A record is written when a quote passes <code>verify_quote</code> or <code>register_enclave</code> in a transaction.
             Checking a quote on this site is a simulation, so it records nothing. The repo's one recorded check ran against the
@@ -224,10 +225,10 @@ function Enclaves() {
 
 function Sessions() {
   const nav = useNavigate();
-  const q = useAsync(async () => (await readHub()).listSessions(20));
+  const q = useAsync(() => recentSessions(20));
   if (q.loading) return <Loading rows={4} />;
   if (q.error) return <ErrorState error={q.error} retry={q.reload} />;
-  if (!q.data?.length) return <Empty title="No sessions on SessionHub v2 yet" art="session-missing">A session appears here as soon as <code>open_session</code> lands.</Empty>;
+  if (!q.data?.length) return <Empty title="No sessions on SessionHub v3 yet" art="session-missing">A session appears here as soon as <code>open_session</code> lands.</Empty>;
   return (
     <div className="table-scroll">
       <table className="t">
@@ -235,11 +236,11 @@ function Sessions() {
           <tr><th>Session</th><th>Players</th><th className="num">Stake each</th><th>Oracle</th><th>Deposits</th><th>drand round</th><th>Status</th></tr>
         </thead>
         <tbody>
-          {q.data.map((s, ri) => {
+          {q.data.map(({ session: s, hub }, ri) => {
             const status = s.status === "settled" ? ["ok", "settled"] : s.status === "refunded" ? ["plain", "refunded"] : s.timeoutAt * 1000 < Date.now() ? ["warn", "timed out"] : ["hot", "open"];
             return (
-              <RowIn as="tr" i={ri} key={String(s.id)} className="link" onClick={() => nav(`/explorer/session/${s.id}`)}>
-                <td><span className="op"><Bolt /><span className="two"><Link className="id" to={`/explorer/session/${s.id}`}>#{String(s.id)}</Link><small>{utc(s.openedAt).slice(0, 16)}</small></span></span></td>
+              <RowIn as="tr" i={ri} key={hub.contract + s.id} className="link" onClick={() => nav(`/explorer/session/${s.id}`)}>
+                <td><span className="op"><Bolt /><span className="two"><Link className="id" to={`/explorer/session/${s.id}`}>{sessionName(s.id)}</Link>{hub.kind === "practice" && <span className="chip warn">Not attested</span>}<small>{utc(s.openedAt).slice(0, 16)}</small></span></span></td>
                 <td><span className="two"><span className="mono">{s.players.length} {s.oracle ? "traders" : "players"}</span><small className="mono">{s.players.map((p) => short(p, 4, 4)).join(" · ")}</small></span></td>
                 <td className="num mono">{xlm(s.stake)} {tokenName(s.token, NET)}</td>
                 <td className="mono">{s.oracle ? `${s.oracle.asset}/USD` : "—"}</td>

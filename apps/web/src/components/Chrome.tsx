@@ -95,7 +95,7 @@ export function Footer() {
           </div>
         </div>
         <div className="footer-bar">
-          <span><i aria-hidden="true" />SessionHub v2 · deployed {deployment.deployedAt.slice(0, 10)}</span>
+          <span><i aria-hidden="true" />SessionHub v3 · deployed {deployment.sessionHub.deployedAt.slice(0, 10)}</span>
           <span>MIT · © 2026 Nivesh Gajengi · Art generated with ChatGPT</span>
         </div>
       </div>

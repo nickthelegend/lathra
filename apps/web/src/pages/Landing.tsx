@@ -84,7 +84,7 @@ function Hero({ live }: { live: ReturnType<typeof useLive> }) {
         <div className="stage-stats">
           <StatTicker
             stats={[
-              { label: "Sessions on SessionHub v2", value: live.data?.sessions, loading: live.loading, error: !!live.error, live: true, note: <Link to="/explorer">open the explorer ↗</Link> },
+              { label: "Sessions on SessionHub v3", value: live.data?.sessions, loading: live.loading, error: !!live.error, live: true, note: <Link to="/explorer">open the explorer ↗</Link> },
               { label: "Latest drand round on chain", value: live.data ? Number(live.data.latest) : undefined, loading: live.loading, error: !!live.error, live: true, note: <Link to="/explorer">read from the beacon contract</Link> },
               { label: "TX budget to verify a TDX quote", value: "5.1", unit: "%", note: QUOTE_TX?.tx && <a href={tx(QUOTE_TX.tx)} target="_blank" rel="noreferrer" className="mono">20,412,952 / 400M instr ↗</a> },
               { label: "Testnet txs recorded", value: RUNS.length, note: <Link to="/explorer" className="mono">testnet-runs.jsonl</Link> },

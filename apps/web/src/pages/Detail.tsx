@@ -2,6 +2,7 @@ import { Link, useParams } from "react-router-dom";
 import { Empty, ErrorState, Ext, Fresh, Loading, StateCard, Tray } from "../components/Ui";
 import { NET, RETIRED, RUNS, accountUrl, contractUrl, deployment, isQuoteHash, quoteTx, readHub, readRetiredHub, txUrl } from "../lib/net";
 import { useAsync } from "../lib/useAsync";
+import { ATTESTED, findSession, isSessionId, sessionName } from "../lib/sessions";
 import { short, utc, xlm, tokenName, usd14 } from "../lib/format";
 import { AttestationView } from "./AttestationView";
 import { Reveal as RowIn, BtnLink } from "../motion/kit";
@@ -17,7 +18,7 @@ function Crumbs({ here }: { here: string }) {
 
 /**
  * /explorer/attestation/:hash. The hash is validated before any read (a short param used to reach the contract
- * and come back as "expected 32 bytes, but got 1"). SessionHub v2 is read first; when it has no record, the
+ * and come back as "expected 32 bytes, but got 1"). SessionHub v3 is read first; when it has no record, the
  * retired hubs from deployments/testnet.json are read live and a hit is labelled as such.
  */
 export function AttestationDetail() {
@@ -49,7 +50,7 @@ export function AttestationDetail() {
           <h1>Attestation</h1>
           <p className="hash">{hash || "no hash"}</p>
           <div className="head-meta">
-            {d?.att && !d.retired && <span className="chip ok">recorded on SessionHub v2</span>}
+            {d?.att && !d.retired && <span className="chip ok">recorded on SessionHub v3</span>}
             {d?.retired && <span className="chip warn">recorded on retired hub {d.retired.version}</span>}
             {d?.allowed && (d.allowed.allowed ? <span className="chip ok">allowlisted: {d.allowed.label}</span> : <span className="chip plain">measurement not allowlisted</span>)}
             {tx?.label.includes("SAMPLE") && <span className="chip line">Intel sample quote</span>}
@@ -67,7 +68,7 @@ export function AttestationDetail() {
         <Tray
           title="Report"
           art="head-attestation"
-          foot={tx?.tx ? <Ext href={txUrl(NET, tx.tx)}>Verified in tx {short(tx.tx, 8, 6)}</Ext> : <Ext href={contractUrl(NET, d?.retired?.contract ?? NET.sessionHub)}>{d?.retired ? `SessionHub ${d.retired.version}` : "SessionHub v2"} on stellar.expert</Ext>}
+          foot={tx?.tx ? <Ext href={txUrl(NET, tx.tx)}>Verified in tx {short(tx.tx, 8, 6)}</Ext> : <Ext href={contractUrl(NET, d?.retired?.contract ?? NET.sessionHub)}>{d?.retired ? `SessionHub ${d.retired.version}` : "SessionHub v3"} on stellar.expert</Ext>}
           footEnd={<Fresh at={q.at} loading={q.loading} />}
         >
           {q.loading ? <Loading rows={5} /> : q.error ? <ErrorState error={q.error} retry={q.reload} /> : d?.att ? (
@@ -79,7 +80,7 @@ export function AttestationDetail() {
                     <h4>On a retired SessionHub, not the live one</h4>
                     <p>
                       Read live from {d.retired.version} (<a href={contractUrl(NET, d.retired.contract)} target="_blank" rel="noreferrer" className="mono">{short(d.retired.contract, 6, 4)}</a>,
-                      deployed {d.retired.deployedAt.slice(0, 16).replace("T", " ")} UTC). SessionHub v2 has no record of this quote, so it
+                      deployed {d.retired.deployedAt.slice(0, 16).replace("T", " ")} UTC). SessionHub v3 has no record of this quote, so it
                       counts for nothing there.
                     </p>
                   </div>
@@ -91,7 +92,7 @@ export function AttestationDetail() {
           ) : (
             <StateCard kind="empty" art="att-none" tag="Not recorded" title="No attestation recorded for this hash" action={<BtnLink className="btn small primary" to="/explorer/verify">Verify a quote</BtnLink>}>
               <p>
-                Neither SessionHub v2 nor the retired hubs hold this quote. A record is written only when a quote passes{" "}
+                Neither SessionHub v3 nor the retired hubs hold this quote. A record is written only when a quote passes{" "}
                 <code>verify_quote</code> or <code>register_enclave</code> in a transaction; checking one on this site is a simulation and records nothing.
               </p>
             </StateCard>
@@ -104,28 +105,27 @@ export function AttestationDetail() {
 
 export function SessionDetail() {
   const { id = "" } = useParams();
-  const valid = /^\d{1,9}$/.test(id);
-  const q = useAsync(async () => {
-    if (!valid) return { s: null, count: 0 };
-    const hub = await readHub();
-    const count = await hub.sessionCount();
-    if (Number(id) < 1 || Number(id) > count) return { s: null, count };
-    return { s: await hub.getSession(BigInt(id)), count };
-  }, [id]);
-  const re = new RegExp(`#${id}(?![0-9])|session #${id}(?![0-9])`);
-  // session ids restart per SessionHub deployment: only runs against the current hub
-  const txs = valid ? RUNS.filter((r) => r.at >= deployment.deployedAt && re.test(r.label)).slice().reverse() : [];
-  const s = q.data?.s;
+  const valid = isSessionId(id);
+  const name = valid ? sessionName(id) : "#?";
+  const q = useAsync(() => findSession(id), [id]);
+  const s = q.data?.session;
+  const hub = q.data?.hub;
+  // numbered ids restart per deployment, so only runs against the hub that holds this session count
+  const until = hub?.kind === "retired" ? ATTESTED.deployedAt : "9";
+  const re = new RegExp(`(#|session )${id}(?![0-9])`);
+  const txs = hub ? RUNS.filter((r) => r.at >= hub.deployedAt && r.at < until && re.test(r.label)).slice().reverse() : [];
   const status = s ? (s.status === "settled" ? ["ok", "settled"] : s.status === "refunded" ? ["plain", "refunded"] : s.timeoutAt * 1000 < Date.now() ? ["warn", "timed out"] : ["hot", "open"]) : null;
   return (
     <main className="wrap app-page">
       <div className="page-head">
         <div>
-          <Crumbs here={`Session ${valid ? `#${id}` : ""}`} />
-          <h1>Session #{valid ? id : "?"}</h1>
+          <Crumbs here={`Session ${name}`} />
+          <h1>Session {name}</h1>
           {s && <p>{s.players.length} {s.oracle ? "traders" : "players"} · {xlm(s.stake)} {tokenName(s.token, NET)} each{s.oracle ? ` · ${s.oracle.asset}/USD oracle` : ""} · drand round {String(s.beaconRound)}</p>}
           <div className="head-meta">
             {status && <span className={`chip ${status[0]}`}>{status[1]}</span>}
+            {hub?.kind === "practice" && <span className="chip warn">Not attested</span>}
+            {hub?.kind === "retired" && <span className="chip plain">SessionHub {hub.name}</span>}
             {s && <span className="chip plain">opened {utc(s.openedAt).slice(0, 16)}</span>}
           </div>
         </div>
@@ -133,17 +133,15 @@ export function SessionDetail() {
       </div>
       {q.loading ? <section className="tray"><Loading rows={6} /></section> : q.error ? <section className="tray"><ErrorState error={q.error} retry={q.reload} /></section> : !s ? (
         <section className="tray">
-          <StateCard kind="empty" art="session-missing" tag="Not found" title={`There is no session #${valid ? id : "?"} on SessionHub v2`} action={<BtnLink className="btn small primary" to="/explorer">Back to sessions</BtnLink>}>
-            <p>
-              {!valid ? "Session ids are whole numbers starting at 1." : q.data?.count ? `Ids run from 1 to ${q.data.count} on the live hub.` : "No session has been opened on the live hub yet."} Ids restart with each
-              SessionHub deployment; sessions on retired hubs are on stellar.expert.
-            </p>
+          <StateCard kind="empty" art="session-missing" tag="Not found" title="No such session" action={<BtnLink className="btn small primary" to="/explorer">Back to sessions</BtnLink>}>
+            <p>Check the number, or pick one from the list.</p>
           </StateCard>
         </section>
       ) : (
         <div className="stack">
-          <Tray title="Overview" art="head-session" foot={<Ext href={contractUrl(NET, NET.sessionHub)}>SessionHub v2</Ext>} footEnd={<Fresh at={q.at} loading={q.loading} />}>
+          <Tray title="Overview" art="head-session" foot={<Ext href={contractUrl(NET, hub!.contract)}>SessionHub {hub!.name}</Ext>} footEnd={<Fresh at={q.at} loading={q.loading} />}>
             <dl className="kv cols">
+              <div className="kv-row"><dt><b>Session id</b></dt><dd>{String(s.id)}</dd></div>
               <div className="kv-row"><dt><b>Status</b></dt><dd>{status && <span className={`chip ${status[0]}`}>{status[1]}</span>}</dd></div>
               <div className="kv-row"><dt><b>Stake each</b></dt><dd>{xlm(s.stake)} {tokenName(s.token, NET)}</dd></div>
               <div className="kv-row"><dt><b>Opened</b></dt><dd>{utc(s.openedAt)}</dd></div>

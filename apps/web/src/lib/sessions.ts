@@ -1,0 +1,52 @@
+/** Sessions across every SessionHub this app knows: the attested one, the practice one, and retired versions. */
+import { practiceNet, SessionHub, type Session } from "@lathra/sdk";
+import { NET, RETIRED, deployment, readHub, readRetiredHub, type RetiredHub } from "./net";
+
+export type HubKind = "attested" | "practice" | "retired";
+export interface HubRef {
+  kind: HubKind;
+  /** e.g. "v3", "Practice", "v2" */
+  name: string;
+  contract: string;
+  deployedAt: string;
+  connect: () => Promise<SessionHub>;
+}
+
+let practice: Promise<SessionHub> | null = null;
+export const readPracticeHub = () => (practice ??= SessionHub.connect(practiceNet(NET)));
+
+export const ATTESTED: HubRef = { kind: "attested", name: "v3", contract: NET.sessionHub, deployedAt: deployment.sessionHub.deployedAt, connect: readHub };
+export const PRACTICE: HubRef = { kind: "practice", name: "Practice", contract: NET.practiceHub, deployedAt: deployment.practiceHub.deployedAt, connect: readPracticeHub };
+const retired = (h: RetiredHub): HubRef => ({ kind: "retired", name: h.version, contract: h.contract, deployedAt: h.deployedAt, connect: () => readRetiredHub(h.contract) });
+/** Newest first. v1 and v2 numbered their sessions. */
+const OLD = [...RETIRED].reverse().map(retired);
+const NUMBERED = OLD.filter((h) => h.name === "v2" || h.name === "v1");
+
+/** Ids up to v2 are 1, 2, 3; since v3 they are random 64-bit numbers. */
+const numbered = (id: bigint) => id < 1_000_000_000n;
+/** A session id as a person reads it: `#15`, or the first 6 hex digits of a 64-bit id. */
+export const sessionName = (id: bigint | string) => {
+  const n = BigInt(id);
+  return numbered(n) ? `#${n}` : `#${n.toString(16).padStart(16, "0").slice(0, 6)}`;
+};
+export const isSessionId = (s: string) => /^\d{1,20}$/.test(s) && BigInt(s) > 0n && BigInt(s) < 2n ** 64n;
+
+/** Looks for a session on the hubs that could have issued its id. */
+export async function findSession(id: string): Promise<{ session: Session; hub: HubRef } | null> {
+  if (!isSessionId(id)) return null;
+  const n = BigInt(id);
+  for (const hub of numbered(n) ? NUMBERED : [ATTESTED, PRACTICE, ...OLD.filter((h) => !NUMBERED.includes(h))]) {
+    try {
+      return { session: await (await hub.connect()).getSession(n), hub };
+    } catch (e) {
+      if ((e as { code?: string }).code !== "UnknownSession") throw e;
+    }
+  }
+  return null;
+}
+
+/** The newest sessions of the live hubs and of v2, newest first. */
+export async function recentSessions(limit = 20): Promise<{ session: Session; hub: HubRef }[]> {
+  const lists = await Promise.all([ATTESTED, PRACTICE, NUMBERED[0]].map(async (hub) => (await (await hub.connect()).listSessions(limit)).map((session) => ({ session, hub }))));
+  return lists.flat().sort((a, b) => b.session.openedAt - a.session.openedAt).slice(0, limit);
+}
