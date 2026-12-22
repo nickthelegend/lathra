@@ -64,8 +64,8 @@
 .rl li.on { height: var(--big); background: var(--ink); color: #150b1c; }
 .rl-name { display: flex; align-items: baseline; gap: 18px; text-decoration: none; white-space: nowrap; }
 .rl-name b { font-size: 34px; line-height: 1; letter-spacing: -0.045em; font-weight: 600; font-variant-numeric: tabular-nums; transition: font-size 340ms var(--ease); }
-.rl li.on .rl-name { flex-direction: column; gap: 12px; }
-.rl li.on .rl-name b { font-size: clamp(56px, 5.8vw, 84px); margin-left: -0.12em; }
+.rl li.on .rl-name { flex-direction: column; align-items: flex-start; gap: 12px; }
+.rl li.on .rl-name b { font-size: clamp(56px, 5.8vw, 84px); margin-left: -0.055em; }
 .rl-name code { padding: 0; border: 0; background: none; font-size: 16px; color: var(--ink-3); }
 .rl small { display: none; font-size: 16px; color: #5b4467; }
 .rl li.on small { display: block; }
@@ -381,4 +381,16 @@
   .docs-hero h1 { font-size: 50px; }
   .docs-hero > :last-child { flex: 0 1 110px; width: 110px; min-width: 0; height: auto; }
   .prose h2 { margin-top: 48px; font-size: 31px; }
+}
+@media (max-width: 700px) {
+  .prose .table-scroll { border: 0; border-radius: 0; }
+  .prose thead { display: none; }
+  .prose :is(table, tbody, tr, td) { display: block; }
+  .prose tr { padding: 16px 0; border-top: 1px solid var(--hair-2); }
+  .prose tr td { padding: 0; border: 0; }
+  .prose td + td { margin-top: 10px; }
+  .prose td:empty { display: none; }
+  .prose td[data-name]:not([data-name=""]):not(:first-child)::before { content: attr(data-name); display: block; font-size: 14px; color: var(--ink-3); }
+  .prose td:first-child { font-size: 18px; font-weight: 600; color: var(--ink); }
+  .prose td code { white-space: normal; overflow-wrap: anywhere; }
 }

@@ -21,6 +21,15 @@ const PAGES = [
 
 const slugify = (t: string) => t.toLowerCase().replace(/<[^>]+>/g, "").replace(/&[a-z]+;/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
+/** Each cell carries its column's name, so a phone can stack the row and still say what each value is. */
+function nameCells(table: string) {
+  const heads = [...table.matchAll(/<th[^>]*>([\s\S]*?)<\/th>/g)].map((m) => m[1].replace(/<[^>]+>/g, "").replace(/"/g, "&quot;"));
+  return table.replace(/<tr>[\s\S]*?<\/tr>/g, (row) => {
+    let i = 0;
+    return row.replace(/<td/g, () => `<td data-name="${heads[i++] ?? ""}"`);
+  });
+}
+
 /** Repo-relative .md links become in-app links; h2s get ids for the on-page TOC. */
 function render(md: string) {
   const toc: { id: string; text: string }[] = [];
@@ -38,8 +47,7 @@ function render(md: string) {
     })
     .replace(/<pre><code(?: class="language-([a-z]+)")?>/g, (_all, lang?: string) => `<div class="code"><div class="code-head"><span>${lang ?? "text"}</span><button class="copy" type="button">Copy</button></div><pre><code>`)
     .replace(/<\/code><\/pre>/g, "</code></pre></div>")
-    .replace(/<table>/g, '<div class="table-scroll"><table>')
-    .replace(/<\/table>/g, "</table></div>");
+    .replace(/<table>[\s\S]*?<\/table>/g, (table) => `<div class="table-scroll">${nameCells(table)}</div>`);
   return { html, toc };
 }
 
