@@ -16,6 +16,7 @@
     "test:testnet": "pnpm --filter @lathra/sdk run test:testnet",
     "test:contracts": "cd contracts && cargo test --release",
     "fixtures:drand": "tsx scripts/fetch-drand-fixtures.ts",
+    "test:pages": "tsx scripts/pages.ts",
     "relayer": "tsx scripts/beacon-relayer.ts",
     "extend:storage": "tsx scripts/extend-storage.ts"
   },
@@ -24,6 +25,7 @@
     "@noble/hashes": "^2.5.0",
     "@stellar/stellar-sdk": "^17.5.0",
     "@types/node": "^25.0.0",
+    "playwright-core": "1.57.0",
     "tsx": "^4.21.0",
     "typescript": "^5.9.3",
     "vitest": "^4.1.0"

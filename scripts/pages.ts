@@ -1,0 +1,121 @@
+/**
+ * Opens Lathra in Chrome the way somebody new does, and says what each page showed and how long it took.
+ *
+ *   pnpm start          in one terminal
+ *   pnpm test:pages     in another; needs Google Chrome. Reads only: nothing is sent to Stellar
+ *   pnpm test:pages --round     also plays a real round against the bot: start, order, peek, cash out
+ *
+ * BASE (default http://localhost:5180), SHOTS (a folder for screenshots), CHROME (path of another Chrome)
+ */
+import { mkdirSync } from "node:fs";
+import { chromium, type Page } from "playwright-core";
+
+const BASE = process.env.BASE ?? "http://localhost:5180";
+const SHOTS = process.env.SHOTS;
+if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+/** The second row of the README's proof table: a buyer at 10x, liquidated, and the round still paid out. */
+const PAST = { id: "15896274022484011017", paid: ["162.23", "37.77"] };
+
+const browser = await chromium
+  .launch(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: "chrome" })
+  .catch((e: Error) => (console.error(`Setup required: Google Chrome. ${e.message.split("\n")[0]}`), process.exit(1)));
+const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+page.setDefaultTimeout(60_000);
+const errors: string[] = [];
+page.on("pageerror", (e) => errors.push(`${new URL(page.url()).pathname}: ${e.message}`));
+
+let failed = 0;
+const text = async (sel: string) => (await page.locator(sel).first().innerText()).replace(/\s+/g, " ").trim();
+/** Runs one step, prints what it saw and how long that took, and takes a picture. */
+async function step(name: string, see: (p: Page) => Promise<string>) {
+  const t = Date.now();
+  const took = () => `${((Date.now() - t) / 1000).toFixed(1).padStart(6)} s`;
+  try {
+    const saw = await see(page);
+    console.log(`  ok   ${took()}  ${name}: ${saw}`);
+  } catch (e) {
+    failed++;
+    console.log(`  FAIL ${took()}  ${name}: ${(e as Error).message.split("\n")[0]}`);
+  }
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name.replace(/\W+/g, "-").toLowerCase()}.png` });
+}
+const open = (path: string) => page.goto(BASE + path, { waitUntil: "domcontentloaded" });
+
+await step("Home", async (p) => {
+  await open("/");
+  await p.locator("h1").first().waitFor();
+  return text("h1");
+});
+await step("Trade", async (p) => {
+  await open("/trade");
+  await p.getByRole("button", { name: "Start a round" }).and(p.locator(":not([disabled])")).waitFor();
+  return `${await text(".big-price")}, "${await text(".fee4")}", "${await text(".unattested")}"`;
+});
+await step("Explorer", async (p) => {
+  await open("/explorer");
+  await p.locator(".rl li").first().waitFor();
+  return `${await p.locator(".rl li").count()} rounds on the first screen; ${(await text(".ex-tabs")).toLowerCase()}`;
+});
+await step("A past round", async (p) => {
+  await open(`/explorer/session/${PAST.id}`);
+  await p.locator(".stamp", { hasText: "Settled" }).waitFor();
+  for (const x of PAST.paid) await p.locator(".tkt-pay", { hasText: x }).waitFor();
+  await p.getByRole("button", { name: "On chain" }).click();
+  const links = p.locator('[role="dialog"] a[href*="/tx/"]');
+  await links.first().waitFor();
+  return `paid ${PAST.paid.join(" / ")} USDC, ${await links.count()} transactions to open`;
+});
+await step("Verify", async (p) => {
+  await open("/explorer/verify");
+  const say = p.locator(".vf-say p");
+  await p.getByRole("button", { name: "Ask the contract" }).and(p.locator(":not([disabled])")).click();
+  await say.filter({ hasText: /^Real$/ }).waitFor();
+  await p.getByRole("button", { name: "Break one bit" }).click();
+  await say.filter({ hasText: /^Refused$/ }).waitFor();
+  return `Intel's sample quote "Real"; one bit changed "Refused. ${await text(".vf-say span")}"`;
+});
+await step("Proof", async (p) => {
+  await open("/proof");
+  const rows = p.locator(".pf-list li");
+  await rows.first().waitFor();
+  return `${await rows.count()} claims, ${await p.locator('.pf-list a[href*="/tx/"]').count()} with a transaction`;
+});
+await step("Docs", async (p) => {
+  await open("/docs/run");
+  await p.locator("h1").first().waitFor();
+  return text("h1");
+});
+
+if (process.argv.includes("--round")) {
+  await step("Start a round", async (p) => {
+    await open("/trade");
+    await p.getByRole("button", { name: "Start a round" }).and(p.locator(":not([disabled])")).waitFor();
+    const fee = await text(".fee4");
+    await p.getByRole("button", { name: "Start a round" }).click();
+    await p.locator(".tk4 .go:not([disabled])").waitFor({ timeout: 240_000 });
+    return `both sides deposited 100 USDC. ${fee}`;
+  });
+  await step("Long", async (p) => {
+    await p.locator(".tk4 .side").getByText("Long", { exact: true }).click();
+    const order = await text(".tk4 .go");
+    await p.locator(".tk4 .go").click();
+    await p.locator(".pos4", { hasText: "Entry" }).waitFor();
+    return `"${order}" matched: ${(await text(".pos4")).replace(/ Close Cash out$/, "")}`;
+  });
+  await step("Peek", async (p) => {
+    await p.getByRole("button", { name: "Peek" }).click();
+    await p.locator("#peek, .book4 header").getByText("Network", { exact: true }).first().click();
+    await p.locator(".net4").waitFor();
+    return `the network sees ${await text(".wire4")}`;
+  });
+  await step("Cash out", async (p) => {
+    await p.getByRole("button", { name: "Cash out" }).click();
+    await p.locator(".paid-n").waitFor({ timeout: 120_000 });
+    await p.waitForTimeout(1500); // the number counts up
+    return `${await text(".paid-n")}, ${await p.getByRole("link", { name: "On chain" }).getAttribute("href")}`;
+  });
+}
+
+if (errors.length) console.log(`  FAIL errors on the pages: ${errors.join("; ")}`);
+await browser.close();
+process.exit(failed || errors.length ? 1 : 0);
