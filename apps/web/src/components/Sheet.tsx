@@ -19,7 +19,7 @@ export function Sheet({ title, rows, close, children }: { title: string; rows: S
       <motion.aside className="sheet4" role="dialog" aria-modal="true" aria-label={title} initial={{ opacity: 0, x: 60 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 60, transition: { duration: 0.14 } }} transition={SPRING}>
         <header><b>{title}</b><button ref={x} type="button" className="tk-x show" aria-label="Close" onClick={close}>×</button></header>
         {children}
-        <dl>{rows.map((r, i) => (r ? <div key={r[0]}><dt>{r[0]}</dt><dd>{r[1]}</dd></div> : <hr key={i} />))}</dl>
+        <dl>{rows.map((r, i) => (r ? <div key={i}><dt>{r[0]}</dt><dd>{r[1]}</dd></div> : <hr key={i} />))}</dl>
       </motion.aside>
     </>
   );

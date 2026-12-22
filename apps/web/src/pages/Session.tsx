@@ -5,7 +5,7 @@ import type { Session } from "@lathra/sdk";
 import { Blank, Unread, Wait } from "../components/Blank";
 import { Sheet, type SheetRow } from "../components/Sheet";
 import { NET, RUNS, accountUrl, contractUrl, txUrl } from "../lib/net";
-import { ATTESTED, findSession, roundNumber, sessionName, type HubRef } from "../lib/sessions";
+import { ATTESTED, findSession, roundNumber, sessionHash, type HubRef } from "../lib/sessions";
 import { STATE, amount, stateOf } from "../lib/sessionState";
 import { named } from "../lib/runs";
 import { clock, short, tokenName, usd14, utc } from "../lib/format";
@@ -48,14 +48,14 @@ function TicketCard({ s, hub }: { s: Session; hub: HubRef }) {
   return (
     <motion.article
       className={`tkt st-${state}`}
-      aria-label={`Round ${sessionName(s.id)}, ${STATE[state]}`}
+      aria-label={`Round ${sessionHash(s.id)}, ${STATE[state]}`}
       initial={reduce ? { opacity: 0 } : { clipPath: "inset(40% 0% 40% 0% round 36px)", scale: 1.04 }}
       animate={reduce ? { opacity: 1 } : { clipPath: "inset(0% 0% 0% 0% round 36px)", scale: 1 }}
       transition={{ ...SPRING, stiffness: 190, damping: 26 }}
     >
       <div className="tkt-main">
         <header>
-          <h1>{n === null ? <code>{sessionName(s.id)}</code> : <>Round {n ?? <span className="skeleton" />} <small>{sessionName(s.id)}</small></>}</h1>
+          <h1>{n === null ? <code>{sessionHash(s.id)}</code> : <>Round {n ?? <span className="skeleton" />} <small>{sessionHash(s.id)}</small></>}</h1>
           {hub.kind === "practice" && <span className="ink4 warn">Not attested</span>}
           {hub.kind === "retired" && <span className="ink4">{hub.name}</span>}
         </header>
@@ -120,5 +120,5 @@ function OnChain({ s, hub, close }: { s: Session; hub: HubRef; close: () => void
     ...(s.mark.timestamp > 0n ? [["Mark", `$${usd14(s.mark.price)} at ${utc(Number(s.mark.timestamp))}`] as SheetRow] : []),
     ...(txs.length ? [null, ...txs.map((r): SheetRow => [named(r.label).name, link(txUrl(NET, r.tx!), short(r.tx!, 8, 6))])] : []),
   ];
-  return <Sheet title={sessionName(s.id)} rows={rows} close={close} />;
+  return <Sheet title={sessionHash(s.id)} rows={rows} close={close} />;
 }

@@ -7,7 +7,7 @@ import { Bytes } from "../components/Bytes";
 import { NET, RETIRED, RUNS, contractUrl, isQuoteHash, readBeacon, readHub, readRetiredHub, txUrl } from "../lib/net";
 import { useAsync } from "../lib/useAsync";
 import { useNow } from "../lib/useNow";
-import { countSessions, isSessionId, recentSessions, type Listed } from "../lib/sessions";
+import { countSessions, lookUpRound, recentSessions, sessionHash, type Listed } from "../lib/sessions";
 import { STATE, amount, pot, stateOf } from "../lib/sessionState";
 import { ago, short, tokenName, utc } from "../lib/format";
 import { named, type Kind } from "../lib/runs";
@@ -60,23 +60,32 @@ export function Explorer() {
   );
 }
 
-/** A round number or a 64-character quote hash goes straight to its page. */
+/** A round's number or hash, or a 64-character quote hash, goes straight to its page. */
 function Search() {
   const nav = useNavigate();
   const [v, setV] = useState("");
-  const [bad, setBad] = useState(false);
-  function go(e: FormEvent) {
+  const [bad, setBad] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function go(e: FormEvent) {
     e.preventDefault();
-    const s = v.trim().replace(/^#/, "").replace(/^0x/i, "");
-    if (isSessionId(s)) return nav(`/explorer/session/${s}`);
-    if (isQuoteHash(s)) return nav(`/explorer/attestation/${s.toLowerCase()}`);
-    setBad(true);
+    const quote = v.trim().replace(/^0x/i, "").toLowerCase();
+    if (isQuoteHash(quote)) return nav(`/explorer/attestation/${quote}`);
+    setBusy(true);
+    try {
+      const id = await lookUpRound(v);
+      if (id) nav(`/explorer/session/${id}`);
+      else setBad("No such round or quote.");
+    } catch {
+      setBad("Stellar did not answer. Try again.");
+    } finally {
+      setBusy(false);
+    }
   }
   return (
     <form className="ex-search" onSubmit={go} role="search">
-      <input aria-label="Round number or quote hash" aria-invalid={bad} aria-describedby={bad ? "ex-msg" : undefined} value={v} onChange={(e) => { setV(e.target.value); setBad(false); }} placeholder="Round or quote hash" spellCheck={false} autoComplete="off" />
-      <button type="submit" aria-label="Search"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M9 3a6 6 0 1 0 3.6 10.8l3.3 3.3 1.4-1.4-3.3-3.3A6 6 0 0 0 9 3Zm0 2a4 4 0 1 1 0 8 4 4 0 0 1 0-8Z" fill="currentColor" /></svg></button>
-      {bad && <p id="ex-msg" role="alert">No such round or quote.</p>}
+      <input aria-label="Round number or quote hash" aria-invalid={!!bad} aria-describedby={bad ? "ex-msg" : undefined} value={v} onChange={(e) => { setV(e.target.value); setBad(""); }} placeholder="Round or quote hash" spellCheck={false} autoComplete="off" />
+      <button type="submit" aria-label="Search" disabled={busy}><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M9 3a6 6 0 1 0 3.6 10.8l3.3 3.3 1.4-1.4-3.3-3.3A6 6 0 0 0 9 3Zm0 2a4 4 0 1 1 0 8 4 4 0 0 1 0-8Z" fill="currentColor" /></svg></button>
+      {bad && <p id="ex-msg" role="alert">{bad}</p>}
     </form>
   );
 }
@@ -130,7 +139,7 @@ function RoundRow({ r, to, focus }: { r: Listed; to: string; focus: () => void }
   const state = stateOf(s);
   return (
     <>
-      <Link className="rl-name" to={to} onFocus={focus} onClick={(e) => e.stopPropagation()}><b>Round {r.n}</b><code>{s.id.toString(16).padStart(16, "0").slice(0, 8)}</code></Link>
+      <Link className="rl-name" to={to} onFocus={focus} onClick={(e) => e.stopPropagation()}><b>Round {r.n}</b><code>{sessionHash(s.id)}</code></Link>
       <span className="rl-veil"><small>Orders</small><i role="img" aria-label="hidden" /></span>
       <span className="rl-pay"><small>{k}</small><b>{v} <em>{tokenName(s.token, NET)}</em></b></span>
       <span className="rl-tags">

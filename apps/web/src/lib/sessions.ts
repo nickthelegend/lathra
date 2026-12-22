@@ -24,11 +24,8 @@ const NUMBERED = OLD.filter((h) => h.name === "v2" || h.name === "v1");
 
 /** Ids up to v2 are 1, 2, 3; since v3 they are random 64-bit numbers. */
 const numbered = (id: bigint) => id < 1_000_000_000n;
-/** A session id as a person reads it: `#15`, or the first 6 hex digits of a 64-bit id. */
-export const sessionName = (id: bigint | string) => {
-  const n = BigInt(id);
-  return numbered(n) ? `#${n}` : `#${n.toString(16).padStart(16, "0").slice(0, 6)}`;
-};
+/** What the explorer and the ticket print beside a round's number: the first 8 hex digits of its id. */
+export const sessionHash = (id: bigint) => (numbered(id) ? `#${id}` : id.toString(16).padStart(16, "0").slice(0, 8));
 export const isSessionId = (s: string) => /^\d{1,20}$/.test(s) && BigInt(s) > 0n && BigInt(s) < 2n ** 64n;
 
 /** Looks for a session on the hubs that could have issued its id. */
@@ -61,8 +58,16 @@ let numbers: Promise<Map<string, number>> | null = null;
 export async function roundNumber(id: bigint, contract: string): Promise<number | null> {
   const read = () => recentSessions(Infinity).then((l) => new Map(l.map((x) => [`${x.hub.contract}${x.session.id}`, x.n])));
   const key = `${contract}${id}`;
-  if (!numbers || !(await numbers).has(key)) numbers = read();
-  return (await numbers).get(key) ?? null;
+  if (!(await numbers?.catch(() => null))?.has(key)) numbers = read();
+  return (await numbers!).get(key) ?? null;
+}
+
+/** Finds a round by what the explorer shows of it: "69", "Round 69", or the start of its hash. A full session id works too. */
+export async function lookUpRound(text: string): Promise<string | null> {
+  const s = text.trim().toLowerCase().replace(/^round\s*/, "").replace(/^(#|0x)/, "");
+  if (!/^[0-9a-f]{1,20}$/.test(s)) return null;
+  const hit = (await recentSessions(Infinity)).find((x) => String(x.n) === s || (s.length >= 6 && x.session.id.toString(16).padStart(16, "0").startsWith(s)));
+  return hit ? String(hit.session.id) : isSessionId(s) && (await findSession(s)) ? s : null;
 }
 
 /** How many sessions those hubs hold. */
