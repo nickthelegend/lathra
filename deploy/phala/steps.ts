@@ -139,7 +139,11 @@ interface Machine {
 }
 
 /** Runs Phala's program and reads its JSON. A missing program, key or credit is named. */
-function phala<T>(args: string[]): T | null {
+function phala<T>(args: string[]): T {
+  return ask<T>(args) ?? stop(`Phala does not know what "phala ${args.join(" ")}" is about. Look at https://cloud.phala.com/dashboard`);
+}
+/** The same, with null for something that does not exist. */
+function ask<T>(args: string[]): T | null {
   const r = run("phala", [...args, "--json"]);
   if (!r.found) missing("Phala's program", "npm install --global phala@1.3.1");
   let j: Record<string, unknown> = {};
@@ -150,10 +154,10 @@ function phala<T>(args: string[]): T | null {
   }
   if (r.ok && j.success !== false) return j as T;
   if (j.http_status === 401) missing("a Phala account", "Sign up at https://cloud.phala.com/register, then run: phala login\n(or put the key in PHALA_CLOUD_API_KEY, in your shell only)");
-  if (j.http_status === 404) return null;
+  if (j.http_status === 404 || /CVM not found/i.test(String(j.error))) return null;
   return stop(`Phala refused "phala ${args.join(" ")}": ${String(j.error ?? r.err).slice(0, 400)}`);
 }
-const machine = (compose = false) => phala<Machine>(["cvms", "get", NAME, ...(compose ? ["--include-compose"] : [])]);
+const machine = (compose = false) => ask<Machine>(["cvms", "get", NAME, ...(compose ? ["--include-compose"] : [])]);
 const composeOf = (m: Machine) => (typeof m.compose_file === "string" ? m.compose_file : (m.compose_file?.docker_compose_file ?? ""));
 
 interface Price {
@@ -289,7 +293,10 @@ async function check() {
 async function image() {
   const source = sourceTag();
   say(`Builds the program in GitHub Actions and stores it at ${IMAGE}.\nCosts about 12 of the GitHub account's free minutes, no money.\n`);
-  if (state.image?.source === source) return ok(`already built from this source: ${state.image.ref}`);
+  if (state.image?.source === source) {
+    ok(`already built from this source: ${state.image.ref}`);
+    return imageNext(state.image.ref);
+  }
   if (!run("gh", ["auth", "status"]).ok) missing("GitHub's program, signed in", "https://cli.github.com, then: gh auth login");
   const head = run("git", ["rev-parse", "HEAD"]).out.trim();
   const ref = run("git", ["branch", "--show-current"]).out.trim() || "main";
@@ -314,7 +321,10 @@ async function image() {
   if (built.source !== source) stop(`GitHub built source ${built.source}, not ${source}.`);
   remember({ image: built });
   ok(built.ref);
-  if ((await anyoneCanPull(built.ref)) !== "yes" && !registryEnv) {
+  await imageNext(built.ref);
+}
+async function imageNext(ref: string) {
+  if ((await anyoneCanPull(ref)) !== "yes" && !registryEnv) {
     say("\nOne thing to do by hand: the image is private, so Phala cannot fetch it yet.");
     say(publicHow.replace(/^/gm, "  "));
   } else say("\nNext: scripts/phala.sh deploy");
@@ -366,6 +376,8 @@ async function deploy() {
       // Phala's own start script logs in to a private registry; without one, nothing but the compose file runs
       ...(registryEnv ? ["--env", registryEnv] : ["--no-pre-launch-script"]),
     ]);
+    // a machine that was stopped takes the new image and stays stopped
+    if (now && now.status !== "running") phala(["cvms", "start", NAME, "--wait"]);
     ok("the machine runs");
   }
   const m = machine() ?? stop(`Phala started something, but "phala cvms get ${NAME}" does not find it. Look at https://cloud.phala.com/dashboard`);
@@ -381,7 +393,8 @@ async function osCheck(url: string, reportData: string) {
   const start = Date.now() - 5000;
   const r = run("gh", ["workflow", "run", "phala.yml", "--repo", REPO, "-f", "job=os-check", "-f", `url=${url}`, "-f", `report-data=${reportData}`]);
   if (!r.ok) return stop(`GitHub did not start the check of the operating system: ${r.err.trim()}`);
-  for (let i = 0; i < 60; i++) {
+  note("dstack's verifier runs in GitHub Actions: 2 minutes, or up to 30 if it has to be compiled first");
+  for (const end = Date.now() + 45 * 60_000; Date.now() < end; ) {
     await sleep(10_000);
     const runs = JSON.parse(run("gh", ["run", "list", "--repo", REPO, "--workflow", "phala.yml", "--event", "workflow_dispatch", "--limit", "3", "--json", "databaseId,createdAt,status,conclusion,displayTitle"]).out || "[]") as { databaseId: number; createdAt: string; status: string; conclusion: string; displayTitle: string }[];
     const mine = runs.find((x) => Date.parse(x.createdAt) >= start && x.displayTitle.includes("os-check"));
@@ -390,7 +403,7 @@ async function osCheck(url: string, reportData: string) {
     if (mine.conclusion !== "success") stop(`dstack's verifier does not accept the machine's operating system. Its reasons: ${page}`);
     return ok(`dstack's own verifier recomputed the operating system's measurements and they match (${page})`);
   }
-  stop("The check of the operating system did not finish in 10 minutes. Run this step again.");
+  stop("The check of the operating system did not finish in 45 minutes. Run this step again.");
 }
 
 async function attest() {
@@ -420,8 +433,8 @@ async function attest() {
   if (rehearsal) note("not checked here: Intel's lists, the operating system and the compose file. A simulator has none of them to show.");
   else {
     intelLists(file, att);
-    const m = phala<{ tcb_info?: { app_compose?: string } }>(["cvms", "attestation", NAME]);
-    const text = m?.tcb_info?.app_compose ?? stop("Phala shows no app settings for this machine. It has to be deployed with public tcbinfo, which the deploy step does.");
+    const m = phala<{ tcb_info?: { app_compose?: string } | null }>(["cvms", "attestation", NAME]);
+    const text = m.tcb_info?.app_compose ?? stop("Phala shows no app settings for this machine. It has to be deployed with public tcbinfo, which the deploy step does.");
     const app = measuredApp(text, events);
     const img = state.image ?? missing("the image this computer built", "scripts/phala.sh image");
     if (app.compose.trim() !== renderCompose(readFileSync(TEMPLATE, "utf8"), img.ref).trim()) stop(`The machine runs another compose file than ours:\n${app.compose}`);
