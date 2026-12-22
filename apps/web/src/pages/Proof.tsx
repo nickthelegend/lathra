@@ -1,7 +1,7 @@
 /** /proof: every claim with the testnet transaction behind it. Point at a claim and its object comes to the plinth. */
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Obj, type V2Name } from "../components/Art";
+import type { V2Name } from "../components/Art";
 import { NET, RUNS, txUrl } from "../lib/net";
 import { short } from "../lib/format";
 import { AnimatePresence, BtnA, BtnLink, SPRING, motion, useReducedMotion } from "../motion/kit";
@@ -15,8 +15,9 @@ const CLAIMS: Claim[] = [
   { say: "The price comes from Reflector", art: "feat-oracle", tx: "3eb952d6b338d153e92c2b74b8a6c53f4d8cc40a0d147e7bda9e163a320eee90", cost: "1.59M instructions · 0.4% of the limit" },
   { say: "drand's number, checked on chain", art: "feat-beacon", tx: run(/beacon\.submit/) },
   { say: "Commit first, reveal later", art: "feat-order", tx: run(/^beacon\.reveal/) },
-  { say: "No result? Money back", art: "feat-deposit", tx: run(/^refund #\d+: no attested settle before the timeout; 5 USDC/) },
+  { say: "No result? Money back", art: "feat-deposit", tx: run(/^browser: refund/) },
   { say: "A round, traded and paid", art: "feat-settle", chip: ["Not attested", "warn"], tx: run(/^practice hub: settle/) },
+  { say: "No margin left? Liquidated", art: "error", chip: ["Not attested", "warn"], tx: run(/^browser: settle .*liquidated/) },
   { say: "Unattested signature? Refused", art: "seen-veil", chip: ["Failed on purpose", "plain"], tx: run(/^settle .*REFUSED by the attested hub/) },
   { say: "Unlisted machine? Refused", art: "verify-bad", chip: ["Failed on purpose", "plain"], tx: run(/^register_enclave REFUSED/) },
   { say: "Positions stay encrypted", art: "feat-fhe", chip: ["Experimental", "warn"], cost: "54.4 s a batch on an M4", to: "/docs/architecture#the-fhe-rail-experimental" },
@@ -33,7 +34,7 @@ export function ProofPage() {
         <h1>Proof</h1>
         <AnimatePresence mode="popLayout" initial={false}>
           <motion.div key={at} className="pf-obj" initial={reduce ? { opacity: 0 } : { opacity: 0, y: 50, scale: 0.86 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, transition: { duration: 0.1 } }} transition={SPRING}>
-            <Obj name={c.art} size={440} alt="" eager />
+            <img src={`/art/v4/${c.art}.webp`} width={1000} height={1239} alt="" />
           </motion.div>
         </AnimatePresence>
         <div className="pf-foot">

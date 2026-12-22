@@ -205,3 +205,7 @@ Every image was generated in one ChatGPT chat in Chrome (one image per message, 
 | `v2/doc-testing.webp` | 50 KB | docs: Testing | A small obsidian rack holding three chrome-capped glass test vials, each filled to a different level with glowing pink liquid. |
 
 `v2/og-card.jpg` is a 1200 x 630 centre crop of `og` for link previews.
+
+## v4 (Dec 22): `v4/`
+
+The twelve objects of /proof (`feat-*`, `error`, `seen-veil`, `verify-bad`, `setup`), saved again at 1000 px from the same v2 originals so they stay sharp at 2x. The dark floor under each one is computed from the image itself: every column is mirrored about the point where the object meets the floor, then blurred and dimmed with distance. No new image was generated.

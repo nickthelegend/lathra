@@ -5,8 +5,9 @@ import type { Session } from "@lathra/sdk";
 import { Blank, Unread, Wait } from "../components/Blank";
 import { Sheet, type SheetRow } from "../components/Sheet";
 import { NET, RUNS, accountUrl, contractUrl, txUrl } from "../lib/net";
-import { ATTESTED, findSession, sessionName, type HubRef } from "../lib/sessions";
+import { ATTESTED, findSession, roundNumber, sessionName, type HubRef } from "../lib/sessions";
 import { STATE, amount, stateOf } from "../lib/sessionState";
+import { named } from "../lib/runs";
 import { clock, short, tokenName, usd14, utc } from "../lib/format";
 import { useAsync } from "../lib/useAsync";
 import { useNow } from "../lib/useNow";
@@ -22,7 +23,7 @@ export function SessionPage() {
   const { session: s, hub } = q.data;
   return (
     <main className="tkp">
-      <TicketCard s={s} hub={hub} />
+      <div className="tkt-set"><TicketCard s={s} hub={hub} /></div>
       <div className="row4 mid">
         <Btn className="btn4 white xl" onClick={() => setSheet(true)}>On chain</Btn>
         <BtnLink className="btn4 hot xl" to="/trade">Play a round</BtnLink>
@@ -38,6 +39,7 @@ const BLANK_ROOT = /^0*$/;
 function TicketCard({ s, hub }: { s: Session; hub: HubRef }) {
   const reduce = useReducedMotion();
   const state = stateOf(s);
+  const n = useAsync(() => roundNumber(s.id, hub.contract), [String(s.id)]).data;
   const token = tokenName(s.token, NET);
   const money = s.players.map((_, i) => s.payouts[i] ?? (s.deposited[i] || s.status === "refunded" ? s.stake : 0n));
   const top = s.payouts.length ? s.payouts.reduce((a, b) => (b > a ? b : a)) : null;
@@ -53,7 +55,7 @@ function TicketCard({ s, hub }: { s: Session; hub: HubRef }) {
     >
       <div className="tkt-main">
         <header>
-          <h1>{sessionName(s.id)}</h1>
+          <h1>{n === null ? <code>{sessionName(s.id)}</code> : <>Round {n ?? <span className="skeleton" />} <small>{sessionName(s.id)}</small></>}</h1>
           {hub.kind === "practice" && <span className="ink4 warn">Not attested</span>}
           {hub.kind === "retired" && <span className="ink4">{hub.name}</span>}
         </header>
@@ -116,7 +118,7 @@ function OnChain({ s, hub, close }: { s: Session; hub: HubRef; close: () => void
     ["Token", link(contractUrl(NET, s.token), `${tokenName(s.token, NET)} · ${short(s.token, 6, 6)}`)],
     ["Oracle", s.oracle ? link(contractUrl(NET, s.oracle.contract), `${s.oracle.asset}/USD${s.oracle.contract === NET.oracle ? " · Reflector" : ""}`) : "None"],
     ...(s.mark.timestamp > 0n ? [["Mark", `$${usd14(s.mark.price)} at ${utc(Number(s.mark.timestamp))}`] as SheetRow] : []),
-    ...(txs.length ? [null, ...txs.map((r, i): SheetRow => [r.label.split(/[:(]/)[0].replace(String(s.id), "").trim() || `Transaction ${i + 1}`, link(txUrl(NET, r.tx!), short(r.tx!, 8, 6))])] : []),
+    ...(txs.length ? [null, ...txs.map((r): SheetRow => [named(r.label).name, link(txUrl(NET, r.tx!), short(r.tx!, 8, 6))])] : []),
   ];
   return <Sheet title={sessionName(s.id)} rows={rows} close={close} />;
 }

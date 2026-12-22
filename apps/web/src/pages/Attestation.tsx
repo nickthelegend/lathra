@@ -53,7 +53,7 @@ export function AttestationPage() {
         <div className="vf-say"><h1>Genuine Intel</h1></div>
         <div className="row4">
           {sample && <span className="c4">Sample</span>}
-          {retired && <span className="c4 warn">Retired contract</span>}
+          {retired && <span className="c4 warn">Old contract</span>}
           <Btn className="btn4 white xl" onClick={() => setSheet(true)}>On chain</Btn>
         </div>
       </div>

@@ -1,23 +1,23 @@
-/** /explorer: every round as a drum you roll, plus quotes, enclaves, the beacon and this repo's transactions. */
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+/** /explorer: every round as a row with its orders behind the curtain, plus quotes, enclaves, the beacon and this repo's transactions. */
+import { useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { fetchRound, roundAt, verifyRound, type Attestation } from "@lathra/sdk";
 import { Blank, Unread, Wait } from "../components/Blank";
-import { Wheel, type WheelItem } from "../components/Wheel";
 import { Bytes } from "../components/Bytes";
 import { NET, RETIRED, RUNS, contractUrl, isQuoteHash, readBeacon, readHub, readRetiredHub, txUrl } from "../lib/net";
 import { useAsync } from "../lib/useAsync";
 import { useNow } from "../lib/useNow";
-import { countSessions, isSessionId, recentSessions, sessionName } from "../lib/sessions";
+import { countSessions, isSessionId, recentSessions, type Listed } from "../lib/sessions";
 import { STATE, amount, pot, stateOf } from "../lib/sessionState";
 import { ago, short, tokenName, utc } from "../lib/format";
+import { named, type Kind } from "../lib/runs";
 import { AnimatePresence, BtnLink, Indicator, Reveal, motion, useGroupId } from "../motion/kit";
 
 const TABS = [
   ["sessions", "Rounds"],
   ["attestations", "Quotes"],
   ["enclaves", "Enclaves"],
-  ["beacon", "Beacon"],
+  ["beacon", "Randomness"],
   ["txs", "Transactions"],
 ] as const;
 type TabId = (typeof TABS)[number][0];
@@ -81,11 +81,14 @@ function Search() {
   );
 }
 
-type Row = WheelItem & Awaited<ReturnType<typeof recentSessions>>[number];
+/** Rounds on one screen; the button shows the rest. */
+const FIRST = 7;
 
 function Rounds() {
-  const [list, setList] = useState(false);
-  const q = useAsync(async (): Promise<Row[]> => (await recentSessions(40)).map((x) => ({ ...x, key: `${x.hub.contract}${x.session.id}`, name: sessionName(x.session.id), to: `/explorer/session/${x.session.id}` })));
+  const nav = useNavigate();
+  const [pick, setPick] = useState<string | null>(null);
+  const [all, setAll] = useState(false);
+  const q = useAsync(() => recentSessions(40));
   const { reload } = q;
   useEffect(() => {
     const id = setInterval(() => document.visibilityState === "visible" && reload(), 15_000);
@@ -94,34 +97,47 @@ function Rounds() {
   if (q.error && !q.data) return <Unread error={q.error} retry={reload} />;
   if (!q.data) return <Wait />;
   if (!q.data.length) return <Blank art="session-missing" title="No round yet."><BtnLink className="btn4 hot xl" to="/trade">Start one</BtnLink></Blank>;
+  const rows = all ? q.data : q.data.slice(0, FIRST);
+  const at = rows.some((r) => String(r.session.id) === pick) ? pick : String(rows[0].session.id);
   return (
-    <>
-      {list ? <RoundsList rows={q.data} /> : <Wheel items={q.data} label="Rounds, newest first" lens={({ key: _, ...r }) => <Lens {...r} />} />}
-      <button type="button" className="link4 ex-list" onClick={() => setList((l) => !l)}>{list ? "Wheel" : "List"}</button>
-    </>
+    <div className="rl">
+      <ol aria-label="Rounds, newest first">
+        {rows.map((r, i) => {
+          const id = String(r.session.id);
+          const to = `/explorer/session/${id}`;
+          return (
+            <Reveal as="li" i={Math.min(i, FIRST)} key={r.hub.contract + id} className={id === at ? "on" : ""}
+              onPointerEnter={(e: PointerEvent) => e.pointerType === "mouse" && setPick(id)}
+              // a finger picks first and opens second; a mouse has picked already
+              onClick={() => (id === at ? nav(to) : setPick(id))}>
+              <RoundRow r={r} to={to} focus={() => setPick(id)} />
+            </Reveal>
+          );
+        })}
+      </ol>
+      {!all && q.data.length > FIRST && <button type="button" className="btn4" onClick={() => setAll(true)}>Show {q.data.length}</button>}
+    </div>
   );
 }
 
-const result = ({ session: s }: Pick<Row, "session">): [string, string] =>
+const result = ({ session: s }: Listed): [string, string] =>
   s.status === "settled" ? ["Paid", s.payouts.map(amount).join(" / ")] : [s.status === "refunded" ? "Returned" : "Staked", amount(s.status === "refunded" ? s.stake * BigInt(s.players.length) : pot(s))];
 
-/** The ledger's side of a round. The orders are not on it, so they stay blacked out. */
-function Lens(r: Omit<Row, "key">) {
+/** The ledger's side of a round. The orders are not on it, so a piece of the curtain stands in their place. */
+function RoundRow({ r, to, focus }: { r: Listed; to: string; focus: () => void }) {
   const { session: s, hub } = r;
   const [k, v] = result(r);
   const state = stateOf(s);
   return (
     <>
-      <dl>
-        <div className="lens-orders"><dt>Orders</dt><dd><i className="bar4" aria-label="hidden" /></dd></div>
-        <div><dt>{k}</dt><dd>{v}<small>{tokenName(s.token, NET)}</small></dd></div>
-      </dl>
-      <span className="lens-tags">
-        <span className={`c4 st-${state}`}>{STATE[state]}</span>
+      <Link className="rl-name" to={to} onFocus={focus} onClick={(e) => e.stopPropagation()}><b>Round {r.n}</b><code>{s.id.toString(16).padStart(16, "0").slice(0, 8)}</code></Link>
+      <span className="rl-veil"><small>Orders</small><i role="img" aria-label="hidden" /></span>
+      <span className="rl-pay"><small>{k}</small><b>{v} <em>{tokenName(s.token, NET)}</em></b></span>
+      <span className="rl-tags">
+        <span className={`st-${state}`}>{STATE[state]}</span>
         {hub.kind === "practice" && <span className="c4 warn">Not attested</span>}
-        {hub.kind === "retired" && <span className="c4">{hub.name}</span>}
+        {hub.kind === "retired" && <span className="c4">Old contract</span>}
       </span>
-      <BtnLink className="btn4 hot xl lens-open" to={r.to}>Open</BtnLink>
     </>
   );
 }
@@ -129,30 +145,6 @@ function Lens(r: Omit<Row, "key">) {
 function useCut<T>(rows: T[], size = 6): [T[], (() => void) | null] {
   const [all, setAll] = useState(false);
   return [all ? rows : rows.slice(0, size), !all && rows.length > size ? () => setAll(true) : null];
-}
-
-function RoundsList({ rows }: { rows: Row[] }) {
-  const nav = useNavigate();
-  const [cut, more] = useCut(rows);
-  return (
-    <div className="ex-table">
-      <table className="t4">
-        <thead><tr><th>Round</th><th>When</th><th>Traders</th><th>Money</th><th>State</th></tr></thead>
-        <tbody>
-          {cut.map((r, i) => (
-            <Reveal as="tr" i={i} key={r.key} onClick={() => nav(r.to)}>
-              <td><Link to={r.to}>{r.name}</Link></td>
-              <td>{ago(r.session.openedAt)}</td>
-              <td>{r.session.deposited.filter(Boolean).length} of {r.session.players.length}</td>
-              <td>{result(r)[1]} {tokenName(r.session.token, NET)}</td>
-              <td>{STATE[stateOf(r.session)]}{r.hub.kind === "practice" && <span className="c4 warn">Not attested</span>}</td>
-            </Reveal>
-          ))}
-        </tbody>
-      </table>
-      {more && <button type="button" className="btn4" onClick={more}>Show {rows.length}</button>}
-    </div>
-  );
 }
 
 /** Quotes a SessionHub has verified in a transaction. The one so far sits on a retired hub and says so. */
@@ -175,7 +167,7 @@ function Quotes() {
       {q.data.slice(0, 6).map(({ att, hub }) => (
         <Link key={hub + att.quoteHash} to={`/explorer/attestation/${att.quoteHash}`} className="qt-card">
           <Bytes hex={[att.mrtd, att.rtmr0, att.rtmr1, att.rtmr2, att.rtmr3]} />
-          <span className="row4"><b>{att.quoteHash.slice(0, 6)}</b><span className="end">{utc(att.verifiedAt).slice(0, 10)}</span>{hub !== NET.sessionHub && <span className="c4 warn">Retired contract</span>}</span>
+          <span className="row4"><b>{att.quoteHash.slice(0, 6)}</b><span className="end">{utc(att.verifiedAt).slice(0, 10)}</span>{hub !== NET.sessionHub && <span className="c4 warn">Old contract</span>}</span>
         </Link>
       ))}
       <BtnLink className="btn4 hot xl" to="/explorer/verify">Check a quote</BtnLink>
@@ -241,30 +233,7 @@ function Beacon() {
 }
 
 /** Real counts from testnet-runs.jsonl, bucketed into about 48 bars. */
-type Kind = "round" | "beacon" | "quote" | "refused" | "setup";
-const KINDS: [Kind, string][] = [["round", "Rounds"], ["beacon", "Beacon"], ["quote", "Quotes"], ["refused", "Refused"], ["setup", "Setup"]];
-const NAMES: [RegExp, Kind, string][] = [
-  [/REFUSED/, "refused", "Refused"],
-  [/open_session/, "round", "Open"],
-  [/deposit/, "round", "Deposit"],
-  [/refund/, "round", "Refund"],
-  [/settle/, "round", "Settle"],
-  [/verify_mark/, "round", "Price check"],
-  [/beacon\.commit/, "beacon", "Commit"],
-  [/beacon\.reveal/, "beacon", "Reveal"],
-  [/beacon\.submit/, "beacon", "Random number"],
-  [/verify_quote/, "quote", "Quote check"],
-  [/check_hybrid/, "quote", "Signature check"],
-  [/disallow/, "quote", "Measurement off"],
-  [/allow_/, "quote", "Measurement on"],
-  [/^upload/, "setup", "Upload"],
-  [/^deploy/, "setup", "Deploy"],
-  [/^usdc/, "setup", "USDC swap"],
-];
-const named = (label: string): { kind: Kind; name: string } => {
-  const hit = NAMES.find(([re]) => re.test(label));
-  return hit ? { kind: hit[1], name: hit[2] } : { kind: "setup", name: label.split(/[:(]/)[0].trim() };
-};
+const KINDS: [Kind, string][] = [["round", "Rounds"], ["beacon", "Randomness"], ["quote", "Quotes"], ["refused", "Refused"], ["setup", "Setup"]];
 const TXS = RUNS.map((r) => ({ ...r, ...named(r.label), at: new Date(r.at).getTime() / 1000 }));
 
 /** A wall with one pane per transaction this repo sent. Point at a kind and the others go dark. */
@@ -293,7 +262,7 @@ function Transactions() {
                 <Reveal as="tr" i={Math.min(i, 8)} key={`${r.tx}${i}`}>
                   <td>{r.name}</td>
                   <td>{ago(r.at)}</td>
-                  <td>{r.tx ? <a href={txUrl(NET, r.tx)} target="_blank" rel="noreferrer">{short(r.tx, 6, 4)}</a> : "By hand"}</td>
+                  <td>{r.tx ? <a href={txUrl(NET, r.tx)} target="_blank" rel="noreferrer">{short(r.tx, 6, 4)}</a> : "Not recorded"}</td>
                 </Reveal>
               ))}
             </tbody>
@@ -306,7 +275,7 @@ function Transactions() {
           <div className="tx-wall" role="img" aria-label={`${TXS.length} transactions, one pane each`} onPointerLeave={(e) => e.pointerType === "mouse" && setOver(null)}>
             {TXS.map((t, i) => (
               // a mouse previews and opens; a finger previews, and the line above opens
-              <a key={i} tabIndex={-1} className={`tx-${t.kind} ${kind && kind !== t.kind ? "off" : ""} ${t === say ? "at" : ""}`} style={{ animationDelay: `${Math.min(i * 4, 480)}ms` }} href={t.tx ? txUrl(NET, t.tx) : undefined} target="_blank" rel="noreferrer" onPointerEnter={() => setOver(t)} onClick={(e) => (e.nativeEvent as PointerEvent).pointerType !== "mouse" && e.preventDefault()} />
+              <a key={i} tabIndex={-1} className={`tx-${t.kind} ${kind && kind !== t.kind ? "off" : ""} ${t === say ? "at" : ""}`} style={{ animationDelay: `${Math.min(i * 4, 480)}ms` }} href={t.tx ? txUrl(NET, t.tx) : undefined} target="_blank" rel="noreferrer" onPointerEnter={() => setOver(t)} onClick={(e) => (e.nativeEvent as globalThis.PointerEvent).pointerType !== "mouse" && e.preventDefault()} />
             ))}
           </div>
         </>

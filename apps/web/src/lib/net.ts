@@ -19,12 +19,13 @@ export interface RunTx {
   tx: string | null;
   result: unknown;
 }
-/** Every testnet transaction this repo's scripts and tests sent (deployments/testnet-runs.jsonl). */
+/** Every testnet transaction this repo's scripts and tests sent, plus the recorded browser rounds, newest first (deployments/testnet-runs.jsonl). */
 export const RUNS: RunTx[] = runsRaw
   .split("\n")
   .filter((l: string) => l.trim())
   .map((l: string) => JSON.parse(l) as RunTx)
-  .reverse();
+  .reverse()
+  .sort((a, b) => b.at.localeCompare(a.at));
 
 /** Earlier SessionHub deployments (deployments/testnet.json history), read live and labelled as retired. */
 export interface RetiredHub { contract: string; deployedAt: string; note: string; version: string }

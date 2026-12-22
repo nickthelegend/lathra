@@ -48,10 +48,21 @@ export async function findSession(id: string): Promise<{ session: Session; hub: 
 /** The hubs whose rounds the explorer lists. */
 const LISTED = [ATTESTED, PRACTICE, NUMBERED[0]];
 
-/** The newest sessions of the live hubs and of v2, newest first. */
-export async function recentSessions(limit = 20): Promise<{ session: Session; hub: HubRef }[]> {
-  const lists = await Promise.all(LISTED.map(async (hub) => (await (await hub.connect()).listSessions(limit)).map((session) => ({ session, hub }))));
-  return lists.flat().sort((a, b) => b.session.openedAt - a.session.openedAt).slice(0, limit);
+export interface Listed { session: Session; hub: HubRef; /** 1 for the first round these hubs ever opened */ n: number }
+
+/** The newest sessions of the live hubs and of v2, newest first, each with its number in the order they opened. */
+export async function recentSessions(limit = 20): Promise<Listed[]> {
+  const [total, lists] = await Promise.all([countSessions(), Promise.all(LISTED.map(async (hub) => (await (await hub.connect()).listSessions(limit)).map((session) => ({ session, hub }))))]);
+  return lists.flat().sort((a, b) => b.session.openedAt - a.session.openedAt).slice(0, limit).map((x, i) => ({ ...x, n: total - i }));
+}
+
+let numbers: Promise<Map<string, number>> | null = null;
+/** The number of one round, or null when its hub is not one the explorer lists. Numbers never change, so they are read once. */
+export async function roundNumber(id: bigint, contract: string): Promise<number | null> {
+  const read = () => recentSessions(Infinity).then((l) => new Map(l.map((x) => [`${x.hub.contract}${x.session.id}`, x.n])));
+  const key = `${contract}${id}`;
+  if (!numbers || !(await numbers).has(key)) numbers = read();
+  return (await numbers).get(key) ?? null;
 }
 
 /** How many sessions those hubs hold. */
