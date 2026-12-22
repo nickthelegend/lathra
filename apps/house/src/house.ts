@@ -70,7 +70,8 @@ export class House {
   /** Connects to the venue. Only reads: the house has no account on the ledger until its first market. */
   static async open(o: HouseOptions): Promise<House> {
     const net = practiceNet(TESTNET);
-    const signer = keypairSigner(o.kp, net.passphrase);
+    // a fee the house cannot pay: it gets more test XLM first, at most four times (packages/sdk/src/top-up.ts)
+    const signer = keypairSigner(o.kp, net.passphrase, (now) => now && o.log?.("the house is getting more test XLM"));
     const status = await new SequencerClient(o.sequencerUrl).status();
     if (status.venue !== "practice") {
       throw new Error("the house only plays on the unattested practice venue");

@@ -7,7 +7,7 @@ import { Buffer } from "buffer";
 import { useNavigate } from "react-router-dom";
 import { Keypair } from "@stellar/stellar-sdk";
 import {
-  BeaconContract, LathraError, PriceFeed, SentError, SequencerClient, SequencerError, SessionHub, balances, buyTestUsdc, friendbot, keypairSigner, onLedger, practiceNet, priceToMicro, roundAt,
+  BeaconContract, LathraError, PriceFeed, SentError, SequencerClient, SequencerError, SessionHub, balances, buyTestUsdc, friendbot, keypairSigner, onLedger, practiceNet, priceToMicro, reach, roundAt, topUpsUsed,
   type AccountMsg, type Balances, type BatchRecord, type LathraNetwork, type MarketSocket, type MarketState, type OrderEnvelope, type PerpOrder,
   type PrivateEvent, type SequencerStatus, type ServerMsg,
 } from "@lathra/sdk";
@@ -128,7 +128,7 @@ const keyToRegister = async (hub: SessionHub, status: SequencerStatus) =>
   status.registration && !(await hub.practiceKeyReady(status.enclaveKey!)) ? status.registration : null;
 
 /** What opening a round costs in network fees right now, key registration included, simulated against the live hub before anyone signs. In XLM. */
-export function useOpenCost(status: SequencerStatus | null, bal: Balances | null) {
+export function useOpenCost(status: SequencerStatus | null, me: string, bal: Balances | null) {
   const { enclaveKey, house, token, oracle } = status ?? {};
   const q = useAsync(async () => {
     if (!enclaveKey || !house || !token || !oracle) return null;
@@ -149,10 +149,14 @@ export function useOpenCost(status: SequencerStatus | null, bal: Balances | null
   }, [reload]);
   // what the wallet has: friendbot's money until it has an account, less the swap to come and what Stellar holds back
   const free = (bal ? Number(bal.xlm) : FAUCET_XLM) - (Number(bal?.usdc ?? 0) * 1e7 < Number(STAKE) ? Number(SWAP_XLM) : 0) - 2;
-  // a tenth stays for the deposit, and for rent that rises meanwhile
-  const purse = Math.max(0, Math.floor(free * 0.9));
-  const cost = q.data == null ? null : { xlm: q.data, purse, over: q.data > purse };
-  return { cost, checking: q.loading, failed: !!q.error, check: reload };
+  // a tenth stays for the steps after it, and for rent that rises meanwhile
+  const pays = (xlm: number) => Math.max(0, Math.floor(xlm * 0.9));
+  // more than that: the wallet gets more test XLM on the way, as much as it still may
+  const short = q.data != null && q.data > pays(free);
+  const used = useAsync(async () => (short && bal ? topUpsUsed(me) : 0), [short, me, bal?.xlm]);
+  const purse = pays(short && used.data !== undefined ? Number(reach(BigInt(Math.floor(free * 1e7)), used.data)) / 1e7 : free);
+  const cost = q.data == null || (short && used.data === undefined) ? null : { xlm: q.data, purse, over: q.data > purse };
+  return { cost, checking: q.loading || used.loading, failed: !!(q.error ?? used.error), check: reload };
 }
 
 export type Opening = ReturnType<typeof useOpenCost>;
@@ -162,7 +166,9 @@ export function useRound(venue: Venue, kp: Keypair, marketId: string | undefined
   const me = kp.publicKey();
   const status = venue.kind === "ready" ? venue.status : null;
   const net: LathraNetwork = useMemo(() => (status?.venue === "practice" ? practiceNet(NET) : NET), [status?.venue]);
-  const signer = useMemo(() => keypairSigner(kp, NET.passphrase), [kp]);
+  /** this wallet is getting more test XLM for a fee it could not pay */
+  const [topping, setTopping] = useState(false);
+  const signer = useMemo(() => keypairSigner(kp, NET.passphrase, setTopping), [kp]);
 
   const [step, setStep] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -321,7 +327,7 @@ export function useRound(venue: Venue, kp: Keypair, marketId: string | undefined
   }, [phase]);
 
   return {
-    phase, step, error, unsure, state, account, events, batch, sent, paid, mine,
+    phase, step, topping, error, unsure, state, account, events, batch, sent, paid, mine,
     clearError: () => setError(null),
     start, join,
     order: (order: PerpOrder) => {
@@ -343,6 +349,7 @@ export interface Refund {
   /** unix seconds from which the contract pays it back */
   at: number;
   busy: boolean;
+  topping: boolean;
   error: string | null;
   /** sent, but the network never answered: it may be there */
   unsure: string | null;
@@ -354,6 +361,7 @@ export interface Refund {
 export function useRefund(kp: Keypair, active: boolean, refresh: () => Promise<Balances | null>): Refund | null {
   const [stake, setStake] = useState<(Stake & { at: number }) | null>(null);
   const [busy, setBusy] = useState(false);
+  const [topping, setTopping] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [unsure, setUnsure] = useState<string | null>(null);
   const [tx, setTx] = useState<string | null>(null);
@@ -373,12 +381,12 @@ export function useRefund(kp: Keypair, active: boolean, refresh: () => Promise<B
   }, [active, kp]);
   if (active || !stake) return null;
   return {
-    at: stake.at, marketId: stake.marketId, busy, error, unsure, tx,
+    at: stake.at, marketId: stake.marketId, busy, topping, error, unsure, tx,
     send: async () => {
       setBusy(true);
       setError(null);
       try {
-        const hub = await SessionHub.connect({ ...NET, sessionHub: stake.hub }, keypairSigner(kp, NET.passphrase));
+        const hub = await SessionHub.connect({ ...NET, sessionHub: stake.hub }, keypairSigner(kp, NET.passphrase, setTopping));
         setTx((await hub.refund(BigInt(stake.sessionId))).txHash);
         forget(stake.sessionId);
         await refresh();
