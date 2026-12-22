@@ -60,8 +60,8 @@ It is **beacon randomness, not a VRF**: a drand round is public once it is publi
 | | Lathra FHE rail | Fairblock | OZ Confidential Token | SDF FHE prototype |
 |---|---|---|---|---|
 | Technique | tfhe-rs inside the TEE, one key | MPC-IBE + HE + ZK, through Fairblock's own chain | Pedersen commitments + Noir circuits (UltraHonk) | Zama Concrete |
-| Status on Stellar | EXPERIMENTAL, runs in the sequencer (positions and margin) | SCF #40 funded; no Stellar deployment found | audited contracts and circuits; proofs use the non-ZK UltraHonk flavour | experiment; judged "not viable" for matching (204 min for 10×10 orders) |
+| Status on Stellar | EXPERIMENTAL, in the attested build only (positions and margin), which is not running yet | SCF #40 funded; no Stellar deployment found | audited contracts and circuits; proofs use the non-ZK UltraHonk flavour | experiment; judged "not viable" for matching (204 min for 10×10 orders) |
 | Who can decrypt | the enclave | threshold (planned) | the owner | n/a |
 | Trust | **equal to the TEE's**; no threshold; the contract cannot check the maths | threshold network | ZK soundness (with the caveat above) | n/a |
 
-For confidential balances on Stellar today, OZ Confidential Token is the stronger primitive. Lathra's FHE rail does a different job: it keeps each trader's position and margin encrypted inside the enclave, and it commits ciphertext digests in the signed state root. We present it as defence in depth and nothing more.
+For confidential balances on Stellar today, OZ Confidential Token is the stronger primitive. Lathra's FHE rail does a different job, and only in the attested build: it keeps each trader's position and margin encrypted inside the enclave, and it commits ciphertext digests in the signed state root. We present it as defence in depth and nothing more.

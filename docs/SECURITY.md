@@ -9,14 +9,15 @@ The operator is whoever runs the sequencer. There are two venues, on two separat
 | | Practice venue (runs today) | Attested venue (needs a TDX machine) |
 |---|---|---|
 | Your order before it is matched | **Yes, in plain text** | No: opened only inside the enclave |
-| Your position and margin | **Yes** | No: encrypted memory, and FHE ciphertext inside it |
+| Your position and margin | **Yes, as plain numbers** | No: encrypted memory, and FHE ciphertext inside it |
 | When you send an order, and its length | Yes | Yes |
 | Can they trade ahead of you? | **Yes, if they are dishonest** | Not without changing the image, which changes its measurement |
 | Can they invent a result? | **Yes: a practice key can sign any payouts that add up to the pot** | No: only the measured image holds the signing keys |
 | Can they pay themselves from outside the round? | No: the contract pays the pot to the round's traders only | No: same check |
 | Can they fake the price? | No: the contract re-reads Reflector at settle | No: same check |
 | Can they stop the service? | Yes: everyone is refunded after the timeout | Yes: same refund |
-| What other traders and the network see | Ciphertext and batch results | Ciphertext and batch results |
+| What the network and readers of Stellar see | Ciphertext and batch results | Ciphertext and batch results |
+| What the other traders see | **Every order, if they press Peek.** The operator's window has no lock, on purpose. Only this computer can reach it | Batch results |
 | Contract | `practiceHub`: `venue()` returns `practice` | `sessionHub`: `venue()` returns `attested` |
 
 Play the practice venue with test money and people you trust. It exists so the matching, the settlement and the contract can be tried for real without a TDX machine.
@@ -72,6 +73,8 @@ Play the practice venue with test money and people you trust. It exists so the m
 - **One oracle.** Reflector is a single feed. A manipulated or stale Reflector price moves marks, funding and liquidations exactly as it would on any perps venue that uses it.
 
 ## The FHE rail (EXPERIMENTAL): threat model
+
+**Nothing that runs today uses it.** Only the attested build has it, and the attested venue waits for a TDX machine. The practice venue keeps accounts as plain numbers. Matching on orders that stay encrypted, with a key that no single party holds, is **not in this version**.
 
 What it is: inside the sequencer, every trader's position, cost basis and cash are tfhe-rs `FheInt64` ciphertexts. Fills, funding, margin checks and liquidation checks run on ciphertexts; only yes/no answers, and each trader's own account (for that trader), are decrypted. The FHE secret key is generated inside the enclave and never leaves it.
 

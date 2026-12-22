@@ -342,7 +342,7 @@ Our script never opens the file; it hands the path to Phala's program, which enc
 | Speed | About two minutes a match in the rehearsal, and a minute's pause between two. Plain numbers inside would be much faster; not measured | Goal: 20 seconds for two traders. Not measured on this page | Like B |
 | Can a judge run it at home? | No | Yes, free | No |
 | Machines | one tdx.large: $0.235 an hour, $5.63 a day, $169 for 30 days | none on your own computer; three ordinary servers for three real owners | one tdx.large and three tdx.small: $0.42 an hour, $10 a day, $300 for 30 days, if a guard fits the smallest machine (not measured) |
-| State | Ready to deploy; rehearsed | Being built, on the branch `encrypted-round` | Not built |
+| State | Ready to deploy; rehearsed | Not in this version; being built | Not built |
 
 **Today's image already keeps accounts encrypted inside the locked machine. That is not C.** The key sits in the same machine, so whoever breaks the machine has both. It adds no privacy and makes every match slower. For A, plain numbers inside the machine would be better, because they are much faster to match. The program does not allow that yet.
 

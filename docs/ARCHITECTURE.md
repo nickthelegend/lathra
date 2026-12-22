@@ -154,6 +154,8 @@ This is **beacon randomness, not a VRF**:
 
 ## The FHE rail (EXPERIMENTAL)
 
+**Nothing that runs today uses it.** It is part of the attested build, which waits for a TDX machine; the practice venue keeps plain numbers. Orders are not under FHE in either build: matching on orders that stay encrypted is **not in this version**.
+
 - The sequencer generates a TFHE key pair (tfhe-rs 1.8.2, default parameters) inside the enclave.
 - Each trader's account is three `FheInt64` ciphertexts: position (XLM), cost basis and cash (micro-USD).
 - Fills and funding are homomorphic scalar adds and multiplies.

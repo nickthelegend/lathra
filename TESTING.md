@@ -172,7 +172,7 @@ The command is `cargo run --release -p lathra-sequencer --bin fhe-bench --manife
 | ciphertext size, FheBool | 16,480 bytes |
 | one account (3 × FheInt64) | 1,580,616 bytes |
 
-A 2-trader batch takes 54 s, which is why `LATHRA_BATCH_SECS` defaults to 60. A TDX VM with fewer cores will be slower. This rail is defence in depth, not a performance claim (see [SECURITY.md](docs/SECURITY.md)).
+A 2-trader batch takes 54 s, which is why `LATHRA_BATCH_SECS` defaults to 60. A TDX VM with fewer cores will be slower. This rail is defence in depth, not a performance claim (see [SECURITY.md](docs/SECURITY.md)). These are benchmark and test numbers: the practice venue does not use FHE, and the attested one is not running yet.
 
 ## From a fresh clone
 

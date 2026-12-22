@@ -28,6 +28,8 @@ A round takes about a minute and a half and costs nothing.
 
 Open `/trade` in two browsers. In the first, choose **Play a friend** and paste the address from the second. Then send the second browser the invite link.
 
+On this venue each of you can press **Peek** and read the other's order. The operator's window is open to everybody on this computer; the attested build has none.
+
 ## This venue is not attested
 
 Whoever runs the sequencer can read the orders. Here that is you. The attested venue runs the same code inside an Intel TDX machine and settles on a different contract, which refuses this venue's signatures. See [Security](SECURITY.md).
@@ -36,7 +38,7 @@ Whoever runs the sequencer can read the orders. Here that is you. The attested v
 
 It is not running yet. The contract, the image and the deploy script are ready in this repo. What is missing is an Intel TDX machine to run them on:
 
-- a Phala Cloud account with credit for one TDX machine (4 CPUs, 4 GB)
+- a Phala Cloud account with credit for one TDX machine (our script rents 4 CPUs and 8 GB)
 - its key in `PHALA_CLOUD_API_KEY`
 - a container registry for the image
 
