@@ -41,3 +41,10 @@ export function tokenName(token: string, net: { nativeToken: string; usdcToken: 
 
 /** SEP-40 price with 14 decimals (Reflector) to USD text. */
 export const usd14 = (price: bigint) => (Number(price) / 1e14).toFixed(5);
+
+/** micro-USD to a price a trader reads. */
+export const px = (micro: number) => (micro / 1e6).toFixed(5);
+export const money = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+export const signed = (n: number) => `${n < 0 ? "−" : "+"}${money(Math.abs(n))}`;
+/** Seconds as m:ss. */
+export const clock = (s: number) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, "0")}`;

@@ -94,7 +94,13 @@ export interface Paid { sessionId: string; payouts: number[]; mine: number }
 /** An open session this browser has money in: kept so it can be refunded if the venue dies. */
 interface Stake { marketId: string; sessionId: string; hub: string }
 const OPEN_KEY = "lathra.open";
-const openStake = (): Stake | null => JSON.parse(localStorage.getItem(OPEN_KEY) ?? "null") as Stake | null;
+/** Oldest first. A list: a new round must not make the browser forget an older one that still holds money. */
+const stakes = () => ([] as Stake[]).concat(JSON.parse(localStorage.getItem(OPEN_KEY) ?? "[]") as Stake | Stake[]);
+const forget = (sessionId: string) => localStorage.setItem(OPEN_KEY, JSON.stringify(stakes().filter((s) => s.sessionId !== sessionId)));
+const remember = (s: Stake) => {
+  forget(s.sessionId);
+  localStorage.setItem(OPEN_KEY, JSON.stringify([...stakes(), s]));
+};
 
 /** An order that did not fill must say so. */
 const missed = (events: PrivateEvent[]) =>
@@ -134,7 +140,7 @@ export function useRound(venue: Venue, kp: Keypair, marketId: string | undefined
   }, []);
 
   /** Friendbot XLM, then a real swap to test USDC, only as far as needed. */
-  const fund = useCallback(async () => {
+  const topUp = useCallback(async () => {
     if (localStorage.getItem(FUNDED) !== me) {
       await friendbot(NET, me);
       localStorage.setItem(FUNDED, me);
@@ -145,9 +151,16 @@ export function useRound(venue: Venue, kp: Keypair, marketId: string | undefined
       bal = await refresh();
     }
   }, [kp, me, refresh]);
+  const funding = useRef<Promise<void> | null>(null);
+  const fund = useCallback(() => (funding.current ??= topUp().finally(() => void (funding.current = null))), [topUp]);
+  // the wallet fills while the visitor is still reading, so the first round opens sooner
+  const ready = !!status;
+  useEffect(() => {
+    if (ready) void fund().catch(() => undefined);
+  }, [fund, ready]);
 
   const deposit = useCallback(async (hub: SessionHub, s: Stake) => {
-    localStorage.setItem(OPEN_KEY, JSON.stringify(s));
+    remember(s);
     await hub.deposit(BigInt(s.sessionId), me);
     void refresh();
   }, [me, refresh]);
@@ -184,17 +197,21 @@ export function useRound(venue: Venue, kp: Keypair, marketId: string | undefined
     setState(null); setAccount(null); setEvents([]); setBatch(null); setSent(null); setGone(false); setVoted(false); setPaid(null);
     if (!marketId || !status?.orderKey) return;
     let live = true;
+    let drops = 0;
+    const find = () => seq.market(marketId).then(() => live && open(), (e: SequencerError) => live && (e.status === 404 || drops ? setGone(true) : setError(explain(e))));
     const open = () => {
       const sign = (m: string) => Buffer.from(kp.sign(Buffer.from(m, "utf8"))).toString("hex");
       socket.current = seq.connect(marketId, me, status.orderKey!, sign, (m: ServerMsg) => {
         if (!live) return;
-        if ("state" in m) setState(m.state);
+        if ("state" in m) (drops = 0), setState(m.state);
         else if (m.type === "batch") setBatch({ record: m.batch, at: Date.now() }), setState((s) => s && { ...s, batches: [m.batch, ...s.batches].slice(0, 50) });
         else if (m.type === "account") setAccount(m), m.events.length && (setEvents((e) => [...[...m.events].reverse(), ...e].slice(0, 100)), setError(missed(m.events)));
-        else if (m.type === "error") setError(m.message === "connection to the sequencer closed" ? "The venue stopped answering." : m.message);
+        else if (m.type === "error" && m.message !== "connection to the sequencer closed") setError(m.message);
+        else if (m.type === "error" && ++drops > 3) setGone(true);
+        else if (m.type === "error") setTimeout(() => live && void find(), 1000);
       });
     };
-    seq.market(marketId).then(() => live && open(), (e: SequencerError) => live && (e.status === 404 ? setGone(true) : setError(explain(e))));
+    void find();
     return () => {
       live = false;
       socket.current?.close();
@@ -224,7 +241,7 @@ export function useRound(venue: Venue, kp: Keypair, marketId: string | undefined
         });
     }
     const payouts = s.payouts.map((p) => Number(p) / 1e7);
-    localStorage.removeItem(OPEN_KEY);
+    forget(s.sessionId);
     setPaid({ sessionId: s.sessionId, payouts, mine: payouts[state!.traders.indexOf(me)] ?? 0 });
     void refresh();
   }, [me, net, refresh, settlement, signer, state]);
@@ -237,7 +254,7 @@ export function useRound(venue: Venue, kp: Keypair, marketId: string | undefined
   const mine = state ? state.traders.indexOf(me) : -1;
   const phase: Phase = !marketId
     ? step === null ? "idle" : "starting"
-    : gone || state?.phase === "closed" || state?.phase === "halted" ? "lost"
+    : gone || venue.kind === "offline" || venue.kind === "setup" || state?.phase === "closed" || state?.phase === "halted" ? "lost"
     : paid ? "paid"
     : !state ? "waiting"
     : state.phase === "settling" || state.phase === "settlement-signed" || voted ? "closing"
@@ -266,31 +283,49 @@ export function useRound(venue: Venue, kp: Keypair, marketId: string | undefined
 }
 export type Round = ReturnType<typeof useRound>;
 
-/** Money of an earlier round that never settled: refundable by anyone after the contract's timeout. */
-export function useRefund(kp: Keypair, active: boolean, refresh: () => Promise<Balances | null>) {
+export interface Refund {
+  marketId: string;
+  /** unix seconds from which the contract pays it back */
+  at: number;
+  busy: boolean;
+  error: string | null;
+  /** the refund's transaction, once it landed */
+  tx: string | null;
+  send: () => Promise<void>;
+}
+/** Money of an earlier round that never settled: anyone may send it back after the contract's timeout. */
+export function useRefund(kp: Keypair, active: boolean, refresh: () => Promise<Balances | null>): Refund | null {
   const [stake, setStake] = useState<(Stake & { at: number }) | null>(null);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [tx, setTx] = useState<string | null>(null);
   useEffect(() => {
-    const s = openStake();
-    if (active || !s) return;
-    void SessionHub.connect({ ...NET, sessionHub: s.hub }).then((hub) => hub.getSession(BigInt(s.sessionId))).then((x) => {
-      if (x.status === "open") setStake({ ...s, at: x.timeoutAt });
-      else localStorage.removeItem(OPEN_KEY);
-    }).catch(() => undefined);
-  }, [active]);
+    if (active) return setStake(null), setTx(null), setError(null);
+    let live = true;
+    void (async () => {
+      for (const s of stakes()) {
+        const hub = await SessionHub.connect({ ...NET, sessionHub: s.hub });
+        const x = await hub.getSession(BigInt(s.sessionId));
+        if (!live) return;
+        if (x.status !== "open" || !x.deposited[x.players.indexOf(kp.publicKey())]) forget(s.sessionId);
+        else return setStake({ ...s, at: x.timeoutAt });
+      }
+    })().catch(() => undefined);
+    return () => void (live = false);
+  }, [active, kp]);
   if (active || !stake) return null;
   return {
-    at: stake.at,
-    marketId: stake.marketId,
-    busy,
-    refund: async () => {
+    at: stake.at, marketId: stake.marketId, busy, error, tx,
+    send: async () => {
       setBusy(true);
+      setError(null);
       try {
         const hub = await SessionHub.connect({ ...NET, sessionHub: stake.hub }, keypairSigner(kp, NET.passphrase));
-        await hub.refund(BigInt(stake.sessionId));
-        localStorage.removeItem(OPEN_KEY);
-        setStake(null);
+        setTx((await hub.refund(BigInt(stake.sessionId))).txHash);
+        forget(stake.sessionId);
         await refresh();
+      } catch (e) {
+        setError((e as Error).message);
       } finally {
         setBusy(false);
       }

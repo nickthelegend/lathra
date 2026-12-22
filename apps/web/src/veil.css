@@ -150,6 +150,14 @@
 .bk-seen li { display: flex; justify-content: space-between; padding: 12px 14px; border-radius: 14px; background: rgba(246, 238, 247, 0.08); font-size: 16px; }
 .bk-seen .long, .rest4 .long, .hist4 td.long { color: var(--long); }
 .bk-seen .short, .rest4 .short, .hist4 td.short { color: var(--short); }
+.net4 li { align-items: center; min-height: 46px; padding: 8px 14px; }
+.net4 li b { font-variant-numeric: tabular-nums; }
+.net4 li span { color: var(--ink-2); }
+.net4 .wire4 { font-size: 14px; line-height: 1.4; background: rgba(255, 45, 149, 0.12); }
+.net4 .wire4 span { color: #ffd3ea; }
+.bar4 { display: inline-block; height: 18px; border-radius: 4px; background: repeating-linear-gradient(135deg, #3b2446 0 6px, #2c1a36 6px 12px); }
+.book4 .sw { background: rgba(11, 6, 16, 0.86); }
+.book4 .sw button { padding: 0 16px; }
 .slip4 { position: absolute; z-index: 5; left: 18px; right: 18px; top: 40%; padding: 16px 18px; border-radius: 18px; background: #170d1e; box-shadow: var(--rim), 0 24px 60px -16px #000; font-size: 16px; line-height: 1.4; color: #ffd3ea; }
 
 .tk4 { position: relative; display: flex; flex-direction: column; gap: 12px; padding: 14px; border-radius: 20px; background: var(--panel); overflow-y: auto; }
@@ -161,6 +169,9 @@
 .tk-size i { font-style: normal; font-size: 18px; color: var(--ink-2); }
 .tk-lev { float: right; font-size: 24px; line-height: 1.1; }
 .tk-kind { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 48px; }
+.tk-go { display: flex; gap: 8px; }
+.tk-go .go { flex: 1; min-width: 0; padding: 0 10px; }
+.tk-go .more { min-height: 0; padding: 0 16px; border-radius: 18px; }
 .tk-limit { width: 120px; min-height: 44px; padding: 0 14px; border: 0; border-radius: 14px; background: var(--panel-2); font-size: 18px; text-align: right; font-variant-numeric: tabular-nums; }
 .rest4 { margin: 0; padding: 0; list-style: none; }
 .rest4 li { display: flex; align-items: center; gap: 10px; font-size: 16px; }
@@ -175,6 +186,22 @@
 .st4 b { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pos4 .btn4 { flex: 1; }
 .thumb4, .shade4 { display: none; }
+
+/* trade: the drawer beside the order button */
+.dt4 { position: absolute; top: 12px; bottom: 12px; right: 374px; z-index: 6; width: 340px; overflow-y: auto; padding: 14px 18px 18px; border-radius: 24px; background: #1a1120; box-shadow: var(--rim), 0 40px 90px -20px #000; }
+.dt4 header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; font-size: 20px; }
+.pre4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 12px; }
+.pre4 button { min-height: 48px; border: 0; border-radius: 14px; background: rgba(246, 238, 247, 0.08); font-size: 18px; font-weight: 600; cursor: pointer; }
+.pre4 button[aria-pressed="true"] { background: var(--ink); color: #150b1c; }
+.dt4 dl { margin: 0; }
+.dt4 dl > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 7px 0; font-size: 16px; }
+.dt4 dt { color: var(--ink-2); }
+.dt4 dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dt4 hr { height: 1px; margin: 8px 0; border: 0; background: var(--hair); }
+.wiped4 { position: absolute; inset: 0; z-index: 8; display: grid; place-content: center; justify-items: center; gap: 14px; border: 0; background: radial-gradient(closest-side, rgba(96, 10, 28, 0.96), rgba(20, 4, 10, 0.97)); cursor: pointer; }
+.wiped4 b { font-size: clamp(60px, 11vw, 160px); line-height: 1; letter-spacing: -0.055em; font-weight: 600; color: #ff8a96; }
+.wiped4 span { font-size: 22px; font-variant-numeric: tabular-nums; }
+.c4.bad { background: #2a0d16; color: #ffb3ba; box-shadow: inset 0 0 0 1px rgba(255, 90, 106, 0.5); }
 
 .hist4 { position: absolute; left: 12px; bottom: 12px; z-index: 6; width: min(600px, calc(100% - 24px)); max-height: 70%; overflow: auto; padding: 16px 20px 20px; border-radius: 24px; background: #1a1120; box-shadow: var(--rim), 0 40px 90px -20px #000; }
 .hist4 header { display: flex; justify-content: space-between; margin-bottom: 10px; }
@@ -237,11 +264,13 @@
   .bk-core { background-size: 130%; }
   .bk-price { background-size: 100% 180%; }
   .book4 header { justify-content: flex-start; min-height: 0; padding: 12px; }
-  .peeking header { padding: 14px 18px; }
+  .peeking header { padding: 10px; }
   .count4 { padding: 8px 18px 10px; }
   .count4 b { font-size: 36px; }
   .book4.peeking { height: 46%; }
-  .bk-seen { inset: 48px 12px 62px; gap: 4px; overflow: hidden; }
+  .bk-seen { inset: 72px 12px 62px; gap: 4px; overflow: hidden; }
+  .net4 li { min-height: 0; padding: 4px 14px; }
+  .net4 .wire4 { display: none; }
   .bk-seen li { padding: 7px 14px; }
   .slip4 { top: 34%; }
   .pos4 { flex-flow: row wrap; align-items: center; margin: 0 12px; padding: 12px 12px 12px 18px; gap: 10px; }
@@ -260,6 +289,7 @@
   .tk4.up4 { transform: none; visibility: visible; transition: transform 340ms var(--ease); }
   .tk4 .tk-x { display: block; align-self: flex-end; margin-bottom: -4px; }
   .hist4 { left: 0; bottom: 0; width: 100%; max-height: 78%; border-radius: 28px 28px 0 0; }
+  .dt4 { top: auto; right: 0; bottom: 0; z-index: 8; width: 100%; max-height: calc(100% - 20px); padding: 14px 20px 26px; border-radius: 28px 28px 0 0; }
   .paid { align-items: flex-start; padding: 84px 20px 0; background-size: auto 54%; background-position: 70% 100%; background-repeat: no-repeat; }
   .friend input { width: 100%; }
   .proof-h1 { font-size: 48px; margin-bottom: -32px; }
