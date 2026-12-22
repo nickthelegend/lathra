@@ -1,0 +1,85 @@
+# The secure machine (Intel TDX on Phala Cloud), rehearsed without one. See docs/PHALA.md.
+# Started by hand: from the Actions page, or by pushing a commit to the branch `rehearse`.
+name: Phala
+
+on:
+  workflow_dispatch:
+    inputs:
+      job:
+        description: What to do
+        type: choice
+        options: [rehearse, image, os-check]
+        default: rehearse
+      url:
+        description: "os-check only: the sequencer's address"
+        type: string
+  push:
+    branches: [rehearse]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phala-${{ github.ref }}-${{ inputs.job || 'rehearse' }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  tests:
+    name: Quote reading, with and without the rehearsal switch
+    if: github.event_name == 'push' || inputs.job == 'rehearse'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.94.0
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target/crates
+          key: phala-tests-${{ runner.os }}-${{ hashFiles('crates/Cargo.lock') }}
+      - name: The shipped code (no switch)
+        run: cargo test --locked -p lathra-sequencer --no-default-features --test tee_quote --test server_gate --test digest_drand_tee
+        working-directory: crates
+      - name: The rehearsal build
+        run: cargo test --locked -p lathra-sequencer --no-default-features --features rehearsal --test tee_quote
+        working-directory: crates
+
+  build:
+    name: Images and dstack's simulator
+    if: github.event_name == 'push' || inputs.job == 'rehearse'
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: images
+        with:
+          path: ci/images.tar.zst
+          key: phala-images-${{ hashFiles('crates/**', 'fixtures/drand/**', 'deploy/phala/Dockerfile', 'deploy/phala/rehearsal/Dockerfile') }}
+      - uses: actions/cache@v4
+        id: dstack
+        with:
+          path: ci/dstack
+          key: phala-dstack-${{ hashFiles('deploy/phala/dstack.sh') }}
+      - name: The image that ships, and the rehearsal one from the same build
+        if: steps.images.outputs.cache-hit != 'true'
+        run: |
+          docker build -f deploy/phala/Dockerfile --target build -t lathra-build .
+          docker build -f deploy/phala/Dockerfile -t lathra-sequencer .
+          docker build -t lathra-rehearsal deploy/phala/rehearsal
+          mkdir -p ci && docker save lathra-sequencer lathra-rehearsal | zstd -T0 -q -o ci/images.tar.zst
+          ls -l ci
+      - name: dstack's simulator and verifier
+        if: steps.dstack.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q protobuf-compiler libclang-dev
+          deploy/phala/dstack.sh ci/dstack
+          ls -l ci/dstack
