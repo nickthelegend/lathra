@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState, type MouseEvent } from "react";
-import { BtnLink, Indicator, TapLink } from "../motion/kit";
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { BtnLink } from "../motion/kit";
 import { Link, NavLink, Navigate, useParams } from "react-router-dom";
 import { marked } from "marked";
 import { Obj, type V2Name } from "../components/Art";
@@ -12,14 +12,13 @@ import comparison from "../../../../docs/COMPARISON.md?raw";
 import testing from "../../../../TESTING.md?raw";
 
 const PAGES = [
-  { slug: "run", title: "Run it", group: "Get started", file: "RUN.md", md: run, blurb: "One command, one round, test money." },
-  { slug: "architecture", title: "Architecture", group: "Get started", file: "ARCHITECTURE.md", md: architecture, blurb: "What runs where: contract, enclave, beacon, oracle." },
-  { slug: "sdk", title: "SDK", group: "Build", file: "SDK.md", md: sdk, blurb: "Hub, beacon, hybrid signatures, oracle and sealed orders." },
-  { slug: "security", title: "Security", group: "Trust", file: "SECURITY.md", md: security, blurb: "What the contract enforces, and what it does not." },
-  { slug: "comparison", title: "Comparison", group: "Trust", file: "COMPARISON.md", md: comparison, blurb: "Against dark pools, TEEs and randomness projects on Stellar." },
-  { slug: "testing", title: "Testing", group: "Trust", file: "TESTING.md", md: testing, blurb: "152 tests, on-chain costs and FHE timings." },
+  { slug: "run", title: "Run it", file: "RUN.md", md: run },
+  { slug: "architecture", title: "Architecture", file: "ARCHITECTURE.md", md: architecture },
+  { slug: "sdk", title: "SDK", file: "SDK.md", md: sdk },
+  { slug: "security", title: "Security", file: "SECURITY.md", md: security },
+  { slug: "comparison", title: "Comparison", file: "COMPARISON.md", md: comparison },
+  { slug: "testing", title: "Testing", file: "TESTING.md", md: testing },
 ];
-const GROUPS = ["Get started", "Build", "Trust"];
 
 const slugify = (t: string) => t.toLowerCase().replace(/<[^>]+>/g, "").replace(/&[a-z]+;/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
@@ -66,7 +65,6 @@ function useActiveHeading(ids: string[]) {
 }
 
 const ART: Record<string, V2Name> = { run: "head-trade", architecture: "doc-architecture", sdk: "doc-sdk", security: "doc-security", comparison: "doc-comparison", testing: "doc-testing" };
-const titleOf = (md: string) => /^# (.+)$/m.exec(md)?.[1] ?? "";
 
 /** Copy buttons in rendered code blocks (event delegation: the markdown is plain HTML). */
 async function onCopy(e: MouseEvent<HTMLElement>) {
@@ -82,60 +80,27 @@ async function onCopy(e: MouseEvent<HTMLElement>) {
   setTimeout(() => { b.textContent = "Copy"; }, 1600);
 }
 
-function Side({ page }: { page?: string }) {
+function Side({ page }: { page: string }) {
+  const nav = useRef<HTMLElement>(null);
+  // on a phone this row scrolls sideways; keep the open page in sight
+  useEffect(() => { nav.current?.querySelector(".on")?.scrollIntoView({ block: "nearest", inline: "center" }); }, [page]);
   return (
-    <nav className="docs-side" aria-label="Docs">
-      <div className="docs-group">
-        <span className="docs-group-label">Overview</span>
-        <NavLink to="/docs" end aria-current={!page ? "page" : undefined}>{({ isActive }) => <>{isActive && <Indicator group="docs-active" />}<Obj name="head-docs" size={22} alt="" />All docs</>}</NavLink>
-      </div>
-      {GROUPS.map((g) => (
-        <div className="docs-group" key={g}>
-          <span className="docs-group-label">{g}</span>
-          {PAGES.filter((x) => x.group === g).map((x) => (
-            <NavLink key={x.slug} to={`/docs/${x.slug}`} aria-current={x.slug === page ? "page" : undefined}>{({ isActive }) => <>{isActive && <Indicator group="docs-active" />}<Obj name={ART[x.slug]} size={22} alt="" />{x.title}</>}</NavLink>
-          ))}
-        </div>
+    <nav ref={nav} className="docs-side" aria-label="Docs">
+      {PAGES.map((x) => (
+        <NavLink key={x.slug} to={`/docs/${x.slug}`} className={({ isActive }) => (isActive ? "on" : "")}>{x.title}</NavLink>
       ))}
-      <div className="docs-src">
-        <b>Straight from the repo</b>
-        Every page is the repo's own markdown, rendered as is.
-      </div>
     </nav>
   );
 }
 
+/** Six glass spines on a shelf; the one you reach for opens. */
 function DocsIndex() {
   return (
-    <main className="docs">
-      <Side />
-      <div className="docs-main">
-        <div className="docs-banner">
-          <img src="/art/v2/docs-banner.webp" width={1600} height={1067} alt="" aria-hidden="true" />
-          <div>
-            <span className="eyebrow">Documentation</span>
-            <h1>Build private sessions on Stellar.</h1>
-          </div>
-        </div>
-        <p className="muted" style={{ maxWidth: "62ch", marginTop: 20, fontSize: 16 }}>
-          How Lathra splits work between Soroban and an attested enclave, the TypeScript SDK, what the contract enforces, how it
-          compares, and every test with its on-chain cost.
-        </p>
-        <div className="docs-index-grid">
-          {PAGES.map((x, i) => (
-            <TapLink key={x.slug} i={i} to={`/docs/${x.slug}`} className="doc-card">
-              <Obj name={ART[x.slug]} size={88} alt="" />
-              <span><span className="label">{x.group}</span><b>{x.title}</b><span>{x.blurb}</span></span>
-            </TapLink>
-          ))}
-        </div>
-      </div>
-      <aside className="docs-toc" aria-label="Quick links">
-        <span className="docs-group-label">Quick links</span>
-        <Link to="/docs/sdk">Install the SDK</Link>
-        <Link to="/explorer/verify">Verify a TDX quote</Link>
-        <Link to="/trade">Open the terminal</Link>
-      </aside>
+    <main className="shelf4">
+      <h1>Docs</h1>
+      <nav className="spines4" aria-label="All docs">
+        {PAGES.map((x) => <Link key={x.slug} to={`/docs/${x.slug}`} className="spine4"><Obj name={ART[x.slug]} size={220} alt="" eager /><b>{x.title}</b></Link>)}
+      </nav>
     </main>
   );
 }
@@ -151,36 +116,21 @@ export function Docs() {
   if (!p) return <Navigate to="/docs" replace />;
   const prev = PAGES[idx - 1];
   const next = PAGES[idx + 1];
-  const words = p.md.split(/\s+/).length;
   return (
     <main className="docs">
       <Side page={page} />
       <div className="docs-main">
         <Reveal className="docs-hero" key={p.slug}>
-          <div>
-            <div className="docs-crumb"><Link to="/docs">Docs</Link><span aria-hidden="true">/</span><b>{p.group}</b></div>
-            <h1>{titleOf(p.md) || p.title}</h1>
-            <p className="lede">{p.blurb}</p>
-            <div className="docs-tools">
-              <span>{Math.max(1, Math.round(words / 230))} min read</span>
-              <span className="mono">{p.file}</span>
-              <span>{doc.toc.length} sections</span>
-            </div>
-          </div>
-          <Obj name={ART[p.slug]} size={150} alt="" eager float />
+          <h1>{p.title}</h1>
+          <Obj name={ART[p.slug]} size={220} alt="" eager />
         </Reveal>
         <article className="prose" onClick={onCopy} dangerouslySetInnerHTML={{ __html: doc.html }} />
         <nav className="docs-pager" aria-label="Previous and next page">
-          {prev ? (
-            <BtnLink to={`/docs/${prev.slug}`} className="pager prev"><Obj name={ART[prev.slug]} size={56} alt="" /><span className="label">Previous</span><b>{prev.title}</b><span className="dim small">{prev.blurb}</span></BtnLink>
-          ) : <span />}
-          {next ? (
-            <BtnLink to={`/docs/${next.slug}`} className="pager next"><Obj name={ART[next.slug]} size={56} alt="" /><span className="label">Next</span><b>{next.title}</b><span className="dim small">{next.blurb}</span></BtnLink>
-          ) : <span />}
+          {prev ? <BtnLink to={`/docs/${prev.slug}`} className="prev">← {prev.title}</BtnLink> : <span />}
+          {next && <BtnLink to={`/docs/${next.slug}`} className="next">{next.title} →</BtnLink>}
         </nav>
       </div>
       <aside className="docs-toc" aria-label="On this page">
-        <span className="docs-group-label">On this page</span>
         {doc.toc.map((t) => (
           <a key={t.id} href={`#${t.id}`} className={active === t.id ? "on" : ""} onClick={(e) => { e.preventDefault(); document.getElementById(t.id)?.scrollIntoView({ block: "start" }); history.replaceState(null, "", `#${t.id}`); }}>{t.text}</a>
         ))}

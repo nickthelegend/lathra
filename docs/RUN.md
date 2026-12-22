@@ -9,9 +9,11 @@ pnpm start
 
 Open http://localhost:5180/trade when it says "Lathra is running". Ctrl-C stops everything.
 
-You need Node 22+, pnpm 10 and Rust 1.94+. The first start compiles the sequencer, which takes a few minutes. After that it starts in under a minute.
+You need Node 22+ and pnpm 10. It starts in about 10 seconds.
 
-No Rust? Use Docker: `docker compose up --build`.
+The sequencer is a binary that GitHub Actions built from this source. `pnpm start` hashes your copy of the source and the binary, and compares both with `scripts/lib/prebuilt.json`. If either differs, or your computer is not an Apple silicon Mac or x64 Linux, it compiles the sequencer with Rust 1.94+ instead. That takes a few minutes.
+
+To always compile it yourself: `LATHRA_BUILD=source pnpm start`. With Docker: `docker compose up --build`.
 
 ## One round
 
@@ -30,10 +32,21 @@ Open `/trade` in two browsers. In the first, choose **Play a friend** and paste 
 
 Whoever runs the sequencer can read the orders. Here that is you. The attested venue runs the same code inside an Intel TDX machine and settles on a different contract, which refuses this venue's signatures. See [Security](SECURITY.md).
 
+## The attested venue
+
+It is not running yet. The contract, the image and the deploy script are ready in this repo. What is missing is an Intel TDX machine to run them on:
+
+- a Phala Cloud account with credit for one TDX machine (4 CPUs, 4 GB)
+- its key in `PHALA_CLOUD_API_KEY`
+- a container registry for the image
+
+With those, the machine makes its own quote and `register_enclave` puts its key on chain. Until then the app says "Setup required", and only the practice venue trades. [Security](SECURITY.md) lists what the contract checks in a quote.
+
 ## Settings
 
 | Variable | Default | What it does |
 |---|---|---|
 | `LATHRA_WEB_PORT` | 5180 | Port of the web app |
 | `LATHRA_SEQUENCER_PORT` | 8790 | Port of the sequencer |
-| `LATHRA_SEQUENCER_BIN` | built by cargo | Use a sequencer you already built |
+| `LATHRA_BUILD` | checked binary | `source` compiles the sequencer |
+| `LATHRA_SEQUENCER_BIN` | none | Path of a sequencer you built |
