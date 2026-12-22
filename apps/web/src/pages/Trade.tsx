@@ -10,7 +10,7 @@ import { useNow } from "../lib/useNow";
 import { Terminal, plot } from "./Terminal";
 
 /** At rest the curtain stands parted around the public price, wide enough that no pleat runs behind it. */
-const REST = matchMedia("(max-width: 860px)").matches ? 0.635 : 0.46;
+const REST = matchMedia("(max-width: 860px)").matches ? 0.42 : 0.46;
 
 export function Trade() {
   const { marketId } = useParams();

@@ -9,7 +9,7 @@ pnpm start
 
 Open http://localhost:5180/trade when it says "Lathra is running". Ctrl-C stops everything.
 
-You need Node 22+ and pnpm 10. It starts in about 10 seconds.
+You need Node 22+ and pnpm 10. It starts in 10 to 25 seconds.
 
 The sequencer is a binary that GitHub Actions built from this source. `pnpm start` hashes your copy of the source and the binary, and compares both with `scripts/lib/prebuilt.json`. If either differs, or your computer is not an Apple silicon Mac or x64 Linux, it compiles the sequencer with Rust 1.94+ instead. That takes a few minutes.
 

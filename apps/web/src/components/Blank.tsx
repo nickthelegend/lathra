@@ -1,12 +1,12 @@
 /** One state, one object, one line, one way out: empty, setup, error, missing. */
 import type { ReactNode } from "react";
 import { Btn } from "../motion/kit";
-import { Obj, type V2Name } from "./Art";
+import { Obj } from "./Art";
 
-export function Blank({ art, title, chip, children, alert = false }: { art: V2Name; title: string; chip?: string; children?: ReactNode; alert?: boolean }) {
+export function Blank({ art, title, chip, children, alert = false }: { art: "att-none" | "error" | "session-missing" | "setup"; title: string; chip?: string; children?: ReactNode; alert?: boolean }) {
   return (
     <div className="blank4" role={alert ? "alert" : "status"}>
-      <Obj name={art} size={260} alt="" eager />
+      <img src={`/art/v4/${art}.webp`} width={1000} height={1239} alt="" />
       {chip && <span className="c4 warn">{chip}</span>}
       <h2>{title}</h2>
       {children && <div className="row4 mid">{children}</div>}

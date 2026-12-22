@@ -208,4 +208,4 @@ Every image was generated in one ChatGPT chat in Chrome (one image per message, 
 
 ## v4 (Dec 22): `v4/`
 
-The twelve objects of /proof (`feat-*`, `error`, `seen-veil`, `verify-bad`, `setup`), saved again at 1000 px from the same v2 originals so they stay sharp at 2x. The dark floor under each one is computed from the image itself: every column is mirrored about the point where the object meets the floor, then blurred and dimmed with distance. No new image was generated.
+The twelve objects of /proof (`feat-*`, `error`, `seen-veil`, `verify-bad`, `setup`) and two empty states (`session-missing`, `att-none`), saved again at 1000 px from the same v2 originals so they stay sharp at 2x. The dark floor under each one is computed from the image itself: every column is mirrored about the point where the object meets the floor, then blurred and dimmed with distance. No new image was generated.

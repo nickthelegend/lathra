@@ -8,7 +8,7 @@
 
 /* one state, one object */
 .blank4 { position: relative; display: grid; align-content: center; justify-items: center; gap: 18px; min-height: min(620px, 74svh); padding: 24px 16px; text-align: center; }
-.blank4 > img { width: min(260px, 52vw); height: auto; }
+.blank4 > img { width: min(400px, 74vw); height: auto; margin: -30px 0 -64px; }
 .blank4 h2 { margin: 0; font-size: clamp(38px, 5vw, 72px); line-height: 1; letter-spacing: -0.045em; font-weight: 600; }
 .wait4 > * { animation: sway4 2.4s ease-in-out infinite; }
 @keyframes sway4 { 50% { transform: translateY(-10px); opacity: 0.6; } }
@@ -227,10 +227,10 @@
 .pf-list li.on > a, .pf-list li > a:hover { color: var(--ink); }
 
 /* 404: the lantern */
-.lost4 { position: relative; display: grid; align-content: space-between; justify-items: center; min-height: max(600px, calc(100svh - var(--nav))); padding: 8vh 20px 9vh; overflow: hidden; background: #0b0610; }
-.lost4 img { position: absolute; left: 50%; bottom: -4%; z-index: 0; height: 92%; width: auto; max-width: none; translate: -73.5% 0; -webkit-mask: linear-gradient(90deg, #000 86%, #0000 99%); }
+.lost4 { position: relative; display: grid; align-content: space-between; justify-items: center; min-height: max(600px, calc(100svh - var(--nav))); padding: 7vh 20px 6vh; overflow: hidden; background: #0b0610; }
+.lost4 img { position: absolute; left: 50%; bottom: 5%; z-index: 0; height: 79%; width: auto; max-width: none; translate: -73.5% 0; -webkit-mask: linear-gradient(90deg, #000 86%, #0000 99%), linear-gradient(#0000 3%, #000 26%, #000 88%, #0000); -webkit-mask-composite: source-in; mask-composite: intersect; }
 .lost4 h1, .lost4 .btn4 { position: relative; z-index: 1; }
-.lost4 h1 { margin: 0; font-size: clamp(48px, 8.6vw, 128px); line-height: 0.95; letter-spacing: -0.055em; font-weight: 600; text-align: center; text-shadow: 0 0 40px #0b0610; }
+.lost4 h1 { margin: 0; font-size: clamp(48px, 8.6vw, 128px); line-height: 0.95; letter-spacing: -0.055em; font-weight: 600; text-align: center; text-wrap: balance; }
 
 @media (max-width: 1100px) {
   .rl li { grid-template-columns: 32% minmax(0, 1fr) 24% 17%; column-gap: 20px; }
@@ -334,7 +334,8 @@
   .spine4, .spines4:not(:hover, :focus-within) .spine4:first-child { flex: 1 1 84px; flex-direction: row-reverse; align-items: center; padding: 10px 14px 10px 22px; }
   .spine4 { gap: 16px; }
   .spine4 img { width: 66px; align-self: center; }
-  .lost4 img { height: 74%; bottom: 0; }
+  .lost4 { padding-bottom: 32px; }
+  .lost4 img { height: 66%; bottom: 7%; }
 }
 @media (prefers-reduced-motion: reduce) {
   .by4 i, .tx-wall a, .wait4 > *, .bc-ring { animation: none; }
