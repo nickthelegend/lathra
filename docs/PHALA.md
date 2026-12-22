@@ -1,0 +1,362 @@
+# Lathra on a secure machine
+
+This page takes you from nothing to a private round on Stellar testnet, on a machine whose owner can't look inside. You don't write any code. You run one script, one step at a time.
+
+**Where things stand:** no machine is running. On 22 December 2026 we rehearsed everything that doesn't need the machine itself or a Phala account: [what that shows, and what it doesn't](#what-the-rehearsal-proves).
+
+| | |
+|---|---|
+| Time | about 45 minutes, half of it waiting |
+| Money | about $0.25 for one hour. Put $5 on the account |
+| If you forget to stop it | $5.63 a day |
+| Who can do it | the person whose computer holds the hub's admin key |
+
+## Words used here
+
+- **Secure machine:** a rented computer with an Intel chip that locks its memory (Intel calls this TDX). The company that runs it can switch it off, but can't read it. We rent it from **Phala Cloud**.
+- **Hub:** our contract on Stellar testnet. It holds the deposits and pays them out.
+- **Quote:** a note the machine makes, signed by Intel's keys. It says which program was started, and carries our program's public keys.
+- **Measurement:** a fingerprint of the machine's system and of our program, taken from the quote. Change one letter of the program and it changes.
+- **Image:** our program, packed so any machine can start it. Its **digest** is its fingerprint.
+
+## Before you start
+
+1. **This computer.** Use the one that deployed the hub: step 5 needs the hub's admin key, which the `stellar` program keeps there under the name `lathra-deployer`. Nobody else can do that step.
+
+2. **Programs.** You need Node 22 or newer, [Rust](https://rustup.rs), [GitHub's program](https://cli.github.com) and [Stellar's program](https://developers.stellar.org/docs/tools/cli/install-cli). Then, in the project's folder:
+
+   ```bash
+   corepack enable && pnpm install
+   ```
+
+   ```bash
+   npm install --global phala@1.3.1
+   ```
+
+3. **A Phala account.** Sign up at [cloud.phala.com/register](https://cloud.phala.com/register). Add money on the Billing page; the smallest amount is $1, and $5 is plenty. If you add a card, Phala charges $1 to check it and gives it back. Phala's rules: [billing](https://cloud.phala.com/about/billing).
+
+4. **The key.** Run this and follow it. It opens your browser.
+
+   ```bash
+   phala login
+   ```
+
+   Phala's program keeps the key in its own file in your home folder (`~/.phala-cloud`). Never paste it into this project, a chat or a commit. If you must use a variable, it is `PHALA_CLOUD_API_KEY`, set in your shell only.
+
+## The steps
+
+Every step says what it will do and what it costs before it does it. Steps that spend or delete ask you to type `yes`. You can run any step again: if its work is done, it says so and stops.
+
+Long codes are shortened here. Yours will differ.
+
+### 1. Check
+
+```bash
+scripts/phala.sh check
+```
+
+Free, and changes nothing. The first time, only the image should be missing:
+
+```text
+  ok      the hub on testnet answers and only takes attested keys (CDM23UVU…VVPQ2P)
+  ok      this computer has the hub's admin key ("lathra-deployer")
+  ok      GitHub can build the image
+  ok      Phala's program is signed in
+  ok      tdx.large (4 vCPU, 8 GB) with 20 GB of disk costs $0.235 an hour, $5.63 a day; stopped, $0.067 a day
+  MISSING the image
+          scripts/phala.sh image
+```
+
+### 2. Build the image
+
+```bash
+scripts/phala.sh image
+```
+
+GitHub builds the program and stores it at `ghcr.io/nickthelegend/lathra-sequencer`. It takes about 15 minutes. It costs no money, but uses the GitHub account's free build minutes: about 30 the first time, because GitHub also prepares the checker for step 4, and 15 after that.
+
+```text
+  building: https://github.com/nickthelegend/lathra/actions/runs/…
+  ok      ghcr.io/nickthelegend/lathra-sequencer@sha256:…
+```
+
+**The first time there is one thing to do by hand.** GitHub makes a new image private, so Phala can't fetch it. The script prints the address of its settings page. Open it, choose **Change visibility**, then **Public**. The image holds only the compiled program and no key. Prefer to keep it private? See [below](#if-the-image-stays-private).
+
+### 3. Start the machine
+
+**This starts costing money:** $0.235 an hour.
+
+```bash
+scripts/phala.sh deploy
+```
+
+```text
+  ok      the registry serves the image
+Start the machine and start paying? Type yes: yes
+  ok      the machine runs
+  waiting for https://…-8790.….phala.network (it makes its encryption keys first, a minute or two)
+  ok      the sequencer is up, with keys made inside: 5f0c2a91…7be4d3
+
+Address: https://…-8790.….phala.network
+Next: scripts/phala.sh attest
+```
+
+By now the program has made its keys, asked the machine for a quote, and had the hub check it. If the hub had refused, the program would take no rounds, and this step would say why.
+
+### 4. Check its proof
+
+```bash
+scripts/phala.sh attest
+```
+
+Free. The first time it compiles our checker, about 3 minutes. Every line must say `ok`:
+
+```text
+  ok      the hub accepts the quote: Intel signed it, and the machine is not in debug mode
+  ok      the quote covers all three keys: both signing keys and the one orders are locked to
+  ok      the boot record adds up to the quote's RTMR3 (… events)
+  ok      Intel's lists say the machine's hardware is up to date and none of its certificates is revoked
+  ok      the machine measured our compose file, which names exactly our image (…)
+  ok      nothing else was given to the machine to run
+  ok      dstack's own verifier recomputed the operating system's measurements and they match (https://github.com/…)
+
+Measurement: …
+Next: scripts/phala.sh allow
+```
+
+### 5. Tell the hub to accept it
+
+```bash
+scripts/phala.sh allow
+```
+
+Only the hub's admin can do this. It is one transaction. The admin's key signs it, and a throwaway account pays for it with free testnet money. The step prints the price first: 77 XLM on 22 December.
+
+```text
+Allow measurement 3f96aee4…c21043, checked …? Type yes: yes
+  ok      allowed as "Phala lathra-sequencer src-…": https://stellar.expert/explorer/testnet/tx/…
+```
+
+### 6. Register its keys
+
+```bash
+scripts/phala.sh register
+```
+
+Sends the quote to the hub in a real transaction. The hub checks Intel's signatures itself and stores the machine's keys for 7 days.
+
+```text
+  ok      registered until … UTC: https://stellar.expert/explorer/testnet/tx/…
+```
+
+### 7. Play a round
+
+```bash
+scripts/phala.sh round
+```
+
+Two throwaway accounts open a round, deposit 100 test USDC each, trade against each other and get paid. It takes 5 to 10 minutes. The first two are a wait for the round's public random number; the rest is matching on encrypted accounts.
+
+```text
+  ok      round … is open: https://stellar.expert/…
+  ok      both deposited 100 USDC: https://stellar.expert/… https://stellar.expert/…
+  ok      trading is open; the round's random number is on chain: https://stellar.expert/…
+  ok      two orders sent, locked to the machine's key
+  ok      matched: 1000 XLM at $…; each trader sees only their own side
+  ok      the machine needed about … s for that match, on TFHE (tfhe-rs, …) accounts
+  ok      settled: 98.… and 101.… USDC paid out: https://stellar.expert/…
+
+That was a real private round. The app shows it at /explorer.
+```
+
+Keep these links. They are the proof.
+
+### 8. Stop paying
+
+```bash
+scripts/phala.sh delete
+```
+
+Deletes the machine and its disk. After that it costs nothing. Nothing on it is needed again: a new machine makes new keys.
+
+There is also `scripts/phala.sh stop`. It keeps the disk, and **a stopped machine still costs about $0.07 a day**. Use it only for a break of a day or two.
+
+To see at any time what runs and what it costs:
+
+```bash
+scripts/phala.sh status
+```
+
+## Which machine
+
+The script rents a `tdx.large` (4 vCPU, 8 GB). Matching on encrypted accounts is the only heavy work. We measured one match per size, on GitHub's computers and not on Phala's:
+
+| Cores | One match, two traders | Phala machine of that size | An hour, disk included |
+|---:|---|---|---|
+| 1 | about 114 seconds | `tdx.small` | $0.061 |
+| 2 | about 99 seconds | `tdx.medium` | $0.119 |
+| 4 | not measured; step 7 prints it | `tdx.large` | $0.235 |
+
+The second core helped little, so the smallest machine may well be enough. Nobody has measured four cores.
+
+Memory is no limit. A whole round used 0.24 GB at most, and the smallest machine has 2 GB. With only 128 MB the program is stopped while it makes its keys, and nothing answers.
+
+For a day, take the large one: the difference is cents. To leave a machine running for weeks, try a smaller one:
+
+```bash
+LATHRA_PHALA_TYPE=tdx.medium scripts/phala.sh deploy
+```
+
+To change the size of a machine that exists, delete it first. The size is part of the measurement, so `attest` and `allow` come again.
+
+## How to know it really worked
+
+A green word on our own page proves nothing, so step 4 follows a chain in which each link checks the next:
+
+1. **Intel signed the quote.** The hub on Stellar checks this itself, against Intel's root key, which is written into the contract. Nobody can change it, us included.
+2. **The quote names our keys.** It carries a fingerprint of the two keys that sign results and of the key your orders are locked to. A key made anywhere else doesn't match.
+3. **The machine started our program.** The quote's last register (RTMR3) adds up only if the machine was given exactly our compose file, and that file names the image by its digest.
+4. **The system under it is the real one.** dstack's own verifier, run by GitHub and not by us, recomputes the operating system's measurements and compares them with the quote.
+5. **The hub took it.** `/explorer?tab=attestations` in the app shows the machine, its measurement and the transaction.
+
+If you want someone else's opinion, paste the `quote` from the sequencer's `/attestation` page into Phala's own checker at [proof.t16z.com](https://proof.t16z.com).
+
+One thing no check shows: that the chip itself has no flaw. You trust Intel for that. [Security](SECURITY.md) says what else you trust.
+
+## What changes in the app
+
+Start the app against the machine. Use the address from step 3:
+
+```bash
+VITE_SEQUENCER_URL=https://…-8790.….phala.network pnpm --filter @lathra/web dev
+```
+
+- The yellow line "Not attested. The operator can see your orders" is gone from the trade page.
+- **Peek** shows only what the network sees. There is no operator's view to show.
+- There is no bot to play against. The bot belongs to the practice venue. Choose **Play a friend** and use a second browser.
+- Orders wait longer. The machine pauses a minute between matches, and a match itself took about 100 seconds in the rehearsal. The practice venue pauses 6 seconds.
+- A round pays out on the attested contract, not the practice one, and the explorer drops its "Not attested" label.
+
+Three places in the app and the docs say in fixed words that our own machine is missing: the last card on `/proof`, "The attested venue" in `docs/RUN.md`, and the status table in the README. Change them only once step 7 has worked, and put its transactions beside the words.
+
+## When a step fails
+
+The script stops at the first problem and names it. Nothing after that point has happened.
+
+| It says | What to do |
+|---|---|
+| `Setup required: a Phala account` | `phala login`. If you did, the key has expired: log in again |
+| `Setup required: the hub's admin key` | You are on the wrong computer. Only the one that deployed the hub has it |
+| `Setup required: a way for Phala to fetch the image` | Make the image public: step 2 |
+| `GitHub's main is not the commit you have here` | `git pull` or `git push`, then again. The image must be built from what you see |
+| `The build failed` | Open the link. A runner that ran out of disk or time: run the step again |
+| `… is not answering` (the image registry) | Nothing was started, nothing was charged. Wait and try again |
+| `Phala refused … No available nodes` | No machine of this size is free now. Wait, or take a bigger one: `LATHRA_PHALA_TYPE=tdx.xlarge scripts/phala.sh deploy` |
+| `Phala refused … ` about money or a limit | Top up on the Billing page. A new account may run 8 machines and 16 vCPU |
+| `No answer from the sequencer in 10 minutes` | **It still costs money.** Look at what it says: `phala logs --serial --cvm-id lathra-sequencer`. If you can't fix it now, delete it |
+| `The machine runs, but the sequencer takes no rounds` | It gives the reason. `Setup required: no TDX quote`: the machine has no secure hardware or its socket is missing; delete it and deploy again. `rejected by the SessionHub verifier`: copy the text into an issue; that is our bug or a new kind of Intel certificate |
+| `Intel's lists do not clear this machine` | A certificate of this machine was withdrawn. Delete it and deploy again to get another |
+| `NOTE Intel says this machine's hardware is "…"` | Phala has not installed Intel's newest fix. The hub still takes it. It is weaker proof: say so if you show it, or try another machine |
+| `The machine runs another compose file than ours` | You changed something since the deploy. Run `deploy` again, then `attest` |
+| `NOTE besides our compose file, the machine was also given this` | Phala added a script of its own, or you used a private image. Read what is shown. A script that logs in to a registry or cleans up is fine. One that starts a login service (`ssh`) or a second program is not: answer anything but yes, and delete the machine |
+| `dstack's verifier does not accept the machine's operating system` | Open the link for the reason. Do **not** go on to `allow` |
+| `Setup required: the hub's permission for this machine` | Run `attest`, then `allow` |
+| `Testnet's storage price is too high right now` | Every account we use gets 10,000 free XLM, and the call costs more than that at the moment. Prices move fast: on 22 December opening a round went from 1 to 58 XLM in six hours. Try again later |
+| `This key's 7 days are over` | See the next section |
+| `No … after … s` during a round | The deposits are safe. After the round's hour anyone returns them: `scripts/phala.sh refund <round number>` |
+
+## Living with it
+
+- **After a restart the keys are new.** They exist only in the machine's memory. If the program or the machine restarts, run `attest`, `allow` and `register` again. `allow` will most likely say it is already done.
+- **A round caught by a restart can't be settled any more.** Its deposits go back to the traders, in full, once its hour is over: `scripts/phala.sh refund <round number>`.
+- **After 7 days** the hub forgets the keys. A quote works only once, so restart the machine, then `attest` and `register`.
+- **A new version of the program** has a new measurement. Run `image`, `deploy`, `attest`, `allow`, `register`.
+- **A new machine** has a new measurement too, even with the same program, because the measurement includes the machine's own number.
+
+## If the image stays private
+
+Phala then needs a key that can read it. Make one at GitHub under Settings, Developer settings, Personal access tokens, with the single right `read:packages`. Put it in a file **outside this project** with these three lines:
+
+```text
+DSTACK_DOCKER_USERNAME=
+DSTACK_DOCKER_PASSWORD=
+DSTACK_DOCKER_REGISTRY=ghcr.io
+```
+
+Then name the file, and only its name, before the deploy step:
+
+```bash
+export LATHRA_REGISTRY_ENV=/path/to/that/file
+```
+
+Our script never opens the file; it hands the path to Phala's program, which encrypts it for the machine ([Phala's page](https://docs.phala.com/phala-cloud/cvm/create-with-private-docker-image.md)). The machine then also runs Phala's own start script, which logs in to the registry. Step 4 shows it to you and asks. A public image is simpler and leaves less to trust.
+
+## Three ways to keep an order private
+
+| | A. Secure machine | B. Encryption only | C. Both |
+|---|---|---|---|
+| How | The matcher runs inside the locked machine | The matcher works on encrypted numbers. Three guards hold the key in parts; two must agree to open anything | The matcher in one locked machine, each guard in its own, with three different owners |
+| Who could read your order | Someone who breaks Intel's chip | Two dishonest guards together | Someone who breaks the chip **and** two guards |
+| Who you trust | Intel, and Phala to run its machines properly | Two of three guards | Neither alone |
+| Speed | About 100 seconds a match in the rehearsal, and a minute's pause between two. Plain numbers inside would be much faster; not measured | Goal: 20 seconds for two traders. Not measured on this page | Like B |
+| Can a judge run it at home? | No | Yes, free | No |
+| Machines | one tdx.large: $0.235 an hour, $5.63 a day, $169 for 30 days | none on your own computer; three ordinary servers for three real owners | one tdx.large and three tdx.small: $0.42 an hour, $10 a day, $300 for 30 days, if a guard fits the smallest machine (not measured) |
+| State | Ready to deploy; rehearsed | Being built, on the branch `encrypted-round` | Not built |
+
+**Today's image already keeps accounts encrypted inside the locked machine. That is not C.** The key sits in the same machine, so whoever breaks the machine has both. It adds no privacy and makes every match slower. For A, plain numbers inside the machine would be better, because they are much faster to match. The program does not allow that yet.
+
+**Recommendation.**
+
+1. **For the contest: B for everyone to play, and A for one day beside it.** B needs no account and no money, and anyone can try it. A costs under a dollar, and turns "the contract can check a secure machine" into a round that really did. Run steps 1 to 7, save the transactions, then delete the machine. Leaving it on for the judges costs $39 a week, or $10 on the smallest machine, and needs a restart and two steps every 7 days.
+2. **For a product: C.** A trusts one chip maker, B trusts that two of three people don't talk to each other. Together one failure reveals nothing. The hub on testnet should be able to take it as it is: the matcher's quote would carry the guards' joint signing key. Nobody has built or tested that.
+3. Don't build C before the contest ends. It needs three owners more than it needs code.
+
+## What the rehearsal proves
+
+GitHub ran all of this on 22 December 2026 ([the run](https://github.com/nickthelegend/lathra/actions/runs/51116002362), which needs access to the repo): the image that ships, dstack's own simulator in place of the machine, and a private Stellar network for the parts the real hub must refuse.
+
+**Shown, with nothing pretended:**
+
+| What | Result |
+|---|---|
+| The shipped program without a secure machine | Starts, says `Setup required: no TDX quote`, refuses every round |
+| The shipped program on the simulator, new and old version | Refused. The hub on testnet says `Error(Crypto, InvalidInput): failed secp256r1 verification`: Intel's signature doesn't cover our data |
+| The shipped program on a simulator with working test signatures | Refused by the program, and by the hub: `PckRootNotIntel` |
+| The shipped program asked to rehearse | It doesn't know the word. The switch isn't in it |
+| The hub on testnet with a quote from a real dstack 0.6 machine (someone else's, recorded) | Accepted. So the hub needs no change for today's Phala machines |
+| dstack's verifier and ours, on that real quote and on the simulator's | Accept the first, refuse the second |
+| Step `deploy` with no Phala account, with a missing image, with a registry that is down | Stops before anything costs money, and says why |
+
+**Shown with a test key in Intel's place.** The private network's hub is built from the same source, with the test key where Intel's root is. That change is made in a temporary copy, never in this project. It calls itself `rehearsal`, and nothing about it is attested.
+
+| What | Result |
+|---|---|
+| Steps `attest`, `allow`, `register`, `round`, `status` and `refund`. `allow` and `register` also twice; `register` and `refund` also too early | They work, say it is already done, or name what is missing |
+| A whole round on encrypted accounts | Opened, matched, signed twice, paid out |
+| A machine nobody allowed; someone else's key with our quote; an expired certificate | Refused: `MeasurementNotAllowed`, `ReportDataMismatch`, `PckCertificateExpired` |
+| The machine restarts in the middle of a round | New keys. The old round can't be settled; after its time both traders get their full deposit back |
+
+`check` ran on the project's own computer the same day: it found everything except the account and the image.
+
+**Not shown yet:**
+
+- that GitHub stores the image at ghcr.io. We stored it in a registry of our own instead, because nothing is published yet;
+- two parts of the script written after that run: `deploy` refusing to change a machine's size, tried only against a stand-in for Phala's program, and `attest` showing you a script Phala added, where only the part that finds the script has a test;
+- that Phala's program starts, stops and deletes it the way its documentation says. We checked its answers against its published code, not against an account;
+- that a real quote names *our* compose file. The simulator describes dstack's sample app;
+- how long a match takes on Phala's processors;
+- whether the measurement stays the same after a stop and a start.
+
+Run it again by hand from the repo's Actions page: **Phala**, **Run workflow**, `rehearse`.
+
+## Where the facts come from
+
+Read on 22 December 2026. Prices and versions change; `scripts/phala.sh check` reads the machine's price live.
+
+- Prices and what a stopped machine costs: [cloud.phala.com/about/pricing](https://cloud.phala.com/about/pricing), [billing](https://cloud.phala.com/about/billing)
+- System versions: [reference values](https://cloud.phala.com/reference-values/os-images). We ask for `dstack-0.6.7`, the newest that day
+- Commands: [deploy](https://docs.phala.com/phala-cloud/phala-cloud-cli/deploy.md), [all of them](https://docs.phala.com/phala-cloud/phala-cloud-cli/overview.md)
+- When a machine won't start: [troubleshooting](https://docs.phala.com/phala-cloud/troubleshooting/troubleshooting.md)
+- What a quote holds: [attestation fields](https://docs.phala.com/phala-cloud/attestation/attestation-fields.md)
+- The simulator, and why its quotes are worth nothing: [dstack local development](https://docs.phala.com/dstack/local-development.md)
+- Not stated anywhere we read: whether a machine keeps its measurement when it is stopped and started again, and how long a match takes on its processors
