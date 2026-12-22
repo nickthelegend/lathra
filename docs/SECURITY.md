@@ -95,6 +95,8 @@ What it does **not** give:
 - WebSocket messages are authenticated by an ed25519 signature over `lathra-ws-auth:<market>:<nonce>`, made with the trader's Stellar key. Raw signatures and SEP-53 signed messages are both accepted.
 - A trader's fills and account go only to that trader's own authenticated sockets.
 - **Metadata leaks.** The network sees when a trader sends an order and the ciphertext length (a limit order is a few bytes longer than a market order). Batch results are public: clearing price, funding, who was liquidated.
+- **A market order has no price limit.** It fills against whatever is in the book. In a two-person round the other side can ask far above the oracle price, and at 10x that fill alone can liquidate you. Use a limit order to cap the price. The house bot quotes around the oracle price.
+- **A few bytes of a quote are not signed.** The length field of the signature block, the newline after the last certificate and the zero padding after it can change without changing the result. In a test of 84 single-bit flips on the Intel sample, 81 were refused; the other three were in these places.
 - **Known gap (liveness):** if the sequencer goes down mid-market, the state is lost and the session ends in a timeout refund. Funds are safe; the market is not resumable. Checkpoints posted on chain record the state root and mark, not the positions.
 - **Known gap (selective abort):** the enclave image is honest by assumption. A dishonest operator cannot change the image without changing the measurement, but it *can* stop the VM. That forces a refund, not a theft.
 

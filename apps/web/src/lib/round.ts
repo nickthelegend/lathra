@@ -102,11 +102,10 @@ const remember = (s: Stake) => {
   localStorage.setItem(OPEN_KEY, JSON.stringify([...stakes(), s]));
 };
 
-/** An order that did not fill must say so. */
+/** An order that did not fill must say so. (A liquidation has its own screen.) */
 const missed = (events: PrivateEvent[]) =>
   events.some((e) => e.type === "rejected") ? "Order too large. Lower the size."
   : events.some((e) => e.type === "expired") ? "No match this time. Send it again."
-  : events.some((e) => e.type === "liquidated") ? "Liquidated. Your margin ran out."
   : null;
 const explain = (e: unknown) => (e instanceof SequencerError && e.status === 0 ? "The venue stopped answering." : (e as Error).message);
 

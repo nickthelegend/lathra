@@ -281,6 +281,8 @@
   .bal4 span { font-size: 14px; }
   .bal4 b { font-size: 26px; }
   .bal4 small { display: none; }
+  /* over the chart, clear of the buttons */
+  .oops { bottom: auto; top: 128px; }
   .thumb4 { position: absolute; inset: auto 12px 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .thumb4 button { min-height: 62px; border: 0; border-radius: 20px; font-size: 20px; font-weight: 650; }
   .thumb4 .long { background: var(--long); color: #02140a; }
