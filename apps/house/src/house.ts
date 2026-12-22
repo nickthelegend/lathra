@@ -8,6 +8,7 @@
 import type { Keypair } from "@stellar/stellar-sdk";
 import {
   BeaconContract,
+  PriceFeed,
   SequencerClient,
   SessionHub,
   TESTNET,
@@ -15,6 +16,7 @@ import {
   buyTestUsdc,
   keypairSigner,
   practiceNet,
+  priceToMicro,
   roundTime,
   type AccountMsg,
   type MarketSocket,
@@ -47,6 +49,8 @@ export class House {
   /** markets being played, by id */
   private readonly tables = new Map<string, MarketSocket>();
   private readonly refused = new Set<string>();
+  /** markets the house has quoted at least once */
+  private readonly quoted = new Set<string>();
   /** one account, one sequence number: transactions go out one at a time */
   private queue: Promise<unknown> = Promise.resolve();
 
@@ -145,9 +149,22 @@ export class House {
       const me = state.traders.indexOf(this.address);
       const others = state.settleVotes.filter((_, i) => i !== me);
       if (!state.settleVotes[me] && others.every((v) => v)) table.settle();
+      // the first account message only comes with the first batch: quote before it, or an early order finds nobody
+      if (!state.batches.length && !this.quoted.has(m.marketId)) {
+        this.quoted.add(m.marketId);
+        void this.openingQuotes(table, m).catch((e: Error) => this.log(`market ${m.marketId}: no opening quotes: ${e.message}`));
+      }
     }
     if (msg.type === "account" && msg.markMicro !== null && msg.equity !== null) this.quote(table, msg, msg.markMicro, msg.equity);
     if (msg.type === "settlement") table.close();
+  }
+
+  private async openingQuotes(table: MarketSocket, m: MarketState) {
+    const feed = await PriceFeed.connect(TESTNET);
+    const [last, decimals] = await Promise.all([feed.last(), feed.decimals()]);
+    if (!last) throw new Error("the oracle has no price");
+    // stake is in stroops (7 decimals), equity in micro-USD (6)
+    for (const q of quotes({ mark: priceToMicro(last.price, decimals), position: 0, equity: Number(m.stake) / 10 })) table.order(q);
   }
 
   private quote(table: MarketSocket, a: AccountMsg, mark: number, equity: number) {
