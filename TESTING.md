@@ -149,16 +149,16 @@ A 2-trader batch takes 54 s, which is why `LATHRA_BATCH_SECS` defaults to 60. A 
 
 ## From a fresh clone
 
-Dec 22, Apple M4, cloned from GitHub at `6874822`, timed from the first command. The pnpm package cache was already warm, so a first install takes longer:
+Dec 22, Apple M4, cloned from GitHub at `cf905a3`, timed from the first command. The pnpm package cache was already warm, so a first install takes longer:
 
 | Step | Finished at |
 |---|---|
-| `git clone` | 6 s |
+| `git clone` | 7 s |
 | `pnpm install` | 8 s |
-| `pnpm start`: the sequencer CI built is downloaded and its sha256 checked, and the app is open | 19 s |
-| first round against the bot paid (scripted browser, from opening the page) | 66 s more |
+| `pnpm start`: the sequencer CI built is downloaded and its sha256 checked, and the app is open | 20 s |
+| first round against the bot paid (scripted browser, from opening the page) | 86 s more |
 
-Before the round, nothing had been sent to Stellar: the bot's account did not exist and the venue's key was not registered. The first round sent [the key registration](https://stellar.expert/explorer/testnet/tx/9bec244ff8d70077f8146f4544c8afdab5c3a99e02b9a57a71c959c533360985) (247.10 test XLM) and [the opening](https://stellar.expert/explorer/testnet/tx/0da5a96ecd2830c5d1ccfa322e36f84756cba63297be6f7c130dba99e83a3c0b) (98.15), at the storage price of 11:50 UTC that day.
+Before the round, nothing had been sent to Stellar: the bot's account did not exist and the venue's key was not registered. The first round sent [the key registration](https://stellar.expert/explorer/testnet/tx/8fb1114a30e3a82c46d9147dfe10d02ee9981d58938023b870924c985cf575f3) (472.08 XLM offered, so it went inside a fee bump; 327.71 charged) and [the opening](https://stellar.expert/explorer/testnet/tx/3d440a2cc760a4be6878fb6122ade5e544245a9505ce38913f68b7549a3f0238) (130.16), at the storage price of 12:34 UTC that day.
 
 With `LATHRA_BUILD=source` (measured earlier that day, at `cecea1e`) the start took 173 s with one compile job and nothing cached. Ctrl-C stopped everything and freed both ports.
 
