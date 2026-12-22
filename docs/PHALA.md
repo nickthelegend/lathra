@@ -63,9 +63,12 @@ Free, and changes nothing. The first time, only the image should be missing:
   ok      GitHub can build the image
   ok      Phala's program is signed in
   ok      tdx.large (4 vCPU, 8 GB) with 20 GB of disk costs $0.235 an hour, $5.63 a day; stopped, $0.067 a day
+  ok      testnet's storage price is within reach: allow costs about 93.8 XLM and register about 2906.9 XLM, in free test money
   MISSING the image
           scripts/phala.sh image
 ```
+
+The XLM is Stellar's test money. It is free and the script gets it by itself. If this line says `MISSING a lower price for testnet storage`, don't start a machine today: see [when testnet is too dear](#when-testnet-is-too-dear).
 
 ### 2. Build the image
 
@@ -130,7 +133,7 @@ Next: scripts/phala.sh allow
 scripts/phala.sh allow
 ```
 
-Only the hub's admin can do this. It is one transaction. The admin's key signs it, and a throwaway account pays for it with free testnet money. The step prints the price first: 77 XLM on 22 December.
+Only the hub's admin can do this. It is one transaction. The admin's key signs it, and a throwaway account pays for it with free testnet money. The step prints the price first: 94 XLM on 22 December.
 
 ```text
 Allow measurement 3f96aee4…c21043, checked …? Type yes: yes
@@ -143,9 +146,13 @@ Allow measurement 3f96aee4…c21043, checked …? Type yes: yes
 scripts/phala.sh register
 ```
 
-Sends the quote to the hub in a real transaction. The hub checks Intel's signatures itself and stores the machine's keys for 7 days.
+Sends the quote to the hub in a real transaction. The hub checks Intel's signatures itself and accepts the machine's keys for 7 days.
+
+This is the dearest step: **about 2,900 test XLM at 17:28 UTC on 22 December**. Nearly all of it is rent for the 8 KB the hub stores for 60 days. A test account starts with 10,000. If the step costs more, the script gets more by itself, up to about 50,000 XLM: 17 times that price. It costs no real money.
 
 ```text
+Costs about 2906.9 XLM of testnet money, paid by a throwaway account made for this.
+
   ok      registered until … UTC: https://stellar.expert/explorer/testnet/tx/…
 ```
 
@@ -261,9 +268,35 @@ The script stops at the first problem and names it. Nothing after that point has
 | `NOTE besides our compose file, the machine was also given this` | Phala added a script of its own, or you used a private image. Read what is shown. A script that logs in to a registry or cleans up is fine. One that starts a login service (`ssh`) or a second program is not: answer anything but yes, and delete the machine |
 | `dstack's verifier does not accept the machine's operating system` | Open the link for the reason. Do **not** go on to `allow` |
 | `Setup required: the hub's permission for this machine` | Run `attest`, then `allow` |
-| `Testnet's storage price is too high right now` | Every account we use gets 10,000 free XLM, and the call costs more than that at the moment. Prices move fast: on 22 December opening a round went from 1 to 58 XLM in six hours. Try again later |
+| `Setup required: a lower price for testnet storage`, or `Stellar storage is unusually expensive right now` | [When testnet is too dear](#when-testnet-is-too-dear). Nothing was sent |
+| `this costs more than one test account holds: getting more test XLM` | Nothing. The script brings what is missing, which takes about 10 seconds for each 10,000 XLM |
 | `This key's 7 days are over` | See the next section |
 | `No … after … s` during a round | The deposits are safe. After the round's hour anyone returns them: `scripts/phala.sh refund <round number>` |
+
+## When testnet is too dear
+
+Stellar's test network charges test money for storing data, and the price jumps when the network is full. On 22 December, opening a round went from 1 XLM to 58 in six hours. The tokens are free, but one step can bring together about 50,000 at most: 10,000 for a new account, and four more times 10,000.
+
+`check` prints today's price for the two steps that need the machine. `deploy` looks again before it starts anything, so you don't pay Phala for a day on which you can't register.
+
+If the price climbs past the limit **while the machine runs**:
+
+1. Nothing was sent and nothing is broken. The machine keeps its keys, and `attest` and `allow` stay done.
+2. Look at the price again after half an hour:
+
+   ```bash
+   scripts/phala.sh check
+   ```
+
+3. Falling? Wait, and run `register` again. It costs $0.235 an hour. Not falling? Stop paying, and come back another day. A new machine needs `attest` and `allow` again:
+
+   ```bash
+   scripts/phala.sh delete
+   ```
+
+Don't let the machine restart while you wait: it would make new keys.
+
+How we know the price without a machine: nobody can ask the hub to price a registration without a real quote over our own keys. But rent is paid by the byte, and we know what a registration stores. The rehearsal measures it: about 31 times as much as `allow` stores. So `check` asks the hub for the price of `allow` and multiplies. Later registrations on the same hub cost about half, because two lists are made only once.
 
 ## Living with it
 
@@ -344,6 +377,7 @@ GitHub ran all of this on 22 December 2026 ([the run](https://github.com/nickthe
 - two parts of the script written after that run: `deploy` refusing to change a machine's size, tried only against a stand-in for Phala's program, and `attest` showing you a script Phala added, where only the part that finds the script has a test;
 - that Phala's program starts, stops and deletes it the way its documentation says. We checked its answers against its published code, not against an account;
 - that a real quote names *our* compose file. The simulator describes dstack's sample app;
+- how much testnet really charges for `register`. The price above is worked out, not paid;
 - how long a match takes on Phala's processors;
 - whether the measurement stays the same after a stop and a start.
 
