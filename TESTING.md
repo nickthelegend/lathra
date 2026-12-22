@@ -16,8 +16,10 @@ Without keys, `pnpm verify` runs the SDK, bot and contract tests and checks the 
 | SDK unit | `pnpm --filter @lathra/sdk test` | 56 | CI and M4 |
 | House quotes | `pnpm --filter @lathra/house test` | 5 | CI and M4 |
 | Checks before a machine is registered | `pnpm exec vitest run deploy/phala` | 7 | CI and M4 |
+| The ports `pnpm start` takes | `pnpm test` | 5 | M4 |
+| The whole of `pnpm start` next to other apps on its ports | `pnpm test:start` | 4 | M4, 17 s. Real sequencer, nothing sent to Stellar |
 | SDK on Stellar testnet | `pnpm test:testnet`, with `pnpm start` running | 21 | M4, about 560 s, one file after another. 20 of them again at 19:15 UTC; the one that needs the deployer's key at 12:19 UTC |
-| **Total** | | **203** | **all pass** |
+| **Total** | | **212** | **all pass** |
 
 Two more suites are started by hand in GitHub Actions ("Run workflow"):
 - **FHE build**: the attested sequencer as it ships, with tfhe-rs accounts. 37 tests passed on Dec 22, three of them on real FHE ciphertexts (318 s). They repeat the engine and key tests above, so they are not added to the total.

@@ -16,7 +16,7 @@ git clone https://github.com/nickthelegend/lathra && cd lathra
 pnpm start
 ```
 
-When it says "Lathra is running" (10 to 25 seconds on our machines), open http://localhost:5180/trade and press:
+When it says "Lathra is running" (10 to 25 seconds on our machines), open the link it prints and press the buttons. It is http://localhost:5180/trade, or the next port if another app has that one:
 
 1. **Start a round.** Your browser makes a test wallet, gets test USDC and deposits 100 of it on Stellar testnet. The bot does the same. This takes about a minute.
 2. **Long** or **Short**, then the big button. Your order leaves the browser as ciphertext and goes behind the curtain. A match runs every 6 seconds.
@@ -146,11 +146,12 @@ Earlier proof transactions:
 ```bash
 pnpm verify               # everything that needs no keys, but not the matching engine
 pnpm verify --all         # the matching engine and the quote checker too
+pnpm test:start           # the whole start, next to other apps that hold its ports; sends nothing
 pnpm test:pages --round   # the main pages in Chrome, and a real round; needs `pnpm start` in another terminal
 pnpm test:testnet         # real testnet transactions; needs `pnpm start` too, and the deployer's key for one test
 ```
 
-203 tests pass. Counts, commands for the Rust suites, on-chain costs and FHE timings: [TESTING.md](TESTING.md). CI runs the contracts in both builds, the sequencer, the SDK and the web build on every push.
+212 tests pass. Counts, commands for the Rust suites, on-chain costs and FHE timings: [TESTING.md](TESTING.md). CI runs the contracts in both builds, the sequencer, the SDK and the web build on every push.
 
 The testnet suite's admin steps sign with the stellar CLI identity named in `LATHRA_ADMIN` (default `lathra-deployer`). Its key lives in the stellar CLI's config, never in this repo.
 

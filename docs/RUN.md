@@ -6,7 +6,7 @@ One command starts everything on your computer: the sequencer, the web app and a
 pnpm start
 ```
 
-Open http://localhost:5180/trade when it says "Lathra is running". Ctrl-C stops everything.
+When it says "Lathra is running", open the link next to it: http://localhost:5180/trade, or the next port if another app has that one. Ctrl-C stops everything.
 
 You need [Node 22+](https://nodejs.org) and pnpm 10 (`npm install -g pnpm@10`). The first start also installs the packages. It takes 10 to 25 seconds. Nothing is sent to Stellar until you start a round, so the market, the explorer and the docs open even when testnet fees are high.
 
@@ -57,7 +57,7 @@ With those, the machine makes its own quote and `register_enclave` puts its key 
 
 | Variable | Default | What it does |
 |---|---|---|
-| `LATHRA_WEB_PORT` | 5180 | Port of the web app |
-| `LATHRA_SEQUENCER_PORT` | 8790 | Port of the sequencer |
+| `LATHRA_WEB_PORT` | 5180 | Port of the web app, or the next free one after it |
+| `LATHRA_SEQUENCER_PORT` | 8790 | Port of the sequencer, or the next free one after it |
 | `LATHRA_BUILD` | checked binary | `source` compiles the sequencer |
 | `LATHRA_SEQUENCER_BIN` | none | Path of a sequencer you built |
