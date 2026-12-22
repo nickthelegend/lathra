@@ -1,4 +1,5 @@
 /** Thin wrapper over @stellar/stellar-sdk's contract client: reads simulate, writes sign + send. */
+import { throttled } from "./throttle.js";
 import { Address, Contract, Keypair, SorobanDataBuilder, TransactionBuilder, contract, rpc, xdr } from "@stellar/stellar-sdk";
 import { explain, LathraError } from "./errors.js";
 import type { LathraNetwork } from "./networks.js";
@@ -84,10 +85,12 @@ export class ContractHandle {
   /** Simulates a call and returns its value (no transaction). */
   async read<T>(name: string, args?: object): Promise<T> {
     try {
-      const tx = await this.method(name)(args, { simulate: true });
-      const err = this.simError(tx);
-      if (err) throw err;
-      return this.unwrap<T>(tx.result);
+      return await throttled(async () => {
+        const tx = await this.method(name)(args, { simulate: true });
+        const err = this.simError(tx);
+        if (err) throw err;
+        return this.unwrap<T>(tx.result);
+      });
     } catch (e) {
       if (e instanceof LathraError) throw e;
       throw explain(e, this.errors);
