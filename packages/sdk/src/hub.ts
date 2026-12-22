@@ -241,6 +241,19 @@ const settleArgs = (a: SettleArgs) => ({
 });
 const scBytes = (h: string) => xdr.ScVal.scvBytes(buf(h));
 
+const openArgs = (creator: string, a: OpenSessionArgs) => ({
+  creator,
+  enclave: buf(a.enclave),
+  token: a.token,
+  players: a.players,
+  stake: a.stake,
+  beacon_round: a.beaconRound,
+  seed_commitment: buf(a.seedCommitment),
+  timeout_secs: BigInt(a.timeoutSecs),
+  oracle: oracleArg(a.oracle),
+  salt: buf(a.salt ?? newSalt()),
+});
+
 export class SessionHub {
   private constructor(readonly h: ContractHandle) {}
 
@@ -390,19 +403,12 @@ export class SessionHub {
   }
   /** The signer is the creator. */
   async openSession(creator: string, a: OpenSessionArgs): Promise<Sent<bigint>> {
-    const s = await this.h.write<bigint>("open_session", {
-      creator,
-      enclave: buf(a.enclave),
-      token: a.token,
-      players: a.players,
-      stake: a.stake,
-      beacon_round: a.beaconRound,
-      seed_commitment: buf(a.seedCommitment),
-      timeout_secs: BigInt(a.timeoutSecs),
-      oracle: oracleArg(a.oracle),
-      salt: buf(a.salt ?? newSalt()),
-    });
+    const s = await this.h.write<bigint>("open_session", openArgs(creator, a));
     return { ...s, result: BigInt(s.result) };
+  }
+  /** What openSession would cost in network fees right now, in stroops. Sends nothing, needs no signer. */
+  openCost(creator: string, a: OpenSessionArgs): Promise<bigint> {
+    return this.h.cost("open_session", openArgs(creator, a));
   }
   /** The signer is the player. */
   deposit(id: bigint, player: string): Promise<Sent<void>> {

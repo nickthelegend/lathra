@@ -76,10 +76,15 @@ describe("the unattested practice venue on testnet", () => {
     const before = Number((await balances(me)).usdc);
     const hub = await SessionHub.connect(practiceNet(TESTNET), signer);
     const m = await seq.createMarket([me, status.house!], STAKE);
-    const open = await hub.openSession(me, {
+    const terms = {
       enclave: m.enclaveKey, token: m.token, players: m.traders, stake: STAKE, beaconRound: BigInt(m.beaconRound),
       seedCommitment: m.seedCommitment, timeoutSecs: m.timeoutSecs, oracle: m.oracle,
-    });
+    };
+    // the network fee is known before anyone signs, and it sends nothing
+    const sessions = await hub.sessionCount();
+    expect(await hub.openCost(me, terms)).toBeGreaterThan(0n);
+    expect(await hub.sessionCount()).toBe(sessions);
+    const open = await hub.openSession(me, terms);
     const id = open.result;
     record(`practice hub: open_session ${id}: XLM-PERP, 100 USDC each, against the house (UNATTESTED practice venue)`, open.txHash, String(id));
     await seq.bindSession(m.marketId, id);

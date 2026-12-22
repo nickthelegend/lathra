@@ -17,6 +17,8 @@
 .btn4.go.short { background: var(--short); color: #200307; }
 .btn4:disabled { opacity: 0.4; cursor: not-allowed; box-shadow: none; }
 .link4 { display: inline-flex; align-items: center; min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--ink-2); font-size: 16px; text-decoration: underline; text-decoration-color: rgba(246, 238, 247, 0.3); text-underline-offset: 5px; cursor: pointer; }
+.say.dear { font-size: clamp(31px, 4.1vw, 60px); }
+.fee4 { margin: -10px 0 0; font-size: 16px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .link4:hover { color: var(--ink); text-decoration-color: var(--accent); }
 .c4 { display: inline-flex; align-items: center; min-height: 32px; padding: 0 12px; border-radius: 999px; background: rgba(11, 6, 16, 0.66); box-shadow: var(--rim); font-size: 14px; color: var(--ink-2); white-space: nowrap; }
 .row4 { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }

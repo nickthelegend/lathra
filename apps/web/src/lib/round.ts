@@ -7,7 +7,7 @@ import { Buffer } from "buffer";
 import { useNavigate } from "react-router-dom";
 import { Keypair } from "@stellar/stellar-sdk";
 import {
-  BeaconContract, PriceFeed, SequencerClient, SequencerError, SessionHub, balances, buyTestUsdc, friendbot, keypairSigner, practiceNet, priceToMicro,
+  BeaconContract, LathraError, MAX_FEE, PriceFeed, SequencerClient, SequencerError, SessionHub, balances, buyTestUsdc, friendbot, keypairSigner, practiceNet, priceToMicro, roundAt,
   type AccountMsg, type Balances, type BatchRecord, type LathraNetwork, type MarketSocket, type MarketState, type OrderEnvelope, type PerpOrder,
   type PrivateEvent, type SequencerStatus, type ServerMsg,
 } from "@lathra/sdk";
@@ -107,7 +107,33 @@ const missed = (events: PrivateEvent[]) =>
   events.some((e) => e.type === "rejected") ? "Order too large. Lower the size."
   : events.some((e) => e.type === "expired") ? "No match this time. Send it again."
   : null;
-const explain = (e: unknown) => (e instanceof SequencerError && e.status === 0 ? "The venue stopped answering." : (e as Error).message);
+export const TOO_DEAR = "Stellar testnet storage is unusually expensive right now.";
+const explain = (e: unknown) =>
+  e instanceof SequencerError && e.status === 0 ? "The venue stopped answering."
+  : e instanceof LathraError && e.code === "FeeTooHigh" ? `${TOO_DEAR} Nothing was sent.`
+  : e instanceof LathraError && e.code === "TxFailed" ? "Stellar refused it. No stake moved. Try again."
+  : /insufficient_?balance/i.test((e as Error).message) ? "This wallet is out of test XLM. Use a new one."
+  : (e as Error).message;
+
+/** What opening a round costs in network fees right now, simulated against the live hub before anyone signs. In XLM. */
+export function useOpenCost(status: SequencerStatus | null) {
+  const { enclaveKey, house, token, oracle } = status ?? {};
+  const q = useAsync(async () => {
+    if (!enclaveKey || !house || !token || !oracle) return null;
+    const hub = await SessionHub.connect(status!.venue === "practice" ? practiceNet(NET) : NET);
+    const fee = await hub.openCost(NET.readAccount, {
+      enclave: enclaveKey, token, players: [NET.readAccount, house], stake: STAKE, beaconRound: BigInt(roundAt(Date.now() / 1000) + 40),
+      seedCommitment: "00".repeat(32), timeoutSecs: 900, oracle,
+    });
+    return { xlm: Number(fee) / 1e7, over: fee > MAX_FEE };
+  }, [enclaveKey, house]);
+  const { reload } = q;
+  useEffect(() => {
+    const id = setInterval(() => document.visibilityState === "visible" && reload(), 60_000);
+    return () => clearInterval(id);
+  }, [reload]);
+  return { cost: q.data ?? null, checking: q.loading, check: reload };
+}
 
 export function useRound(venue: Venue, kp: Keypair, marketId: string | undefined, refresh: () => Promise<Balances | null>) {
   const nav = useNavigate();
@@ -324,7 +350,7 @@ export function useRefund(kp: Keypair, active: boolean, refresh: () => Promise<B
         forget(stake.sessionId);
         await refresh();
       } catch (e) {
-        setError((e as Error).message);
+        setError(explain(e));
       } finally {
         setBusy(false);
       }

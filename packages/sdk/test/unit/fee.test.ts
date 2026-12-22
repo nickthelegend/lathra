@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { rpc, xdr } from "@stellar/stellar-sdk";
-import { rentShort, withMargin } from "../../src/chain.js";
+import { MAX_FEE, rentShort, tooDear, withMargin } from "../../src/chain.js";
 
 const { FAILED, SUCCESS } = rpc.Api.GetTransactionStatus;
 const result = (b64: string) => xdr.TransactionResult.fromXDR(b64, "base64");
@@ -19,6 +19,13 @@ describe("room for rent", () => {
     expect(withMargin(4_000_000_000n)).toBeLessThan(2n ** 32n);
     expect(withMargin(4_000_000_000n)).toBeGreaterThan(4_000_000_000n);
     expect(withMargin(5_000_000_000n)).toBe(5_000_000_000n);
+  });
+
+  it("says plainly when no transaction can carry the fee", () => {
+    const e = tooDear("open_session", 5_890_000_000n);
+    expect(MAX_FEE).toBeLessThan(2n ** 32n);
+    expect(e.code).toBe("FeeTooHigh");
+    expect(e.message).toBe("Stellar storage is unusually expensive right now: open_session would cost 589 XLM in network fees, and one transaction can carry 429. Nothing was sent.");
   });
 
   it("retries only the failure that rent caused", () => {

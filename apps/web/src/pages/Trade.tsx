@@ -1,9 +1,10 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import { MAX_FEE } from "@lathra/sdk";
 import { Curtain } from "../components/Veil";
 import { AnimatePresence, Btn, BtnLink, CountUp, EASE, SPRING, motion } from "../motion/kit";
 import { NET, accountUrl, txUrl } from "../lib/net";
-import { STAKE, STEPS, useBalances, useBurner, usePrices, useRefund, useRound, useVenue, type Price, type Refund, type Round } from "../lib/round";
+import { STAKE, STEPS, TOO_DEAR, useBalances, useBurner, useOpenCost, usePrices, useRefund, useRound, useVenue, type Price, type Refund, type Round } from "../lib/round";
 import { ATTESTED, PRACTICE, recentSessions } from "../lib/sessions";
 import { clock, money, px, short, signed } from "../lib/format";
 import { useNow } from "../lib/useNow";
@@ -20,6 +21,7 @@ export function Trade() {
   const { bal, refresh } = useBalances(kp.publicKey());
   const prices = usePrices();
   const round = useRound(venue, kp, marketId, refresh);
+  const opening = useOpenCost(round.phase === "idle" && venue.kind === "ready" ? venue.status : null);
   const refund = useRefund(kp, round.phase !== "idle" && round.phase !== "lost", refresh);
   const status = venue.kind === "ready" ? venue.status : null;
   const mark = round.batch?.record.mark_micro ?? prices.at(-1)?.micro ?? null;
@@ -41,10 +43,18 @@ export function Trade() {
         {phase === "idle" && !refund && <PriceLine prices={prices} />}
         <AnimatePresence mode="wait" initial={false}>
           {(phase === "idle" || phase === "lost") && refund && <Front key="refund"><Stopped {...refund} alive={phase === "idle"} onNew={status?.house ? () => round.start(status.house!) : undefined} /></Front>}
-          {phase === "idle" && !refund && (
+          {phase === "idle" && !refund && opening.cost?.over && (
+            <Front key="dear">
+              <p className="say dear">{TOO_DEAR}</p>
+              <p className="fee4">{xlm(opening.cost.xlm)} XLM to open. The limit is {xlm(Number(MAX_FEE) / 1e7)}.</p>
+              <Btn className="btn4 hot xl" onClick={opening.check} disabled={opening.checking}>Check again</Btn>
+            </Front>
+          )}
+          {phase === "idle" && !refund && !opening.cost?.over && (
             <Front key="idle">
               <p className="big-price"><small>XLM</small>{mark ? <span>${px(mark)}</span> : <span className="skeleton" aria-label="Loading price" />}</p>
               {status?.house ? <Btn className="btn4 hot xl" onClick={() => round.start(status.house!)}>Start a round</Btn> : venue.kind !== "loading" && <Watch setup={venue.kind !== "ready"} />}
+              {status?.house && <p className="fee4">{opening.cost ? `Network fee ${xlm(opening.cost.xlm)} XLM` : "\u00a0"}</p>}
               {status && <Friend me={kp.publicKey()} onStart={round.start} solo={!status.house} />}
             </Front>
           )}
@@ -82,6 +92,7 @@ export function Trade() {
   );
 }
 
+const xlm = (x: number) => x.toLocaleString("en-US", { maximumFractionDigits: x < 10 ? 1 : 0 });
 const allVoted = (r: Round) => !!r.state?.settleVotes.every(Boolean);
 
 function Front({ children }: { children: ReactNode }) {

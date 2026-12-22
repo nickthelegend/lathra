@@ -141,12 +141,33 @@ export class ContractHandle {
     }
   }
 
+  /** What the call would cost right now, in stroops (1 XLM is 10^7). Simulates only: nothing is signed or sent. */
+  async cost(name: string, args?: object): Promise<bigint> {
+    try {
+      return simulatedFee(await throttled(() => this.simulated(name, args, true)));
+    } catch (e) {
+      if (e instanceof LathraError) throw e;
+      throw explain(e, this.errors);
+    }
+  }
+
+  /** The call with its simulation. A contract error, or a fee no transaction can carry, surfaces here: before anyone signs. */
+  private async simulated(name: string, args?: object, anyFee = false): Promise<contract.AssembledTransaction<unknown>> {
+    const tx = await this.method(name)(args, { simulate: false });
+    let failed: unknown;
+    // a fee over the limit does not fit the transaction being built here, so simulate() throws after it learned the fee
+    await tx.simulate().catch((e: unknown) => (failed = e));
+    const err = this.simError(tx);
+    if (err) throw err;
+    if (simulatedFee(tx) > MAX_FEE) {
+      if (!anyFee) throw tooDear(name, simulatedFee(tx));
+    } else if (failed) throw failed;
+    return tx;
+  }
+
   private async send<T>(name: string, args: object | undefined, force: boolean, margin: bigint) {
     try {
-      const tx = await this.method(name)(args);
-      // surface a simulated contract error before asking anyone to sign
-      const err = this.simError(tx);
-      if (err) throw err;
+      const tx = await this.simulated(name, args);
       this.unwrap<T>(tx.result);
       addFeeMargin(tx, margin);
       // force: send a call that only reads (e.g. to put a verification on chain)
@@ -225,7 +246,18 @@ function storageKey(contractId: string, [variant, value]: StorageKey): xdr.Ledge
 /** Room left for rent on top of the simulated fee, in stroops: 1 XLM. What is not used is refunded. */
 const MARGIN = 10_000_000n;
 /** A transaction's fee is a 32-bit number, and the network adds the base fee to the resource fee. */
-const MAX_FEE = 4_294_000_000n;
+export const MAX_FEE = 4_294_000_000n;
+
+/** The network fee in the simulation's answer, 0 if it gave none. */
+function simulatedFee(tx: contract.AssembledTransaction<unknown>): bigint {
+  const sim = tx.simulation;
+  return sim && "minResourceFee" in sim ? BigInt(sim.minResourceFee) : 0n;
+}
+
+export function tooDear(name: string, fee: bigint): LathraError {
+  const xlm = (x: bigint) => (x / 10_000_000n).toLocaleString("en-US");
+  return new LathraError("FeeTooHigh", `Stellar storage is unusually expensive right now: ${name} would cost ${xlm(fee)} XLM in network fees, and one transaction can carry ${xlm(MAX_FEE)}. Nothing was sent.`);
+}
 
 /**
  * The resource fee to send with. The contract keeps its code and storage alive on every call, so a
