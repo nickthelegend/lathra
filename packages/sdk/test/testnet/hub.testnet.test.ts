@@ -2,7 +2,7 @@
  * SessionHub on Stellar testnet. Real transactions, recorded in
  * deployments/testnet-runs.jsonl.
  *
- * There is no Lathra enclave yet (no TDX hardware: see README "BLOCKED"), so
+ * There is no attested Lathra enclave yet (no TDX hardware: see README), so
  * the session here names an ed25519 key that has NO attestation. The test
  * proves the contract refuses its signed result and that both players get
  * their deposits back after the timeout.
@@ -18,6 +18,7 @@ import {
   TESTNET,
   fetchRound,
   hybridKeygen,
+  newSalt,
   roundTime,
   settleDigest,
   signHybrid,
@@ -57,6 +58,9 @@ describe("attestation on testnet", () => {
     const { signer } = await fundedAccount();
     const asCaller = await SessionHub.connect(TESTNET, signer);
     await expect(asCaller.registerEnclave(sample, key, pqKey)).rejects.toMatchObject({ code: "MeasurementNotAllowed" });
+    const refused = await asCaller.refusedRegistration(sample, key, pqKey);
+    expect(refused.code).toBe("MeasurementNotAllowed");
+    record("register_enclave REFUSED by the attested hub (MeasurementNotAllowed): a genuine Intel quote of a build that is not Lathra's", refused.txHash, "FAILED on chain");
     const allowTx = adminInvokeTx("allow_measurement", ["--measurement", m, "--label", "dcap-qvl SAMPLE quote, not a Lathra enclave"]);
     record("allow_measurement: dcap-qvl SAMPLE measurement (temporarily, to show the report_data check)", allowTx, m);
     try {
@@ -68,6 +72,32 @@ describe("attestation on testnet", () => {
     }
     expect((await hub.isMeasurementAllowed(m)).allowed).toBe(false);
     expect(await hub.getEnclave(key)).toBeNull();
+  });
+});
+
+describe("session ids on testnet", () => {
+  it("opens four sessions at the same moment without a race for one id", async () => {
+    const accounts = await Promise.all(Array.from({ length: 4 }, fundedAccount));
+    const beacon = await BeaconContract.connect(TESTNET);
+    const round = (await beacon.currentRound()) + 40n;
+    const enclave = bytesToHex(hybridKeygen().keys.edPublic);
+    const hubs = await Promise.all(accounts.map((a) => SessionHub.connect(TESTNET, a.signer)));
+    const salts = accounts.map(() => newSalt());
+    const expected = await Promise.all(accounts.map((a, i) => hubs[i].sessionIdFor(a.kp.publicKey(), salts[i])));
+    const players = accounts.slice(0, 2).map((a) => a.kp.publicKey());
+    const opened = await Promise.all(
+      accounts.map((a, i) =>
+        hubs[i].openSession(a.kp.publicKey(), {
+          enclave, token: TESTNET.nativeToken, players, stake: 10_000_000n, beaconRound: round,
+          seedCommitment: bytesToHex(sha256(crypto.getRandomValues(new Uint8Array(32)))), timeoutSecs: 60, salt: salts[i],
+        }),
+      ),
+    );
+    expect(opened.map((o) => o.result)).toEqual(expected);
+    expect(new Set(expected).size).toBe(4);
+    opened.forEach((o, i) => record(`open_session ${i + 1} of 4 sent at the same moment: id known before sending (caller-salted)`, o.txHash, String(o.result)));
+    const recent = (await hubs[0].listSessions(48)).map((s) => s.id);
+    for (const id of expected) expect(recent).toContain(id);
   });
 });
 
@@ -132,6 +162,14 @@ describe("session lifecycle on testnet (unattested enclave -> refund)", () => {
     await expect(
       hubA.settle({ id, payouts, stateRoot, nonce: 1n, deadline, signature: bytesToHex(sig.ed), pqSignature: bytesToHex(sig.pq) }),
     ).rejects.toMatchObject({ code: "UnknownEnclave" });
+    // ... and not only in a simulation: the same call, sent, fails in a ledger and moves nothing
+    const refused = await hubA.refusedSettle(
+      { id, payouts, stateRoot, nonce: 1n, deadline, signature: bytesToHex(sig.ed), pqSignature: bytesToHex(sig.pq) },
+      enclave,
+    );
+    expect(refused.code).toBe("UnknownEnclave");
+    expect((await hubA.getSession(id)).status).toBe("open");
+    record(`settle #${id} REFUSED by the attested hub (UnknownEnclave): a valid hybrid signature from a key without attestation`, refused.txHash, "FAILED on chain");
     await expect(hubB.refund(id)).rejects.toMatchObject({ code: "TimeoutNotReached" });
 
     const left = s.timeoutAt * 1000 - Date.now() + 8000;

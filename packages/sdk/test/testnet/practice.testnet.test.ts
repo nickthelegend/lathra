@@ -1,0 +1,126 @@
+/**
+ * A full round on the unattested practice venue, on Stellar testnet with real
+ * USDC: open, deposit, sealed orders, matching, close, settle. Then the
+ * attested hub is asked to accept the same sequencer key and refuses.
+ *
+ * Needs a running venue: `pnpm start` in another terminal.
+ */
+import { Buffer } from "buffer";
+import { beforeAll, describe, expect, it } from "vitest";
+import {
+  SequencerClient,
+  SessionHub,
+  TESTNET,
+  balances,
+  buyTestUsdc,
+  practiceNet,
+  type AccountMsg,
+  type MarketState,
+  type SequencerStatus,
+  type ServerMsg,
+} from "../../src/index.js";
+import { fundedAccount, record, sleep } from "./helpers.js";
+
+const URL_ = process.env.LATHRA_SEQUENCER_URL ?? "http://localhost:8790";
+const seq = new SequencerClient(URL_);
+const STAKE = 1_000_000_000n; // 100 USDC
+let status: SequencerStatus;
+
+beforeAll(async () => {
+  status = await seq.status().catch(() => {
+    throw new Error(`no practice venue at ${URL_}: run \`pnpm start\` first`);
+  });
+});
+
+/** Waits until a message (or the state so far) satisfies `ok`. */
+function inbox() {
+  const all: ServerMsg[] = [];
+  return {
+    push: (m: ServerMsg) => all.push(m),
+    async until<T>(what: string, pick: (m: ServerMsg) => T | undefined | false, seconds = 60): Promise<T> {
+      for (let i = 0; i < seconds * 5; i++) {
+        for (const m of all) {
+          const r = pick(m);
+          if (r) return r;
+        }
+        await sleep(200);
+      }
+      throw new Error(`timed out waiting for ${what}; last: ${JSON.stringify(all.at(-1))}`);
+    },
+    clear: () => all.splice(0),
+  };
+}
+const account = (ok: (a: AccountMsg) => boolean) => (m: ServerMsg) => m.type === "account" && ok(m) && m;
+const state = (ok: (s: MarketState) => boolean) => (m: ServerMsg) => "state" in m && ok(m.state) && m.state;
+
+describe("the unattested practice venue on testnet", () => {
+  it("says what it is, on its own contract", async () => {
+    expect(status).toMatchObject({ ready: true, venue: "practice", hub: TESTNET.practiceHub, registered: true });
+    expect(status.warning).toContain("operator could see your orders");
+    await expect(seq.attestation()).rejects.toMatchObject({ status: 409 });
+    const practice = await SessionHub.connect(practiceNet(TESTNET));
+    expect(await practice.venue()).toBe("practice");
+    expect(await practice.getEnclave(status.enclaveKey!)).toMatchObject({ attested: false, revoked: false });
+  });
+
+  it("is unknown to the attested contract", async () => {
+    const attested = await SessionHub.connect(TESTNET);
+    expect(await attested.venue()).toBe("attested");
+    expect(await attested.getEnclave(status.enclaveKey!)).toBeNull();
+  });
+
+  it("matches sealed orders against the house and settles in USDC", async () => {
+    const { kp, signer } = await fundedAccount();
+    const me = kp.publicKey();
+    await buyTestUsdc(TESTNET, kp, "100");
+    const before = Number((await balances(me)).usdc);
+    const hub = await SessionHub.connect(practiceNet(TESTNET), signer);
+    const m = await seq.createMarket([me, status.house!], STAKE);
+    const open = await hub.openSession(me, {
+      enclave: m.enclaveKey, token: m.token, players: m.traders, stake: STAKE, beaconRound: BigInt(m.beaconRound),
+      seedCommitment: m.seedCommitment, timeoutSecs: m.timeoutSecs, oracle: m.oracle,
+    });
+    const id = open.result;
+    record(`practice hub: open_session ${id}: XLM-PERP, 100 USDC each, against the house (UNATTESTED practice venue)`, open.txHash, String(id));
+    await seq.bindSession(m.marketId, id);
+    const dep = await hub.deposit(id, me);
+    record(`practice hub: deposit into session ${id}: 100 USDC margin`, dep.txHash, null);
+
+    const box = inbox();
+    const sign = (msg: string) => Buffer.from(kp.sign(Buffer.from(msg))).toString("hex");
+    const table = seq.connect(m.marketId, me, m.orderKey, sign, (x) => box.push(x));
+    await box.until("trading", state((s) => s.phase === "trading"), 90);
+    await box.until("a first batch", (x) => x.type === "batch" && x);
+
+    // open: long 1,000 XLM, sealed; the operator view shows why this venue is not private
+    const sent = table.order({ side: "long", kind: "market", size: 1000, leverage: 5 });
+    expect(JSON.stringify(sent)).not.toContain("long");
+    const filled = await box.until("the fill", account((a) => a.position === 1000));
+    expect(filled.events.some((e) => e.type === "fill")).toBe(true);
+    const seen = await seq.operatorView(m.marketId);
+    expect(seen.orders.find((o) => o.envelope.ct === sent.ct)?.terms).toMatchObject({ side: "long", size: 1000 });
+
+    // close, then both sides agree to settle
+    table.order({ side: "short", kind: "market", size: 1000, leverage: 5 });
+    await box.until("the close", account((a) => a.position === 0 && a.cost !== 0));
+    table.settle();
+    const done = await box.until("the signed settlement", state((s) => s.settlement !== null));
+    table.close();
+    const s = done.settlement!;
+    const payouts = s.payouts.map(BigInt);
+    expect(payouts.reduce((a, b) => a + b, 0n)).toBe(STAKE * 2n);
+    const args = {
+      id, payouts, stateRoot: s.stateRoot, nonce: BigInt(s.nonce), deadline: BigInt(s.deadline),
+      mark: { price: BigInt(s.mark.price), timestamp: BigInt(s.mark.timestamp) }, signature: s.signature, pqSignature: s.pqSignature,
+    };
+    const settled = await hub.settle(args);
+    record(`practice hub: settle session ${id}: hybrid-signed payouts ${s.payouts.map((p) => (Number(p) / 1e7).toFixed(2)).join(" / ")} USDC (UNATTESTED practice venue)`, settled.txHash, null);
+    expect((await hub.getSession(id)).status).toBe("settled");
+    const after = Number((await balances(me)).usdc);
+    expect(after - before).toBeCloseTo(Number(payouts[0] - STAKE) / 1e7, 5);
+    expect(payouts[0]).toBeLessThan(STAKE); // crossed the house's spread twice
+
+    // paid once
+    await expect(hub.settle(args)).rejects.toMatchObject({ code: "SessionNotOpen" });
+  });
+});
