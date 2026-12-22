@@ -1,27 +1,30 @@
 # Testing
 
-All counts below come from runs on Dec 17 2026 on an Apple M4 (10 cores, 16 GB). Nothing that touches a chain uses a mock client or a stub RPC: the testnet suites send real transactions to Stellar testnet, and the unit suites use real Intel-signed TDX quotes, real drand rounds and the real Reflector feed.
+Nothing that touches a chain uses a mock client or a stub RPC: the testnet suites send real transactions to Stellar testnet, and the unit suites use real Intel-signed TDX quotes, real drand rounds and the real Reflector feed.
 
-## Dec 19 re-run from a clean clone
+## Counts (Dec 22 2026)
 
-`pnpm test` 28/28 and `pnpm test:testnet` 13/13 (now one file after another, 385 s) pass from a fresh clone; `pnpm test:contracts` 46/46 passed on the same contract sources in the repo. The crate suites were not re-run: this machine's memory watchdog stops the ~1.4 GB `tfhe` compile. Fixes and the route sweep: [JUDGE-FRESH-CLONE.md](JUDGE-FRESH-CLONE.md).
-
-## Counts
-
-| Suite | Command | Tests | Result |
+| Suite | Command | Tests | Where it ran |
 |---|---|---:|---|
-| SessionHub contract | `cd contracts && cargo test --release -p lathra-session-hub` | 34 | pass |
-| Beacon contract | `cd contracts && cargo test --release -p lathra-beacon` | 12 | pass |
-| WASM cost probes (manual) | `cd contracts && stellar contract build && cargo test --release --test costs -- --ignored --nocapture` | 2 | pass |
-| Sequencer (digests, drand, TDX gate, keys, orders, perps engine, FHE, HTTP gate) | `cd crates && cargo test --release -p lathra-sequencer` | 26 | pass (209 s wall, 1.23 GB peak RSS) |
-| Off-chain verifier (dcap-qvl) | `cd crates && cargo test --release -p lathra-verifier` | 7 | pass |
-| SDK unit | `pnpm --filter @lathra/sdk test` | 28 | pass |
-| SDK on Stellar testnet | `pnpm --filter @lathra/sdk test:testnet` | 13 | pass (4 files, 124 s in parallel on Dec 17; one after another since Dec 19, 385 s) |
-| **Total** | | **122** | **all pass** |
+| Beacon contract | `cd contracts && cargo test --release -p lathra-beacon` | 13 | CI and an Apple M4 |
+| SessionHub, attested build | `cd contracts && cargo test --release -p lathra-session-hub` | 41 | CI and M4 |
+| SessionHub, practice build | `cd contracts && cargo test --release -p lathra-session-hub --features practice` | 5 | CI and M4 |
+| Sequencer, practice build (plain accounts) | `cd crates && cargo test -p lathra-sequencer --no-default-features --features practice` | 32 | CI and M4 |
+| Off-chain verifier (dcap-qvl) | `cd crates && cargo test -p lathra-verifier` | 7 | CI |
+| SDK unit | `pnpm --filter @lathra/sdk test` | 32 | CI and M4 |
+| House quotes | `pnpm --filter @lathra/house test` | 5 | CI and M4 |
+| SDK on Stellar testnet | `pnpm test:testnet`, with `pnpm start` running | 17 | M4, 499 s, one file after another |
+| **Total** | | **152** | **all pass** |
+
+Two more suites are started by hand in GitHub Actions ("Run workflow"):
+- **FHE build**: the attested sequencer as it ships, with tfhe-rs accounts. 27 tests passed on Dec 22, three of them on real FHE ciphertexts (270 s). They repeat the engine and key tests above, so they are not added to the total.
+- **Container**: builds `docker compose` on a clean Linux machine, waits for "Lathra is running" and plays one real round on testnet against it. Passed on Dec 22; the round itself took 66 s.
+
+`cd contracts && stellar contract build && cargo test --release --test costs -- --ignored --nocapture` runs 2 more tests that only print costs.
 
 ### What the important ones prove
 
-SessionHub (34):
+SessionHub (41 + 5):
 - A real Intel-signed TDX v4 quote and real v5 quotes (TDX 1.5 and 1.5ex) pass the on-chain DCAP checks. Tampering with the TD report, the quote signature, the attestation key, the QE report, the PCK certificate, the root, or the validity dates is rejected. Low-S normalisation is exact.
 - Registration refuses a measurement that is not allowlisted, a quote that does not bind the ed25519 key, and **a quote that does not bind the ML-DSA-65 key** (`register_rejects_a_pq_key_the_quote_does_not_bind`, with Intel's sample allowlisted so the check is reached).
 - **Post-quantum tests:**
@@ -33,14 +36,16 @@ SessionHub (34):
   - settle checks the signed mark against a SEP-40 feed (`OraclePriceMismatch` for a wrong price or timestamp);
   - a session without an oracle refuses any price;
   - a liquidation checkpoint publishes the oracle price it used.
+- **Session ids:** the caller's salt fixes the id before sending, the same salt cannot be used twice, another creator cannot take the id, and opening a session never changes the size of shared storage (that is what lets several opens land in one ledger).
+- **Practice build:** it says it is the practice venue, a practice key needs both halves of the pair, cannot be re-pointed at another key and expires after a day, and a practice session settles through the same checks as an attested one.
 - Settle, refund, nonce, deadline, replay across sessions, payouts that do not sum, revoked and expired enclaves, and admin-only allowlisting are all tested.
 
-Sequencer (26):
+Sequencer (32 in the practice build):
 - `perps.rs` (9): the matching engine.
   - Market orders clear at the oracle mark; limits clear at one uniform price nearest the mark.
   - The oversubscribed side is rationed in drand order.
   - Payouts are zero-sum and clamp a negative account.
-  - Three tests run on real tfhe-rs ciphertexts:
+  - In the FHE build, three tests run on real tfhe-rs ciphertexts:
     - encrypted accounts follow fills and pay PnL;
     - margin rejects an over-leveraged order by one decrypted bit;
     - a crash liquidates the long and deleverages the short.
@@ -55,9 +60,10 @@ Sequencer (26):
   - real quicknet rounds verify;
   - no dstack socket means Setup required;
   - the dstack simulator is refused.
-- `server_gate.rs` (2): without a TDX quote, `/status` explains Setup required and every market and attestation route answers 503.
+- `practice.rs`: every status says the venue is unattested, there is no attestation to show, its registration is signed by its own key for the practice hub, the operator can read orders, and it will not start against the attested hub.
+- `server_gate.rs`: without a TDX quote, `/status` explains Setup required and every market and attestation route answers 503.
 
-SDK on testnet (13), every transaction recorded in `deployments/testnet-runs.jsonl`:
+SDK on testnet (17), every transaction recorded in `deployments/testnet-runs.jsonl`:
 - beacon:
   - live quicknet rounds are submitted and verified on chain by pairing;
   - commit to a future round, then reveal.
@@ -65,6 +71,9 @@ SDK on testnet (13), every transaction recorded in `deployments/testnet-runs.jso
   - Intel's sample quote is verified on chain (labelled SAMPLE: not our enclave);
   - the report_data check is reached with the sample measurement allowlisted briefly, then removed;
   - open, deposit, beacon round, and refund after the timeout.
+  - four sessions opened at the same moment all succeed;
+  - **the attested hub refuses a valid settlement signed by a key without attestation** (`UnknownEnclave`) and a genuine quote of another program (`MeasurementNotAllowed`): both are real failed transactions.
+- practice venue: a whole round against the house, from open to settle, on the practice hub.
 - PQ and oracle:
   - **ML-DSA-65 + ed25519 verified in a real transaction**;
   - **`verify_mark` matched Reflector on chain**.
@@ -107,7 +116,16 @@ The command is `cargo run --release -p lathra-sequencer --bin fhe-bench --manife
 
 A 2-trader batch takes 54 s, which is why `LATHRA_BATCH_SECS` defaults to 60. A TDX VM with fewer cores will be slower. This rail is defence in depth, not a performance claim (see [SECURITY.md](docs/SECURITY.md)).
 
+## From a fresh clone
+
+Dec 22, on an Apple M4 limited to one compile job, with nothing cached in the clone: `pnpm install` 3 s (packages already in pnpm's store), `pnpm start` ready after 173 s, then a full round in the browser. Ctrl-C stopped everything and freed both ports.
+
+## Played in a real browser
+
+Dec 22, scripted headless Chrome against `pnpm start`, new wallets each time, 0 console errors:
+- one person against the house: about 70 s from the first click to paid, at 1440 and at 390 px;
+- two separate browsers (1440 and 390 px) against each other: invited by link, matched with each other, settled in session 5060408499205126515 (README, proof table).
+
 ## Not tested, because it cannot run yet
 
-- **Registering our own enclave and settling a market with its hybrid signature.** BLOCKED until the sequencer runs on Phala Cloud TDX (see the README). No test fakes it, and there is no dev mode.
-- **A two-browser trading session against a live sequencer.** Same blocker. The engine is tested in `perps.rs`, and the web terminal shows Setup required.
+- **Registering our own enclave and settling a market with its signature on the attested hub.** Blocked until the sequencer runs on Phala Cloud TDX (see the README). No test fakes it. The practice venue runs the same matching and settlement code, on a separate contract, without attestation.
