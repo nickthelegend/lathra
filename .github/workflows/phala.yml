@@ -63,7 +63,7 @@ jobs:
         id: images
         with:
           path: ci/images.tar.zst
-          key: phala-images-${{ hashFiles('crates/**', 'fixtures/drand/**', 'deploy/phala/Dockerfile', 'deploy/phala/rehearsal/Dockerfile') }}
+          key: phala-images-${{ hashFiles('crates/Cargo.*', 'crates/.cargo/**', 'crates/sequencer/**', 'crates/verifier/**', 'fixtures/drand/**', 'deploy/phala/Dockerfile', 'deploy/phala/rehearsal/Dockerfile') }}
       - uses: actions/cache@v4
         id: dstack
         with:

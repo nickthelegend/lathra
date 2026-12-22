@@ -4,7 +4,10 @@
 # Both base images are pinned to their linux/amd64 build, the only one Phala runs.
 FROM rust:1.94-bookworm@sha256:4ec71e955e6c08aeb238885083222ddff79d82eb87654a96c76e38e94da1a53b AS build
 WORKDIR /src
-COPY crates crates
+COPY crates/Cargo.toml crates/Cargo.lock crates/
+COPY crates/.cargo crates/.cargo
+COPY crates/sequencer crates/sequencer
+COPY crates/verifier crates/verifier
 COPY fixtures/drand fixtures/drand
 RUN cd crates && cargo build --release --locked -p lathra-sequencer --bin lathra-sequencer
 
