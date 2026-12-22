@@ -28,15 +28,15 @@ export function Terminal({ round, mark, prices, status }: { round: Round; mark: 
       <Book round={round} status={status} />
       <Ticket t={t} round={round} open={!!sheet} close={() => (setSheet(null), close())} details={() => setPanel(panel === "details" ? null : "details")} detailed={panel === "details"} />
       <section className="pos4" aria-label="Your account">
-        <div className="bal4"><span>Balance</span><b>{money(equity)}<small>USDC</small></b></div>
-        {!!a?.position && (
-          <div className="pos-row">
+        <Stat k="Balance" v={`${money(equity)} USDC`} />
+        {a?.position ? (
+          <>
             <Stat k={a.position > 0 ? "Long" : "Short"} v={`${Math.abs(a.position).toLocaleString("en-US")} XLM`} />
             <Stat k="Entry" v={px(entry!)} />
             <Stat k="Profit" v={signed(pnl)} tone={pnl >= 0 ? "up" : "down"} />
-          </div>
-        )}
-        <div className="row4">
+          </>
+        ) : <span className="flat4">No position</span>}
+        <div className="row4 end">
           {!!a?.position && <Btn className="btn4" onClick={() => round.order({ side: a.position > 0 ? "short" : "long", kind: "market", size: Math.abs(a.position), leverage: MAX_LEVERAGE })}>Close</Btn>}
           <Btn className="btn4 white" onClick={round.cashOut}>Cash out</Btn>
         </div>
@@ -102,16 +102,22 @@ function Chart({ prices, mark, entry, side }: { prices: Price[]; mark: number | 
   const i = hover ?? data.length - 1;
   const at = (v: number) => `${(y(v) / H) * 100}%`;
   const inRange = entry && entry > lo && entry < hi;
+  const marks = [0.82, 0.5, 0.18].map((f) => lo + (hi - lo) * f);
+  const hours = [0.12, 0.5, 0.88].map((f) => data[Math.round((data.length - 1) * f)]);
   return (
     <div className="plot4" onPointerLeave={() => setHover(null)} onPointerMove={(e) => {
       const r = e.currentTarget.getBoundingClientRect();
       setHover(Math.max(0, Math.min(data.length - 1, Math.round(((e.clientX - r.left) / r.width) * (data.length - 1)))));
     }}>
-      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={`XLM price, now ${px(data.at(-1)!.micro)} dollars`}>
-        <defs><linearGradient id="glow4" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#ff2d95" stopOpacity=".34" /><stop offset="1" stopColor="#7a2cff" stopOpacity="0" /></linearGradient></defs>
+      <svg className="fill4" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
+        <defs><linearGradient id="glow4" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#ff2d95" stopOpacity=".2" /><stop offset="1" stopColor="#ff2d95" stopOpacity="0" /></linearGradient></defs>
         <path d={`${line}L${W},${H}L0,${H}Z`} fill="url(#glow4)" />
+      </svg>
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={`XLM price, now ${px(data.at(-1)!.micro)} dollars`}>
         <path d={line} className="ln" vectorEffect="non-scaling-stroke" />
       </svg>
+      {marks.map((v) => <span key={v} className="gr4" style={{ top: at(v) }} aria-hidden="true">{px(v)}</span>)}
+      <div className="hr4" aria-hidden="true">{hours.map((d, n) => <span key={n}>{new Date(d.t * 1000).toTimeString().slice(0, 5)}</span>)}</div>
       {inRange && <span className={`en4 ${side}`} style={{ top: at(entry) }}><b>Entry</b></span>}
       <span className="dot4" style={{ left: `${(x(i) / W) * 100}%`, top: at(data[i].micro) }}>
         {hover !== null && <b>{px(data[i].micro)}<small>{new Date(data[i].t * 1000).toTimeString().slice(0, 5)}</small></b>}
@@ -122,54 +128,68 @@ function Chart({ prices, mark, entry, side }: { prices: Price[]; mark: number | 
 
 type View = "operator" | "network";
 
-/** Where a public order book would be: the curtain. It parts for each match, or when you peek behind it. */
+/** Where a public order book would be: the curtain, with every waiting order as a sealed slip.
+    It parts for each match, or when you peek behind it. */
 function Book({ round, status }: { round: Round; status: SequencerStatus }) {
   const house = status.house ?? null;
   const practice = status.venue === "practice";
   const [peek, setPeek] = useState<View | null>(null);
-  const [seen, setSeen] = useState<OperatorView | null>(null);
   const [part, setPart] = useState(false);
   const cleared = round.batch?.record.cleared ? round.batch : null;
-  const marketId = round.state!.marketId;
+  const waiting = useWaiting(round, practice);
   useEffect(() => {
     if (!cleared) return;
     setPart(true);
     const id = setTimeout(() => setPart(false), 1900);
     return () => clearTimeout(id);
   }, [cleared]);
-  useEffect(() => {
-    if (peek !== "operator") return;
-    const look = () => void seq.operatorView(marketId).then(setSeen, () => undefined);
-    look();
-    const id = setInterval(look, 2000);
-    return () => clearInterval(id);
-  }, [peek, marketId]);
-  const mine = round.account?.openOrders.length ?? 0;
   return (
     <section className={`book4 ${peek ? "peeking" : ""}`} aria-label="Order book, hidden">
-      <div className="bk-core" />
-      {peek === "operator" ? (
-        <ul className="bk-seen">
-          {[...(seen?.orders ?? [])].reverse().sort((x, y) => Number(y.trader === round.mine) - Number(x.trader === round.mine)).slice(0, 6).map((o) => (
-            <li key={o.order}><b className={o.terms.side}>{orderText(o.terms)}</b><span>{o.trader === round.mine ? "You" : seen!.traders[o.trader] === house ? "Bot" : "Them"}</span></li>
-          ))}
-        </ul>
-      ) : peek === "network" ? <Network round={round} /> : (
-        <p className="bk-price"><small>Matched at</small>{cleared ? px(cleared.record.clearing_price!) : ""}</p>
-      )}
-      <Curtain open={peek ? 1 : part ? 0.62 : 0} />
-      <Slip round={round} />
       <header>
         {!peek ? <Countdown at={round.batch?.at ?? null} secs={status.market.batchSecs} />
           : practice ? <Switch id="peek" label="Who is looking" value={peek} onChange={setPeek} options={[["operator", "Operator"], ["network", "Network"]]} />
           : <b>Network</b>}
+        <button type="button" className="btn4 sm" onClick={() => setPeek(peek ? null : practice ? "operator" : "network")}>{peek ? "Hide" : "Peek"}</button>
       </header>
-      <footer>
-        {!peek && mine > 0 && <span className="c4">{mine} hidden</span>}
-        <button type="button" className="link4 end" onClick={() => setPeek(peek ? null : practice ? "operator" : "network")}>{peek ? "Hide" : "Peek"}</button>
-      </footer>
+      <div className="bk-room">
+        <div className="bk-core" />
+        {!peek && <p className="bk-price"><small>Matched at</small>{cleared ? px(cleared.record.clearing_price!) : ""}</p>}
+        <Curtain open={peek ? 1 : part ? 0.7 : 0} />
+        {peek === "network" ? <Network round={round} /> : (
+          <ul className={`bk-seen ${part && !peek ? "gone" : ""}`} aria-label="Orders waiting">
+            <AnimatePresence initial={false}>
+              {waiting.map((o) => (
+                <motion.li key={o.id} layout="position" initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.12 } }} transition={SPRING}>
+                  <span>{o.trader === round.mine ? "You" : house && o.address === house ? "Bot" : "Them"}</span>
+                  {peek ? <b className={o.terms.side}>{orderText(o.terms)}</b> : <i className="bar4" role="img" aria-label="sealed" />}
+                </motion.li>
+              ))}
+            </AnimatePresence>
+          </ul>
+        )}
+        <Slip round={round} />
+      </div>
     </section>
   );
+}
+
+interface Waiting { id: number; trader: number; address: string; terms: PerpOrder }
+/** Orders waiting for the next match. The unattested venue shows its operator all of them; an attested one shows you only yours. */
+function useWaiting(round: Round, practice: boolean): Waiting[] {
+  const [seen, setSeen] = useState<OperatorView | null>(null);
+  const marketId = round.state!.marketId;
+  useEffect(() => {
+    if (!practice) return;
+    const look = () => void seq.operatorView(marketId).then(setSeen, () => undefined);
+    look();
+    const id = setInterval(look, 2000);
+    return () => clearInterval(id);
+  }, [practice, marketId]);
+  const mine = (t: number) => Number(t === round.mine);
+  const all: Waiting[] = practice
+    ? (seen?.orders ?? []).map((o) => ({ id: o.order, trader: o.trader, address: seen!.traders[o.trader], terms: o.terms }))
+    : (round.account?.openOrders ?? []).map((o) => ({ id: o.id, trader: o.trader, address: "", terms: o.order }));
+  return all.reverse().sort((x, y) => mine(y.trader) - mine(x.trader)).slice(0, 6);
 }
 
 /** What anyone watching the wire and the ledger gets: the public values as they are, the rest blacked out. */
@@ -262,7 +282,10 @@ function Ticket({ t, round, open, close, details, detailed }: { t: TicketState; 
       </div>
       <div className="tk-box">
         <label htmlFor="tk-lev">Leverage</label><b className="tk-lev">{leverage}×</b>
-        <Slide id="tk-lev" label="Leverage" min={1} max={MAX_LEVERAGE} step={1} value={leverage} onChange={t.setLev} />
+        <div className="tk-range">
+          <Slide id="tk-lev" label="Leverage" min={1} max={MAX_LEVERAGE} step={1} value={leverage} onChange={t.setLev} />
+          <span className="tk-ends" aria-hidden="true"><i>1×</i><i>{MAX_LEVERAGE}×</i></span>
+        </div>
       </div>
       <div className="tk-kind">
         <Switch id="tk-kind" label="Order type" className="text" value={kind} onChange={t.setKind} options={[["market", "Market"], ["limit", "Limit"]]} />

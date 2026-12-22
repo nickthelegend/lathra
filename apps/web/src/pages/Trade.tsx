@@ -9,6 +9,9 @@ import { clock, money, px, short, signed } from "../lib/format";
 import { useNow } from "../lib/useNow";
 import { Terminal, plot } from "./Terminal";
 
+/** At rest the curtain stands parted around the public price, wide enough that no pleat runs behind it. */
+const REST = matchMedia("(max-width: 860px)").matches ? 0.635 : 0.46;
+
 export function Trade() {
   const { marketId } = useParams();
   const nav = useNavigate();
@@ -22,15 +25,15 @@ export function Trade() {
   const mark = round.batch?.record.mark_micro ?? prices.at(-1)?.micro ?? null;
   const { phase } = round;
   const live = phase === "trading" || phase === "closing";
-  // the curtain parts a little with every transaction that lands, and all the way when trading starts
-  const open = phase === "trading" || phase === "paid" ? 1 : phase === "starting" ? 0.08 + 0.09 * (round.step ?? 0) : phase === "waiting" ? 0.4 : phase === "join" ? 0.16 : 0;
+  // the curtain parts a little more with every transaction that lands, and all the way when trading starts
+  const open = phase === "trading" || phase === "paid" ? 1 : phase === "starting" ? REST + 0.03 * (round.step ?? 0) : phase === "waiting" ? REST + 0.12 : phase === "idle" || phase === "join" ? REST : 0;
 
   return (
-    <main className="tr">
+    <main className="tr" data-phase={phase}>
       <h1 className="sr">Trade XLM-PERP</h1>
       {live ? <Terminal round={round} mark={mark} prices={prices} status={status!} />
         : phase === "paid" ? <Paid round={round} again={() => nav("/trade")} />
-        : <div className="tr-core" aria-hidden="true" />}
+        : null}
       <Curtain open={open} className="full" />
       {status?.venue === "practice" && <p className="unattested"><b>Not attested</b> The operator can see your orders.</p>}
 
@@ -64,7 +67,7 @@ export function Trade() {
 
       {(phase === "idle" || phase === "lost") && (
         <footer className="tr-foot">
-          <span className="chips"><span className="c4">Test money</span>{status?.house && <span className="c4">vs Bot</span>}</span>
+          <span className="chips"><span className="c4">Test money</span>{status?.house && <span className="c4">Against a bot</span>}</span>
           <Wallet address={kp.publicKey()} usdc={bal?.usdc ?? null} />
         </footer>
       )}
@@ -87,14 +90,15 @@ function Front({ children }: { children: ReactNode }) {
 
 // ------------------------------------------------------------ before and after a round
 
-/** The last hours of Reflector XLM/USD drawn as one thread of light across the curtain. */
+/** The last hours of Reflector XLM/USD as one thread between the two halves of the curtain. */
 function PriceLine({ prices }: { prices: Price[] }) {
   if (prices.length < 2) return null;
-  const { line } = plot(prices, 1000, 200, 0.12);
+  const { line, end } = plot(prices, 1000, 200, 0.12);
   return (
-    <svg className="thread" viewBox="0 0 1000 200" preserveAspectRatio="none" aria-hidden="true">
-      <path d={line} vectorEffect="non-scaling-stroke" />
-    </svg>
+    <div className="thread" aria-hidden="true">
+      <svg viewBox="0 0 1000 200" preserveAspectRatio="none"><path d={line} vectorEffect="non-scaling-stroke" /></svg>
+      <i style={{ top: `${end / 2}%` }} />
+    </div>
   );
 }
 
