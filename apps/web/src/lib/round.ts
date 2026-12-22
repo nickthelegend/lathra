@@ -7,7 +7,7 @@ import { Buffer } from "buffer";
 import { useNavigate } from "react-router-dom";
 import { Keypair } from "@stellar/stellar-sdk";
 import {
-  BeaconContract, LathraError, MAX_FEE, PriceFeed, SequencerClient, SequencerError, SessionHub, balances, buyTestUsdc, friendbot, keypairSigner, practiceNet, priceToMicro, roundAt,
+  BeaconContract, LathraError, PriceFeed, SentError, SequencerClient, SequencerError, SessionHub, balances, buyTestUsdc, friendbot, keypairSigner, onLedger, practiceNet, priceToMicro, roundAt,
   type AccountMsg, type Balances, type BatchRecord, type LathraNetwork, type MarketSocket, type MarketState, type OrderEnvelope, type PerpOrder,
   type PrivateEvent, type SequencerStatus, type ServerMsg,
 } from "@lathra/sdk";
@@ -18,6 +18,8 @@ export const seq = new SequencerClient(SEQUENCER_URL);
 /** Margin each trader puts into a round: 100 USDC. */
 export const STAKE = 1_000_000_000n;
 const SWAP_XLM = "200";
+/** What friendbot gives a new account. */
+const FAUCET_XLM = 10_000;
 const DECIMALS = 14;
 
 // ------------------------------------------------------------ who, where, how much
@@ -85,6 +87,7 @@ export type Phase =
   | "trading"
   | "closing" // settlement is being agreed, signed or paid
   | "paid"
+  | "unsure" // a payment went out and testnet never answered: nothing more is sent until the ledger is read
   | "lost"; // the venue no longer has this market, or stopped it
 
 export const STEPS = ["Getting test USDC", "Opening on Stellar", "Depositing 100 USDC", "Waiting for the other side"] as const;
@@ -107,6 +110,11 @@ const missed = (events: PrivateEvent[]) =>
   events.some((e) => e.type === "rejected") ? "Order too large. Lower the size."
   : events.some((e) => e.type === "expired") ? "No match this time. Send it again."
   : null;
+/** A transaction the network never answered about, and when that was. */
+interface Unsure { hash: string; at: number }
+const UNSURE_KEY = "lathra.unsure";
+/** After this long it can no longer land: it was signed with 60 seconds to live. */
+const EXPIRED_MS = 90_000;
 export const TOO_DEAR = "Stellar testnet storage is unusually expensive right now.";
 const explain = (e: unknown) =>
   e instanceof SequencerError && e.status === 0 ? "The venue stopped answering."
@@ -120,7 +128,7 @@ const keyToRegister = async (hub: SessionHub, status: SequencerStatus) =>
   status.registration && !(await hub.practiceKeyReady(status.enclaveKey!)) ? status.registration : null;
 
 /** What opening a round costs in network fees right now, key registration included, simulated against the live hub before anyone signs. In XLM. */
-export function useOpenCost(status: SequencerStatus | null) {
+export function useOpenCost(status: SequencerStatus | null, bal: Balances | null) {
   const { enclaveKey, house, token, oracle } = status ?? {};
   const q = useAsync(async () => {
     if (!enclaveKey || !house || !token || !oracle) return null;
@@ -130,17 +138,20 @@ export function useOpenCost(status: SequencerStatus | null) {
       enclave: enclaveKey, token, players: [NET.readAccount, house], stake: STAKE, beaconRound: BigInt(roundAt(Date.now() / 1000) + 40),
       seedCommitment: "00".repeat(32), timeoutSecs: 900, oracle,
     });
-    // two transactions, one price for the visitor; the limit holds for each
+    // two transactions, one price for the visitor
     const fees = await Promise.all([open, key ? hub.practiceKeyCost(key) : 0n]);
-    const top = fees[0] > fees[1] ? fees[0] : fees[1];
-    return { xlm: Number(fees[0] + fees[1]) / 1e7, top: Number(top) / 1e7, over: top > MAX_FEE };
+    return Number(fees[0] + fees[1]) / 1e7;
   }, [enclaveKey, house]);
   const { reload } = q;
   useEffect(() => {
     const id = setInterval(() => document.visibilityState === "visible" && reload(), 60_000);
     return () => clearInterval(id);
   }, [reload]);
-  return { cost: q.data ?? null, checking: q.loading, failed: !!q.error, check: reload };
+  // what the wallet can pay: friendbot's money until it has an account, less the swap to come and what Stellar holds back
+  const purse = Math.floor((bal ? Number(bal.xlm) : FAUCET_XLM) - (Number(bal?.usdc ?? 0) * 1e7 < Number(STAKE) ? Number(SWAP_XLM) : 0) - 2);
+  // a tenth more, for the deposit and for rent that rises meanwhile
+  const cost = q.data == null ? null : { xlm: q.data, purse, over: q.data * 1.1 > purse };
+  return { cost, checking: q.loading, failed: !!q.error, check: reload };
 }
 
 export type Opening = ReturnType<typeof useOpenCost>;
@@ -162,14 +173,26 @@ export function useRound(venue: Venue, kp: Keypair, marketId: string | undefined
   const [gone, setGone] = useState(false);
   const [voted, setVoted] = useState(false);
   const [paid, setPaid] = useState<Paid | null>(null);
+  const [unsure, setUnsure] = useState<Unsure | null>(() => JSON.parse(localStorage.getItem(UNSURE_KEY) ?? "null") as Unsure | null);
   const socket = useRef<MarketSocket | null>(null);
+  /** the settlement this browser already took on, by its signature */
+  const settling = useRef<string | null>(null);
+
+  // a payment nobody answered about: read the ledger until it is there, or until it can no longer land
+  useEffect(() => {
+    if (!unsure) return localStorage.removeItem(UNSURE_KEY);
+    localStorage.setItem(UNSURE_KEY, JSON.stringify(unsure));
+    const id = setInterval(() => void onLedger(net, unsure.hash).then((there) => (there || Date.now() - unsure.at > EXPIRED_MS) && setUnsure(null)).catch(() => undefined), 4000);
+    return () => clearInterval(id);
+  }, [net, unsure]);
 
   const attempt = useCallback(async (work: () => Promise<void>) => {
     setError(null);
     try {
       await work();
     } catch (e) {
-      setError(explain(e));
+      if (e instanceof SentError) (settling.current = null), setUnsure({ hash: e.hash, at: Date.now() });
+      else setError(explain(e));
       setStep(null);
     }
   }, []);
@@ -251,7 +274,6 @@ export function useRound(venue: Venue, kp: Keypair, marketId: string | undefined
   }, [kp, marketId, me, status?.orderKey]);
 
   // once the settlement is signed, anyone can submit it: this browser does
-  const settling = useRef<string | null>(null);
   const settlement = state?.settlement;
   const pay = useCallback(async () => {
     const s = settlement!;
@@ -277,13 +299,14 @@ export function useRound(venue: Venue, kp: Keypair, marketId: string | undefined
     void refresh();
   }, [me, net, refresh, settlement, signer, state]);
   useEffect(() => {
-    if (!settlement || settling.current === settlement.signature) return;
+    if (!settlement || unsure || settling.current === settlement.signature) return;
     settling.current = settlement.signature;
     void attempt(pay);
-  }, [attempt, pay, settlement]);
+  }, [attempt, pay, settlement, unsure]);
 
   const mine = state ? state.traders.indexOf(me) : -1;
-  const phase: Phase = !marketId
+  const phase: Phase = unsure ? "unsure"
+    : !marketId
     ? step === null ? "idle" : "starting"
     : gone || venue.kind === "offline" || venue.kind === "setup" || state?.phase === "closed" || state?.phase === "halted" ? "lost"
     : paid ? "paid"
@@ -297,7 +320,7 @@ export function useRound(venue: Venue, kp: Keypair, marketId: string | undefined
   }, [phase]);
 
   return {
-    phase, step, error, state, account, events, batch, sent, paid, mine,
+    phase, step, error, unsure, state, account, events, batch, sent, paid, mine,
     clearError: () => setError(null),
     start, join,
     order: (order: PerpOrder) => {
@@ -320,6 +343,8 @@ export interface Refund {
   at: number;
   busy: boolean;
   error: string | null;
+  /** sent, but the network never answered: it may be there */
+  unsure: string | null;
   /** the refund's transaction, once it landed */
   tx: string | null;
   send: () => Promise<void>;
@@ -329,9 +354,10 @@ export function useRefund(kp: Keypair, active: boolean, refresh: () => Promise<B
   const [stake, setStake] = useState<(Stake & { at: number }) | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [unsure, setUnsure] = useState<string | null>(null);
   const [tx, setTx] = useState<string | null>(null);
   useEffect(() => {
-    if (active) return setStake(null), setTx(null), setError(null);
+    if (active) return setStake(null), setTx(null), setError(null), setUnsure(null);
     let live = true;
     void (async () => {
       for (const s of stakes()) {
@@ -346,7 +372,7 @@ export function useRefund(kp: Keypair, active: boolean, refresh: () => Promise<B
   }, [active, kp]);
   if (active || !stake) return null;
   return {
-    at: stake.at, marketId: stake.marketId, busy, error, tx,
+    at: stake.at, marketId: stake.marketId, busy, error, unsure, tx,
     send: async () => {
       setBusy(true);
       setError(null);
@@ -356,7 +382,8 @@ export function useRefund(kp: Keypair, active: boolean, refresh: () => Promise<B
         forget(stake.sessionId);
         await refresh();
       } catch (e) {
-        setError(explain(e));
+        if (e instanceof SentError) setUnsure(e.hash);
+        else setError(explain(e));
       } finally {
         setBusy(false);
       }

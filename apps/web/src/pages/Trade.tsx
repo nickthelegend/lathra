@@ -1,6 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { MAX_FEE } from "@lathra/sdk";
 import { Curtain } from "../components/Veil";
 import { AnimatePresence, Btn, BtnLink, CountUp, EASE, SPRING, motion } from "../motion/kit";
 import { NET, accountUrl, txUrl } from "../lib/net";
@@ -22,14 +21,14 @@ export function Trade() {
   const { bal, refresh } = useBalances(kp.publicKey());
   const prices = usePrices();
   const round = useRound(venue, kp, marketId, refresh);
-  const opening = useOpenCost((round.phase === "idle" || round.phase === "lost") && venue.kind === "ready" ? venue.status : null);
+  const opening = useOpenCost((round.phase === "idle" || round.phase === "lost") && venue.kind === "ready" ? venue.status : null, bal);
   const refund = useRefund(kp, round.phase !== "idle" && round.phase !== "lost", refresh);
   const status = venue.kind === "ready" ? venue.status : null;
   const mark = round.batch?.record.mark_micro ?? prices.at(-1)?.micro ?? null;
   const { phase } = round;
   const live = phase === "trading" || phase === "closing";
   // the curtain parts a little more with every transaction that lands, and all the way when trading starts
-  const open = phase === "trading" || phase === "paid" ? 1 : phase === "starting" ? REST + 0.03 * (round.step ?? 0) : phase === "waiting" ? REST + 0.12 : phase === "idle" || phase === "join" ? REST : 0;
+  const open = phase === "trading" || phase === "paid" ? 1 : phase === "starting" ? REST + 0.03 * (round.step ?? 0) : phase === "waiting" ? REST + 0.12 : phase === "idle" || phase === "join" || phase === "unsure" ? REST : 0;
 
   // the price went over the limit after the page had read it: read it again, so the screen says so too
   const { check } = opening;
@@ -70,6 +69,13 @@ export function Trade() {
             <Front key="steps">
               <Steps step={phase === "waiting" ? 3 : round.step ?? 0} />
               {phase === "waiting" && round.state && !round.state.traders.includes(status?.house ?? "") && !round.state.deposited.every(Boolean) && <Copy text={location.href} label="Copy invite link" className="btn4 white xl" />}
+            </Front>
+          )}
+          {phase === "unsure" && (
+            <Front key="unsure">
+              <p className="say" role="status">Testnet stopped answering.</p>
+              <p className="fee4">Your payment may have gone through. Checking.</p>
+              <a className="btn4 xl" href={txUrl(NET, round.unsure!.hash)} target="_blank" rel="noreferrer">On chain</a>
             </Front>
           )}
           {phase === "join" && <Front key="join"><p className="say">A trader is waiting.</p><Btn className="btn4 hot xl" onClick={round.join}>Join with 100 USDC</Btn></Front>}
@@ -166,7 +172,7 @@ function Watch({ setup }: { setup: boolean }) {
 
 /** The network fee of opening a round, from the network's own simulation. */
 function Fee({ opening: { cost, failed } }: { opening: Opening }) {
-  return <p className="fee4">{failed ? "The network fee did not load." : !cost ? "\u00a0" : cost.over ? `One step costs ${xlm(cost.top)} XLM. The limit is ${xlm(Number(MAX_FEE) / 1e7)}.` : `Network fee ${xlm(cost.xlm)} XLM`}</p>;
+  return <p className="fee4">{failed ? "The network fee did not load." : !cost ? "\u00a0" : cost.over ? `${xlm(cost.xlm)} XLM to open. This wallet can pay ${xlm(cost.purse)}.` : `Network fee ${xlm(cost.xlm)} XLM`}</p>;
 }
 
 /** Opens a round, but only once its fee is on the screen. */
@@ -203,7 +209,7 @@ function Wallet({ address, usdc }: { address: string; usdc: string | null }) {
 }
 
 /** A round that never settled: its margin comes back from the contract after the timeout, by anyone's hand. */
-function Stopped({ at, busy, error, tx, send, marketId, alive, opening, onNew }: Refund & { alive: boolean; opening: Opening; onNew?: () => void }) {
+function Stopped({ at, busy, error, unsure, tx, send, marketId, alive, opening, onNew }: Refund & { alive: boolean; opening: Opening; onNew?: () => void }) {
   const nav = useNavigate();
   const left = at - useNow() / 1000;
   const again = onNew && <Open opening={opening} className={tx ? "btn4 hot xl" : "link4"} onClick={onNew}>{tx ? "Start a round" : "Start a new round"}</Open>;
@@ -219,7 +225,9 @@ function Stopped({ at, busy, error, tx, send, marketId, alive, opening, onNew }:
       <p className="say">{left > 0 && alive ? "Your round is still open." : "Your round stopped."}</p>
       {left > 0
         ? <p className="big-price"><small>Refund in</small><span>{clock(left)}</span></p>
+        : unsure ? <a className="btn4 xl" href={txUrl(NET, unsure)} target="_blank" rel="noreferrer">On chain</a>
         : <Btn className="btn4 hot xl" disabled={busy} onClick={() => void send()}>{busy ? "Refunding" : "Refund 100 USDC"}</Btn>}
+      {unsure && <p className="fee4" role="status">Your refund may have gone through.</p>}
       {left > 0 && alive && <Btn className="btn4 hot xl" onClick={() => nav(`/trade/${marketId}`)}>Back to it</Btn>}
       {error && <p className="c4 bad" role="alert">Refund failed. Try again.</p>}
       {again}
