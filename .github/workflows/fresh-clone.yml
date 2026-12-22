@@ -1,0 +1,125 @@
+# What somebody new does: clone Lathra on a clean machine and follow the README, with nothing cached and nothing preinstalled
+# but what the README asks for. Runs by hand, or on a push to a clone/ branch, which it then clones instead of main.
+# The time of every step is in the run's summary. The browser plays one real round on testnet from a wallet the page makes.
+name: fresh clone
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["clone/**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fresh-clone-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GH_TOKEN: ${{ github.token }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  readme:
+    name: Clone, start, look around, verify
+    runs-on: ubuntu-latest
+    # Node 22, git and a C compiler. No pnpm, no Rust, no browser.
+    container: node:22-bookworm
+    timeout-minutes: 45
+    steps:
+      - name: A stopwatch, and access to the repository while it is private
+        run: |
+          git config --global url."https://x-access-token:${GH_TOKEN}@github.com/".insteadOf "https://github.com/"
+          cat > /usr/local/bin/timed <<'EOF'
+          #!/bin/bash
+          what="$1"; shift; s=$(date +%s)
+          "$@"; code=$?
+          echo "| $what | $(( $(date +%s) - s )) s | $([ $code = 0 ] && echo ok || echo "failed ($code)") |" >> "$GITHUB_STEP_SUMMARY"
+          exit $code
+          EOF
+          chmod +x /usr/local/bin/timed
+          printf '| Step | Time | |\n|---|---:|---|\n' >> "$GITHUB_STEP_SUMMARY"
+      - name: git clone
+        run: |
+          timed "git clone" git clone --branch "$GITHUB_REF_NAME" https://github.com/nickthelegend/lathra
+          git -C lathra log -1 --oneline
+      - name: Get pnpm
+        run: timed "npm install -g pnpm@10" npm install -g pnpm@10
+      - name: What a reader has already - a browser. And gh, only while the repository is private
+        run: |
+          cd "$(mktemp -d)"
+          curl -sSfLO https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
+          apt-get update -qq && apt-get install -y -qq ./google-chrome-stable_current_amd64.deb > /dev/null
+          google-chrome --version
+          # a public clone downloads the sequencer from the release over HTTPS; a private one asks gh for it
+          if [ "$(curl -s -o /dev/null -w '%{http_code}' https://github.com/nickthelegend/lathra)" != 200 ]; then
+            v=2.63.2
+            curl -sSfLO "https://github.com/cli/cli/releases/download/v$v/gh_${v}_linux_amd64.deb"
+            dpkg -i "gh_${v}_linux_amd64.deb" > /dev/null
+            echo "The repository is private: gh is installed"
+          fi
+      - name: pnpm start, until the app answers
+        working-directory: lathra
+        run: |
+          pnpm start > ../start.log 2>&1 &
+          up() { for i in $(seq 1 300); do grep -q "Lathra is running" ../start.log && curl -sf localhost:5180/trade > /dev/null && return 0; sleep 1; done; return 1; }
+          export -f up
+          timed "pnpm start, until the app answers" bash -c up || failed=1
+          cat ../start.log
+          [ -z "$failed" ]
+      - name: The pages in Chrome, and a round against the bot
+        working-directory: lathra
+        run: |
+          set +e
+          timed "The seven pages in Chrome, then a whole round on testnet" pnpm test:pages --round | tee ../pages.log
+          code=${PIPESTATUS[0]}
+          { echo; echo '```'; grep -E '^  (ok|FAIL)' ../pages.log; echo '```'; echo; printf '| Step | Time | |\n|---|---:|---|\n'; } >> "$GITHUB_STEP_SUMMARY"
+          exit $code
+        env:
+          SHOTS: ${{ github.workspace }}/shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pages
+          path: shots
+          retention-days: 7
+          if-no-files-found: ignore
+      - name: pnpm verify, before there is Rust
+        working-directory: lathra
+        run: |
+          pnpm verify | tee ../verify.log || true
+          # it checks what it can, says what is missing, and does not claim to have passed
+          grep -q "https://rustup.rs" ../verify.log && grep -q "The Rust tests did not run" ../verify.log && ! grep -q FAIL ../verify.log
+      - name: Get Rust
+        run: |
+          timed "Rust, with rustup" bash -c "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal"
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: pnpm verify
+        working-directory: lathra
+        run: timed "pnpm verify, the first time" pnpm verify
+      - name: pnpm verify, again
+        working-directory: lathra
+        run: timed "pnpm verify, the second time" pnpm verify > /dev/null
+      - name: pnpm verify --all
+        working-directory: lathra
+        run: timed "pnpm verify --all, the first time" pnpm verify --all
+      - if: always()
+        run: tail -40 start.log
+  docker:
+    name: Clone, docker compose up
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Clone and start
+        run: |
+          git config --global url."https://x-access-token:${GH_TOKEN}@github.com/".insteadOf "https://github.com/"
+          git clone --branch "$GITHUB_REF_NAME" https://github.com/nickthelegend/lathra && cd lathra
+          s=$(date +%s)
+          docker compose up --build > ../docker.log 2>&1 &
+          for i in $(seq 1 1200); do grep -q "Lathra is running" ../docker.log && curl -sf localhost:5180/trade > /dev/null && ok=1 && break; sleep 1; done
+          tail -30 ../docker.log
+          printf '| Step | Time |\n|---|---:|\n| docker compose up --build | %s s |\n' "$(( $(date +%s) - s ))" >> "$GITHUB_STEP_SUMMARY"
+          [ "$ok" = 1 ]
