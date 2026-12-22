@@ -4,21 +4,25 @@
 
 Traders deposit USDC into a Soroban contract. Orders are encrypted in the browser, matched off chain in batches at one price, and paid out in one transaction. The contract checks the sequencer's attestation, two signatures (one of them post-quantum) and the oracle price before it pays.
 
-## Try it in 60 seconds
+![The trade page: the order book is a curtain, and your order sits behind it as ciphertext](docs/shots/trade.webp)
+
+## Try it
 
 ```bash
 pnpm install
 pnpm start        # then open http://localhost:5180/trade
 ```
 
-You need Node 22+, pnpm 10 and Rust 1.94+. No keys, no account. The first start compiles the sequencer, which takes a few minutes; after that it is up in under a minute. Without Rust: `docker compose up --build`.
+You need Node 22+ and pnpm 10. No keys, no account. It is up in about 25 seconds: the sequencer is a binary that GitHub Actions built from this source, and `pnpm start` checks the source hash and the sha256 before it runs it. On another platform, or if you changed the source, it compiles with Rust 1.94+. To always compile: `LATHRA_BUILD=source pnpm start`. Or `docker compose up --build`.
 
 1. Press **Start a round**. Your browser makes a test wallet, gets test USDC and deposits 100 of it on Stellar testnet.
 2. Press **Long** or **Short**. Your order turns into ciphertext and goes behind the curtain. A match runs every 6 seconds.
-3. Press **Peek** to see what the operator can read.
-4. Press **Cash out**. The contract pays you, and **On chain** shows the session.
+3. Press **Peek** to see what the operator can read, and what the network sees instead.
+4. Press **Cash out**. The contract pays you, and **On chain** shows the round.
 
 > **This is the practice venue, and it is not attested.** Whoever runs the sequencer can read the orders; here, that is you. Your opponent is a bot, and it is labelled as one. The attested venue uses a different contract and needs an Intel TDX machine we do not have yet: see [what is real](#what-is-real-and-what-is-not).
+
+> **Stellar testnet storage is unusually expensive (Dec 22, 2026).** That day testnet's contract storage passed the 7 GB target in the network's own settings, and above the target storage rent rises steeply. Opening a round cost about 1 XLM at 06:30 UTC and about 29 XLM at 10:17 UTC. `pnpm start` sends nothing, so the app always opens. The Trade page shows the fee before you start a round; the first round also registers the sequencer's key, and the fee includes that. If it goes over 429 XLM, the most one transaction can carry, the app says so and sends nothing. It is free test money, but a fresh wallet holds 10,000 XLM. On Dec 22 we paid the storage of both hubs and both beacons ahead (`pnpm extend:storage`), so no call pays rent for their code before Jan 24, 2027. Numbers: [TESTING.md](TESTING.md#storage-rent-on-testnet-dec-22-2026).
 
 Two people can play each other: [docs/RUN.md](docs/RUN.md).
 
@@ -28,7 +32,9 @@ Every row is a real Stellar testnet transaction. Failed ones are failures on pur
 
 | Claim | Transaction | Code |
 |---|---|---|
-| Two browsers opened a round, traded with each other and were paid (session 5060408499205126515) | open [`3db88fc1…deb7`](https://stellar.expert/explorer/testnet/tx/3db88fc10958f4edbe350ce3d8fc896f0a0ce817a679a3e2d4a874b5a12bdeb7), deposits [`b81a2063…6300`](https://stellar.expert/explorer/testnet/tx/b81a2063c69cdbdad4d76445a3bce1990857621b8bbe983e333552978c376300) [`000900d9…267b`](https://stellar.expert/explorer/testnet/tx/000900d99184540668a71c987465ce4ca5a6292d99c7bd683d176b11c9cb267b), settle [`7cfe852f…28a9`](https://stellar.expert/explorer/testnet/tx/7cfe852ff64d1bc6af1b6de6427540ea7d4e1faab2831df3c5a0b30b209228a9) | [`round.ts:107`](apps/web/src/lib/round.ts#L107) |
+| Two browsers opened a round, traded with each other and were paid (session 5060408499205126515) | open [`3db88fc1…deb7`](https://stellar.expert/explorer/testnet/tx/3db88fc10958f4edbe350ce3d8fc896f0a0ce817a679a3e2d4a874b5a12bdeb7), deposits [`b81a2063…6300`](https://stellar.expert/explorer/testnet/tx/b81a2063c69cdbdad4d76445a3bce1990857621b8bbe983e333552978c376300) [`000900d9…267b`](https://stellar.expert/explorer/testnet/tx/000900d99184540668a71c987465ce4ca5a6292d99c7bd683d176b11c9cb267b), settle [`7cfe852f…28a9`](https://stellar.expert/explorer/testnet/tx/7cfe852ff64d1bc6af1b6de6427540ea7d4e1faab2831df3c5a0b30b209228a9) | [`round.ts:174`](apps/web/src/lib/round.ts#L174) |
+| A buyer at 10x paid 6.5% over the oracle price, was liquidated at Reflector's own price in the same batch, and the round still paid out: 162.23 / 37.77 USDC (session 15896274022484011017; two of our browsers, the overpaying was on purpose) | open [`d0298108…9669`](https://stellar.expert/explorer/testnet/tx/d02981086e8af28290bc912e190fa2da1dade0d40302e9bbe24eb27bd0d99669), settle [`3e1d4a68…5fc7`](https://stellar.expert/explorer/testnet/tx/3e1d4a68fdb3a893250d9e9990c61118e8fdae358b8c65bec5a44b321f455fc7) | [`perps.rs:356`](crates/sequencer/src/perps.rs#L356) |
+| A round was left open and the venue stopped; **Refund** in the app returned both 100 USDC stakes after the timeout. Anyone can send it: a third account refunded another expired round | open [`9e1406ad…79e4`](https://stellar.expert/explorer/testnet/tx/9e1406adf9e0c6899e8c6806dc35e95383ba9c739b08bc59b26b095544ab79e4), refund [`4c52b14f…47d5`](https://stellar.expert/explorer/testnet/tx/4c52b14f4cb29993f10d0d01fe97ccbfa7029fc4c91a6425983adef5b30647d5), by a third account [`5eb3df4f…112a`](https://stellar.expert/explorer/testnet/tx/5eb3df4f8bccd507ff11cd447e4ceb738f913bbcd5d185a7b67e56a4c65e112a) | [`lib.rs:1079`](contracts/session-hub/src/lib.rs#L1079) |
 | A round against the bot settled at 99.88 / 100.12 USDC | open [`216674f1…ff42`](https://stellar.expert/explorer/testnet/tx/216674f1ad4c069ef5705e235534196225007d2ae714dfd816163ad867c0ff42), settle [`e36b642a…81f3`](https://stellar.expert/explorer/testnet/tx/e36b642a646a57649018bdf3d0ceb9848e71d419b0b868e0b191d46ec2d081f3) | [`practice.testnet.test.ts:72`](packages/sdk/test/testnet/practice.testnet.test.ts#L72) |
 | **The attested contract refuses the practice venue's kind of key**: a valid settlement, signed by a key without attestation, fails with `UnknownEnclave` | [`8cf4d9e6…f670`](https://stellar.expert/explorer/testnet/tx/8cf4d9e646d0733ba1083aaa20c5083879c09e74a217f49cd1a76a9e36a1f670) (failed) | [`lib.rs:714`](contracts/session-hub/src/lib.rs#L714) |
 | A genuine Intel quote of some other program cannot register (`MeasurementNotAllowed`) | [`d8c408d8…4c0a`](https://stellar.expert/explorer/testnet/tx/d8c408d8940d6606e0869ef848910358910df36979481bbe229df86b72c04c0a) (failed) | [`lib.rs:1262`](contracts/session-hub/src/lib.rs#L1262) |
@@ -40,7 +46,12 @@ Every row is a real Stellar testnet transaction. Failed ones are failures on pur
 | A result opened from randomness committed to in advance | [`8f9d2ce7…7b0f`](https://stellar.expert/explorer/testnet/tx/8f9d2ce7ff935fc30f6be8bfa62e2b0a9a3f60922bba76373f367f3d32f27b0f) | [`lib.rs:285`](contracts/beacon/src/lib.rs#L285) |
 | Nobody settles: both traders get their 5 USDC back after the timeout | [`f1c07056…51c2`](https://stellar.expert/explorer/testnet/tx/f1c07056d586e34c2ec7542dd0474c1c977209da63267f31babec8ff83c351c2) | [`lib.rs:1079`](contracts/session-hub/src/lib.rs#L1079) |
 
-`deployments/testnet-runs.jsonl` logs every transaction the tests and scripts sent, with a label for each. The app shows the same list under Explorer and Proof.
+`deployments/testnet-runs.jsonl` logs every transaction the tests and scripts sent, plus the browser rounds above, with a label for each. The app shows the same list under Explorer and Proof.
+
+| | |
+|---|---|
+| ![The explorer: a list of rounds, each with its orders behind the curtain](docs/shots/explorer.webp) | ![A quote drawn byte by byte, refused after one bit changed](docs/shots/verify.webp) |
+| ![A settled round as a ticket](docs/shots/round.webp) | ![Proof: twelve claims, each with its transaction](docs/shots/proof.webp) |
 
 ## What is real, and what is not
 
@@ -129,7 +140,7 @@ The testnet suite's admin steps sign with the stellar CLI identity named in `LAT
 | `apps/web` | Landing, trade, explorer, proof, docs |
 | `apps/house` | The bot of the practice venue |
 | `deploy/phala` | Dockerfile and dstack compose for the attested sequencer |
-| `scripts` | `pnpm start`, testnet deploy, beacon relayer (`pnpm relayer`), refunds, cost reader |
+| `scripts` | `pnpm start`, testnet deploy, storage rent (`pnpm extend:storage`), beacon relayer (`pnpm relayer`), refunds, cost reader |
 
 More: [Run it](docs/RUN.md) · [Architecture](docs/ARCHITECTURE.md) · [Security](docs/SECURITY.md) · [SDK](docs/SDK.md) · [Comparison](docs/COMPARISON.md) · [Testing](TESTING.md)
 

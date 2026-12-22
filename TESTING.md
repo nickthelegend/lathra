@@ -10,11 +10,11 @@ Nothing that touches a chain uses a mock client or a stub RPC: the testnet suite
 | SessionHub, attested build | `cd contracts && cargo test --release -p lathra-session-hub` | 41 | CI and M4 |
 | SessionHub, practice build | `cd contracts && cargo test --release -p lathra-session-hub --features practice` | 5 | CI and M4 |
 | Sequencer, practice build (plain accounts) | `cd crates && cargo test -p lathra-sequencer --no-default-features --features practice` | 32 | CI and M4 |
-| Off-chain verifier (dcap-qvl) | `cd crates && cargo test -p lathra-verifier` | 7 | CI |
-| SDK unit | `pnpm --filter @lathra/sdk test` | 32 | CI and M4 |
+| Off-chain verifier (dcap-qvl) | `cd crates && cargo test -p lathra-verifier` | 7 | CI and M4 |
+| SDK unit | `pnpm --filter @lathra/sdk test` | 40 | CI and M4 |
 | House quotes | `pnpm --filter @lathra/house test` | 5 | CI and M4 |
-| SDK on Stellar testnet | `pnpm test:testnet`, with `pnpm start` running | 17 | M4, 499 s, one file after another |
-| **Total** | | **152** | **all pass** |
+| SDK on Stellar testnet | `pnpm test:testnet`, with `pnpm start` running | 17 | M4, 504 s, one file after another |
+| **Total** | | **161** | **all pass** |
 
 Two more suites are started by hand in GitHub Actions ("Run workflow"):
 - **FHE build**: the attested sequencer as it ships, with tfhe-rs accounts. 27 tests passed on Dec 22, three of them on real FHE ciphertexts (270 s). They repeat the engine and key tests above, so they are not added to the total.
@@ -95,6 +95,26 @@ The WASM probe uses the deployed v2 SessionHub WASM: 42,295 bytes, sha256 `2bb77
 | `check_hybrid_signature` | 4,274,648 declared, fee 14,623 stroops | | testnet tx `8bcfcb7d77f0b12c16d97c290c82754d40521921b14a4e8ccf181f050e938ecf` |
 | `verify_mark` (cross-contract read of Reflector) | 1,585,576 declared, fee 2,517 stroops | | testnet tx `3eb952d6b338d153e92c2b74b8a6c53f4d8cc40a0d147e7bda9e163a320eee90` |
 
+## Storage rent on testnet, Dec 22 2026
+
+Soroban charges rent for stored data, per KB and per ledger. Testnet's settings set a target of 7,000,000,000 bytes for all contract storage; above it the rent rate climbs 5,000 times faster. On Dec 22 the 30-sample average passed the target (7.014 GB at 10:17 UTC, latest sample 7.054 GB). What our calls were charged that day:
+
+| Call | UTC | Charged |
+|---|---|---:|
+| `open_session`, six rounds | 05:01 to 06:38 | 0.84 to 1.40 XLM |
+| `open_session` | 09:58 | 17.29 XLM ([`73a796d2…`](https://stellar.expert/explorer/testnet/tx/73a796d21d3c423e66f9efa6a995c350984292ec1ab584b622983941ab840e20)) |
+| `open_session` | 10:08 | 20.69 XLM ([`55a73338…`](https://stellar.expert/explorer/testnet/tx/55a733385b9f193ea688b702dd24da89434b2120b49c7772fcc54662bb2731bb)) |
+| `register_practice_key` (then sent by `pnpm start`, now by the first round) | 10:07 | 52.43 XLM ([`e06525ce…`](https://stellar.expert/explorer/testnet/tx/e06525ce17f951b13aca65b9abeeca6292616e515ad125313a97c056f4bf0dc4)) |
+| `register_practice_key` + `open_session`, first round of a fresh venue | 10:38 | 108.47 + 42.35 XLM ([`fad25982…`](https://stellar.expert/explorer/testnet/tx/fad25982426361c7091a1f34c8f5df4ee8c1cefed53bddd6b46b190c4504f959), [`3492baad…`](https://stellar.expert/explorer/testnet/tx/3492baad17ddedec1b01b1e1981f212408ca32f20d3332c149d12deced361323)) |
+
+The contracts' own code was the bigger risk: every call tops the code up to 60 days (hubs) or 30 days (beacons), and one idle day of a hub's code cost about 250 XLM at 10:42 UTC. After two quiet days the next call would have passed the fee limit. `pnpm extend:storage` pays that rent from outside, from throwaway friendbot accounts. On Dec 22 it sent 69 transactions, 19,659 XLM in all, the largest 334 XLM ([list](deployments/storage-extensions.jsonl)). The hubs are now paid until Mar 25, 2027 and the beacons until Feb 23, so no call tops them up before Jan 24.
+
+What a round still pays for is its own new data, kept 60 days: about 58 XLM to open one at 10:48 UTC, and the sequencer's key on the first round.
+
+Two deposits failed on chain that day with `insufficient_refundable_fee`: [`9a878539…`](https://stellar.expert/explorer/testnet/tx/9a8785391d8c69d6132dc0802b62df907e6a572794963f794a4ac25648c11bed) and [`9bb9bc91…`](https://stellar.expert/explorer/testnet/tx/9bb9bc91ff97a5a6132f785f5b1576007b7132a4cc5cf3ae79af754357b5320d). The hub renews its code and storage on every call, so a call that lands a ledger after its simulation owes a little rent the simulation did not see. At the new rate that was more than the 25% the SDK added. The SDK now adds 1 XLM on top (what is not used is refunded) and sends once more if the network still gives this exact reason. The first deposit after that change, [`c582a403…`](https://stellar.expert/explorer/testnet/tx/c582a403b3e5e782f0fb7f0d4a943a07bc71cdea3a9d794431ed21edc0e29004), was charged 68,270 stroops; the old cap was 18,092.
+
+A transaction's fee is a 32-bit number, so about 429 XLM is the most any call can pay. Over that, the SDK refuses before signing with `FeeTooHigh`. This was checked by raising the fee in a real answer from the hub to 589 XLM: nothing was sent. It has not happened on the live network.
+
 ## FHE timings (EXPERIMENTAL rail)
 
 The command is `cargo run --release -p lathra-sequencer --bin fhe-bench --manifest-path crates/Cargo.toml`. It ran on an Apple M4 with 10 threads, using tfhe-rs 1.8.2 `FheInt64` with default parameters.
@@ -118,13 +138,25 @@ A 2-trader batch takes 54 s, which is why `LATHRA_BATCH_SECS` defaults to 60. A 
 
 ## From a fresh clone
 
-Dec 22, on an Apple M4 limited to one compile job, with nothing cached in the clone: `pnpm install` 3 s (packages already in pnpm's store), `pnpm start` ready after 173 s, then a full round in the browser. Ctrl-C stopped everything and freed both ports.
+Dec 22, Apple M4, cloned from GitHub at `cecea1e`, timed from the first command:
+
+| Step | Done after |
+|---|---:|
+| `git clone` | 9 s |
+| `pnpm install` (packages already in pnpm's store) | 11 s |
+| `pnpm start`: the sequencer CI built is downloaded and its sha256 checked, a practice key is registered, the bot is funded | 34 s |
+| first round against the bot paid (scripted browser, from opening the page) | 75 s more |
+
+With `LATHRA_BUILD=source` the start took 173 s with one compile job and nothing cached. Ctrl-C stopped everything and freed both ports.
 
 ## Played in a real browser
 
 Dec 22, scripted headless Chrome against `pnpm start`, new wallets each time, 0 console errors:
 - one person against the house: about 70 s from the first click to paid, at 1440 and at 390 px;
-- two separate browsers (1440 and 390 px) against each other: invited by link, matched with each other, settled in session 5060408499205126515 (README, proof table).
+- two separate browsers (1440 and 390 px) against each other: invited by link, matched with each other, settled in session 5060408499205126515 (README, proof table);
+- a refund: a round was opened and paid into, the venue was stopped, and after the 15-minute timeout **Refund** returned the stakes (session 14921553780728342279). Another expired round was refunded by an account that was not in it (session 11462127946428981954);
+- a liquidation against the live Reflector price: one browser offered XLM 6.5% above the oracle price, the other bought it at 10x, and the engine liquidated the buyer in the same batch (session 15896274022484011017, settled 162.23 / 37.77 USDC; again with the buyer on a 390 px phone screen, session 17620418248870817534, 162.18 / 37.82 USDC). The oracle did not move and was not touched: the buyer overpaid on purpose. A liquidation caused by a real price move is covered by the unit tests only;
+- Verify a quote: Intel's sample accepted; the same quote with one signed byte changed refused.
 
 ## Not tested, because it cannot run yet
 
