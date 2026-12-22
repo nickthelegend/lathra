@@ -1,0 +1,179 @@
+/**
+ * `pnpm verify`: what anybody can check without keys. Nothing is sent to Stellar.
+ *
+ *   1. the live contracts on testnet, and every transaction in the README's proof table
+ *   2. the unit tests of the SDK and the bot
+ *   3. the contract tests, for both builds of the SessionHub. These need Rust
+ *   4. with --all: the tests of the matching engine and of the off-chain quote checker. These need Rust too
+ */
+import { spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { stripVTControlCharacters } from "node:util";
+import { rpc } from "@stellar/stellar-sdk";
+import { BeaconContract, PriceFeed, SessionHub, TESTNET, fetchRound, formatPrice, practiceNet } from "../packages/sdk/src/index.js";
+
+const ROOT = fileURLToPath(new URL("..", import.meta.url));
+const all = process.argv.includes("--all");
+const parts = all ? 4 : 3;
+const rust = spawnSync("cargo", ["--version"]).status === 0;
+const RUST = "The Rust tests need Rust: https://rustup.rs. Install it, open a new terminal and run this again.";
+let failed = 0;
+
+const title = (n: number, s: string) => console.log(`\n${n}/${parts}  ${s}`);
+const good = (s: string) => console.log(`  ok    ${s}`);
+function bad(s: string) {
+  failed++;
+  console.log(`  FAIL  ${s}`);
+}
+async function check(what: string, see: () => Promise<string>) {
+  try {
+    good(`${what}: ${await see()}`);
+  } catch (e) {
+    bad(`${what}: ${(e as Error).message.split("\n")[0]}`);
+  }
+}
+function must(ok: boolean, why: string): asserts ok {
+  if (!ok) throw new Error(why);
+}
+
+/** Runs a command and keeps its output to itself, but says every 15 seconds that it is still at it. */
+function quietly(cmd: string, args: string[], cwd: string): Promise<{ ok: boolean; out: string; seconds: number }> {
+  return new Promise((done) => {
+    const start = Date.now();
+    const seconds = () => Math.round((Date.now() - start) / 1000);
+    let out = "";
+    const c = spawn(cmd, args, { cwd: ROOT + cwd, env: { ...process.env, CARGO_TERM_COLOR: "never" } });
+    const keep = (b: Buffer) => {
+      out += b;
+    };
+    c.stdout.on("data", keep);
+    c.stderr.on("data", keep);
+    const beat = setInterval(() => {
+      const packages = out.match(/^\s*Compiling /gm)?.length ?? 0;
+      console.log(`        ${packages && !/^running \d/m.test(out) ? `compiling, ${packages} packages so far` : "running"}, ${seconds()} s`);
+    }, 15_000);
+    const end = (ok: boolean) => {
+      clearInterval(beat);
+      done({ ok, out: stripVTControlCharacters(out), seconds: seconds() });
+    };
+    c.on("error", (e) => {
+      out += e.message;
+      end(false);
+    });
+    c.on("close", (code) => end(code === 0));
+  });
+}
+const tail = (out: string) => out.trim().split("\n").slice(-40).join("\n");
+async function cargo(what: string, args: string[], cwd: string) {
+  const r = await quietly("cargo", ["test", "--locked", ...args], cwd);
+  const passed = [...r.out.matchAll(/^test result: ok\. (\d+) passed/gm)].reduce((n, m) => n + Number(m[1]), 0);
+  if (r.ok && passed) good(`${what}: ${passed} tests passed (${r.seconds} s)`);
+  else bad(`${what} (${r.seconds} s)\n${tail(r.out)}`);
+}
+
+console.log("Checks Lathra without keys. Nothing is sent to Stellar.");
+if (!rust) console.log(`\n${RUST}\nThe parts that work without it run now.`);
+
+// ------------------------------------------------------------ 1. live
+title(1, "On Stellar testnet, right now");
+type Deployed = Record<"sessionHub" | "practiceHub" | "beacon", { contract: string; wasmHash: string }>;
+const d = JSON.parse(readFileSync(`${ROOT}deployments/testnet.json`, "utf8")) as Deployed;
+const server = new rpc.Server(TESTNET.rpcUrl);
+for (const [name, c] of [["attested hub", d.sessionHub], ["practice hub", d.practiceHub], ["beacon", d.beacon]] as const) {
+  await check(`the ${name} ${c.contract.slice(0, 6)}…${c.contract.slice(-4)} runs the program named in deployments/testnet.json`, async () => {
+    const wasm = await server.getContractWasmByContractId(c.contract);
+    must(createHash("sha256").update(wasm).digest("hex") === c.wasmHash, "its sha256 differs");
+    return `sha256 ${c.wasmHash.slice(0, 8)}…`;
+  });
+}
+const attested = await SessionHub.connect(TESTNET);
+const practice = await SessionHub.connect(practiceNet(TESTNET));
+await check("each hub says what it is", async () => {
+  const [a, p] = await Promise.all([attested.venue(), practice.venue()]);
+  must(a === "attested" && p === "practice", `they say "${a}" and "${p}"`);
+  return `"${a}" and "${p}"`;
+});
+const quote = new Uint8Array(readFileSync(`${ROOT}fixtures/dcap/tdx_quote`));
+await check("the attested hub accepts Intel's sample quote (not our machine)", async () => `measurement ${(await attested.checkAttestation(quote)).measurement.slice(0, 8)}…`);
+await check("and refuses the same quote with one bit changed", async () => {
+  const forged = quote.slice();
+  forged[48 + 136]! ^= 1; // the first byte of the measurement MRTD
+  const passed = await attested.checkAttestation(forged).then(
+    () => true,
+    (e: Error) => {
+      if (!/crypto/i.test(e.message)) throw e;
+      return false;
+    },
+  );
+  must(!passed, "it was accepted");
+  return "the quote's signature no longer matches";
+});
+await check("the beacon checks drand's newest round", async () => {
+  const beacon = await BeaconContract.connect(TESTNET);
+  const [now, other] = await Promise.all([fetchRound("latest"), fetchRound(1000)]);
+  must((await beacon.verifyRound(now)) === now.randomness, "it derives another number");
+  const passed = await beacon.verifyRound({ ...now, signature: other.signature }).then(() => true, () => false);
+  must(!passed, "it also accepts another round's signature");
+  return `round ${now.round}. With another round's signature it refuses`;
+});
+await check("Reflector gives the price", async () => {
+  const feed = await PriceFeed.connect(TESTNET);
+  const [p, decimals] = await Promise.all([feed.last(), feed.decimals()]);
+  must(p !== null, "it has none");
+  return `1 XLM = $${formatPrice(p.price, decimals)}, ${Math.round((Date.now() / 1000 - Number(p.timestamp)) / 60)} min old`;
+});
+for (const [id, paid] of [["5060408499205126515", "100.00 / 100.00"], ["15896274022484011017", "162.23 / 37.77"]] as const) {
+  await check(`round ${id}`, async () => {
+    const s = await practice.getSession(BigInt(id));
+    const got = s.payouts.map((x) => (Number(x) / 1e7).toFixed(2)).join(" / ");
+    must(s.status === "settled" && got === paid, `it is ${s.status}, ${got}`);
+    must(s.payouts.reduce((a, b) => a + b, 0n) === s.stake * BigInt(s.players.length), "the payouts are not the pot");
+    return `settled, paid ${got} USDC`;
+  });
+}
+await check("the README's proof table", async () => {
+  const readme = readFileSync(`${ROOT}README.md`, "utf8");
+  const from = readme.indexOf("\n## Proof");
+  const table = readme.slice(from, readme.indexOf("\n## ", from + 5));
+  const rows = [...table.matchAll(/\/tx\/([0-9a-f]{64})\)( \(failed\))?/g)].map((m) => ({ hash: m[1]!, fails: !!m[2] }));
+  must(rows.length > 15, "it was not found");
+  const wrong: string[] = [];
+  const ask = async ({ hash, fails }: (typeof rows)[number]) => {
+    const r = await fetch(`https://horizon-testnet.stellar.org/transactions/${hash}`);
+    if (!r.ok) wrong.push(`${hash.slice(0, 8)}… is not on the ledger (${r.status})`);
+    else if (((await r.json()) as { successful: boolean }).successful === fails) wrong.push(`${hash.slice(0, 8)}… ${fails ? "did not fail" : "failed"}`);
+  };
+  for (let i = 0; i < rows.length; i += 5) await Promise.all(rows.slice(i, i + 5).map(ask));
+  must(!wrong.length, wrong.join(", "));
+  return `all ${rows.length} transactions are on the ledger, and the ${rows.filter((r) => r.fails).length} marked as failed did fail`;
+});
+const machines = await attested.listEnclaves().catch(() => null);
+if (machines) console.log(`  note  ${machines.length ? `the attested hub knows ${machines.length} machine(s)` : "no machine is registered on the attested hub, so the attested venue is not running"}`);
+
+// ------------------------------------------------------------ 2. unit tests
+title(2, "Unit tests of the SDK and the bot");
+for (const [name, cwd, only] of [["SDK", "packages/sdk", ["test/unit"]], ["bot", "apps/house", []]] as const) {
+  const r = await quietly(process.execPath, [`${ROOT}node_modules/vitest/vitest.mjs`, "run", ...only], cwd);
+  const n = r.out.match(/Tests\s+(\d+) passed/)?.[1];
+  if (r.ok && n) good(`${name}: ${n} tests passed (${r.seconds} s)`);
+  else bad(`${name}\n${tail(r.out)}`);
+}
+
+// ------------------------------------------------------------ 3. and 4. Rust
+if (rust) {
+  title(3, "Contract tests. The first time, Rust compiles for a few minutes");
+  await cargo("the beacon and the attested hub", ["--release"], "contracts");
+  await cargo("the practice hub", ["--release", "-p", "lathra-session-hub", "--features", "practice"], "contracts");
+  if (all) {
+    title(4, "The matching engine and the off-chain quote checker. The first time, Rust compiles for a few minutes");
+    await cargo("both", ["-p", "lathra-sequencer", "-p", "lathra-verifier", "--no-default-features", "--features", "lathra-sequencer/practice"], "crates");
+  }
+} else {
+  title(3, all ? "and 4/4. Rust tests: not run" : "Contract tests: not run");
+  console.log(`  ${RUST}`);
+}
+
+console.log(failed ? `\n${failed} check${failed > 1 ? "s" : ""} failed.` : rust ? "\nEverything passed." : "\nWhat ran has passed. The Rust tests did not run.");
+process.exit(failed || !rust ? 1 : 0);
