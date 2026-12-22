@@ -26,6 +26,19 @@
 //! signed result names the mark price and its timestamp, and the contract
 //! reads the feed at that timestamp and requires the same price.
 //!
+//! Two builds of this file exist, and they are two different contracts:
+//! - the default build is the ATTESTED venue. The only way in for a signing key
+//!   is `register_enclave`, which needs an Intel-signed quote;
+//! - `--features practice` is the UNATTESTED practice venue. It has no
+//!   `register_enclave` and no allowlist; `register_practice_key` lets anyone
+//!   register a key they hold, so nothing about its operator is proven.
+//! `venue()` says which one you are talking to. The practice entry point is
+//! compiled out of the attested build, so no flag or admin call can turn it on.
+//!
+//! Session ids are derived from the creator and a caller-chosen salt, never
+//! from a counter: a counter made two sessions opened in the same ledger fight
+//! for one storage key, and the second one trapped on its own footprint.
+//!
 //! What does NOT run here: CRL revocation, TCB level matching (TCB Info) and
 //! QE TCB levels. `crates/verifier` checks those off chain with Intel's
 //! collateral; docs/SECURITY.md lists exactly which check runs where.
@@ -35,9 +48,11 @@ pub mod dcap;
 
 use dcap::{Cert, ParseError, Quote};
 use soroban_sdk::{
-    contract, contractclient, xdr::ToXdr, contracterror, contractevent, contractimpl, contracttype, token, Address, Bytes,
-    BytesN, Env, String, Symbol, Vec,
+    contract, contractclient, contracterror, contractevent, contractimpl, contracttype, symbol_short, token, xdr::ToXdr,
+    Address, Bytes, BytesN, Env, Symbol, Vec,
 };
+#[cfg(not(feature = "practice"))]
+use soroban_sdk::String;
 
 // ------------------------------------------------------------ pinned Intel values
 
@@ -68,6 +83,11 @@ pub const TD_QE_MISCSELECT_MASK: [u8; 4] = [0xff, 0xff, 0xff, 0xff];
 pub const ENCLAVE_DOMAIN: &[u8] = b"lathra/enclave/v2";
 pub const SETTLE_DOMAIN: &[u8] = b"lathra/settle/v2";
 pub const CHECKPOINT_DOMAIN: &[u8] = b"lathra/checkpoint/v2";
+/// Session ids: first 8 bytes of sha256(domain || creator XDR || salt).
+pub const SESSION_ID_DOMAIN: &[u8] = b"lathra/session-id/v3";
+/// What a practice key signs to prove its operator holds it (practice build only).
+#[cfg(feature = "practice")]
+pub const PRACTICE_DOMAIN: &[u8] = b"lathra/practice-key/v1";
 /// FIPS 204 context string for every Lathra ML-DSA signature.
 pub const PQ_CONTEXT: &[u8] = b"lathra/v2";
 pub const ML_DSA_65_PK_LEN: usize = 1952;
@@ -75,12 +95,19 @@ pub const ML_DSA_65_SIG_LEN: usize = 3309;
 
 /// An attested enclave key must re-attest after this long.
 pub const ENCLAVE_TTL_SECS: u64 = 7 * 86_400;
+/// A practice key lasts this long (practice build only).
+#[cfg(feature = "practice")]
+pub const PRACTICE_TTL_SECS: u64 = 86_400;
 pub const MIN_TIMEOUT_SECS: u64 = 60;
 pub const MAX_TIMEOUT_SECS: u64 = 7 * 86_400;
 pub const MIN_PLAYERS: u32 = 2;
 pub const MAX_PLAYERS: u32 = 6;
 /// The session's beacon round must be at least this many rounds in the future at open.
 pub const BEACON_MIN_LEAD: u64 = 2;
+
+/// How many ids each `recent_*` list keeps. The lists live under one fixed key
+/// each, so two calls in the same ledger never predict each other's storage.
+pub const RECENT_CAP: u32 = 48;
 
 pub const MAX_QUOTE_LEN: usize = 8192;
 const MAX_CERT_LEN: usize = 2048;
@@ -154,6 +181,10 @@ pub enum Error {
     /// The signed mark price is missing, unexpected, or not what the oracle
     /// recorded at the signed timestamp.
     OraclePriceMismatch = 40,
+    /// This creator already used this salt: pick another one.
+    SessionExists = 41,
+    /// This ed25519 key is registered with a different ML-DSA-65 key (practice build).
+    PracticeKeyTaken = 42,
 }
 
 impl From<ParseError> for Error {
@@ -212,8 +243,11 @@ pub struct Enclave {
     pub registered_at: u64,
     pub expires_at: u64,
     pub revoked: bool,
+    /// true: an Intel-signed quote bound this key. false: practice key, nothing is proven.
+    pub attested: bool,
 }
 
+#[cfg(not(feature = "practice"))]
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Measurement {
@@ -313,14 +347,15 @@ enum Key {
     Measurement(BytesN<32>),
     Attestation(BytesN<32>),
     AttestationCount,
-    AttestationAt(u32),
+    RecentAttestations,
     QuoteUsed(BytesN<32>),
     Enclave(BytesN<32>),
     PqKey(BytesN<32>),
     EnclaveCount,
-    EnclaveAt(u32),
+    RecentEnclaves,
     Session(u64),
     SessionCount,
+    RecentSessions,
 }
 
 #[contractclient(name = "BeaconClient")]
@@ -340,12 +375,21 @@ pub struct QuoteVerified {
     pub debug: bool,
 }
 
+#[cfg(not(feature = "practice"))]
 #[contractevent(topics = ["lathra", "enclave"])]
 pub struct EnclaveRegistered {
     #[topic]
     pub session_key: BytesN<32>,
     pub measurement: BytesN<32>,
     pub quote_hash: BytesN<32>,
+    pub expires_at: u64,
+}
+
+#[cfg(feature = "practice")]
+#[contractevent(topics = ["lathra", "practice"])]
+pub struct PracticeKeyRegistered {
+    #[topic]
+    pub session_key: BytesN<32>,
     pub expires_at: u64,
 }
 
@@ -676,13 +720,78 @@ fn active_enclave(env: &Env, key: &BytesN<32>) -> Result<Enclave, Error> {
     Ok(e)
 }
 
+/// Prepends `v` to the list under `key` and drops the oldest past RECENT_CAP.
+fn push_recent<T>(env: &Env, key: &Key, v: T)
+where
+    T: soroban_sdk::IntoVal<Env, soroban_sdk::Val> + soroban_sdk::TryFromVal<Env, soroban_sdk::Val>,
+{
+    let mut list: Vec<T> = recent(env, key);
+    list.push_front(v);
+    if list.len() > RECENT_CAP {
+        list.pop_back();
+    }
+    env.storage().persistent().set(key, &list);
+    bump(env, key);
+}
+
+fn recent<T>(env: &Env, key: &Key) -> Vec<T>
+where
+    T: soroban_sdk::IntoVal<Env, soroban_sdk::Val> + soroban_sdk::TryFromVal<Env, soroban_sdk::Val>,
+{
+    env.storage().persistent().get(key).unwrap_or(Vec::new(env))
+}
+
+fn count<T>(env: &Env, key: &Key, next: impl Fn(T) -> T, zero: T)
+where
+    T: soroban_sdk::IntoVal<Env, soroban_sdk::Val> + soroban_sdk::TryFromVal<Env, soroban_sdk::Val>,
+{
+    let n: T = env.storage().instance().get(key).unwrap_or(zero);
+    env.storage().instance().set(key, &next(n));
+}
+
+/// Stores a newly trusted signing key and its ML-DSA-65 half.
+fn save_enclave(env: &Env, e: &Enclave, pq_key: &BytesN<1952>, is_new: bool) {
+    if is_new {
+        count(env, &Key::EnclaveCount, |n: u32| n + 1, 0);
+        push_recent(env, &Key::RecentEnclaves, e.session_key.clone());
+    }
+    let key = Key::Enclave(e.session_key.clone());
+    env.storage().persistent().set(&key, e);
+    bump(env, &key);
+    let pk = Key::PqKey(e.session_key.clone());
+    env.storage().persistent().set(&pk, pq_key);
+    bump(env, &pk);
+    bump_instance(env);
+}
+
+/// First 8 bytes of sha256(domain || creator XDR || salt), big endian.
+pub fn session_id(env: &Env, creator: &Address, salt: &BytesN<32>) -> u64 {
+    let mut pre = Bytes::from_slice(env, SESSION_ID_DOMAIN);
+    pre.append(&creator.to_xdr(env));
+    pre.extend_from_array(&salt.to_array());
+    let h = env.crypto().sha256(&pre).to_array();
+    let mut id = [0u8; 8];
+    id.copy_from_slice(&h[..8]);
+    u64::from_be_bytes(id)
+}
+
+/// The digest a practice key pair signs to register: it names this network and
+/// this contract, so the proof cannot be replayed on another hub.
+#[cfg(feature = "practice")]
+pub fn practice_digest(env: &Env, session_key: &BytesN<32>, pq_key: &BytesN<1952>) -> BytesN<32> {
+    let mut b = Bytes::from_slice(env, PRACTICE_DOMAIN);
+    b.extend_from_array(&env.ledger().network_id().to_array());
+    b.extend_from_array(&contract_id(env));
+    b.extend_from_array(&session_key.to_array());
+    b.extend_from_array(&env.crypto().sha256(&Bytes::from_array(env, &pq_key.to_array())).to_array());
+    env.crypto().sha256(&b).to_bytes()
+}
+
 fn record_attestation(env: &Env, a: &Attestation) {
     let key = Key::Attestation(a.quote_hash.clone());
     if !env.storage().persistent().has(&key) {
-        let n: u32 = env.storage().instance().get(&Key::AttestationCount).unwrap_or(0);
-        env.storage().instance().set(&Key::AttestationCount, &(n + 1));
-        env.storage().persistent().set(&Key::AttestationAt(n), &a.quote_hash);
-        bump(env, &Key::AttestationAt(n));
+        count(env, &Key::AttestationCount, |n: u32| n + 1, 0);
+        push_recent(env, &Key::RecentAttestations, a.quote_hash.clone());
     }
     env.storage().persistent().set(&key, a);
     bump(env, &key);
@@ -709,40 +818,6 @@ impl SessionHub {
         bump_instance(&env);
     }
 
-    // ---------------------------------------------------------- operator
-
-    /// Allow (or re-label) a TD measurement: sha256(MRTD || RTMR0 || RTMR1 || RTMR2 || RTMR3).
-    pub fn allow_measurement(env: Env, measurement: BytesN<32>, label: String) {
-        admin(&env).require_auth();
-        let key = Key::Measurement(measurement);
-        let m = Measurement {
-            label,
-            allowed: true,
-            updated_at: env.ledger().timestamp(),
-        };
-        env.storage().persistent().set(&key, &m);
-        bump(&env, &key);
-    }
-
-    pub fn disallow_measurement(env: Env, measurement: BytesN<32>) {
-        admin(&env).require_auth();
-        let key = Key::Measurement(measurement);
-        if let Some(mut m) = env.storage().persistent().get::<_, Measurement>(&key) {
-            m.allowed = false;
-            m.updated_at = env.ledger().timestamp();
-            env.storage().persistent().set(&key, &m);
-        }
-    }
-
-    pub fn revoke_enclave(env: Env, session_key: BytesN<32>) -> Result<(), Error> {
-        admin(&env).require_auth();
-        let key = Key::Enclave(session_key);
-        let mut e: Enclave = env.storage().persistent().get(&key).ok_or(Error::UnknownEnclave)?;
-        e.revoked = true;
-        env.storage().persistent().set(&key, &e);
-        Ok(())
-    }
-
     // ---------------------------------------------------------- attestation
 
     /// Verifies a TDX quote on chain (see the module docs for the exact checks)
@@ -753,81 +828,14 @@ impl SessionHub {
         Ok(a)
     }
 
-    /// Registers the enclave key a quote commits to. The quote must pass
-    /// `verify_quote`, come from a non-debug TD with an allowed measurement, and
-    /// its report_data must start with sha256("lathra/enclave/v1" || session_key).
-    pub fn register_enclave(
-        env: Env,
-        quote: Bytes,
-        session_key: BytesN<32>,
-        pq_key: BytesN<1952>,
-    ) -> Result<Enclave, Error> {
-        let a = verify_tdx_quote(&env, &quote)?;
-        if a.debug {
-            return Err(Error::TdDebugMode);
-        }
-        let allowed = env
-            .storage()
-            .persistent()
-            .get::<_, Measurement>(&Key::Measurement(a.measurement.clone()))
-            .map(|m| m.allowed)
-            .unwrap_or(false);
-        if !allowed {
-            return Err(Error::MeasurementNotAllowed);
-        }
-        let binding = enclave_binding(&env, &session_key, &pq_key).to_array();
-        if a.report_data.to_array()[..32] != binding {
-            return Err(Error::ReportDataMismatch);
-        }
-        let used = Key::QuoteUsed(a.quote_hash.clone());
-        if env.storage().persistent().has(&used) {
-            return Err(Error::QuoteAlreadyUsed);
-        }
-        let key = Key::Enclave(session_key.clone());
-        let previous: Option<Enclave> = env.storage().persistent().get(&key);
-        if previous.as_ref().map(|e| e.revoked).unwrap_or(false) {
-            return Err(Error::EnclaveRevoked);
-        }
-        record_attestation(&env, &a);
-        env.storage().persistent().set(&used, &true);
-        bump(&env, &used);
-        let now = env.ledger().timestamp();
-        let e = Enclave {
-            session_key: session_key.clone(),
-            measurement: a.measurement.clone(),
-            quote_hash: a.quote_hash.clone(),
-            fmspc: a.fmspc.clone(),
-            pq_key_hash: env.crypto().sha256(&Bytes::from_array(&env, &pq_key.to_array())).to_bytes(),
-            registered_at: now,
-            expires_at: now + ENCLAVE_TTL_SECS,
-            revoked: false,
-        };
-        if previous.is_none() {
-            let n: u32 = env.storage().instance().get(&Key::EnclaveCount).unwrap_or(0);
-            env.storage().instance().set(&Key::EnclaveCount, &(n + 1));
-            env.storage().persistent().set(&Key::EnclaveAt(n), &session_key);
-            bump(&env, &Key::EnclaveAt(n));
-        }
-        env.storage().persistent().set(&key, &e);
-        bump(&env, &key);
-        let pk = Key::PqKey(e.session_key.clone());
-        env.storage().persistent().set(&pk, &pq_key);
-        bump(&env, &pk);
-        bump_instance(&env);
-        EnclaveRegistered {
-            session_key,
-            measurement: a.measurement,
-            quote_hash: a.quote_hash,
-            expires_at: e.expires_at,
-        }
-        .publish(&env);
-        Ok(e)
-    }
-
     // ---------------------------------------------------------- sessions
 
     /// Opens a session. The enclave does not have to be attested yet (it may
     /// attest while players join), but nothing settles until it is.
+    ///
+    /// The id is `session_id_for(creator, salt)`: known before the call, and
+    /// independent of any other session opened in the same ledger. A salt this
+    /// creator already used fails with `SessionExists`.
     #[allow(clippy::too_many_arguments)]
     pub fn open_session(
         env: Env,
@@ -840,6 +848,7 @@ impl SessionHub {
         seed_commitment: BytesN<32>,
         timeout_secs: u64,
         oracle: Oracle,
+        salt: BytesN<32>,
     ) -> Result<u64, Error> {
         creator.require_auth();
         let n = players.len();
@@ -864,8 +873,12 @@ impl SessionHub {
         if beacon_round < current + BEACON_MIN_LEAD {
             return Err(Error::BeaconRoundNotInFuture);
         }
-        let id: u64 = env.storage().instance().get(&Key::SessionCount).unwrap_or(0) + 1;
-        env.storage().instance().set(&Key::SessionCount, &id);
+        let id = session_id(&env, &creator, &salt);
+        if env.storage().persistent().has(&Key::Session(id)) {
+            return Err(Error::SessionExists);
+        }
+        count(&env, &Key::SessionCount, |n: u64| n + 1, 0);
+        push_recent(&env, &Key::RecentSessions, id);
         let now = env.ledger().timestamp();
         let mut deposited = Vec::new(&env);
         for _ in 0..n {
@@ -1083,6 +1096,26 @@ impl SessionHub {
         load_session(&env, id)
     }
 
+    /// Which contract this is: `attested` (keys need an Intel-signed quote) or
+    /// `practice` (anyone's key; the operator can see the orders).
+    pub fn venue(_env: Env) -> Symbol {
+        if cfg!(feature = "practice") {
+            symbol_short!("practice")
+        } else {
+            symbol_short!("attested")
+        }
+    }
+
+    /// The id `open_session` will give this creator and salt.
+    pub fn session_id_for(env: Env, creator: Address, salt: BytesN<32>) -> u64 {
+        session_id(&env, &creator, &salt)
+    }
+
+    /// The newest session ids, newest first (up to RECENT_CAP).
+    pub fn recent_sessions(env: Env) -> Vec<u64> {
+        recent(&env, &Key::RecentSessions)
+    }
+
     pub fn session_count(env: Env) -> u64 {
         env.storage().instance().get(&Key::SessionCount).unwrap_or(0)
     }
@@ -1095,8 +1128,9 @@ impl SessionHub {
         env.storage().instance().get(&Key::EnclaveCount).unwrap_or(0)
     }
 
-    pub fn enclave_at(env: Env, index: u32) -> Option<BytesN<32>> {
-        env.storage().persistent().get(&Key::EnclaveAt(index))
+    /// The newest registered signing keys, newest first (up to RECENT_CAP).
+    pub fn recent_enclaves(env: Env) -> Vec<BytesN<32>> {
+        recent(&env, &Key::RecentEnclaves)
     }
 
     pub fn get_attestation(env: Env, quote_hash: BytesN<32>) -> Option<Attestation> {
@@ -1107,12 +1141,9 @@ impl SessionHub {
         env.storage().instance().get(&Key::AttestationCount).unwrap_or(0)
     }
 
-    pub fn attestation_at(env: Env, index: u32) -> Option<BytesN<32>> {
-        env.storage().persistent().get(&Key::AttestationAt(index))
-    }
-
-    pub fn get_measurement(env: Env, measurement: BytesN<32>) -> Option<Measurement> {
-        env.storage().persistent().get(&Key::Measurement(measurement))
+    /// The newest verified quotes, newest first (up to RECENT_CAP).
+    pub fn recent_attestations(env: Env) -> Vec<BytesN<32>> {
+        recent(&env, &Key::RecentAttestations)
     }
 
     /// The digest an enclave must sign to settle (helper for SDKs and tests).
@@ -1168,5 +1199,160 @@ impl SessionHub {
     }
 }
 
-#[cfg(test)]
+
+// ------------------------------------------------------------ attested venue: how a key gets in
+
+#[cfg(not(feature = "practice"))]
+#[contractimpl]
+impl SessionHub {
+    // ---------------------------------------------------------- operator
+
+    /// Allow (or re-label) a TD measurement: sha256(MRTD || RTMR0 || RTMR1 || RTMR2 || RTMR3).
+    pub fn allow_measurement(env: Env, measurement: BytesN<32>, label: String) {
+        admin(&env).require_auth();
+        let key = Key::Measurement(measurement);
+        let m = Measurement {
+            label,
+            allowed: true,
+            updated_at: env.ledger().timestamp(),
+        };
+        env.storage().persistent().set(&key, &m);
+        bump(&env, &key);
+    }
+
+    pub fn disallow_measurement(env: Env, measurement: BytesN<32>) {
+        admin(&env).require_auth();
+        let key = Key::Measurement(measurement);
+        if let Some(mut m) = env.storage().persistent().get::<_, Measurement>(&key) {
+            m.allowed = false;
+            m.updated_at = env.ledger().timestamp();
+            env.storage().persistent().set(&key, &m);
+        }
+    }
+
+    pub fn revoke_enclave(env: Env, session_key: BytesN<32>) -> Result<(), Error> {
+        admin(&env).require_auth();
+        let key = Key::Enclave(session_key);
+        let mut e: Enclave = env.storage().persistent().get(&key).ok_or(Error::UnknownEnclave)?;
+        e.revoked = true;
+        env.storage().persistent().set(&key, &e);
+        Ok(())
+    }
+
+    /// Registers the enclave key a quote commits to. The quote must pass
+    /// `verify_quote`, come from a non-debug TD with an allowed measurement, and
+    /// its report_data must start with sha256("lathra/enclave/v2" || session_key || sha256(pq_key)).
+    pub fn register_enclave(
+        env: Env,
+        quote: Bytes,
+        session_key: BytesN<32>,
+        pq_key: BytesN<1952>,
+    ) -> Result<Enclave, Error> {
+        let a = verify_tdx_quote(&env, &quote)?;
+        if a.debug {
+            return Err(Error::TdDebugMode);
+        }
+        let allowed = env
+            .storage()
+            .persistent()
+            .get::<_, Measurement>(&Key::Measurement(a.measurement.clone()))
+            .map(|m| m.allowed)
+            .unwrap_or(false);
+        if !allowed {
+            return Err(Error::MeasurementNotAllowed);
+        }
+        let binding = enclave_binding(&env, &session_key, &pq_key).to_array();
+        if a.report_data.to_array()[..32] != binding {
+            return Err(Error::ReportDataMismatch);
+        }
+        let used = Key::QuoteUsed(a.quote_hash.clone());
+        if env.storage().persistent().has(&used) {
+            return Err(Error::QuoteAlreadyUsed);
+        }
+        let key = Key::Enclave(session_key.clone());
+        let previous: Option<Enclave> = env.storage().persistent().get(&key);
+        if previous.as_ref().map(|e| e.revoked).unwrap_or(false) {
+            return Err(Error::EnclaveRevoked);
+        }
+        record_attestation(&env, &a);
+        env.storage().persistent().set(&used, &true);
+        bump(&env, &used);
+        let now = env.ledger().timestamp();
+        let e = Enclave {
+            session_key: session_key.clone(),
+            measurement: a.measurement.clone(),
+            quote_hash: a.quote_hash.clone(),
+            fmspc: a.fmspc.clone(),
+            pq_key_hash: env.crypto().sha256(&Bytes::from_array(&env, &pq_key.to_array())).to_bytes(),
+            registered_at: now,
+            expires_at: now + ENCLAVE_TTL_SECS,
+            revoked: false,
+            attested: true,
+        };
+        save_enclave(&env, &e, &pq_key, previous.is_none());
+        EnclaveRegistered {
+            session_key,
+            measurement: a.measurement,
+            quote_hash: a.quote_hash,
+            expires_at: e.expires_at,
+        }
+        .publish(&env);
+        Ok(e)
+    }
+
+    pub fn get_measurement(env: Env, measurement: BytesN<32>) -> Option<Measurement> {
+        env.storage().persistent().get(&Key::Measurement(measurement))
+    }
+}
+
+// ------------------------------------------------------------ practice venue: how a key gets in
+
+#[cfg(feature = "practice")]
+#[contractimpl]
+impl SessionHub {
+    /// PRACTICE BUILD ONLY. Registers a key pair its caller holds: both halves
+    /// must sign `practice_digest`. No quote, no allowlist, no admin: whoever
+    /// runs the sequencer can read every order. The attested build has no such
+    /// function.
+    pub fn register_practice_key(
+        env: Env,
+        session_key: BytesN<32>,
+        pq_key: BytesN<1952>,
+        signature: BytesN<64>,
+        pq_signature: Option<BytesN<3309>>,
+    ) -> Result<Enclave, Error> {
+        let digest = practice_digest(&env, &session_key, &pq_key);
+        verify_hybrid(&env, &digest, &session_key, &signature, &pq_key, &pq_signature)?;
+        let pq_key_hash = env.crypto().sha256(&Bytes::from_array(&env, &pq_key.to_array())).to_bytes();
+        let previous: Option<Enclave> = env.storage().persistent().get(&Key::Enclave(session_key.clone()));
+        if previous.as_ref().map(|e| e.pq_key_hash != pq_key_hash).unwrap_or(false) {
+            return Err(Error::PracticeKeyTaken);
+        }
+        let now = env.ledger().timestamp();
+        let zero = BytesN::from_array(&env, &[0u8; 32]);
+        let e = Enclave {
+            session_key: session_key.clone(),
+            measurement: zero.clone(),
+            quote_hash: zero,
+            fmspc: BytesN::from_array(&env, &[0u8; 6]),
+            pq_key_hash,
+            registered_at: now,
+            expires_at: now + PRACTICE_TTL_SECS,
+            revoked: false,
+            attested: false,
+        };
+        save_enclave(&env, &e, &pq_key, previous.is_none());
+        PracticeKeyRegistered { session_key, expires_at: e.expires_at }.publish(&env);
+        Ok(e)
+    }
+
+    /// What a practice key pair must sign to register here.
+    pub fn practice_digest_for(env: Env, session_key: BytesN<32>, pq_key: BytesN<1952>) -> BytesN<32> {
+        practice_digest(&env, &session_key, &pq_key)
+    }
+}
+
+#[cfg(all(test, not(feature = "practice")))]
 mod test;
+#[cfg(all(test, feature = "practice"))]
+mod practice_test;

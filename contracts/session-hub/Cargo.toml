@@ -10,6 +10,10 @@ publish.workspace = true
 crate-type = ["cdylib", "rlib"]
 doctest = false
 
+[features]
+# Builds the UNATTESTED practice venue instead of the attested hub (src/lib.rs, module docs).
+practice = []
+
 [dependencies]
 soroban-sdk = { workspace = true }
 

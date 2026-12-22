@@ -3,6 +3,7 @@
 //! the network meters it. Needs `stellar contract build` first:
 //!
 //!   cd contracts && stellar contract build && cargo test --release --test costs -- --ignored --nocapture
+#![cfg(not(feature = "practice"))]
 use ed25519_dalek::{Signer, SigningKey};
 use lathra_session_hub::{SessionHubClient, MAX_QUOTE_LEN, PQ_CONTEXT};
 use ml_dsa::{MlDsa65, SigningKey as PqSigningKey};

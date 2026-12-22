@@ -34,6 +34,10 @@ fn pq_sig(env: &Env, k: &PqSigningKey<MlDsa65>, digest: &BytesN<32>) -> BytesN<3
     BytesN::from_array(env, &<[u8; 3309]>::try_from(sig.as_slice()).unwrap())
 }
 
+fn salt(env: &Env, n: u8) -> BytesN<32> {
+    BytesN::from_array(env, &[n; 32])
+}
+
 const SAMPLE_V4: &[u8] = include_bytes!("../../../fixtures/dcap/tdx_quote");
 const SAMPLE_V5_OUTDATED: &[u8] = include_bytes!("../../../fixtures/dcap/tdx_quote_outdated");
 const SAMPLE_V5_TD15EX: &[u8] = include_bytes!("../../../fixtures/dcap/tdx_quote_td15ex");
@@ -110,7 +114,7 @@ fn verifies_a_real_intel_signed_tdx_v4_quote() {
     assert!(!a.debug);
     assert_eq!(&a.report_data.to_array()[..4], &hex("9a9d48e7")[..]);
     assert_eq!(t.hub.attestation_count(), 1);
-    assert_eq!(t.hub.attestation_at(&0), Some(a.quote_hash.clone()));
+    assert_eq!(t.hub.recent_attestations(), vec![&t.env, a.quote_hash.clone()]);
     assert_eq!(t.hub.get_attestation(&a.quote_hash), Some(a));
 }
 
@@ -124,6 +128,10 @@ fn verifies_real_tdx_v5_quotes_tdx15_and_tdx15ex() {
     assert_eq!(b.version, 5);
     assert_eq!(&b.rtmr3.to_array()[..4], &hex("556d4986")[..]);
     assert_eq!(t.hub.attestation_count(), 2);
+    // verifying one again neither counts it twice nor lists it twice
+    t.hub.verify_quote(&quote(&t, SAMPLE_V5_OUTDATED));
+    assert_eq!(t.hub.attestation_count(), 2);
+    assert_eq!(t.hub.recent_attestations(), vec![&t.env, b.quote_hash, a.quote_hash]);
 }
 
 #[test]
@@ -312,6 +320,7 @@ fn attest_test_key(t: &T, sk: &SigningKey, pq: &PqSigningKey<MlDsa65>) -> BytesN
         registered_at: t.env.ledger().timestamp(),
         expires_at: t.env.ledger().timestamp() + ENCLAVE_TTL_SECS,
         revoked: false,
+        attested: true,
     };
     t.env.as_contract(&t.hub_id, || {
         t.env.storage().persistent().set(&Key::Enclave(key.clone()), &e);
@@ -348,6 +357,7 @@ fn open() -> S {
         &BytesN::from_array(&t.env, &[3u8; 32]),
         &600,
         &Oracle::None,
+        &salt(&t.env, 1),
     );
     S {
         t,
@@ -509,6 +519,7 @@ fn a_signature_for_one_session_does_not_settle_another() {
         &BytesN::from_array(&s.t.env, &[3u8; 32]),
         &600,
         &Oracle::None,
+        &salt(&s.t.env, 2),
     );
     for p in &s.players {
         s.t.hub.deposit(&id2, p);
@@ -585,6 +596,7 @@ fn settle_refuses_unknown_revoked_and_expired_enclaves() {
         &BytesN::from_array(&s.t.env, &[3u8; 32]),
         &600,
         &Oracle::None,
+        &salt(&s.t.env, 3),
     );
     for p in &s.players {
         s.t.hub.deposit(&id2, p);
@@ -654,34 +666,34 @@ fn open_session_validates_its_inputs() {
     let now_round = s.t.beacon.current_round();
     assert_eq!(
         s.t.hub
-            .try_open_session(&s.players[0], &s.key, &s.token, &two, &STAKE, &now_round, &seed, &600, &Oracle::None),
+            .try_open_session(&s.players[0], &s.key, &s.token, &two, &STAKE, &now_round, &seed, &600, &Oracle::None, &salt(env, 4)),
         Err(Ok(Error::BeaconRoundNotInFuture))
     );
     assert_eq!(
         s.t.hub
-            .try_open_session(&s.players[0], &s.key, &s.token, &two, &STAKE, &(now_round + 1), &seed, &600, &Oracle::None),
+            .try_open_session(&s.players[0], &s.key, &s.token, &two, &STAKE, &(now_round + 1), &seed, &600, &Oracle::None, &salt(env, 5)),
         Err(Ok(Error::BeaconRoundNotInFuture))
     );
     let dup = vec![env, s.players[0].clone(), s.players[0].clone()];
     assert_eq!(
         s.t.hub
-            .try_open_session(&s.players[0], &s.key, &s.token, &dup, &STAKE, &s.round.round, &seed, &600, &Oracle::None),
+            .try_open_session(&s.players[0], &s.key, &s.token, &dup, &STAKE, &s.round.round, &seed, &600, &Oracle::None, &salt(env, 6)),
         Err(Ok(Error::InvalidPlayers))
     );
     let one = vec![env, s.players[0].clone()];
     assert_eq!(
         s.t.hub
-            .try_open_session(&s.players[0], &s.key, &s.token, &one, &STAKE, &s.round.round, &seed, &600, &Oracle::None),
+            .try_open_session(&s.players[0], &s.key, &s.token, &one, &STAKE, &s.round.round, &seed, &600, &Oracle::None, &salt(env, 7)),
         Err(Ok(Error::InvalidPlayers))
     );
     assert_eq!(
         s.t.hub
-            .try_open_session(&s.players[0], &s.key, &s.token, &two, &0, &s.round.round, &seed, &600, &Oracle::None),
+            .try_open_session(&s.players[0], &s.key, &s.token, &two, &0, &s.round.round, &seed, &600, &Oracle::None, &salt(env, 8)),
         Err(Ok(Error::InvalidStake))
     );
     assert_eq!(
         s.t.hub
-            .try_open_session(&s.players[0], &s.key, &s.token, &two, &STAKE, &s.round.round, &seed, &10, &Oracle::None),
+            .try_open_session(&s.players[0], &s.key, &s.token, &two, &STAKE, &s.round.round, &seed, &10, &Oracle::None, &salt(env, 9)),
         Err(Ok(Error::InvalidTimeout))
     );
     assert_eq!(s.t.hub.session_count(), 1);
@@ -887,6 +899,7 @@ fn open_with_feed() -> (S, Address, test_feed::TestFeedClient<'static>) {
         &BytesN::from_array(&s.t.env, &[3u8; 32]),
         &600,
         &Oracle::Sep40(OracleRef { contract: feed_id.clone(), asset: xlm }),
+        &salt(&s.t.env, 10),
     );
     for p in &s.players {
         s.t.hub.deposit(&id, p);
@@ -975,4 +988,114 @@ fn a_liquidation_checkpoint_publishes_the_oracle_price_it_used() {
     );
     s.t.hub.checkpoint(&s.id, &root, &1, &deadline, &mark, &sig.0, &sig.1);
     assert_eq!(s.t.hub.get_session(&s.id).mark, mark);
+}
+
+// ---------------------------------------------------------------- session ids (caller-salted)
+
+fn open_as(s: &S, creator: &Address, salt: &BytesN<32>) -> TryOpen {
+    s.t.hub.try_open_session(
+        creator,
+        &s.key,
+        &s.token,
+        &vec![&s.t.env, s.players[0].clone(), s.players[1].clone()],
+        &STAKE,
+        &s.round.round,
+        &BytesN::from_array(&s.t.env, &[3u8; 32]),
+        &600,
+        &Oracle::None,
+        salt,
+    )
+}
+
+type TryOpen = Result<Result<u64, soroban_sdk::Error>, Result<Error, soroban_sdk::InvokeError>>;
+
+/// v2 numbered sessions with a counter: two opens simulated against the same
+/// state both reserved storage for the same id, and the second one trapped.
+#[test]
+fn a_session_id_is_known_before_the_call_whatever_else_opens_first() {
+    let s = open();
+    let (alice, bob) = (Address::generate(&s.t.env), Address::generate(&s.t.env));
+    let x = salt(&s.t.env, 200);
+    let predicted = s.t.hub.session_id_for(&alice, &x);
+    // bob's session lands first, with the same salt, in the same ledger
+    let bobs = open_as(&s, &bob, &x).unwrap().unwrap();
+    assert_eq!(open_as(&s, &alice, &x).unwrap().unwrap(), predicted);
+    assert_ne!(bobs, predicted, "the creator is part of the id");
+    assert_eq!(s.t.hub.get_session(&predicted).creator, alice);
+    assert_eq!(s.t.hub.get_session(&bobs).creator, bob);
+}
+
+#[test]
+fn a_used_salt_is_refused_and_leaves_the_first_session_alone() {
+    let s = open();
+    let alice = Address::generate(&s.t.env);
+    let x = salt(&s.t.env, 201);
+    let id = open_as(&s, &alice, &x).unwrap().unwrap();
+    s.t.hub.deposit(&id, &s.players[0]);
+    let before = s.t.hub.get_session(&id);
+    assert_eq!(open_as(&s, &alice, &x), Err(Ok(Error::SessionExists)));
+    assert_eq!(s.t.hub.get_session(&id), before);
+    assert_eq!(s.t.hub.session_count(), 2);
+}
+
+#[test]
+fn nobody_can_take_an_id_that_belongs_to_another_creator() {
+    let s = open();
+    let (alice, mallory) = (Address::generate(&s.t.env), Address::generate(&s.t.env));
+    let x = salt(&s.t.env, 202);
+    // mallory sees alice's pending transaction and copies its salt
+    let squat = open_as(&s, &mallory, &x).unwrap().unwrap();
+    let id = open_as(&s, &alice, &x).unwrap().unwrap();
+    assert_ne!(squat, id);
+    assert_eq!(s.t.hub.get_session(&id).creator, alice);
+    // and opening in alice's name needs alice's signature
+    s.t.env.set_auths(&[]);
+    assert!(open_as(&s, &alice, &salt(&s.t.env, 203)).is_err());
+}
+
+#[test]
+fn recent_sessions_lists_the_newest_first_and_stays_bounded() {
+    let s = open();
+    let alice = Address::generate(&s.t.env);
+    let mut ids = StdVec::new();
+    for n in 0..(RECENT_CAP as u8 + 3) {
+        ids.push(open_as(&s, &alice, &salt(&s.t.env, n)).unwrap().unwrap());
+    }
+    let recent = s.t.hub.recent_sessions();
+    assert_eq!(recent.len(), RECENT_CAP);
+    let newest: StdVec<u64> = ids.iter().rev().take(RECENT_CAP as usize).copied().collect();
+    assert_eq!(recent.iter().collect::<StdVec<u64>>(), newest);
+    assert_eq!(s.t.hub.session_count(), RECENT_CAP as u64 + 4);
+    // an old session drops off the list, not off the chain
+    assert_eq!(s.t.hub.get_session(&ids[0]).id, ids[0]);
+}
+
+// ---------------------------------------------------------------- the attested build has no practice door
+
+#[test]
+fn this_build_says_it_is_the_attested_venue() {
+    assert_eq!(setup().hub.venue(), symbol_short!("attested"));
+}
+
+/// A key pair that only ever ran outside a TEE: its perfectly valid hybrid
+/// signature does not move money here.
+#[test]
+fn a_result_signed_by_an_unattested_key_is_refused() {
+    let s = open();
+    let (sk, pq) = (SigningKey::from_bytes(&[77u8; 32]), pq_signer(78));
+    let key = BytesN::from_array(&s.t.env, &sk.verifying_key().to_bytes());
+    let s = S { key, sk, pq, ..s };
+    let id = open_as(&s, &s.players[0], &salt(&s.t.env, 210)).unwrap().unwrap();
+    let s = S { id, ..s };
+    fund(&s);
+    post_round(&s);
+    let payouts = vec![&s.t.env, STAKE * 2, 0];
+    let root = BytesN::from_array(&s.t.env, &[9u8; 32]);
+    let deadline = s.t.env.ledger().timestamp() + 60;
+    let sig = settle_sig(&s, &s.sk, &payouts, &root, 1, deadline);
+    let pk = pq_pk(&s.t.env, &s.pq);
+    let d = settle_digest_of(&s, &payouts, &root, 1, deadline);
+    assert!(s.t.hub.check_hybrid_signature(&d, &s.key, &sig.0, &pk, &sig.1), "the signature itself is fine");
+    assert_eq!(try_settle(&s, &s.id, &payouts, &root, &1, &deadline, &sig), Err(Ok(Error::UnknownEnclave)));
+    assert_eq!(balance(&s, &s.t.hub_id), STAKE * 2, "the deposits stay put");
 }

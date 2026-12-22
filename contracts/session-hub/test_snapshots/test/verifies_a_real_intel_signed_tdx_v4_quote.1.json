@@ -235,16 +235,17 @@
               "key": {
                 "vec": [
                   {
-                    "symbol": "AttestationAt"
-                  },
-                  {
-                    "u32": 0
+                    "symbol": "RecentAttestations"
                   }
                 ]
               },
               "durability": "persistent",
               "val": {
-                "bytes": "c42f9164325024bca2757bc8819b11879a0a369132ea4e2b7c85df4805ea72db"
+                "vec": [
+                  {
+                    "bytes": "c42f9164325024bca2757bc8819b11879a0a369132ea4e2b7c85df4805ea72db"
+                  }
+                ]
               }
             }
           },

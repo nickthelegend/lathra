@@ -9,6 +9,9 @@
     [],
     [],
     [],
+    [],
+    [],
+    [],
     []
   ],
   "ledger": {
@@ -414,43 +417,20 @@
               "key": {
                 "vec": [
                   {
-                    "symbol": "AttestationAt"
-                  },
-                  {
-                    "u32": 0
+                    "symbol": "RecentAttestations"
                   }
                 ]
               },
               "durability": "persistent",
               "val": {
-                "bytes": "4c453ea417a7863ed67c215fe4735d91e26f359c760e5984a277866d8d5758e9"
-              }
-            }
-          },
-          "ext": "v0"
-        },
-        "live_until": 1036800
-      },
-      {
-        "entry": {
-          "last_modified_ledger_seq": 0,
-          "data": {
-            "contract_data": {
-              "ext": "v0",
-              "contract": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHK3M",
-              "key": {
                 "vec": [
                   {
-                    "symbol": "AttestationAt"
+                    "bytes": "fd88575b046315787daac21cb3657d03d95d74760a9c5006ad689fa5c2c498f7"
                   },
                   {
-                    "u32": 1
+                    "bytes": "4c453ea417a7863ed67c215fe4735d91e26f359c760e5984a277866d8d5758e9"
                   }
                 ]
-              },
-              "durability": "persistent",
-              "val": {
-                "bytes": "fd88575b046315787daac21cb3657d03d95d74760a9c5006ad689fa5c2c498f7"
               }
             }
           },

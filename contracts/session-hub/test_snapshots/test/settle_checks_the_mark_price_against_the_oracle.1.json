@@ -118,6 +118,9 @@
                       "symbol": "None"
                     }
                   ]
+                },
+                {
+                  "bytes": "0101010101010101010101010101010101010101010101010101010101010101"
                 }
               ]
             }
@@ -193,6 +196,9 @@
                       ]
                     }
                   ]
+                },
+                {
+                  "bytes": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a"
                 }
               ]
             }
@@ -211,7 +217,7 @@
               "function_name": "deposit",
               "args": [
                 {
-                  "u64": "2"
+                  "u64": "18249814544547213223"
                 },
                 {
                   "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMDR4"
@@ -254,7 +260,7 @@
               "function_name": "deposit",
               "args": [
                 {
-                  "u64": "2"
+                  "u64": "18249814544547213223"
                 },
                 {
                   "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAOLZM"
@@ -471,6 +477,14 @@
                 "map": [
                   {
                     "key": {
+                      "symbol": "attested"
+                    },
+                    "val": {
+                      "bool": true
+                    }
+                  },
+                  {
+                    "key": {
                       "symbol": "expires_at"
                     },
                     "val": {
@@ -578,10 +592,41 @@
               "key": {
                 "vec": [
                   {
+                    "symbol": "RecentSessions"
+                  }
+                ]
+              },
+              "durability": "persistent",
+              "val": {
+                "vec": [
+                  {
+                    "u64": "18249814544547213223"
+                  },
+                  {
+                    "u64": "11697103805954542224"
+                  }
+                ]
+              }
+            }
+          },
+          "ext": "v0"
+        },
+        "live_until": 1036800
+      },
+      {
+        "entry": {
+          "last_modified_ledger_seq": 0,
+          "data": {
+            "contract_data": {
+              "ext": "v0",
+              "contract": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHK3M",
+              "key": {
+                "vec": [
+                  {
                     "symbol": "Session"
                   },
                   {
-                    "u64": "1"
+                    "u64": "11697103805954542224"
                   }
                 ]
               },
@@ -632,7 +677,7 @@
                       "symbol": "id"
                     },
                     "val": {
-                      "u64": "1"
+                      "u64": "11697103805954542224"
                     }
                   },
                   {
@@ -780,7 +825,7 @@
                     "symbol": "Session"
                   },
                   {
-                    "u64": "2"
+                    "u64": "18249814544547213223"
                   }
                 ]
               },
@@ -831,7 +876,7 @@
                       "symbol": "id"
                     },
                     "val": {
-                      "u64": "2"
+                      "u64": "18249814544547213223"
                     }
                   },
                   {
