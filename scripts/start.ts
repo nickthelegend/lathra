@@ -53,6 +53,7 @@ function run(name: string, cmd: string, args: string[], cwd: string, env: NodeJS
   const c = spawn(cmd, args, { cwd, env: { ...process.env, ...env }, stdio: ["ignore", "pipe", "pipe"], detached: true });
   children.push(c);
   const tail: string[] = [];
+  said.set(name, tail);
   const keep = (b: Buffer) => tail.push(...b.toString().split("\n").filter(Boolean)) && tail.splice(0, tail.length - 15);
   c.stdout!.on("data", keep);
   c.stderr!.on("data", keep);
@@ -72,13 +73,15 @@ const portFree = (port: number) =>
       .listen(port);
   });
 
-async function until(what: string, ok: () => Promise<boolean>, seconds: number) {
+/** What each program printed last, for when it does not come up. */
+const said = new Map<string, string[]>();
+async function until(what: string, name: string, ok: () => Promise<boolean>, seconds: number) {
   for (let i = 0; i < seconds * 2; i++) {
     if (stopping.signal.aborted) return;
     if (await ok().catch(() => false)) return;
     await new Promise((r) => setTimeout(r, 500));
   }
-  throw new Error(`${what} did not come up within ${seconds} s`);
+  throw new Error([`${what} did not come up within ${seconds} s. The last thing it said:`, ...(said.get(name) ?? ["(nothing)"])].join("\n"));
 }
 
 async function main() {
@@ -103,13 +106,14 @@ async function main() {
         return true;
       });
     launch();
-    await until("the sequencer", async () => (await seq.status()).ready, 60);
+    await until("The sequencer", "sequencer", async () => (await seq.status()).ready, 60);
   };
   const web = async () => {
     const vite = `${ROOT}apps/web/node_modules/vite/bin/vite.js`;
-    const mode = inDocker ? ["preview", "--host", "0.0.0.0"] : ["dev"];
+    // by number: "localhost" is ::1 to Vite and 127.0.0.1 to Node's fetch on some Linux machines, and a browser tries both
+    const mode = inDocker ? ["preview", "--host", "0.0.0.0"] : ["dev", "--host", "127.0.0.1"];
     run("web app", process.execPath, [vite, ...mode, "--port", String(WEB_PORT), "--strictPort"], `${ROOT}apps/web`, { VITE_SEQUENCER_URL: SEQ_URL });
-    await until("the web app", async () => (await fetch(`http://localhost:${WEB_PORT}`)).ok, 40);
+    await until("The web app", "web app", async () => (await fetch(`http://127.0.0.1:${WEB_PORT}`)).ok, 40);
   };
   console.log("Starting the sequencer and the web app...");
   await Promise.all([venue(), web()]);
