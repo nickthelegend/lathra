@@ -6,7 +6,8 @@
  */
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import { enclaveBinding } from "./digest.js";
-import { orderKeyBinding, sealOrder, type PerpOrder, type Side } from "./orders.js";
+import { orderKeyBinding, sealOrder, type OrderEnvelope, type PerpOrder, type Side } from "./orders.js";
+import type { PracticeRegistration, Venue } from "./hub.js";
 import { parseTdxQuote } from "./quote.js";
 
 export const SETUP_REQUIRED = "Setup required: no TDX quote (run on Phala Cloud TDX)";
@@ -41,6 +42,15 @@ export function checkAttestationKeys(att: SequencerAttestation): { enclaveBound:
 export interface SequencerStatus {
   ready: boolean;
   reason?: string;
+  /** `practice`: not in a TEE, its operator can read every order (`warning` says so) */
+  venue?: Venue;
+  warning?: string;
+  /** practice only: the key pair's proof for `register_practice_key` */
+  registration?: PracticeRegistration;
+  /** practice only: address of the labelled house trader, if one is running */
+  house?: string | null;
+  /** how accounts are kept in memory */
+  accounts?: { scheme: string; keygenMs: number };
   enclaveKey?: string;
   pqKeyHash?: string;
   orderKey?: string;
@@ -83,7 +93,8 @@ export interface BatchRecord {
 }
 
 export interface SignedResult {
-  sessionId: number;
+  /** decimal string: ids use all 64 bits */
+  sessionId: string;
   nonce: number;
   deadline: number;
   stateRoot: string;
@@ -102,7 +113,7 @@ export interface Settlement extends SignedResult {
 
 export interface MarketState {
   marketId: string;
-  sessionId: number | null;
+  sessionId: string | null;
   traders: string[];
   stake: string;
   beaconRound: number;
@@ -114,6 +125,16 @@ export interface MarketState {
   stateRoot: string | null;
   checkpoint: SignedResult | null;
   settlement: Settlement | null;
+  /** traders who asked to stop trading and settle; it happens once all have */
+  settleVotes: boolean[];
+}
+
+/** What the operator of an UNATTESTED sequencer can read. The attested one has no such route. */
+export interface OperatorView {
+  warning: string;
+  traders: string[];
+  orders: { order: number; trader: number; at: number; terms: PerpOrder; envelope: OrderEnvelope }[];
+  accounts: { position: number; cost: number; cash: number }[];
 }
 
 export interface RestingOrder {
@@ -166,6 +187,15 @@ export class SequencerError extends Error {
 /** The message a trader signs to join a market's socket. */
 export const authMessage = (marketId: string, nonce: string) => `lathra-ws-auth:${marketId}:${nonce}`;
 
+export interface MarketSocket {
+  /** Seals the order, sends the ciphertext, and returns it: exactly what left this machine. */
+  order: (o: PerpOrder) => OrderEnvelope;
+  cancel: (id: number) => void;
+  /** Asks to stop trading and settle; it happens once every trader has asked. */
+  settle: () => void;
+  close: () => void;
+}
+
 export class SequencerClient {
   constructor(readonly url: string) {}
 
@@ -199,11 +229,19 @@ export class SequencerClient {
   bindSession(marketId: string, sessionId: bigint | number) {
     return this.call<{ ok: true }>(`/markets/${marketId}/session`, {
       method: "POST",
-      body: JSON.stringify({ sessionId: Number(sessionId) }),
+      body: JSON.stringify({ sessionId: String(sessionId) }),
     });
   }
   market(marketId: string) {
     return this.call<MarketState>(`/markets/${marketId}`);
+  }
+  /** Practice venue only: the operator's view of a market, orders and accounts in the clear. */
+  operatorView(marketId: string) {
+    return this.call<OperatorView>(`/practice/operator/${marketId}`);
+  }
+  /** Practice venue only: the markets a trader is in. */
+  async practiceMarkets(trader: string) {
+    return (await this.call<{ markets: MarketState[] }>(`/practice/markets?trader=${trader}`)).markets;
   }
   /** Re-signs the settlement at the chain's current nonce. */
   resignSettlement(marketId: string) {
@@ -221,7 +259,7 @@ export class SequencerClient {
     orderKey: string,
     sign: (message: string) => Promise<string> | string,
     onMessage: (m: ServerMsg) => void,
-  ): { order: (o: PerpOrder) => void; cancel: (id: number) => void; close: () => void } {
+  ): MarketSocket {
     const ws = new WebSocket(this.url.replace(/^http/, "ws").replace(/\/$/, "") + `/markets/${marketId}/ws`);
     ws.onmessage = async (ev) => {
       const m = JSON.parse(String(ev.data)) as ServerMsg;
@@ -232,12 +270,23 @@ export class SequencerClient {
       }
       onMessage(m);
     };
-    ws.onclose = () => onMessage({ type: "error", message: "connection to the sequencer closed" });
+    let closing = false;
+    ws.onclose = () => {
+      if (!closing) onMessage({ type: "error", message: "connection to the sequencer closed" });
+    };
     const send = (o: unknown) => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify(o));
     return {
-      order: (o) => send({ type: "order", envelope: sealOrder(orderKey, o, marketId, address) }),
+      order: (o) => {
+        const envelope = sealOrder(orderKey, o, marketId, address);
+        send({ type: "order", envelope });
+        return envelope;
+      },
+      settle: () => send({ type: "settle" }),
       cancel: (id) => send({ type: "cancel", order: id }),
-      close: () => ws.close(),
+      close: () => {
+        closing = true;
+        ws.close();
+      },
     };
   }
 }

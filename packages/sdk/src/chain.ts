@@ -1,5 +1,5 @@
 /** Thin wrapper over @stellar/stellar-sdk's contract client: reads simulate, writes sign + send. */
-import { Keypair, SorobanDataBuilder, contract, rpc } from "@stellar/stellar-sdk";
+import { Address, Contract, Keypair, SorobanDataBuilder, TransactionBuilder, contract, rpc, xdr } from "@stellar/stellar-sdk";
 import { explain, LathraError } from "./errors.js";
 import type { LathraNetwork } from "./networks.js";
 
@@ -19,12 +19,24 @@ export interface Sent<T> {
   txHash: string;
 }
 
+/** A transaction the contract refused: it is in the ledger, marked failed, and changed nothing. */
+export interface Refused {
+  txHash: string;
+  ledger: number;
+  /** the contract's error, from the simulation of the same call */
+  code: string;
+}
+
+/** A persistent storage key written as a Rust enum variant with one value, e.g. `Key::Session(id)`. */
+export type StorageKey = [variant: string, value: xdr.ScVal];
+
 export class ContractHandle {
   private constructor(
     readonly net: LathraNetwork,
     readonly contractId: string,
     readonly client: contract.Client,
     private readonly errors: Record<number, string>,
+    private readonly signer?: Signer,
   ) {}
 
   static async connect(net: LathraNetwork, contractId: string, errors: Record<number, string>, signer?: Signer) {
@@ -36,7 +48,12 @@ export class ContractHandle {
       signTransaction: signer?.signTransaction,
       signAuthEntry: signer?.signAuthEntry,
     });
-    return new ContractHandle(net, contractId, client, errors);
+    return new ContractHandle(net, contractId, client, errors, signer);
+  }
+
+  /** Does this deployment have the method? (Older hubs lack the newer views.) */
+  has(name: string): boolean {
+    return typeof (this.client as unknown as Record<string, unknown>)[name] === "function";
   }
 
   private method(name: string) {
@@ -118,6 +135,63 @@ export class ContractHandle {
       throw explain(e, this.errors);
     }
   }
+
+  /**
+   * Sends a call that the contract refuses, so the refusal lands on the ledger.
+   * Wallet libraries stop at the failed simulation, and a failed simulation
+   * returns no footprint, so the storage the call touches before it is refused
+   * is passed in. Throws if the simulation does NOT refuse the call.
+   */
+  async sendRefused(name: string, args: object, touches: { reads?: StorageKey[]; writes?: StorageKey[] }): Promise<Refused> {
+    if (!this.signer) throw new Error("a signer is needed to send a transaction");
+    const code = await this.read(name, args).then(
+      () => {
+        throw new Error(`${name} was expected to be refused, but its simulation succeeds`);
+      },
+      (e: LathraError) => {
+        if (!(e instanceof LathraError) || e.code === "Rpc") throw e;
+        return e.code;
+      },
+    );
+    const server = new rpc.Server(this.net.rpcUrl);
+    const target = new Contract(this.contractId);
+    const entry = (await server.getLedgerEntries(target.getFootprint())).entries[0]?.val;
+    const val = entry?.type === "contractData" ? entry.contractData.val : undefined;
+    const executable = val?.type === "scvContractInstance" ? val.instance.executable : undefined;
+    if (executable?.type !== "contractExecutableWasm") throw new Error(`contract ${this.contractId} was not found`);
+    const wasm = xdr.LedgerKey.contractCode(new xdr.LedgerKeyContractCode({ hash: executable.wasmHash }));
+    const keys = (list: StorageKey[] = []) => list.map((k) => storageKey(this.contractId, k));
+    const data = new SorobanDataBuilder()
+      .setReadOnly([target.getFootprint(), wasm, ...keys(touches.reads)])
+      .setReadWrite(keys(touches.writes))
+      .setResources(60_000_000, 0, touches.writes?.length ? 4_000 : 0)
+      .setResourceFee(12_000_000)
+      .build();
+    const op = target.call(name, ...this.client.spec.funcArgsToScVals(name, args));
+    const tx = new TransactionBuilder(await server.getAccount(this.signer.publicKey), { fee: "1000", networkPassphrase: this.net.passphrase })
+      .addOperation(op)
+      .setSorobanData(data)
+      .setTimeout(60)
+      .build();
+    const { signedTxXdr } = await this.signer.signTransaction(tx.toXDR(), { networkPassphrase: this.net.passphrase, address: this.signer.publicKey });
+    const sent = await server.sendTransaction(TransactionBuilder.fromXDR(signedTxXdr, this.net.passphrase));
+    if (sent.status === "ERROR") throw new LathraError("Rpc", `the network did not take the transaction: ${sent.errorResult?.result.type ?? "unknown error"}`);
+    const done = await server.pollTransaction(sent.hash, { attempts: 40 });
+    if (done.status === rpc.Api.GetTransactionStatus.SUCCESS) throw new Error(`${name} was expected to fail but succeeded (tx ${sent.hash})`);
+    if (done.status !== rpc.Api.GetTransactionStatus.FAILED) throw new LathraError("Rpc", `transaction ${sent.hash} did not reach a ledger in time`);
+    return { txHash: sent.hash, ledger: done.ledger, code };
+  }
+}
+
+/** Contract storage key of an enum variant holding one value. */
+function storageKey(contractId: string, [variant, value]: StorageKey): xdr.LedgerKey {
+  return xdr.LedgerKey.contractData(
+    new xdr.LedgerKeyContractData({
+      contract: new Address(contractId).toScAddress(),
+      key: xdr.ScVal.scvVec([xdr.ScVal.scvSymbol(variant), value]),
+      durability: xdr.ContractDataDurability.persistent,
+    }),
+  );
 }
 
 /**

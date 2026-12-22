@@ -1,10 +1,12 @@
 /** SessionHub: attest enclaves, open sessions, deposit, settle, refund. */
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import { Buffer } from "buffer";
-import { ContractHandle, type Sent, type Signer } from "./chain.js";
+import { xdr } from "@stellar/stellar-sdk";
+import { ContractHandle, type Refused, type Sent, type Signer } from "./chain.js";
 import { NO_MARK, type PricePoint } from "./digest.js";
 import { HUB_ERRORS } from "./errors.js";
 import type { LathraNetwork } from "./networks.js";
+import { parseTdxQuote } from "./quote.js";
 
 export type SessionStatus = "open" | "settled" | "refunded";
 
@@ -40,6 +42,20 @@ export interface Enclave {
   registeredAt: number;
   expiresAt: number;
   revoked: boolean;
+  /** false for a practice key: no quote, so nothing about its operator is proven */
+  attested: boolean;
+}
+
+/** Which SessionHub build a contract is. Hubs before v3 only had the attested one. */
+export type Venue = "attested" | "practice";
+
+/** A practice key pair's proof that its operator holds it (the practice sequencer's /status). */
+export interface PracticeRegistration {
+  sessionKey: string;
+  pqKey: string;
+  digest: string;
+  signature: string;
+  pqSignature: string;
 }
 
 export interface Session {
@@ -109,6 +125,7 @@ function toEnclave(r: Raw): Enclave {
     registeredAt: num(r.registered_at),
     expiresAt: num(r.expires_at),
     revoked: Boolean(r.revoked),
+    attested: r.attested === undefined ? true : Boolean(r.attested),
   };
 }
 
@@ -170,7 +187,12 @@ export interface OpenSessionArgs {
   timeoutSecs: number;
   /** SEP-40 feed for the mark price (perps); omit for none */
   oracle?: OracleRef | null;
+  /** 32 random bytes, hex; the session id is derived from it and the creator. Fresh if omitted. */
+  salt?: string;
 }
+
+/** A fresh session salt. */
+export const newSalt = () => bytesToHex(crypto.getRandomValues(new Uint8Array(32)));
 
 export interface SettleArgs {
   id: bigint;
@@ -207,6 +229,18 @@ const hybridArgs = (a: HybridCheck) => ({
   pq_signature: a.pqSignature ? buf(a.pqSignature) : undefined,
 });
 
+const settleArgs = (a: SettleArgs) => ({
+  id: a.id,
+  payouts: a.payouts,
+  state_root: buf(a.stateRoot),
+  nonce: a.nonce,
+  deadline: a.deadline,
+  mark: markArg(a.mark),
+  signature: buf(a.signature),
+  pq_signature: a.pqSignature ? buf(a.pqSignature) : undefined,
+});
+const scBytes = (h: string) => xdr.ScVal.scvBytes(buf(h));
+
 export class SessionHub {
   private constructor(readonly h: ContractHandle) {}
 
@@ -221,43 +255,47 @@ export class SessionHub {
   async getSession(id: bigint | number): Promise<Session> {
     return toSession(await this.h.read<Raw>("get_session", { id: BigInt(id) }));
   }
-  /** Newest first. */
+  /** Newest first. Hubs before v3 numbered sessions 1, 2, 3; since v3 the contract keeps a list. */
   async listSessions(limit = 20): Promise<Session[]> {
-    const n = await this.sessionCount();
-    const ids = Array.from({ length: Math.min(n, limit) }, (_, i) => n - i);
+    let ids: bigint[];
+    if (this.h.has("recent_sessions")) {
+      ids = (await this.h.read<bigint[]>("recent_sessions")).slice(0, limit).map(big);
+    } else {
+      const n = await this.sessionCount();
+      ids = Array.from({ length: Math.min(n, limit) }, (_, i) => BigInt(n - i));
+    }
     return Promise.all(ids.map((id) => this.getSession(id)));
+  }
+  /** `attested` or `practice`: what a signing key needs to get into this contract. */
+  async venue(): Promise<Venue> {
+    return this.h.has("venue") ? ((await this.h.read<string>("venue")) as Venue) : "attested";
+  }
+  /** The id openSession will give this creator and salt. */
+  async sessionIdFor(creator: string, salt: string): Promise<bigint> {
+    return big(await this.h.read("session_id_for", { creator, salt: buf(salt) }));
   }
   async getEnclave(sessionKey: string): Promise<Enclave | null> {
     const r = await this.h.read<Raw | undefined>("get_enclave", { session_key: buf(sessionKey) });
     return r ? toEnclave(r) : null;
   }
   async listEnclaves(): Promise<Enclave[]> {
-    const n = num(await this.h.read("enclave_count"));
-    const out: Enclave[] = [];
-    for (let i = 0; i < n; i++) {
-      const key = await this.h.read<Uint8Array | undefined>("enclave_at", { index: i });
-      if (key) {
-        const e = await this.getEnclave(bytesToHex(key));
-        if (e) out.push(e);
-      }
-    }
-    return out;
+    const keys = await this.newest("recent_enclaves", "enclave_count", "enclave_at");
+    return (await Promise.all(keys.map((k) => this.getEnclave(k)))).filter((e) => e !== null);
+  }
+  /** The newest 32-byte ids of a list, hex: the v3 `recent_*` view, or the v1/v2 numbered index. */
+  private async newest(recent: string, count: string, at: string): Promise<string[]> {
+    if (this.h.has(recent)) return (await this.h.read<Uint8Array[]>(recent)).map(hex);
+    const n = num(await this.h.read(count));
+    const all = await Promise.all(Array.from({ length: n }, (_, i) => this.h.read<Uint8Array | undefined>(at, { index: n - 1 - i })));
+    return all.filter((v) => v !== undefined).map(hex);
   }
   async getAttestation(quoteHash: string): Promise<Attestation | null> {
     const r = await this.h.read<Raw | undefined>("get_attestation", { quote_hash: buf(quoteHash) });
     return r ? toAttestation(r) : null;
   }
   async listAttestations(): Promise<Attestation[]> {
-    const n = num(await this.h.read("attestation_count"));
-    const out: Attestation[] = [];
-    for (let i = n - 1; i >= 0; i--) {
-      const hash = await this.h.read<Uint8Array | undefined>("attestation_at", { index: i });
-      if (hash) {
-        const a = await this.getAttestation(bytesToHex(hash));
-        if (a) out.push(a);
-      }
-    }
-    return out;
+    const hashes = await this.newest("recent_attestations", "attestation_count", "attestation_at");
+    return (await Promise.all(hashes.map((h) => this.getAttestation(h)))).filter((a) => a !== null);
   }
   async isMeasurementAllowed(measurement: string): Promise<{ allowed: boolean; label?: string }> {
     const r = await this.h.read<Raw | undefined>("get_measurement", { measurement: buf(measurement) });
@@ -311,6 +349,36 @@ export class SessionHub {
       .write<Raw>("register_enclave", { quote: Buffer.from(quote), session_key: buf(sessionKey), pq_key: buf(pqKey) })
       .then((s) => ({ ...s, result: toEnclave(s.result) }));
   }
+  /** Practice hub only: registers a practice sequencer's own key pair. The attested hub has no such call. */
+  registerPracticeKey(r: PracticeRegistration): Promise<Sent<Enclave>> {
+    return this.h
+      .write<Raw>("register_practice_key", {
+        session_key: buf(r.sessionKey),
+        pq_key: buf(r.pqKey),
+        signature: buf(r.signature),
+        pq_signature: buf(r.pqSignature),
+      })
+      .then((s) => ({ ...s, result: toEnclave(s.result) }));
+  }
+  /**
+   * Sends a register_enclave the contract will refuse, so the refusal is on the
+   * ledger and not only in a simulation. Resolves with the failed transaction.
+   */
+  async refusedRegistration(quote: Uint8Array, sessionKey: string, pqKey: string): Promise<Refused> {
+    const m = parseTdxQuote(quote).measurement;
+    return this.h.sendRefused(
+      "register_enclave",
+      { quote: Buffer.from(quote), session_key: buf(sessionKey), pq_key: buf(pqKey) },
+      { reads: [["Measurement", scBytes(m)]] },
+    );
+  }
+  /** Sends a settle the contract will refuse; resolves with the failed transaction. */
+  async refusedSettle(a: SettleArgs, enclave: string): Promise<Refused> {
+    return this.h.sendRefused("settle", settleArgs(a), {
+      reads: [["Enclave", scBytes(enclave)]],
+      writes: [["Session", xdr.ScVal.scvU64(a.id)]],
+    });
+  }
   /** The hybrid check as a real transaction (it stores nothing; useful to prove the PQ verify on chain). */
   checkHybridSignatureTx(a: HybridCheck): Promise<Sent<boolean>> {
     return this.h.write<boolean>("check_hybrid_signature", hybridArgs(a), { force: true });
@@ -331,6 +399,7 @@ export class SessionHub {
       seed_commitment: buf(a.seedCommitment),
       timeout_secs: BigInt(a.timeoutSecs),
       oracle: oracleArg(a.oracle),
+      salt: buf(a.salt ?? newSalt()),
     });
     return { ...s, result: BigInt(s.result) };
   }
@@ -358,16 +427,7 @@ export class SessionHub {
     });
   }
   settle(a: SettleArgs): Promise<Sent<void>> {
-    return this.h.write<void>("settle", {
-      id: a.id,
-      payouts: a.payouts,
-      state_root: buf(a.stateRoot),
-      nonce: a.nonce,
-      deadline: a.deadline,
-      mark: markArg(a.mark),
-      signature: buf(a.signature),
-      pq_signature: a.pqSignature ? buf(a.pqSignature) : undefined,
-    });
+    return this.h.write<void>("settle", settleArgs(a));
   }
   refund(id: bigint): Promise<Sent<bigint>> {
     return this.h.write<bigint>("refund", { id }).then((s) => ({ ...s, result: BigInt(s.result) }));

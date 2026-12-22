@@ -40,6 +40,8 @@ export const HUB_ERRORS: Record<number, string> = {
   38: "SessionTimedOut",
   39: "PqSignatureMissing",
   40: "OraclePriceMismatch",
+  41: "SessionExists",
+  42: "PracticeKeyTaken",
 };
 
 export const BEACON_ERRORS: Record<number, string> = {
@@ -51,6 +53,7 @@ export const BEACON_ERRORS: Record<number, string> = {
   6: "UnknownCommitment",
   7: "AlreadyRevealed",
   8: "RoundNotPublished",
+  9: "AlreadyCommitted",
 };
 
 /** A contract call that the chain (or its simulation) refused. */
