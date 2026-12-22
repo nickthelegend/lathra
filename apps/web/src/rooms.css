@@ -1,5 +1,4 @@
-/* v4 screens after the trade room: the rounds (explorer), the scanner (verify), the ticket (a round), the shelf (docs), the lantern (404).
-   Numbers from design-references/picks/lathra-v4.md. */
+/* Screens after the trade room: the rounds (explorer), the scanner (verify), the ticket (a round), the shelf (docs), the lantern (404). */
 .c4.warn { background: var(--warn); color: #1d1200; font-weight: 600; box-shadow: none; }
 .st-open { color: #ff9bcb; }
 .st-stopped { color: var(--warn); }

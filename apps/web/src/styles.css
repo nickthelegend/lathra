@@ -1,8 +1,4 @@
-/* Lathra (Greek: "in secret"). v2, Dec 19 2026: obsidian + electric pink, hardware-grade.
-   Layout from the leaders: Hyperliquid / Drift (/trade), stellar.expert (explorer, session, attestation),
-   Stripe / Vercel docs (/docs), Lithic (landing). Finish from design-references/picks/lathra-v2.md and
-   lapa-references/picks/lathra-v2.md. Pink is a signal colour now: neutral hairlines everywhere, pink only for
-   what is live, selected or sealed. */
+/* Lathra (Greek: "in secret"): obsidian and electric pink. Hairlines are neutral; pink is only for what is live, selected or sealed. */
 :root {
   --bg: #0b0610;
   --bg-2: #0d0812;
