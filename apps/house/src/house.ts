@@ -2,8 +2,8 @@
  * The house trader of the practice venue: a labelled bot with its own testnet
  * account, so one person can finish a round alone. It has no shortcut into the
  * matching engine: it deposits the same USDC, sends sealed orders over the same
- * socket, and can lose. It also does the venue's two chores on chain: it
- * registers the sequencer's practice key and posts drand rounds to the beacon.
+ * socket, and can lose. It also posts drand rounds to the beacon. It sends
+ * nothing until someone opens a round against it.
  */
 import type { Keypair } from "@stellar/stellar-sdk";
 import {
@@ -14,6 +14,7 @@ import {
   TESTNET,
   balances,
   buyTestUsdc,
+  friendbot,
   keypairSigner,
   practiceNet,
   priceToMicro,
@@ -53,8 +54,8 @@ export class House {
   private readonly quoted = new Set<string>();
   /** one account, one sequence number: transactions go out one at a time */
   private queue: Promise<unknown> = Promise.resolve();
-  /** the first swap to USDC; deposits wait for it */
-  private funded: Promise<void> = Promise.resolve();
+  /** test XLM and the first swap to USDC, started by the first market; deposits wait for it */
+  private funded: Promise<void> | null = null;
 
   private constructor(
     private readonly o: HouseOptions,
@@ -66,22 +67,16 @@ export class House {
     this.seq = new SequencerClient(o.sequencerUrl);
   }
 
-  /** Registers the sequencer's key if needed, so rounds can open; test USDC is bought while the first one does. */
+  /** Connects to the venue. Only reads: the house has no account on the ledger until its first market. */
   static async open(o: HouseOptions): Promise<House> {
     const net = practiceNet(TESTNET);
     const signer = keypairSigner(o.kp, net.passphrase);
     const status = await new SequencerClient(o.sequencerUrl).status();
-    if (status.venue !== "practice" || !status.registration) {
+    if (status.venue !== "practice") {
       throw new Error("the house only plays on the unattested practice venue");
     }
     const [hub, beacon] = await Promise.all([SessionHub.connect(net, signer), BeaconContract.connect(net, signer)]);
-    const house = new House(o, hub, beacon, status.orderKey!);
-    if (!status.registered) {
-      const registration = status.registration;
-      await house.send("practice hub: register_practice_key (no attestation)", () => hub.registerPracticeKey(registration));
-    }
-    house.funded = house.refill().catch((e: Error) => house.log(`could not buy test USDC: ${e.message}`));
-    return house;
+    return new House(o, hub, beacon, status.orderKey!);
   }
 
   /** Joins every market that names the house, until aborted. */
@@ -89,6 +84,8 @@ export class House {
     while (!this.o.signal.aborted) {
       try {
         for (const m of await this.seq.practiceMarkets(this.address)) {
+          // the market exists before its session does: buy the USDC while the player opens it
+          if (m.phase !== "closed") void this.fund().catch(() => undefined);
           if (m.sessionId && !this.tables.has(m.marketId) && !this.refused.has(m.marketId)) this.join(m);
         }
       } catch (e) {
@@ -112,6 +109,16 @@ export class House {
     return next;
   }
 
+  /** Gives the house its account and its first test USDC, once. A failure is thrown to the deposit that needs it, and tried again. */
+  private fund() {
+    return (this.funded ??= friendbot(TESTNET, this.address)
+      .then(() => this.refill())
+      .catch((e) => {
+        this.funded = null;
+        throw e;
+      }));
+  }
+
   private async refill() {
     await this.send("house: XLM swapped for test USDC on the testnet DEX", () => buyTestUsdc(TESTNET, this.o.kp, REFILL_XLM));
   }
@@ -130,7 +137,7 @@ export class House {
   }
 
   private async deposit(m: MarketState) {
-    await this.funded;
+    await this.fund();
     const have = Number((await balances(this.address)).usdc ?? 0) * 1e7;
     if (have < Number(m.stake)) await this.refill();
     await this.send(`practice hub: house deposit into session ${m.sessionId}`, () => this.hub.deposit(BigInt(m.sessionId!), this.address));

@@ -241,6 +241,13 @@ const settleArgs = (a: SettleArgs) => ({
 });
 const scBytes = (h: string) => xdr.ScVal.scvBytes(buf(h));
 
+const practiceKeyArgs = (r: PracticeRegistration) => ({
+  session_key: buf(r.sessionKey),
+  pq_key: buf(r.pqKey),
+  signature: buf(r.signature),
+  pq_signature: buf(r.pqSignature),
+});
+
 const openArgs = (creator: string, a: OpenSessionArgs) => ({
   creator,
   enclave: buf(a.enclave),
@@ -363,16 +370,21 @@ export class SessionHub {
       .write<Raw>("register_enclave", { quote: Buffer.from(quote), session_key: buf(sessionKey), pq_key: buf(pqKey) })
       .then((s) => ({ ...s, result: toEnclave(s.result) }));
   }
-  /** Practice hub only: registers a practice sequencer's own key pair. The attested hub has no such call. */
+  /** Practice hub only: whether a practice key is registered and lasts at least another hour, so a round opened now can settle. */
+  async practiceKeyReady(sessionKey: string): Promise<boolean> {
+    const e = await this.getEnclave(sessionKey);
+    return e !== null && e.expiresAt > Date.now() / 1000 + 3600;
+  }
+  /** What registerPracticeKey would cost in network fees right now, in stroops. Sends nothing, needs no signer. */
+  practiceKeyCost(r: PracticeRegistration): Promise<bigint> {
+    return this.h.cost("register_practice_key", practiceKeyArgs(r));
+  }
+  /**
+   * Practice hub only: registers a practice sequencer's own key pair. The attested hub has no such call.
+   * Anyone may send it: the key pair signed the registration itself.
+   */
   registerPracticeKey(r: PracticeRegistration): Promise<Sent<Enclave>> {
-    return this.h
-      .write<Raw>("register_practice_key", {
-        session_key: buf(r.sessionKey),
-        pq_key: buf(r.pqKey),
-        signature: buf(r.signature),
-        pq_signature: buf(r.pqSignature),
-      })
-      .then((s) => ({ ...s, result: toEnclave(s.result) }));
+    return this.h.write<Raw>("register_practice_key", practiceKeyArgs(r)).then((s) => ({ ...s, result: toEnclave(s.result) }));
   }
   /**
    * Sends a register_enclave the contract will refuse, so the refusal is on the

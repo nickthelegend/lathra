@@ -17,6 +17,14 @@ export async function fundedAccount() {
   return { kp, signer: keypairSigner(kp, TESTNET.passphrase) };
 }
 
+/** Every fee the network has charged this account, in stroops, from Horizon. */
+export async function feesPaid(address: string): Promise<bigint> {
+  const r = await fetch(`https://horizon-testnet.stellar.org/accounts/${address}/transactions?limit=200&include_failed=true`);
+  if (!r.ok) throw new Error(`Horizon answered ${r.status}`);
+  const { _embedded } = (await r.json()) as { _embedded: { records: { fee_account: string; fee_charged: string }[] } };
+  return _embedded.records.filter((t) => t.fee_account === address).reduce((sum, t) => sum + BigInt(t.fee_charged), 0n);
+}
+
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**

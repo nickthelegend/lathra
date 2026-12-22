@@ -23,7 +23,7 @@ import {
   settleDigest,
   signHybrid,
 } from "../../src/index.js";
-import { adminInvokeTx, fundedAccount, record, sleep } from "./helpers.js";
+import { adminInvokeTx, feesPaid, fundedAccount, record, sleep } from "./helpers.js";
 
 const sample = new Uint8Array(readFileSync(new URL("../../../../fixtures/dcap/tdx_quote", import.meta.url)));
 const horizon = new Horizon.Server("https://horizon-testnet.stellar.org");
@@ -180,10 +180,9 @@ describe("session lifecycle on testnet (unattested enclave -> refund)", () => {
     const after = await hubA.getSession(id);
     expect(after.status).toBe("refunded");
     const now = await Promise.all(players.map(xlm));
-    // each player got the 1 XLM stake back; what is missing is only their own
-    // tx fees (opening a session pays for its storage, ~0.3-0.55 XLM on testnet,
-    // depending on rent and fee levels). Without the refund the loss would be at
-    // least the whole stake, so "less than the stake" is the check that matters.
-    for (let i = 0; i < 2; i++) expect(before[i] - now[i]).toBeLessThan(Number(stake) / 1e7);
+    // each player got the whole stake back: what is missing is, to the stroop, the fees the network charged them
+    for (let i = 0; i < 2; i++) {
+      expect(BigInt(Math.round((before[i] - now[i]) * 1e7))).toBe(await feesPaid(players[i]));
+    }
   });
 });

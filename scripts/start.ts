@@ -7,6 +7,8 @@
  *   2. starts the web app
  *   3. runs the house trader, a labelled bot to trade against
  *
+ * Nothing is sent to Stellar until someone opens a round.
+ *
  * Ctrl-C stops all of it. The attested sequencer is not this: it needs an
  * Intel TDX machine (deploy/phala).
  *
@@ -18,7 +20,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { createServer } from "node:net";
 import { fileURLToPath } from "node:url";
 import { Keypair } from "@stellar/stellar-sdk";
-import { SequencerClient, TESTNET, friendbot, txUrl } from "../packages/sdk/src/index.js";
+import { SequencerClient, TESTNET, txUrl } from "../packages/sdk/src/index.js";
 import { House } from "../apps/house/src/house.js";
 import { sequencerBinary } from "./lib/sequencer.js";
 
@@ -97,8 +99,8 @@ async function main() {
     run("web app", process.execPath, [vite, ...mode, "--port", String(WEB_PORT), "--strictPort"], `${ROOT}apps/web`, { VITE_SEQUENCER_URL: SEQ_URL });
     await until("the web app", async () => (await fetch(`http://localhost:${WEB_PORT}`)).ok, 40);
   };
-  console.log("Starting the sequencer and the web app, and funding the house trader on testnet...");
-  await Promise.all([venue(), web(), friendbot(TESTNET, house.publicKey())]);
+  console.log("Starting the sequencer and the web app...");
+  await Promise.all([venue(), web()]);
   if (stopping.signal.aborted) return;
 
   const player = await House.open({

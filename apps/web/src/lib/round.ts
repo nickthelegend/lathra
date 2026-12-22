@@ -115,17 +115,24 @@ const explain = (e: unknown) =>
   : /insufficient_?balance/i.test((e as Error).message) ? "This wallet is out of test XLM. Use a new one."
   : (e as Error).message;
 
-/** What opening a round costs in network fees right now, simulated against the live hub before anyone signs. In XLM. */
+/** The first round on a fresh venue also registers its key on the practice contract. Later rounds find it there. */
+const keyToRegister = async (hub: SessionHub, status: SequencerStatus) =>
+  status.registration && !(await hub.practiceKeyReady(status.enclaveKey!)) ? status.registration : null;
+
+/** What opening a round costs in network fees right now, key registration included, simulated against the live hub before anyone signs. In XLM. */
 export function useOpenCost(status: SequencerStatus | null) {
   const { enclaveKey, house, token, oracle } = status ?? {};
   const q = useAsync(async () => {
     if (!enclaveKey || !house || !token || !oracle) return null;
     const hub = await SessionHub.connect(status!.venue === "practice" ? practiceNet(NET) : NET);
-    const fee = await hub.openCost(NET.readAccount, {
+    const key = await keyToRegister(hub, status!);
+    const open = hub.openCost(NET.readAccount, {
       enclave: enclaveKey, token, players: [NET.readAccount, house], stake: STAKE, beaconRound: BigInt(roundAt(Date.now() / 1000) + 40),
       seedCommitment: "00".repeat(32), timeoutSecs: 900, oracle,
     });
-    return { xlm: Number(fee) / 1e7, over: fee > MAX_FEE };
+    // two transactions, one price for the visitor; the limit holds for each
+    const fees = await Promise.all([open, key ? hub.practiceKeyCost(key) : 0n]);
+    return { xlm: Number(fees[0] + fees[1]) / 1e7, over: fees.some((f) => f > MAX_FEE) };
   }, [enclaveKey, house]);
   const { reload } = q;
   useEffect(() => {
@@ -165,7 +172,7 @@ export function useRound(venue: Venue, kp: Keypair, marketId: string | undefined
   }, []);
 
   /** Friendbot XLM, then a real swap to test USDC, only as far as needed. */
-  const topUp = useCallback(async () => {
+  const fund = useCallback(async () => {
     if (localStorage.getItem(FUNDED) !== me) {
       await friendbot(NET, me);
       localStorage.setItem(FUNDED, me);
@@ -176,13 +183,6 @@ export function useRound(venue: Venue, kp: Keypair, marketId: string | undefined
       bal = await refresh();
     }
   }, [kp, me, refresh]);
-  const funding = useRef<Promise<void> | null>(null);
-  const fund = useCallback(() => (funding.current ??= topUp().finally(() => void (funding.current = null))), [topUp]);
-  // the wallet fills while the visitor is still reading, so the first round opens sooner
-  const ready = !!status;
-  useEffect(() => {
-    if (ready) void fund().catch(() => undefined);
-  }, [fund, ready]);
 
   const deposit = useCallback(async (hub: SessionHub, s: Stake) => {
     remember(s);
@@ -195,8 +195,11 @@ export function useRound(venue: Venue, kp: Keypair, marketId: string | undefined
     setStep(0);
     await fund();
     setStep(1);
-    const m = await seq.createMarket([me, other], STAKE);
     const hub = await SessionHub.connect(net, signer);
+    // before the market is made: its drand round is picked then, and does not wait
+    const key = await keyToRegister(hub, status!);
+    if (key) await hub.registerPracticeKey(key);
+    const m = await seq.createMarket([me, other], STAKE);
     const { result: id } = await hub.openSession(me, {
       enclave: m.enclaveKey, token: m.token, players: m.traders, stake: STAKE, beaconRound: BigInt(m.beaconRound),
       seedCommitment: m.seedCommitment, timeoutSecs: m.timeoutSecs, oracle: m.oracle,
@@ -206,7 +209,7 @@ export function useRound(venue: Venue, kp: Keypair, marketId: string | undefined
     await deposit(hub, { marketId: m.marketId, sessionId: String(id), hub: net.sessionHub });
     setStep(3);
     nav(`/trade/${m.marketId}`, { replace: true });
-  }), [attempt, deposit, fund, me, nav, net, signer]);
+  }), [attempt, deposit, fund, me, nav, net, signer, status]);
 
   /** Puts this browser's margin into a round someone else opened. */
   const join = useCallback(() => attempt(async () => {

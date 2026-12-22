@@ -55,12 +55,24 @@ const state = (ok: (s: MarketState) => boolean) => (m: ServerMsg) => "state" in 
 
 describe("the unattested practice venue on testnet", () => {
   it("says what it is, on its own contract", async () => {
-    expect(status).toMatchObject({ ready: true, venue: "practice", hub: TESTNET.practiceHub, registered: true });
+    expect(status).toMatchObject({ ready: true, venue: "practice", hub: TESTNET.practiceHub });
     expect(status.warning).toContain("operator could see your orders");
     await expect(seq.attestation()).rejects.toMatchObject({ status: 409 });
     const practice = await SessionHub.connect(practiceNet(TESTNET));
     expect(await practice.venue()).toBe("practice");
-    expect(await practice.getEnclave(status.enclaveKey!)).toMatchObject({ attested: false, revoked: false });
+  });
+
+  it("has its key registered by whoever opens the first round, and only once", async () => {
+    const { signer } = await fundedAccount();
+    const hub = await SessionHub.connect(practiceNet(TESTNET), signer);
+    if (!(await hub.practiceKeyReady(status.enclaveKey!))) {
+      expect(await hub.practiceKeyCost(status.registration!)).toBeGreaterThan(0n);
+      const reg = await hub.registerPracticeKey(status.registration!);
+      record("practice hub: register_practice_key (no attestation), sent by the first player of a fresh venue", reg.txHash, null);
+    }
+    expect(await hub.practiceKeyReady(status.enclaveKey!)).toBe(true);
+    expect((await seq.status()).registered).toBe(true);
+    expect(await hub.getEnclave(status.enclaveKey!)).toMatchObject({ attested: false, revoked: false });
   });
 
   it("is unknown to the attested contract", async () => {

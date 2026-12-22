@@ -9,7 +9,7 @@ pnpm start
 
 Open http://localhost:5180/trade when it says "Lathra is running". Ctrl-C stops everything.
 
-You need Node 22+ and pnpm 10. It starts in 10 to 25 seconds.
+You need Node 22+ and pnpm 10. It starts in 10 to 25 seconds. Nothing is sent to Stellar until you start a round, so the market, the explorer and the docs open even when testnet fees are high.
 
 The sequencer is a binary that GitHub Actions built from this source. `pnpm start` hashes your copy of the source and the binary, and compares both with `scripts/lib/prebuilt.json`. If either differs, or your computer is not an Apple silicon Mac or x64 Linux, it compiles the sequencer with Rust 1.94+ instead. That takes a few minutes.
 
@@ -17,7 +17,7 @@ To always compile it yourself: `LATHRA_BUILD=source pnpm start`. With Docker: `d
 
 ## One round
 
-1. **Start a round.** Your browser makes a throwaway wallet, gets test XLM from friendbot and swaps some for test USDC. It opens a session on Stellar and deposits 100 USDC. The bot deposits the same.
+1. **Start a round.** Your browser makes a throwaway wallet, gets test XLM from friendbot and swaps some for test USDC. The first round after `pnpm start` also registers the sequencer's new key on the practice contract; the network fee on the page includes it. Then your browser opens a session on Stellar and deposits 100 USDC. The bot deposits the same.
 2. **Long or Short.** Your order is encrypted in the browser. Orders are matched together every 6 seconds, at one price.
 3. **Peek** shows what the operator can read: every order.
 4. **Cash out.** The sequencer signs the result with two signatures. Your browser posts it, and the contract checks both and pays.
