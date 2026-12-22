@@ -1,0 +1,118 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # started by hand: the FHE build is slow, and the container job plays a round on testnet
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.94.0
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            contracts/target
+          key: contracts-${{ runner.os }}-${{ hashFiles('contracts/Cargo.lock') }}
+      - name: Beacon and the attested SessionHub
+        run: cargo test --release --locked
+        working-directory: contracts
+      - name: The practice SessionHub
+        run: cargo test --release --locked -p lathra-session-hub --features practice
+        working-directory: contracts
+
+  sequencer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.94.0
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target/crates
+          key: sequencer-${{ runner.os }}-${{ hashFiles('crates/Cargo.lock') }}
+      - name: Practice build (plain accounts) and the off-chain verifier
+        run: cargo test --locked -p lathra-sequencer -p lathra-verifier --no-default-features --features lathra-sequencer/practice
+        working-directory: crates
+
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - name: Unit tests (SDK and house)
+        run: pnpm test
+      - run: pnpm build
+
+  fhe:
+    name: FHE build (default features)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.94.0
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: fhe-${{ runner.os }}-${{ hashFiles('crates/Cargo.lock') }}
+      - name: The attested sequencer as it ships, with tfhe-rs accounts
+        run: cargo test --release --locked -p lathra-sequencer
+        working-directory: crates
+
+  container:
+    name: docker compose up, then one real round on testnet
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: docker compose up --build --detach
+      - name: Wait until it says it is running
+        run: timeout 240 sh -c 'until docker compose logs | grep -q "Lathra is running"; do sleep 3; done'
+      - run: curl --fail --silent --show-error --output /dev/null http://localhost:5180/trade
+      - name: Open, deposit, trade against the house, settle
+        run: pnpm --filter @lathra/sdk exec vitest run test/testnet/practice.testnet.test.ts --testTimeout 300000
+      - if: always()
+        run: docker compose logs --tail 60
