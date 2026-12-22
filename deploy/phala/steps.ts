@@ -12,9 +12,10 @@ import { createInterface } from "node:readline/promises";
 import { Buffer } from "node:buffer";
 import { fileURLToPath } from "node:url";
 import { hexToBytes } from "@noble/hashes/utils.js";
-import { Config, Keypair } from "@stellar/stellar-sdk";
+import { Config, Contract, Keypair, Transaction, TransactionBuilder, nativeToScVal, rpc, xdr } from "@stellar/stellar-sdk";
 import {
   BeaconContract,
+  HUB_ERRORS,
   PriceFeed,
   SequencerClient,
   SessionHub,
@@ -22,7 +23,9 @@ import {
   buyTestUsdc,
   checkAttestationKeys,
   friendbot,
+  explain,
   keypairSigner,
+  offerFor,
   parseTdxQuote,
   priceToMicro,
   txUrl,
@@ -33,6 +36,7 @@ import {
   type SequencerStatus,
   type ServerMsg,
 } from "../../packages/sdk/src/index.js";
+import { sendOnce, spendable } from "../../packages/sdk/src/fee-bump.js";
 import { bootEvents, measuredApp, renderCompose, sha256Hex } from "./checks.js";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
@@ -233,6 +237,47 @@ async function freshAccount() {
 }
 const shown = (tx: string) => (rehearsal ? tx : txUrl(net, tx));
 
+/**
+ * Prepares a call only the hub's admin may make. The stellar program signs it, by the key's name; a throwaway
+ * account pays, inside a fee bump, because testnet's storage price can outgrow what a plain transaction can offer.
+ */
+async function asAdmin(method: string, args: xdr.ScVal[]): Promise<{ price: bigint; send: () => Promise<string> }> {
+  const key = run("stellar", ["keys", "address", ADMIN]);
+  if (!key.found) missing("the stellar program", "https://developers.stellar.org/docs/tools/cli/install-cli");
+  const admin = await (await hubFor()).h.read<string>("admin");
+  if (key.out.trim() !== admin) missing(`the hub's admin key, called "${ADMIN}" in the stellar program`, "Only the computer that deployed the hub has it.");
+  const server = new rpc.Server(net.rpcUrl);
+  const build = async () => {
+    const tx = new TransactionBuilder(await server.getAccount(admin), { fee: "100", networkPassphrase: net.passphrase })
+      .addOperation(new Contract(net.sessionHub).call(method, ...args))
+      .setTimeout(120)
+      .build();
+    const sim = await server.simulateTransaction(tx);
+    if (!rpc.Api.isSimulationSuccess(sim)) throw explain(sim.error, HUB_ERRORS);
+    return { tx, sim, price: BigInt(sim.minResourceFee) };
+  };
+  const send = async () => {
+    const { tx, sim, price } = await build(); // again: the price moves while somebody reads the question
+    const offer = offerFor(price);
+    const payer = await freshAccount();
+    if (offer > (await spendable(server, payer.publicKey()))) stop(`Testnet's storage price is too high right now: this call costs ${xlm(price)}. Try again later.`);
+    sim.transactionData.setResourceFee(0); // the inner transaction offers nothing; the payer's fee bump pays
+    const env = rpc.assembleTransaction(tx, sim).build().toEnvelope();
+    if (env.type !== "envelopeTypeTx" || env.value.tx.ext.type !== "sorobanData") throw new Error("not a contract call");
+    const data = new xdr.SorobanTransactionData({ ...env.value.tx.ext.value, resourceFee: offer });
+    const body = new xdr.Transaction({ ...env.value.tx, fee: 0, ext: xdr.TransactionExt.sorobanData(data) });
+    const inner = xdr.TransactionEnvelope.envelopeTypeTx(new xdr.TransactionV1Envelope({ tx: body, signatures: [] })).toXDR("base64");
+    const signed = run("stellar", ["tx", "sign", inner, "--sign-with-key", ADMIN, "--rpc-url", net.rpcUrl, "--network-passphrase", net.passphrase]);
+    if (!signed.ok) stop(`The stellar program did not sign with "${ADMIN}": ${signed.err.trim().split("\n").at(-1)}`);
+    const outer = TransactionBuilder.buildFeeBumpTransaction(payer, "100", new Transaction(signed.out.trim(), net.passphrase), net.passphrase);
+    outer.sign(payer);
+    const { hash, got } = await sendOnce(server, outer);
+    if (got.status !== rpc.Api.GetTransactionStatus.SUCCESS) stop(`The hub refused: ${shown(hash)}`);
+    return hash;
+  };
+  return { price: (await build()).price, send };
+}
+
 // ------------------------------------------------------------ steps
 
 async function check() {
@@ -415,8 +460,9 @@ async function attest() {
 
   // 1. the hub's own code, by simulation: Intel signed it
   const hub = await hubFor();
-  const seen = await hub.checkAttestation(quote).catch((e: Error) => stop(`The hub refuses the quote: ${e.message}`));
-  if (seen.debug) stop("The machine runs in debug mode: whoever runs it can look inside.");
+  // pricing the call runs it: the hub's refusal comes back as an error, and a price of any size can be read
+  await hub.h.cost("verify_quote", { quote: Buffer.from(quote) }).catch((e: Error) => stop(`The hub refuses the quote: ${e.message}`));
+  if (q.debug) stop("The machine runs in debug mode: whoever runs it can look inside.");
   ok(rehearsal ? "the rehearsal hub accepts the quote (signed by a test key, not by Intel)" : "the hub accepts the quote: Intel signed it, and the machine is not in debug mode");
 
   // 2. the keys that sign results and open orders are the ones in the quote
@@ -467,20 +513,12 @@ async function allow() {
   const hub = await hubFor();
   const label = `${rehearsal ? "REHEARSAL " : "Phala "}${NAME} ${(state.image?.source ?? "").slice(0, 12)}`.trim();
   if ((await hub.isMeasurementAllowed(a.measurement)).allowed) return ok(`the hub already allows ${a.measurement}`);
-  const cost = await hub.h.cost("allow_measurement", { measurement: Buffer.from(hexToBytes(a.measurement)), label });
-  say(`Costs about ${xlm(cost)} of ${rehearsal ? "play" : "testnet"} money, paid by "${ADMIN}".\n`);
+  const call = await asAdmin("allow_measurement", [nativeToScVal(Buffer.from(hexToBytes(a.measurement)), { type: "bytes" }), nativeToScVal(label, { type: "string" })]);
+  say(`Costs about ${xlm(call.price)} of ${rehearsal ? "play" : "testnet"} money, paid by a throwaway account. "${ADMIN}" only signs.\n`);
   await agree(`Allow measurement ${short(a.measurement)}, checked ${a.at}?`);
-  const r = run("stellar", [
-    "contract", "invoke", "--id", net.sessionHub, "--source", ADMIN, "--rpc-url", net.rpcUrl, "--network-passphrase", net.passphrase,
-    "--", "allow_measurement", "--measurement", a.measurement, "--label", label,
-  ]);
-  if (!r.found) missing("the stellar program", "https://developers.stellar.org/docs/tools/cli/install-cli");
-  if (!r.ok) {
-    if (/not found|No such|Failed to find/i.test(r.err) && r.err.includes(ADMIN)) missing(`the hub's admin key, called "${ADMIN}" in the stellar program`, "Only the computer that deployed the hub has it.");
-    stop(`The hub refused: ${r.err.split("\n").filter((l) => /error/i.test(l)).join(" ").slice(0, 400)}`);
-  }
+  const tx = await call.send();
   if (!(await hub.isMeasurementAllowed(a.measurement)).allowed) stop("The transaction went through, but the hub does not list the measurement.");
-  ok(`allowed as "${label}": ${shown(/Signing transaction: ([0-9a-f]{64})/.exec(r.err)?.[1] ?? "")}`);
+  ok(`allowed as "${label}": ${shown(tx)}`);
   say("\nNext: scripts/phala.sh register");
 }
 

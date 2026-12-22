@@ -213,11 +213,12 @@ async function shippedRefuses(sock: Record<"plain" | "seeded" | "old" | "stale",
   // the hub on testnet, asked by simulation: nothing is sent
   const hub = await SessionHub.connect(TESTNET);
   const real = JSON.parse(readFileSync(`${ROOT}fixtures/dstack/tdx-lite-getquote.json`, "utf8")) as { quote: string };
-  const a = await hub.checkAttestation(Buffer.from(real.quote, "hex"));
-  proven("The hub on testnet accepts what dstack 0.6 makes on real Intel hardware (a recorded quote of someone else's machine)", `measurement ${a.measurement}, debug ${a.debug}`);
-  proven("It refuses the simulator's quote", await refused(hub.checkAttestation(await quoteFrom(sock.plain))));
+  const verdict = (h: SessionHub, quote: Uint8Array) => h.h.cost("verify_quote", { quote: Buffer.from(quote) }); // pricing the call runs it
+  await verdict(hub, Buffer.from(real.quote, "hex"));
+  proven("The hub on testnet accepts what dstack 0.6 makes on real Intel hardware (a recorded quote of someone else's machine)", `measurement ${parseTdxQuote(Buffer.from(real.quote, "hex")).measurement}`);
+  proven("It refuses the simulator's quote", await refused(verdict(hub, await quoteFrom(sock.plain))));
   const mine = await quoteFrom(sock.seeded);
-  const no = await refused(hub.checkAttestation(mine));
+  const no = await refused(verdict(hub, mine));
   must(no.startsWith("PckRootNotIntel"), "and the test key's quote", no);
 
   run("stellar", ["contract", "fetch", "--id", TESTNET.sessionHub, "--rpc-url", TESTNET.rpcUrl, "--network-passphrase", TESTNET.passphrase, "--out-file", `${WORK}/deployed.wasm`]);
