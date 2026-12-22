@@ -118,37 +118,46 @@ export class ContractHandle {
    * ledger. `force` sends calls that write nothing (verification proofs).
    */
   async write<T>(name: string, args?: object, opts?: { force?: boolean }): Promise<Sent<T>> {
-    let tx: contract.AssembledTransaction<unknown>;
+    let sent = await this.send<T>(name, args, opts?.force ?? false, MARGIN);
+    // the rent outgrew the margin: nothing was changed, so simulate again at today's price and leave more room
+    if (rentShort(sent.resp)) sent = await this.send<T>(name, args, opts?.force ?? false, MARGIN * 10n);
+    const { resp, txHash } = sent;
+    // Included but failed (e.g. another call changed the storage the simulation saw, such as
+    // two sessions opened at once taking the same id): say so with the hash, instead of letting
+    // the result parser trip over the missing return value.
+    if (resp?.status === rpc.Api.GetTransactionStatus.FAILED) {
+      throw new LathraError(
+        "TxFailed",
+        rentShort(resp)
+          ? `${name} failed on chain in ledger ${resp.ledger} (tx ${txHash}): the network's storage rent rose past the fee it was sent with, twice`
+          : `${name} was included in ledger ${resp.ledger} but failed on chain (tx ${txHash}); the state its simulation read may have changed meanwhile, so retry it`,
+      );
+    }
     try {
-      tx = await this.method(name)(args);
-      // surface a simulated contract error before asking anyone to sign
-      const err = this.simError(tx);
-      if (err) throw err;
-      this.unwrap<T>(tx.result);
-      addFeeMargin(tx);
+      return { result: sent.result(), txHash };
     } catch (e) {
       if (e instanceof LathraError) throw e;
       throw explain(e, this.errors);
     }
+  }
+
+  private async send<T>(name: string, args: object | undefined, force: boolean, margin: bigint) {
     try {
+      const tx = await this.method(name)(args);
+      // surface a simulated contract error before asking anyone to sign
+      const err = this.simError(tx);
+      if (err) throw err;
+      this.unwrap<T>(tx.result);
+      addFeeMargin(tx, margin);
       // force: send a call that only reads (e.g. to put a verification on chain)
-      const sent = await tx.signAndSend({ force: opts?.force ?? false });
-      const resp = sent.getTransactionResponse as rpc.Api.GetSuccessfulTransactionResponse | undefined;
-      const txHash = resp?.txHash ?? sent.sendTransactionResponse?.hash ?? "";
-      // Included but failed (e.g. another call changed the storage the simulation saw, such as
-      // two sessions opened at once taking the same id): say so with the hash, instead of letting
-      // the result parser trip over the missing return value.
-      if (resp && (resp.status as string) === rpc.Api.GetTransactionStatus.FAILED) {
-        throw new LathraError(
-          "TxFailed",
-          `${name} was included in ledger ${resp.ledger} but failed on chain (tx ${txHash}); the state its simulation read may have changed meanwhile, so retry it`,
-        );
-      }
-      // a successful call that returns () can come back without a returnValue
-      if (resp?.status === rpc.Api.GetTransactionStatus.SUCCESS && resp.returnValue === undefined) {
-        return { result: undefined as T, txHash };
-      }
-      return { result: this.unwrap<T>(sent.result), txHash };
+      const sent = await tx.signAndSend({ force });
+      const resp = sent.getTransactionResponse;
+      return {
+        resp,
+        txHash: resp?.txHash ?? sent.sendTransactionResponse?.hash ?? "",
+        // a successful call that returns () can come back without a returnValue
+        result: () => (resp?.status === rpc.Api.GetTransactionStatus.SUCCESS && resp.returnValue === undefined ? (undefined as T) : this.unwrap<T>(sent.result)),
+      };
     } catch (e) {
       if (e instanceof LathraError) throw e;
       throw explain(e, this.errors);
@@ -213,19 +222,37 @@ function storageKey(contractId: string, [variant, value]: StorageKey): xdr.Ledge
   );
 }
 
+/** Room left for rent on top of the simulated fee, in stroops: 1 XLM. What is not used is refunded. */
+const MARGIN = 10_000_000n;
+/** A transaction's fee is a 32-bit number, and the network adds the base fee to the resource fee. */
+const MAX_FEE = 4_294_000_000n;
+
 /**
- * Rent for TTL bumps can grow between simulation and inclusion; testnet then
- * fails the tx with insufficient_refundable_fee. Adds 25% to the resource fee
- * (unused refundable fee is refunded).
+ * The resource fee to send with. The contract keeps its code and storage alive on every call, so a
+ * call that lands a ledger after its simulation owes rent the simulation never saw. A share of the
+ * fee cannot cover that when the simulated rent is zero, so a flat amount goes on top of 25%.
  */
-function addFeeMargin(tx: contract.AssembledTransaction<unknown>) {
+export function withMargin(fee: bigint, margin = MARGIN): bigint {
+  const padded = fee + fee / 4n + margin;
+  return padded < MAX_FEE ? padded : fee > MAX_FEE ? fee : MAX_FEE;
+}
+
+function addFeeMargin(tx: contract.AssembledTransaction<unknown>, margin: bigint) {
   // sign() rebuilds the tx from simulationData.transactionData, so the margin goes there
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const t = tx as any;
   const data = t.simulationData?.transactionData;
   if (!data) return;
   const fee = BigInt(data.resourceFee ?? data.resourceFee?.());
-  t.simulationTransactionData = new SorobanDataBuilder(data).setResourceFee(fee + fee / 4n).build();
+  t.simulationTransactionData = new SorobanDataBuilder(data).setResourceFee(withMargin(fee, margin)).build();
+}
+
+/** Did the transaction fail only because its fee did not cover the rent? Such a transaction changed nothing. */
+export function rentShort(resp?: Pick<rpc.Api.GetTransactionResponse, "status"> & { resultXdr?: xdr.TransactionResult }): boolean {
+  if (resp?.status !== rpc.Api.GetTransactionStatus.FAILED) return false;
+  const result = resp.resultXdr?.result;
+  const op = result?.type === "txFailed" ? result.results[0] : undefined;
+  return op?.type === "opInner" && op.tr.type === "invokeHostFunction" && op.tr.invokeHostFunctionResult.type === "invokeHostFunctionInsufficientRefundableFee";
 }
 
 /** Funds a testnet account with friendbot (retries on network errors). */
