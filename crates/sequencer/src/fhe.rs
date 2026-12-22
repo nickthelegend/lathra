@@ -17,6 +17,7 @@ use std::time::{Duration, Instant};
 
 use sha2::{Digest, Sha256};
 use tfhe::prelude::*;
+use crate::accounts::AccountView;
 use tfhe::{generate_keys, set_server_key, ClientKey, ConfigBuilder, FheBool, FheInt64, ServerKey};
 
 pub struct FheEngine {
@@ -36,6 +37,8 @@ pub fn ct_size<T: serde::Serialize>(ct: &T) -> usize {
 }
 
 impl FheEngine {
+    pub const SCHEME: &str = "TFHE (tfhe-rs, default parameters), FheInt64 accounts";
+
     /// Generates a fresh key pair (default TFHE-rs parameters). Inside the TEE
     /// this happens at boot, so the client key never leaves the enclave.
     pub fn generate() -> Self {
@@ -76,20 +79,6 @@ pub struct Account {
     pub cost: FheInt64,
     /// deposited margin plus funding received (micro-USD)
     pub cash: FheInt64,
-}
-
-/// What a trader may see of their own account (decrypted for them alone).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
-pub struct AccountView {
-    pub position: i64,
-    pub cost: i64,
-    pub cash: i64,
-}
-
-impl AccountView {
-    pub fn equity(&self, mark: i64) -> i64 {
-        self.cash + self.position * mark - self.cost
-    }
 }
 
 impl Account {

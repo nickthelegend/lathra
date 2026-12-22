@@ -3,8 +3,9 @@
 use std::time::Instant;
 
 use lathra_sequencer::{
+    accounts::{Account, Engine},
     digest::Mark,
-    fhe::{ct_size, Account, FheEngine},
+    fhe::ct_size,
     perps::{Kind, Market, Order, Side, MM_DIVISOR},
 };
 
@@ -30,7 +31,7 @@ const B: &str = "GCYGV3SRNF7IZKG572QR3LQXXZJVMBJJLTBJ4NHXYFO3VUOQB5XPWM2Z";
 fn main() {
     let runs = 5;
     println!("threads: {}", std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1));
-    let e = FheEngine::generate();
+    let e = Engine::generate();
     println!("| keygen (client + server key) | {:.0} ms |", e.keygen_time.as_secs_f64() * 1000.0);
     e.activate();
 

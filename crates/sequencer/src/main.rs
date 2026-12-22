@@ -1,14 +1,22 @@
-use std::{net::SocketAddr, sync::Arc};
+use std::{
+    net::{IpAddr, SocketAddr},
+    sync::Arc,
+};
 
 use lathra_sequencer::{
+    accounts::Engine,
     chain::Rpc,
     digest,
-    fhe::FheEngine,
     keys::EnclaveKeys,
-    server::{router, AppState, Config, Enclave, Readiness},
+    server::{router, AppState, Config, Enclave, Proof, Readiness, Timing},
     tee,
 };
 use sha2::{Digest, Sha256};
+
+/// Stellar testnet (deployments/testnet.json).
+const HUB: &str = "CD4S2EKGYAQUXAQJ5SAS64D22X5AQ5C4QK3WNA4GMRAHLK5XVKI5GJNN";
+const PRACTICE_HUB: &str = "CDVXL6JESPEO45DKLDC2QG2DVDCML5KQJL7VYNTUK7RKLUEUKP44MSCC";
+const BEACON: &str = "CD76ADCVDLHKQ32EJERZLY6HXPOAPPYTQ24KOF2AH7LFLMIAHJMLFE3G";
 
 fn env(name: &str, default: &str) -> String {
     std::env::var(name).unwrap_or_else(|_| default.to_string())
@@ -16,6 +24,9 @@ fn env(name: &str, default: &str) -> String {
 
 /// Boots the TEE path. Any failure leaves the sequencer in "Setup required".
 async fn attest(cfg: &Config, rpc: &Rpc) -> Readiness {
+    if cfg!(not(feature = "fhe")) {
+        return Readiness::Setup("this is a practice build without FHE accounts: it only runs with --unattested-dev".into());
+    }
     let socket = match tee::find_socket(cfg.dstack_socket.as_deref()) {
         Ok(s) => s,
         Err(reason) => return Readiness::Setup(reason),
@@ -41,14 +52,26 @@ async fn attest(cfg: &Config, rpc: &Rpc) -> Readiness {
     let measurement = hex::encode(m.finalize());
     let quote_hash = hex::encode(Sha256::digest(q));
     tracing::info!("TDX quote verified by the hub; generating FHE keys");
-    let fhe = tokio::task::spawn_blocking(FheEngine::generate).await.expect("FHE keygen");
+    let accounts = tokio::task::spawn_blocking(Engine::generate).await.expect("FHE keygen");
     Readiness::Ready(Arc::new(Enclave {
         keys,
-        quote,
-        measurement,
-        quote_hash,
-        fhe: Arc::new(fhe),
+        proof: Proof::Tdx { quote, measurement, quote_hash },
+        accounts: Arc::new(accounts),
     }))
+}
+
+/// `--unattested-dev` is the only argument, and only the practice build knows it.
+fn practice_flag() -> anyhow::Result<bool> {
+    match std::env::args().skip(1).collect::<Vec<_>>().as_slice() {
+        [] => Ok(false),
+        #[cfg(feature = "practice")]
+        [f] if f == lathra_sequencer::practice::FLAG => Ok(true),
+        #[cfg(not(feature = "practice"))]
+        [f] if f == "--unattested-dev" => anyhow::bail!(
+            "this is the attested build: it has no practice mode. Build with --no-default-features --features practice"
+        ),
+        other => anyhow::bail!("unknown arguments: {}", other.join(" ")),
+    }
 }
 
 #[tokio::main]
@@ -56,9 +79,17 @@ async fn main() -> anyhow::Result<()> {
     tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
         .init();
+    let practice = practice_flag()?;
+    #[cfg(feature = "practice")]
+    let mut timing = if practice { lathra_sequencer::practice::TIMING } else { Timing::ATTESTED };
+    #[cfg(not(feature = "practice"))]
+    let mut timing = Timing::ATTESTED;
+    if let Ok(v) = std::env::var("LATHRA_BATCH_SECS") {
+        timing.batch_secs = v.parse()?;
+    }
     let cfg = Config {
-        hub: env("LATHRA_HUB", "CDX2GDVRSAHUEGG5XHD5IKSEVFMILJOYNZ32PCO7FJQ5BPDN6S5UZBIF"),
-        beacon: env("LATHRA_BEACON", "CDZBPWVZRELKP7FWRLJAD7G7XQXWTVUVPYEFRIFI4RSJWWXUSOOU3ZD7"),
+        hub: if practice { env("LATHRA_PRACTICE_HUB", PRACTICE_HUB) } else { env("LATHRA_HUB", HUB) },
+        beacon: env("LATHRA_BEACON", BEACON),
         rpc_url: env("LATHRA_RPC_URL", "https://soroban-testnet.stellar.org"),
         passphrase: env("LATHRA_NETWORK_PASSPHRASE", "Test SDF Network ; September 2015"),
         read_account: env("LATHRA_READ_ACCOUNT", "GBHP5KSF7KDCGHX7MPMXQ5XFLN7AMMGACVLD4HXTVTGECO34N5HLZXRS"),
@@ -67,21 +98,32 @@ async fn main() -> anyhow::Result<()> {
         // Reflector testnet feed, XLM/USD, 14 decimals
         oracle: env("LATHRA_ORACLE", "CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63"),
         oracle_asset: env("LATHRA_ORACLE_ASSET", "XLM"),
-        batch_secs: env("LATHRA_BATCH_SECS", "60").parse()?,
+        timing,
         dstack_socket: std::env::var("DSTACK_SOCKET").ok(),
         port: env("PORT", "8790").parse()?,
     };
     let rpc = Rpc::new(&cfg.rpc_url, &cfg.read_account)?;
+    #[cfg(feature = "practice")]
+    let readiness = if practice {
+        lathra_sequencer::practice::start(&cfg, &rpc, std::env::var("LATHRA_HOUSE").ok()).await?
+    } else {
+        attest(&cfg, &rpc).await
+    };
+    #[cfg(not(feature = "practice"))]
     let readiness = attest(&cfg, &rpc).await;
     match &readiness {
         Readiness::Setup(reason) => tracing::error!("{reason}. Sessions are refused until this is fixed."),
-        Readiness::Ready(e) => tracing::info!(
-            "attested: enclave key {} measurement {}",
-            hex::encode(e.keys.ed_public),
-            e.measurement
-        ),
+        Readiness::Ready(e) => match &e.proof {
+            Proof::Tdx { measurement, .. } => {
+                tracing::info!("attested: enclave key {} measurement {measurement}", hex::encode(e.keys.ed_public))
+            }
+            #[cfg(feature = "practice")]
+            Proof::Practice(_) => tracing::warn!("{}", lathra_sequencer::practice::WARNING),
+        },
     }
-    let addr = SocketAddr::from(([0, 0, 0, 0], cfg.port));
+    // the practice venue listens on this computer only, unless told otherwise
+    let host: IpAddr = env("LATHRA_BIND", if practice { "127.0.0.1" } else { "0.0.0.0" }).parse()?;
+    let addr = SocketAddr::from((host, cfg.port));
     let state = AppState::new(cfg, readiness, rpc);
     let listener = tokio::net::TcpListener::bind(addr).await?;
     tracing::info!("lathra-sequencer listening on {addr}");

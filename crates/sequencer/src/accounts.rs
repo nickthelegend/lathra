@@ -1,0 +1,25 @@
+//! Where a trader's account lives while a market runs. `perps.rs` is written
+//! once against this interface:
+//!
+//! - with the `fhe` feature (default, and always in the TDX image) an account
+//!   is three tfhe-rs ciphertexts (`fhe.rs`);
+//! - without it (the practice venue `pnpm start` builds) it is three plain
+//!   integers in memory (`plain.rs`), which the practice banner says out loud.
+#[cfg(feature = "fhe")]
+pub use crate::fhe::{Account, FheEngine as Engine};
+#[cfg(not(feature = "fhe"))]
+pub use crate::plain::{Account, PlainEngine as Engine};
+
+/// What a trader may see of their own account.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+pub struct AccountView {
+    pub position: i64,
+    pub cost: i64,
+    pub cash: i64,
+}
+
+impl AccountView {
+    pub fn equity(&self, mark: i64) -> i64 {
+        self.cash + self.position * mark - self.cost
+    }
+}

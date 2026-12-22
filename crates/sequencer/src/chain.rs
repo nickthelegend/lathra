@@ -151,6 +151,14 @@ impl Rpc {
         Ok(ScVal::from_xdr_base64(xdr, Limits::none())?)
     }
 
+    /// Which SessionHub this is: `attested` or `practice` (hub v3 and later).
+    pub async fn venue(&self, hub: &[u8; 32]) -> Result<String> {
+        match self.simulate(hub, "venue", vec![]).await? {
+            ScVal::Symbol(s) => Ok(s.to_utf8_string_lossy()),
+            other => bail!("unexpected venue value {other:?}"),
+        }
+    }
+
     pub async fn get_session(&self, hub: &[u8; 32], id: u64) -> Result<OnChainSession> {
         let v = self.simulate(hub, "get_session", vec![ScVal::U64(id)]).await?;
         let players = match field(&v, "players")? {

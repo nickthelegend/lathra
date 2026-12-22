@@ -2,8 +2,10 @@
 //! Intel TDX quote, fetched from the dstack guest agent, whose report_data
 //! commits to its freshly generated ed25519 session key.
 //!
-//! There is no simulator path and no dev mode: without a dstack socket the
-//! sequencer reports `SETUP_REQUIRED` and refuses every session.
+//! There is no simulator path: without a dstack socket the attested sequencer
+//! reports `SETUP_REQUIRED` and refuses every session. The practice venue
+//! (practice.rs, `--unattested-dev`) never comes through here: it has no quote,
+//! uses another SessionHub, and is compiled out of this build by default.
 use std::path::Path;
 
 use serde::Deserialize;

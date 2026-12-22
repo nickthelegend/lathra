@@ -2,15 +2,15 @@
 use axum::{body::Body, http::Request};
 use lathra_sequencer::{
     chain::Rpc,
-    server::{router, AppState, Config, Readiness},
+    server::{router, AppState, Config, Readiness, Timing},
     tee,
 };
 use tower::ServiceExt;
 
 fn app() -> axum::Router {
     let cfg = Config {
-        hub: "CDX2GDVRSAHUEGG5XHD5IKSEVFMILJOYNZ32PCO7FJQ5BPDN6S5UZBIF".into(),
-        beacon: "CDZBPWVZRELKP7FWRLJAD7G7XQXWTVUVPYEFRIFI4RSJWWXUSOOU3ZD7".into(),
+        hub: "CD4S2EKGYAQUXAQJ5SAS64D22X5AQ5C4QK3WNA4GMRAHLK5XVKI5GJNN".into(),
+        beacon: "CD76ADCVDLHKQ32EJERZLY6HXPOAPPYTQ24KOF2AH7LFLMIAHJMLFE3G".into(),
         rpc_url: "https://soroban-testnet.stellar.org".into(),
         passphrase: "Test SDF Network ; September 2015".into(),
         read_account: "GBHP5KSF7KDCGHX7MPMXQ5XFLN7AMMGACVLD4HXTVTGECO34N5HLZXRS".into(),
@@ -19,7 +19,7 @@ fn app() -> axum::Router {
         oracle_asset: "XLM".into(),
         dstack_socket: None,
         port: 0,
-        batch_secs: 10,
+        timing: Timing::ATTESTED,
     };
     let reason = tee::find_socket(None).unwrap_err();
     let rpc = Rpc::new(&cfg.rpc_url, &cfg.read_account).unwrap();
@@ -70,4 +70,13 @@ async fn markets_and_attestation_are_refused() {
     assert_eq!(s, 503);
     let (s, _) = call("GET", "/markets/abc/ws", "").await;
     assert!(s == 503 || s == 400, "no socket without a TEE (got {s})");
+}
+
+/// The operator's window exists only in a running practice venue.
+#[tokio::test]
+async fn an_attested_sequencer_has_no_operator_view() {
+    for uri in ["/practice/operator/abc", "/practice/markets?trader=G"] {
+        let (s, _) = call("GET", uri, "").await;
+        assert_eq!(s, 404, "{uri}");
+    }
 }

@@ -13,16 +13,25 @@ path = "src/main.rs"
 [[bin]]
 name = "fhe-bench"
 path = "src/bin/fhe_bench.rs"
+required-features = ["fhe"]
+
+[features]
+default = ["fhe"]
+# FHE accounts (tfhe-rs). The attested sequencer always has them.
+fhe = ["dep:tfhe", "dep:bincode"]
+# The unattested practice venue: the --unattested-dev flag, /practice/* routes and
+# plaintext order logging. Compiled out of the default build and of the TDX image.
+practice = []
 
 [dependencies]
-tfhe = { version = "1.8.2", default-features = false, features = ["integer"] }
+tfhe = { version = "1.8.2", default-features = false, features = ["integer"], optional = true }
 anyhow = "1"
 axum = { version = "0.7", features = ["ws"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time", "io-util", "signal"] }
 tower-http = { version = "0.6", features = ["cors"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-bincode = "1.3"
+bincode = { version = "1.3", optional = true }
 sha2 = "0.10"
 sha2_09 = { package = "sha2", version = "0.9" }
 hex = "0.4"

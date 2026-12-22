@@ -10,7 +10,8 @@
 //! - Funding moves cash from longs to shorts (or back) when the batch price is
 //!   above (below) the oracle. Liquidations run against the oracle mark and
 //!   are published with the oracle timestamp used.
-//! - Accounts are FHE ciphertexts (fhe.rs, EXPERIMENTAL).
+//! - Accounts are FHE ciphertexts (fhe.rs, EXPERIMENTAL), or plain numbers in
+//!   the practice venue (accounts.rs).
 //!
 //! Public per batch: oracle price and timestamp, drand round, whether it
 //! cleared and at what price, which traders were liquidated. Never public
@@ -23,8 +24,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    accounts::{Account, AccountView, Engine},
     digest::{sha256, Mark},
-    fhe::{Account, AccountView, FheEngine},
 };
 
 pub const MAX_LEVERAGE: u8 = 10;
@@ -227,7 +228,7 @@ pub fn allocate(book: &[Resting], side: Side, price: i64, volume: u64, randomnes
 }
 
 impl Market {
-    pub fn new(fhe: &FheEngine, id: String, session_id: u64, traders: Vec<String>, stake: i128) -> Self {
+    pub fn new(fhe: &Engine, id: String, session_id: u64, traders: Vec<String>, stake: i128) -> Self {
         assert!(stake > 0 && stake % STROOPS_PER_MICRO == 0, "stake must be a positive multiple of 10 stroops");
         let cash = (stake / STROOPS_PER_MICRO) as i64;
         let n = traders.len();
@@ -276,12 +277,12 @@ impl Market {
         self.resting.iter().filter(|r| r.trader == trader).collect()
     }
 
-    pub fn view(&self, fhe: &FheEngine, trader: usize) -> AccountView {
+    pub fn view(&self, fhe: &Engine, trader: usize) -> AccountView {
         self.accounts[trader].view(fhe)
     }
 
     /// Runs one batch. `fhe.activate()` must have run on this thread.
-    pub fn run_batch(&mut self, fhe: &FheEngine, mark: Mark, mark_micro: i64, drand_round: u64, randomness: [u8; 32]) -> BatchRecord {
+    pub fn run_batch(&mut self, fhe: &Engine, mark: Mark, mark_micro: i64, drand_round: u64, randomness: [u8; 32]) -> BatchRecord {
         let batch = self.batches.len() as u64 + 1;
 
         // 1. margin: each resting order must fit the account at the oracle mark
@@ -431,7 +432,7 @@ impl Market {
 
     /// Final equities at `mark_micro` (decrypted inside the TD) turned into
     /// USDC payouts that sum to exactly traders * stake.
-    pub fn payouts(&self, fhe: &FheEngine, mark_micro: i64) -> Vec<i128> {
+    pub fn payouts(&self, fhe: &Engine, mark_micro: i64) -> Vec<i128> {
         let equities: Vec<i64> = self.accounts.iter().map(|a| fhe.decrypt(&a.equity(mark_micro))).collect();
         payouts_from_equities(&equities, self.stake)
     }

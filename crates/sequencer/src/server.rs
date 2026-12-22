@@ -1,12 +1,14 @@
 //! HTTP + WebSocket API of the private perps sequencer. Every market route is
 //! gated on the TEE: without a verified TDX quote the sequencer answers 503
-//! with `SETUP_REQUIRED`.
+//! with `SETUP_REQUIRED`. The one other way to open the gate is the separate
+//! practice build (practice.rs), which says "unattested" in every answer.
 //!
 //! Flow: POST /markets -> traders open the SessionHub session (oracle =
 //! Reflector XLM/USD, token = USDC) and deposit -> POST /markets/:id/session
 //! binds it -> once every deposit and the session's drand round are on chain,
 //! batches run every `batch_secs` until `timeout - SETTLE_WINDOW` -> the
 //! enclave signs the settlement (ed25519 + ML-DSA-65) that anyone submits.
+//! Trading also ends early when every trader of the market asks to settle.
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex},
@@ -27,21 +29,39 @@ use ed25519_dalek::{Verifier, VerifyingKey};
 use futures_util::{SinkExt, StreamExt};
 use serde::Deserialize;
 use serde_json::{json, Value};
-use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
+use tokio::sync::{
+    mpsc::{unbounded_channel, UnboundedSender},
+    Notify,
+};
 
 use crate::{
+    accounts::Engine,
     chain::{player_key, Rpc},
     digest::{self, Ctx, Mark},
     drand,
-    fhe::FheEngine,
     keys::{order_aad, EnclaveKeys, OrderEnvelope},
     perps::{price_to_micro, Market, Order, MAX_LEVERAGE, MM_DIVISOR},
     tee::TdxQuote,
 };
 
-/// Trading stops this long before the on-chain timeout, leaving time to settle.
-pub const SETTLE_WINDOW_SECS: u64 = 300;
-pub const MARKET_TIMEOUT_SECS: u64 = 3600;
+/// How long a market lives. One set of values per venue.
+#[derive(Debug, Clone, Copy)]
+pub struct Timing {
+    pub batch_secs: u64,
+    /// the session's on-chain timeout, from open
+    pub timeout_secs: u64,
+    /// trading stops this long before the timeout, leaving time to settle
+    pub settle_window_secs: u64,
+    /// the session's drand round, this many 3 s rounds after the market is made:
+    /// it must still be in the future when the open transaction lands
+    pub beacon_lead_rounds: u64,
+}
+
+impl Timing {
+    /// A 2-trader batch on FHE accounts takes about a minute.
+    pub const ATTESTED: Timing =
+        Timing { batch_secs: 60, timeout_secs: 3600, settle_window_secs: 300, beacon_lead_rounds: 40 };
+}
 
 pub struct Config {
     pub hub: String,
@@ -56,15 +76,22 @@ pub struct Config {
     pub oracle_asset: String,
     pub dstack_socket: Option<String>,
     pub port: u16,
-    pub batch_secs: u64,
+    pub timing: Timing,
+}
+
+/// What backs the sequencer's keys.
+pub enum Proof {
+    /// An Intel-signed quote that SessionHub verified.
+    Tdx { quote: TdxQuote, measurement: String, quote_hash: String },
+    /// Nothing. The operator of this process can read every order.
+    #[cfg(feature = "practice")]
+    Practice(crate::practice::Practice),
 }
 
 pub struct Enclave {
     pub keys: EnclaveKeys,
-    pub quote: TdxQuote,
-    pub measurement: String,
-    pub quote_hash: String,
-    pub fhe: Arc<FheEngine>,
+    pub proof: Proof,
+    pub accounts: Arc<Engine>,
 }
 
 pub enum Readiness {
@@ -72,23 +99,30 @@ pub enum Readiness {
     Setup(String),
 }
 
-struct Cell {
-    id: String,
-    traders: Vec<String>,
+pub(crate) struct Cell {
+    pub(crate) id: String,
+    pub(crate) traders: Vec<String>,
     stake: i128,
     beacon_round: u64,
     seed: [u8; 32],
     session_id: Option<u64>,
     deposited: Vec<bool>,
     timeout_at: u64,
+    settle_window: u64,
     phase: &'static str,
     error: Option<String>,
     randomness: Option<[u8; 32]>,
-    engine: Option<Market>,
+    pub(crate) engine: Option<Market>,
     /// private events already delivered, per trader
     delivered: Vec<usize>,
     checkpoint: Option<Value>,
     settlement: Option<Value>,
+    /// traders who asked to stop trading and settle now
+    settle_votes: Vec<bool>,
+    wake: Arc<Notify>,
+    /// decrypted orders, kept only by the practice venue to show what its operator sees
+    #[cfg(feature = "practice")]
+    pub(crate) seen: Vec<crate::practice::SeenOrder>,
     sockets: Vec<Vec<UnboundedSender<String>>>,
 }
 
@@ -122,7 +156,12 @@ impl AppState {
         }
     }
 
-    fn market(&self, id: &str) -> Result<Arc<Mutex<Cell>>, Response> {
+    #[cfg(feature = "practice")]
+    pub(crate) fn cells(&self) -> Vec<Arc<Mutex<Cell>>> {
+        self.markets.lock().unwrap().values().cloned().collect()
+    }
+
+    pub(crate) fn market(&self, id: &str) -> Result<Arc<Mutex<Cell>>, Response> {
         self.markets
             .lock()
             .unwrap()
@@ -139,24 +178,26 @@ impl AppState {
     }
 }
 
-fn err(code: StatusCode, msg: impl Into<String>) -> Response {
+pub(crate) fn err(code: StatusCode, msg: impl Into<String>) -> Response {
     (code, Json(json!({ "error": msg.into() }))).into_response()
 }
 
-fn now() -> u64 {
+pub(crate) fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs()
 }
 
 pub fn router(state: Arc<AppState>) -> Router {
-    Router::new()
+    let r = Router::new()
         .route("/status", get(status))
         .route("/attestation", get(attestation))
         .route("/markets", post(create_market))
         .route("/markets/:id", get(market_state))
         .route("/markets/:id/session", post(bind_session))
         .route("/markets/:id/settlement", post(sign_settlement))
-        .route("/markets/:id/ws", get(ws_upgrade))
-        .layer(tower_http::cors::CorsLayer::permissive())
+        .route("/markets/:id/ws", get(ws_upgrade));
+    #[cfg(feature = "practice")]
+    let r = r.merge(crate::practice::routes(&state));
+    r.layer(tower_http::cors::CorsLayer::permissive())
         .with_state(state)
 }
 
@@ -164,7 +205,7 @@ async fn status(State(s): State<Arc<AppState>>) -> Json<Value> {
     let base = json!({
         "hub": s.cfg.hub, "beacon": s.cfg.beacon, "network": s.cfg.passphrase, "token": s.cfg.token,
         "oracle": { "contract": s.cfg.oracle, "asset": s.cfg.oracle_asset },
-        "market": { "symbol": "XLM-PERP", "maxLeverage": MAX_LEVERAGE, "maintenanceMargin": format!("1/{MM_DIVISOR}"), "batchSecs": s.cfg.batch_secs },
+        "market": { "symbol": "XLM-PERP", "maxLeverage": MAX_LEVERAGE, "maintenanceMargin": format!("1/{MM_DIVISOR}"), "batchSecs": s.cfg.timing.batch_secs },
     });
     let mut v = match &s.readiness {
         Readiness::Setup(reason) => json!({ "ready": false, "reason": reason }),
@@ -179,16 +220,23 @@ async fn status(State(s): State<Arc<AppState>>) -> Json<Value> {
                 .await
                 .map(|v| !matches!(v, stellar_xdr::ScVal::Void))
                 .unwrap_or(false);
-            json!({
+            let mut v = json!({
                 "ready": true,
                 "enclaveKey": hex::encode(e.keys.ed_public),
                 "pqKeyHash": hex::encode(e.keys.pq_key_hash()),
                 "orderKey": hex::encode(e.keys.order_public),
-                "measurement": e.measurement,
-                "quoteHash": e.quote_hash,
                 "registered": registered,
-                "fhe": { "scheme": "TFHE (tfhe-rs, default parameters), FheInt64 accounts", "keygenMs": e.fhe.keygen_time.as_millis() },
-            })
+                "accounts": { "scheme": Engine::SCHEME, "keygenMs": e.accounts.keygen_time.as_millis() },
+            });
+            let more = match &e.proof {
+                Proof::Tdx { measurement, quote_hash, .. } => {
+                    json!({ "venue": "attested", "measurement": measurement, "quoteHash": quote_hash })
+                }
+                #[cfg(feature = "practice")]
+                Proof::Practice(p) => p.status(),
+            };
+            v.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            v
         }
     };
     v.as_object_mut().unwrap().extend(base.as_object().unwrap().clone());
@@ -200,16 +248,27 @@ async fn attestation(State(s): State<Arc<AppState>>) -> Response {
         Ok(e) => e,
         Err(r) => return r,
     };
+    let (quote, measurement, quote_hash) = match &e.proof {
+        Proof::Tdx { quote, measurement, quote_hash } => (quote, measurement, quote_hash),
+        #[cfg(feature = "practice")]
+        Proof::Practice(_) => {
+            return (
+                StatusCode::CONFLICT,
+                Json(json!({ "error": crate::practice::WARNING, "venue": "practice" })),
+            )
+                .into_response()
+        }
+    };
     Json(json!({
-        "quote": hex::encode(&e.quote.quote),
-        "eventLog": e.quote.event_log,
+        "quote": hex::encode(&quote.quote),
+        "eventLog": quote.event_log,
         "sessionKey": hex::encode(e.keys.ed_public),
         "pqKey": hex::encode(&e.keys.pq_public),
         "pqKeyHash": hex::encode(e.keys.pq_key_hash()),
         "orderKey": hex::encode(e.keys.order_public),
         "reportData": hex::encode(e.keys.report_data()),
-        "measurement": e.measurement,
-        "quoteHash": e.quote_hash,
+        "measurement": measurement,
+        "quoteHash": quote_hash,
     }))
     .into_response()
 }
@@ -241,8 +300,7 @@ async fn create_market(State(s): State<Arc<AppState>>, Json(req): Json<CreateMar
     };
     let seed: [u8; 32] = rand::random();
     let id = hex::encode(rand::random::<[u8; 8]>());
-    // ~2 minutes ahead: still in the future when the open transaction lands
-    let beacon_round = drand::round_at(now()) + 40;
+    let beacon_round = drand::round_at(now()) + s.cfg.timing.beacon_lead_rounds;
     let n = req.traders.len();
     let cell = Cell {
         id: id.clone(),
@@ -253,6 +311,7 @@ async fn create_market(State(s): State<Arc<AppState>>, Json(req): Json<CreateMar
         session_id: None,
         deposited: vec![false; n],
         timeout_at: 0,
+        settle_window: s.cfg.timing.settle_window_secs,
         phase: "awaiting-session",
         error: None,
         randomness: None,
@@ -260,6 +319,10 @@ async fn create_market(State(s): State<Arc<AppState>>, Json(req): Json<CreateMar
         delivered: vec![0; n],
         checkpoint: None,
         settlement: None,
+        settle_votes: vec![false; n],
+        wake: Arc::new(Notify::new()),
+        #[cfg(feature = "practice")]
+        seen: Vec::new(),
         sockets: vec![Vec::new(); n],
     };
     let body = json!({
@@ -274,27 +337,29 @@ async fn create_market(State(s): State<Arc<AppState>>, Json(req): Json<CreateMar
         "oracle": { "contract": s.cfg.oracle, "asset": s.cfg.oracle_asset },
         "stake": stake.to_string(),
         "traders": cell.traders,
-        "timeoutSecs": MARKET_TIMEOUT_SECS,
+        "timeoutSecs": s.cfg.timing.timeout_secs,
     });
     s.markets.lock().unwrap().insert(id, Arc::new(Mutex::new(cell)));
     Json(body).into_response()
 }
 
-fn public_state(c: &Cell) -> Value {
+pub(crate) fn public_state(c: &Cell) -> Value {
     json!({
         "marketId": c.id,
-        "sessionId": c.session_id,
+        // a string: ids use all 64 bits, more than a JavaScript number holds
+        "sessionId": c.session_id.map(|s| s.to_string()),
         "traders": c.traders,
         "stake": c.stake.to_string(),
         "beaconRound": c.beacon_round,
         "deposited": c.deposited,
         "phase": c.phase,
         "error": c.error,
-        "tradingEndsAt": if c.timeout_at > 0 { Some(c.timeout_at - SETTLE_WINDOW_SECS) } else { None },
+        "tradingEndsAt": if c.timeout_at > 0 { Some(c.timeout_at - c.settle_window) } else { None },
         "batches": c.engine.as_ref().map(|m| m.batches.iter().rev().take(50).cloned().collect::<Vec<_>>()).unwrap_or_default(),
         "stateRoot": c.engine.as_ref().map(|m| hex::encode(m.state_root())),
         "checkpoint": c.checkpoint,
         "settlement": c.settlement,
+        "settleVotes": c.settle_votes,
     })
 }
 
@@ -307,8 +372,21 @@ async fn market_state(State(s): State<Arc<AppState>>, Path(id): Path<String>) ->
 
 #[derive(Deserialize)]
 struct BindSession {
-    #[serde(rename = "sessionId")]
+    #[serde(rename = "sessionId", deserialize_with = "u64_or_string")]
     session_id: u64,
+}
+
+fn u64_or_string<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u64, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Id {
+        N(u64),
+        S(String),
+    }
+    match Id::deserialize(d)? {
+        Id::N(n) => Ok(n),
+        Id::S(s) => s.parse().map_err(serde::de::Error::custom),
+    }
 }
 
 async fn bind_session(State(s): State<Arc<AppState>>, Path(id): Path<String>, Json(req): Json<BindSession>) -> Response {
@@ -366,9 +444,9 @@ fn broadcast(c: &Cell, msg: &Value) {
 }
 
 /// A trader's own account, decrypted for them alone, plus their new private events.
-fn send_account(c: &mut Cell, fhe: &FheEngine, t: usize, mark_micro: Option<i64>) {
+fn send_account(c: &mut Cell, accounts: &Engine, t: usize, mark_micro: Option<i64>) {
     let Some(m) = c.engine.as_ref() else { return };
-    let v = m.view(fhe, t);
+    let v = m.view(accounts, t);
     let events: Vec<_> = m.private[t][c.delivered[t]..].to_vec();
     let orders: Vec<_> = m.open_orders(t).into_iter().cloned().collect();
     let msg = json!({
@@ -396,7 +474,7 @@ async fn run(s: Arc<AppState>, e: Arc<Enclave>, cell: Arc<Mutex<Cell>>) {
     };
     // 1. deposits and the session's own drand round
     loop {
-        tokio::time::sleep(Duration::from_secs(4)).await;
+        tokio::time::sleep(Duration::from_secs(s.cfg.timing.batch_secs.min(4))).await;
         let chain = match s.rpc.get_session(&hub, sid).await {
             Ok(c) => c,
             Err(x) => {
@@ -407,7 +485,7 @@ async fn run(s: Arc<AppState>, e: Arc<Enclave>, cell: Arc<Mutex<Cell>>) {
         {
             let mut c = cell.lock().unwrap();
             c.deposited = chain.deposited.clone();
-            if chain.status != 0 || now() + SETTLE_WINDOW_SECS >= chain.timeout_at {
+            if chain.status != 0 || now() + s.cfg.timing.settle_window_secs >= chain.timeout_at {
                 c.phase = "closed";
                 c.error = Some("the session closed or ran out of time on chain before trading started".into());
                 broadcast(&c, &json!({ "type": "state", "state": public_state(&c) }));
@@ -424,7 +502,7 @@ async fn run(s: Arc<AppState>, e: Arc<Enclave>, cell: Arc<Mutex<Cell>>) {
         }
         match drand::fetch(&s.http, round).await {
             Ok((_, r)) => {
-                let (c2, fhe) = (cell.clone(), e.fhe.clone());
+                let (c2, fhe) = (cell.clone(), e.accounts.clone());
                 let _ = tokio::task::spawn_blocking(move || {
                     let mut c = c2.lock().unwrap();
                     fhe.activate();
@@ -456,8 +534,15 @@ async fn run(s: Arc<AppState>, e: Arc<Enclave>, cell: Arc<Mutex<Cell>>) {
     // 2. batches
     let last_mark: Mark;
     loop {
-        tokio::time::sleep(Duration::from_secs(s.cfg.batch_secs)).await;
-        let ends = cell.lock().unwrap().timeout_at - SETTLE_WINDOW_SECS;
+        let wake = cell.lock().unwrap().wake.clone();
+        tokio::select! {
+            _ = tokio::time::sleep(Duration::from_secs(s.cfg.timing.batch_secs)) => {}
+            _ = wake.notified() => {}
+        }
+        let (ends, agreed) = {
+            let c = cell.lock().unwrap();
+            (c.timeout_at - c.settle_window, c.settle_votes.iter().all(|v| *v))
+        };
         let mark = match s.rpc.oracle_last(&feed, &s.cfg.oracle_asset).await {
             Ok(m) => m,
             Err(x) => {
@@ -465,7 +550,7 @@ async fn run(s: Arc<AppState>, e: Arc<Enclave>, cell: Arc<Mutex<Cell>>) {
                 continue;
             }
         };
-        if now() >= ends {
+        if agreed || now() >= ends {
             last_mark = mark;
             break;
         }
@@ -481,9 +566,9 @@ async fn run(s: Arc<AppState>, e: Arc<Enclave>, cell: Arc<Mutex<Cell>>) {
         let (c2, e2, s2) = (cell.clone(), e.clone(), s.clone());
         let _ = tokio::task::spawn_blocking(move || {
             let mut c = c2.lock().unwrap();
-            e2.fhe.activate();
+            e2.accounts.activate();
             let mark_micro = price_to_micro(mark.price, decimals);
-            let rec = c.engine.as_mut().unwrap().run_batch(&e2.fhe, mark, mark_micro, dround, rnd);
+            let rec = c.engine.as_mut().unwrap().run_batch(&e2.accounts, mark, mark_micro, dround, rnd);
             // every batch yields a postable checkpoint at the chain's next nonce
             let root = c.engine.as_ref().unwrap().state_root();
             let deadline = now() + 600;
@@ -491,13 +576,13 @@ async fn run(s: Arc<AppState>, e: Arc<Enclave>, cell: Arc<Mutex<Cell>>) {
             let d = digest::checkpoint_digest(&s2.ctx(), sid, nonce, deadline, &root, &mark);
             let sig = e2.keys.sign_hybrid(&d);
             c.checkpoint = Some(json!({
-                "sessionId": sid, "nonce": nonce, "deadline": deadline, "stateRoot": hex::encode(root),
+                "sessionId": sid.to_string(), "nonce": nonce, "deadline": deadline, "stateRoot": hex::encode(root),
                 "mark": { "price": mark.price.to_string(), "timestamp": mark.timestamp },
                 "digest": hex::encode(d), "signature": hex::encode(sig.ed), "pqSignature": hex::encode(&sig.pq),
             }));
             broadcast(&c, &json!({ "type": "batch", "batch": rec, "checkpoint": c.checkpoint }));
             for t in 0..c.traders.len() {
-                send_account(&mut c, &e2.fhe, t, Some(mark_micro));
+                send_account(&mut c, &e2.accounts, t, Some(mark_micro));
             }
         })
         .await;
@@ -509,7 +594,7 @@ async fn run(s: Arc<AppState>, e: Arc<Enclave>, cell: Arc<Mutex<Cell>>) {
     let (c2, e2, s2) = (cell.clone(), e.clone(), s.clone());
     let _ = tokio::task::spawn_blocking(move || {
         let mut c = c2.lock().unwrap();
-        e2.fhe.activate();
+        e2.accounts.activate();
         let v = settlement(&s2, &e2, &c, last_mark, mark_micro, chain_nonce + 1);
         c.settlement = Some(v);
         c.phase = "settlement-signed";
@@ -523,14 +608,14 @@ async fn run(s: Arc<AppState>, e: Arc<Enclave>, cell: Arc<Mutex<Cell>>) {
 fn settlement(s: &AppState, e: &Enclave, c: &Cell, mark: Mark, mark_micro: i64, nonce: u64) -> Value {
     let sid = c.session_id.unwrap();
     let m = c.engine.as_ref().unwrap();
-    let payouts = m.payouts(&e.fhe, mark_micro);
+    let payouts = m.payouts(&e.accounts, mark_micro);
     let root = m.state_root();
     let randomness = c.randomness.unwrap();
     let deadline = now() + 900;
     let d = digest::settle_digest(&s.ctx(), sid, nonce, deadline, &root, &mark, &randomness, &payouts);
     let sig = e.keys.sign_hybrid(&d);
     json!({
-        "sessionId": sid,
+        "sessionId": sid.to_string(),
         "payouts": payouts.iter().map(|p| p.to_string()).collect::<Vec<_>>(),
         "stateRoot": hex::encode(root),
         "nonce": nonce,
@@ -572,7 +657,7 @@ async fn sign_settlement(State(s): State<Arc<AppState>>, Path(id): Path<String>)
     };
     let res = tokio::task::spawn_blocking(move || {
         let mut c = cell.lock().unwrap();
-        e.fhe.activate();
+        e.accounts.activate();
         let v = settlement(&s, &e, &c, mark, price_to_micro(mark.price, decimals), nonce);
         c.settlement = Some(v.clone());
         v
@@ -603,6 +688,8 @@ enum ClientMsg {
     /// an Order sealed to the enclave's order key (keys::OrderEnvelope)
     Order { envelope: OrderEnvelope },
     Cancel { order: u64 },
+    /// stop trading and settle, once every trader of the market has asked
+    Settle,
 }
 
 /// The message a trader signs (ed25519, their Stellar key) to join a market's socket.
@@ -661,7 +748,7 @@ async fn handle_socket(e: Arc<Enclave>, cell: Arc<Mutex<Cell>>, socket: WebSocke
         c.delivered[trader] = 0;
     }
     {
-        let (c2, fhe) = (cell.clone(), e.fhe.clone());
+        let (c2, fhe) = (cell.clone(), e.accounts.clone());
         let _ = tokio::task::spawn_blocking(move || {
             let mut c = c2.lock().unwrap();
             let mark = c.engine.as_ref().and_then(|m| m.batches.last().map(|b| b.mark_micro));
@@ -692,10 +779,21 @@ async fn handle_socket(e: Arc<Enclave>, cell: Arc<Mutex<Cell>>, socket: WebSocke
                     .map_err(|x| x.to_string())
                     .and_then(|pt| serde_json::from_slice::<Order>(&pt).map_err(|x| format!("not an order: {x}")));
                 let res = {
-                    let mut c = cell.lock().unwrap();
+                    let mut guard = cell.lock().unwrap();
+                    let c = &mut *guard;
                     let phase = c.phase;
                     match (order, phase, c.engine.as_mut()) {
-                        (Ok(o), "trading", Some(m)) => m.submit(trader, o),
+                        (Ok(o), "trading", Some(m)) => {
+                            #[cfg(feature = "practice")]
+                            let copy = o.clone();
+                            let res = m.submit(trader, o);
+                            #[cfg(feature = "practice")]
+                            if let (Ok(id), Proof::Practice(_)) = (&res, &e.proof) {
+                                let seen = crate::practice::SeenOrder::new(*id, trader, copy, &envelope);
+                                c.seen.push(seen);
+                            }
+                            res
+                        }
                         (Ok(_), phase, _) => Err(format!("orders are not accepted while {phase}")),
                         (Err(x), _, _) => Err(x),
                     }
@@ -709,6 +807,18 @@ async fn handle_socket(e: Arc<Enclave>, cell: Arc<Mutex<Cell>>, socket: WebSocke
             Ok(ClientMsg::Cancel { order }) => {
                 let ok = cell.lock().unwrap().engine.as_mut().map(|m| m.cancel(trader, order)).unwrap_or(false);
                 reply(json!({ "type": "cancelled", "order": order, "ok": ok }));
+            }
+            Ok(ClientMsg::Settle) => {
+                let mut c = cell.lock().unwrap();
+                if c.phase == "trading" {
+                    c.settle_votes[trader] = true;
+                    if c.settle_votes.iter().all(|v| *v) {
+                        c.wake.notify_one();
+                    }
+                    broadcast(&c, &json!({ "type": "state", "state": public_state(&c) }));
+                } else {
+                    reply(json!({ "type": "error", "message": format!("nothing to settle while {}", c.phase) }));
+                }
             }
             Ok(ClientMsg::Auth { .. }) => reply(json!({ "type": "error", "message": "already authenticated" })),
             Err(_) => reply(json!({ "type": "error", "message": "unknown message" })),

@@ -1,9 +1,11 @@
 //! The private perps engine: clearing, beacon-ordered rationing, encrypted
 //! accounts (tfhe-rs), funding, liquidation with auto-deleveraging, and
-//! zero-sum payouts. Run in release: FHE is slow in debug builds.
+//! zero-sum payouts. Run in release: FHE is slow in debug builds. With
+//! `--no-default-features --features practice` the same tests run on the
+//! practice venue's plain accounts, in milliseconds.
 use lathra_sequencer::{
+    accounts::Engine,
     digest::Mark,
-    fhe::FheEngine,
     perps::{allocate, clear, payouts_from_equities, price_to_micro, Kind, Market, Order, Private, Resting, Side},
 };
 
@@ -103,14 +105,14 @@ fn payouts_are_zero_sum_and_clamp_a_negative_account() {
     assert_eq!(p, vec![1_030_000_000, 970_000_000]);
 }
 
-fn engine() -> FheEngine {
-    let e = FheEngine::generate();
+fn engine() -> Engine {
+    let e = Engine::generate();
     e.activate();
     e
 }
 
 #[test]
-fn encrypted_accounts_follow_fills_and_pay_pnl() {
+fn accounts_follow_fills_and_pay_pnl() {
     let fhe = engine();
     let mut m = Market::new(&fhe, "m".into(), 1, vec![A.into(), B.into()], STAKE);
     m.submit(0, Order { leverage: 5, ..mkt(Side::Long, 300) }).unwrap();

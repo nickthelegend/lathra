@@ -95,3 +95,10 @@ pub fn settle_digest(
     }
     sha256(&[&b])
 }
+
+/// What a practice key pair signs to register on the practice hub
+/// (`practice_digest` in contracts/session-hub/src/lib.rs).
+#[cfg(feature = "practice")]
+pub fn practice_digest(ctx: &Ctx, session_key: &[u8; 32], pq_key: &[u8]) -> [u8; 32] {
+    sha256(&[b"lathra/practice-key/v1", &ctx.network_id, &ctx.hub, session_key, &sha256(&[pq_key])])
+}
