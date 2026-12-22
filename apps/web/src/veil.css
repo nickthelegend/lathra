@@ -171,7 +171,9 @@
 .bar4 { display: inline-block; height: 18px; border-radius: 4px; }
 .book4 .sw button { padding: 0 12px; }
 .book4 .btn4 { padding: 0 16px; }
-.book4 .peeking .btn4 { padding: 0 12px; }
+.book4.peeking header { padding: 0 10px; }
+.book4.peeking header .btn4 { padding: 0 12px; }
+.book4.peeking .sw button { padding: 0 10px; }
 .slip4 { position: absolute; z-index: 5; left: 12px; right: 12px; top: 40%; padding: 16px 18px; border-radius: 14px; background: #1d1424; box-shadow: 0 24px 60px -16px #000; font-size: 16px; line-height: 1.4; color: #ffd3ea; }
 
 .tk4 { position: relative; display: flex; flex-direction: column; gap: 12px; padding: 14px; border-radius: 20px; background: var(--panel); overflow-y: auto; }
