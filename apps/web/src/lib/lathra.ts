@@ -5,9 +5,6 @@ import { SEQUENCER_URL } from "./net";
 
 export type { LiveSession as Session, Settled, State, Terms, Tx } from "@lathra/sdk";
 
-/** The SDK is in the public repo, not on npm. */
-export const INSTALL = "git clone https://github.com/nickthelegend/lathra";
-
 /** The page is newer than the server it talks to, or the server is away. Said as it is, never played over. */
 export class NotConnected extends Error {}
 

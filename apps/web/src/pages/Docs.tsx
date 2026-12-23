@@ -3,6 +3,7 @@ import { BtnLink, Reveal } from "../motion/kit";
 import { Link, NavLink, Navigate, useParams } from "react-router-dom";
 import { marked } from "marked";
 import { Obj, type V2Name } from "../components/Art";
+import build from "../../../../docs/BUILD.md?raw";
 import run from "../../../../docs/RUN.md?raw";
 import architecture from "../../../../docs/ARCHITECTURE.md?raw";
 import sdk from "../../../../docs/SDK.md?raw";
@@ -11,6 +12,7 @@ import comparison from "../../../../docs/COMPARISON.md?raw";
 import testing from "../../../../TESTING.md?raw";
 
 const PAGES = [
+  { slug: "build", title: "Build an app", file: "BUILD.md", md: build },
   { slug: "run", title: "Run it", file: "RUN.md", md: run },
   { slug: "architecture", title: "Architecture", file: "ARCHITECTURE.md", md: architecture },
   { slug: "sdk", title: "SDK", file: "SDK.md", md: sdk },
@@ -73,7 +75,7 @@ function useActiveHeading(ids: string[]) {
   return active;
 }
 
-const ART: Record<string, V2Name> = { run: "head-trade", architecture: "doc-architecture", sdk: "doc-sdk", security: "doc-security", comparison: "doc-comparison", testing: "doc-testing" };
+const ART: Record<string, V2Name> = { build: "feat-tee", run: "head-trade", architecture: "doc-architecture", sdk: "doc-sdk", security: "doc-security", comparison: "doc-comparison", testing: "doc-testing" };
 
 /** Copy buttons in rendered code blocks (event delegation: the markdown is plain HTML). */
 async function onCopy(e: MouseEvent<HTMLElement>) {
@@ -102,7 +104,7 @@ function Side({ page }: { page: string }) {
   );
 }
 
-/** Six glass spines on a shelf; the one you reach for opens. */
+/** Glass spines on a shelf; the one you reach for opens. */
 function DocsIndex() {
   return (
     <main className="shelf4">
