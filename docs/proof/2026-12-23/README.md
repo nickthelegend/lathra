@@ -1,0 +1,43 @@
+# Our secure machine of 23 December 2026
+
+On that day Lathra's matching program ran for the first time on a real secure machine: Intel TDX, rented from Phala Cloud. The machine has since been deleted, and its keys went with it. This folder keeps what it said about itself, so anyone can still check it.
+
+```bash
+pnpm install
+pnpm proof
+```
+
+That needs neither the machine nor us. It reads the files here and asks Stellar:
+
+| It checks | With |
+|---|---|
+| The machine was not in debug mode, and its quote covers the keys that sign results and the key orders were locked to | `attestation.json` |
+| The boot record adds up to the quote's last register (RTMR3) | `attestation.json` |
+| The operating system is dstack 0.6.7, by the hash in [dstack's release notes](https://github.com/Dstack-TEE/dstack/releases/tag/v0.6.7) | the boot record, `about.json` |
+| The machine was started with exactly these settings: our compose file with our image, and [one script of Phala's](../../PHALA.md#the-script-phala-adds) | `app-compose.json` |
+| Intel signed the quote, and the contract took the machine's key because of it | [the transaction](https://stellar.expert/explorer/testnet/tx/459f02ac8bbd92e9a7f14c2a74abf540ce8aa4dff904f07611b33b6308b48199) |
+| The rounds were settled with that key | [the contract](https://stellar.expert/explorer/testnet/contract/CDM23UVUHDT3QQIV4JEENKIFXEEOXIS7RATFW3Q7HZ4QB6FWTSVVPQ2P) |
+
+## Two more checks
+
+**Intel's lists: was the hardware up to date?** On that day Intel said `UpToDate`, with no advisory (`intel-report.json`). To ask again, with Rust installed:
+
+```bash
+cd crates
+cargo run --release -p lathra-verifier -- "$(jq -r .quote ../docs/proof/2026-12-23/attestation.json)" --attestation ../docs/proof/2026-12-23/attestation.json
+```
+
+Intel's lists change, so a later answer can differ.
+
+**The operating system's own measurements.** dstack's verifier recomputes them from the published system. GitHub ran it [on the live machine](https://github.com/nickthelegend/lathra/actions/runs/51299876387) and it accepted. On Linux, with Rust, `protoc` and `clang`:
+
+```bash
+deploy/phala/dstack.sh ci/dstack
+deploy/phala/os-check.sh ci/dstack docs/proof/2026-12-23/dstack-evidence.json "$(jq -r .reportData docs/proof/2026-12-23/attestation.json)"
+```
+
+## What this does not show
+
+- That a secure machine runs now. None does: the page's rounds are played on our practice server, which is **not attested**.
+- That the chip has no flaw. You trust Intel for that.
+- Which source the image was built from. [PHALA.md](../../PHALA.md#how-to-know-it-really-worked) says how to compare that.
