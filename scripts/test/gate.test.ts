@@ -85,10 +85,13 @@ describe("the gate", { timeout: 30_000 }, () => {
     await expect(venue.createMarket([ann.address, bots[0].address], STAKE, ann)).resolves.toMatchObject({ traders: [ann.address, bots[0].address] });
   });
 
-  it("answers its own page only", async () => {
+  it("answers the trading page's questions from that page only, and a session's from anywhere", async () => {
     await openGate();
     expect(await get("/status", { headers: { origin: PAGE } })).toMatchObject({ status: 200, allowed: PAGE, body: { ready: true, venue: "practice", commit: "abc", busy: null } });
-    expect(await get("/status", { headers: { origin: "https://elsewhere.example" } })).toMatchObject({ status: 403, allowed: null });
+    const elsewhere = { headers: { origin: "https://elsewhere.example" } };
+    for (const path of ["/practice/markets", "/markets/0000000000000000"]) expect(await get(path, elsewhere)).toMatchObject({ status: 403, allowed: null });
+    for (const path of ["/status", "/apps"]) expect(await get(path, elsewhere)).toMatchObject({ status: 200, allowed: "https://elsewhere.example" });
+    expect(await get("/sessions/0000000000000000", elsewhere)).toMatchObject({ status: 404, allowed: "https://elsewhere.example" });
     expect((await get("/status")).body.warning).toContain("operator could see your orders");
     for (const path of ["/", "/practice/operator", "/markets", "/markets/zz"]) expect((await get(path)).status).toBe(404);
     const long = await get("/markets", { method: "POST", body: "x".repeat(5000), headers: { "x-lathra-trader": "?" } });
@@ -106,6 +109,34 @@ describe("the gate", { timeout: 30_000 }, () => {
     expect([await open(), await open()]).toEqual([bots[1].address, bots[1].address]);
     bots[1].trouble = true;
     await expect(open()).rejects.toMatchObject({ status: 503, freeIn: 180, message: expect.stringContaining("Stellar's testnet") });
+  });
+
+  it("opens a session for who signs, gives it different bots, and holds it to the limits", async () => {
+    await openGate(PUBLIC);
+    const { TESTNET, askMessage } = await import("../../packages/sdk/src/index.js");
+    const [ann, bob] = [person(), person()];
+    const post = (path: string, body: object, by = ann) => {
+      const time = Math.floor(Date.now() / 1000);
+      const headers = { "content-type": "application/json", "x-lathra-trader": by.address, "x-lathra-time": String(time), "x-lathra-signature": by.sign(askMessage("POST", path, time)) };
+      return get(path, { method: "POST", body: JSON.stringify(body), headers });
+    };
+    const terms = { opener: ann.address, salt: "ab".repeat(32), players: [ann.address, "bot", "free"], stake: "10", token: TESTNET.nativeToken, params: { item: "A lighthouse" } };
+    expect((await get("/apps/auction/sessions", { method: "POST", body: JSON.stringify(terms) })).status).toBe(401);
+    expect((await post("/apps/auction/sessions", terms, bob)).status).toBe(403);
+    for (const [bad, why] of [
+      [{ ...terms, stake: "100.5" }, /at most/],
+      [{ ...terms, token: TESTNET.sessionHub }, /XLM and USDC/],
+      [{ ...terms, seconds: 901 }, /15 minutes/],
+      [{ ...terms, players: [ann.address, "bot", "bot", "bot"] }, /has 2 bots/],
+    ] as const) expect(await post("/apps/auction/sessions", bad)).toMatchObject({ status: 400, body: { error: expect.stringMatching(why) } });
+    const made = await post("/apps/auction/sessions", terms);
+    expect(made).toMatchObject({ status: 200, body: { app: "auction", phase: "seats", players: [ann.address, expect.any(String), null] } });
+    expect(bots.map((b) => b.address)).toContain(made.body.players[1]);
+    expect(gate.sessions().map((s) => s.id)).toEqual([made.body.id]);
+    // the free seat goes to who signs for it, whatever name the body has
+    const seat = await post(`/apps/auction/sessions/${made.body.id}/seat`, { player: ann.address }, bob);
+    expect(seat.body.players).toEqual([ann.address, made.body.players[1], bob.address]);
+    expect((await get(`/sessions/${made.body.id}`)).body.phase).toBe("opening");
   });
 
   it("says when it is full, and for how long", async () => {
