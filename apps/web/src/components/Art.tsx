@@ -55,7 +55,7 @@ export function Obj({ name, size = 88, className = "", alt, eager, float }: { na
       alt={alt ?? V2[name]}
       aria-hidden={alt === "" ? true : undefined}
       loading={eager ? undefined : "lazy"}
-      decoding="async"
+      decoding={eager ? "sync" : "async"}
     />
   );
 }

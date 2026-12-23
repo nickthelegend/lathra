@@ -43,10 +43,10 @@ export function usePlay(app: string) {
     leave();
     const me = turn.current;
     const up = (x: Partial<Play> | ((q: Play) => Partial<Play>)) => { if (me === turn.current) set((q) => ({ ...q, ...(typeof x === "function" ? x(q) : x) })); };
-    const step = async <T,>(call: Call, f: () => Promise<T>, txs: (t: T) => Tx[] = () => []): Promise<T> => {
+    const step = async <T,>(call: Call, f: (from: () => void) => Promise<T>, txs: (t: T) => Tx[] = () => []): Promise<T> => {
       up({ now: call });
-      const t0 = performance.now();
-      const out = await f();
+      let t0 = performance.now();
+      const out = await f(() => void (t0 = performance.now()));
       if (me !== turn.current) throw new Left();
       up((q) => ({ now: null, done: { ...q.done, [call]: { ms: performance.now() - t0, txs: txs(out) } } }));
       return out;
@@ -77,7 +77,11 @@ export function usePlay(app: string) {
         });
         sessionStorage.setItem(kept(app), JSON.stringify({ id: s.id, message, sent: true }));
       }
-      const end = await step("settle", () => s.settle(), (d) => d.txs);
+      const end = await step("settle", async (from) => {
+        const paid = s.settle();
+        await Promise.race([reached(s, (x) => x === "signed" || x === "failed").then(from), paid]);
+        return paid;
+      }, (d) => d.txs);
       sessionStorage.removeItem(kept(app));
       up({ end });
     } catch (e) {
@@ -96,16 +100,18 @@ export function usePlay(app: string) {
   }, [app, run]);
   return { p, start, join, again };
 }
-/** Everybody has paid in and the app runs. `send` would wait for this too, and its time would be Stellar's and not the message's. */
-const running = (s: Session) => new Promise<void>((ok) => {
+/** Waits until the session is in one of these phases. */
+const reached = (s: Session, there: (phase: State["phase"]) => boolean) => new Promise<void>((ok) => {
   const off = s.on("state", look);
   function look(x: State) {
-    if (["seats", "opening", "deposits"].includes(x.phase)) return;
+    if (!there(x.phase)) return;
     off();
     ok();
   }
   look(s.state);
 });
+/** Everybody has paid in and the app runs. `send` would wait for this too, and its time would be Stellar's and not the message's. */
+const running = (s: Session) => reached(s, (x) => !["seats", "opening", "deposits"].includes(x));
 class Left extends Error {}
 
 /** "0.4 s": measured here, never promised. */

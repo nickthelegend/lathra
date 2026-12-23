@@ -40,7 +40,7 @@ export function Rps() {
     if (shown.winner === null) return [theirs ? `Two ${theirs === "scissors" ? "scissors" : `${theirs}s`}` : "A draw", "Both stakes returned."];
     const won = shown.winner === p.you;
     const line = theirs ? `${cap(BEATS[hand!] === theirs ? hand! : theirs)} beats ${BEATS[hand!] === theirs ? theirs : hand!}` : `${them} never played`;
-    return [line, won ? `You get ${2 * STAKE} XLM` : `${them} takes ${2 * STAKE} XLM`];
+    return [line, won ? `You take ${2 * STAKE} XLM` : `${them} takes ${2 * STAKE} XLM`];
   }
   return (
     <main className={`rps5 ${over && shown ? (shown.winner === p.you ? "won" : shown.winner === null ? "" : "lost") : ""}`} data-live={hand ? true : undefined}>
