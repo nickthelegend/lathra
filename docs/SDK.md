@@ -1,6 +1,237 @@
 # @lathra/sdk
 
-TypeScript client for Lathra on Stellar. It works in Node 20+ and in the browser; the web app uses it directly.
+Private sessions for any Stellar app. Five calls: `open`, `deposit`, `send`, `on`, `settle`. Works in the browser and in Node 22+.
+
+Two to six players put in the same stake. What they send is sealed in their browser and only the machine that runs your app opens it. When
+the app is over, the machine signs who gets what, twice, once with a post-quantum key, and one Stellar transaction pays everybody.
+
+**Lathra's public server is not attested.** Whoever runs it can read what the players send. Other players, the network and Stellar cannot.
+The same program runs in an Intel TDX machine, whose proof Stellar checks: [PHALA.md](PHALA.md).
+
+```ts
+import { connect } from "@lathra/sdk";
+import { Keypair } from "@stellar/stellar-sdk";
+
+const lathra = await connect(Keypair.random());        // a throwaway key gets its test XLM by itself
+
+const s = await lathra.open("rps", { players: [lathra.address, "bot"], stake: 10 });
+s.on("message", (m) => console.log(m));                // what the app tells you, and only you
+await s.deposit();
+await s.send({ hand: "rock" });                        // sealed here
+const { payouts, txHash } = await s.settle();          // ["20", "0"]
+```
+
+Your own app instead of `rps`: [BUILD.md](BUILD.md).
+
+## connect
+
+```ts
+connect(wallet: Keypair | Wallet, options?: { server?: string; net?: LathraNetwork }): Promise<Lathra>
+
+interface Wallet {                                     // Freighter and Stellar Wallets Kit fit
+  address: string;
+  signTransaction(xdr: string, o: { networkPassphrase: string; address: string }): Promise<{ signedTxXdr: string }>;
+  signMessage(message: string): Promise<string>;       // SEP-53: hex or base64
+}
+interface Lathra {
+  address: string;
+  attested: boolean;                                   // false on the public server
+  warning: string | null;                              // the server's own words when it is not attested
+  bots: string[];                                      // addresses of this server's bots. Label them.
+  apps: string[];                                      // ["auction", "perps", "rps"]
+  open(...): Promise<Session>;
+}
+```
+
+`server` is Lathra's public one unless you name yours. `connect` refuses a server whose contract is not one of Lathra's two, unless your own
+`net` names it.
+
+## 1. open
+
+```ts
+lathra.open(app: string, terms: Terms): Promise<Session>    // a new session
+lathra.open(id: string): Promise<Session>                   // take a free seat in one, or come back to yours
+
+interface Terms {
+  players: (string | "bot" | "free")[];                // 2 to 6 seats, in the app's order. You are one of them.
+  stake: string | number;                              // each player puts in the same, in whole tokens: 10, "7.5"
+  token?: "XLM" | "USDC" | string;                     // or the address of a token contract. Default "XLM"
+  params?: Record<string, unknown>;                    // for the app. Public.
+  seconds?: number;                                    // from the opening on Stellar to the last message, 30 to 3600. Default 300
+}
+```
+
+Sends nothing to Stellar and costs nothing. `s.id` is 16 hex characters: put it in a link. Whoever calls `open(id)` with it takes the next
+free seat. The players are fixed when the last seat is taken, before any money moves. `"bot"` is one of the server's bots, which one the
+server says.
+
+```ts
+interface Session {
+  id: string;                                          // on Stellar the same number in decimal: s.number
+  number: bigint;
+  you: number;                                         // your seat
+  state: State;                                        // always the latest
+  deposit(): Promise<Paid>;
+  send(message: object): Promise<Receipt>;
+  on(event, handler): () => void;                      // the function it returns takes the handler off
+  settle(): Promise<Settled>;
+  close(): void;                                       // leaves the line. Your stake stays in the session.
+}
+interface State {
+  id: string; app: string; params: Record<string, unknown>;
+  phase: Phase;
+  error: string | null;                                // why, when `failed`
+  opener: number;                                      // the seat that opened it
+  players: { address: string | null; you: boolean; bot: boolean; paid: boolean; done: boolean }[];   // address null: a free seat
+  stake: string; token: string;
+  endsAt: number | null;                               // last moment for messages, unix seconds. Known once it is open on Stellar
+  randomAt: number | null;                             // when drand publishes this session's number, unix seconds
+}
+type Phase =
+  | "seats"      // waiting for players
+  | "opening"    // everybody is here; the opener opens it on Stellar
+  | "deposits"   // open on Stellar, waiting for stakes
+  | "running"    // the app takes messages
+  | "drawing"    // the app is over, waiting for drand's number
+  | "signed"     // the result is signed and can be paid out
+  | "failed";    // the stakes go back when the time is over
+```
+
+## 2. deposit
+
+```ts
+s.deposit(): Promise<Paid>
+interface Paid { txHash: string; txs: Tx[] }            // txHash: your deposit. txs: all this call sent
+interface Tx { what: "key" | "opened" | "deposit" | "random" | "settled" | "refunded"; txHash: string }
+```
+
+Waits until every seat is taken. The opener's call then opens the session on Stellar (`opened`) and pays in; everybody else's waits for that
+and pays in. A server that started less than a day ago may need its key registered first (`key`).
+
+## 3. send
+
+```ts
+s.send(message: object): Promise<Receipt>
+interface Receipt { sealed: Sealed; hash: string }      // `sealed` is exactly what left this computer
+interface Sealed { eph: string; nonce: string; ct: string }
+```
+
+Seals the message to the machine's key (X25519, HKDF-SHA256, ChaCha20-Poly1305), bound to this session and to you: nobody can send it again
+as theirs or elsewhere. It is filled up to 256 bytes first, so that its length tells nothing. Resolves when the app has taken it. Rejects with
+the app's reason when it has not, for example `one bid each`. At most 4 KB.
+
+## 4. on
+
+| Event | Handler gets | When |
+|---|---|---|
+| `"message"` | the app's own JSON, always with a `type` | the app tells you something. After a lost line you get everything it told you once more, `replay: true` as the second argument |
+| `"state"` | `State` | the phase, a seat or a deposit changed |
+| `"tx"` | `Tx` | this client sent a transaction and it is on the ledger |
+| `"result"` | `Result` | the machine signed the result |
+| `"error"` | `Error` | the line was lost (it comes back by itself), or the session failed |
+
+```ts
+interface Result {
+  payouts: string[];                                   // by seat, in whole tokens. They add up to the pot.
+  randomness: string;                                  // sha256(seed || drand's number), hex
+  seed: string;                                        // the machine's secret. Its hash was on Stellar before drand's number existed
+  drandRound: number;
+  log: string[];                                       // the hash of every message, in order. No names, no contents.
+  stateRoot: string;                                   // what goes on Stellar: the log, hashed into one
+  digest: string; signature: string; pqSignature: string;    // ed25519 and ML-DSA-65 over the same digest
+}
+```
+
+## 5. settle
+
+```ts
+s.settle(): Promise<Settled>
+interface Settled { payouts: string[]; you: string; txHash: string; txs: Tx[]; refunded: boolean; result: Result | null }
+```
+
+Says that you have nothing more to send, waits for the result, checks it, and pays it out. A session ends when the app is over, when every
+player has called `settle`, or when its time is over. Checked before anything is sent: the payouts add up, both signatures are good, the seed
+fits its hash, and every message of yours is in the log. If somebody else paid it out first, `txHash` is their transaction. If a player never
+paid in, `settle` waits until the time is over and sends the stakes back (`refunded: true`).
+
+## What the apps say
+
+Seats are numbers from 0. Amounts are whole tokens as text, up to 7 places.
+
+### auction
+
+A sealed auction. Seat 0 sells, the others bid. The highest bid wins and pays the **second** highest, so bidding what it is worth to you is the
+best you can do. Everybody puts in the same stake, the seller too, because the contract asks for it; no bid can be higher than it.
+
+```ts
+const s = await lathra.open("auction", {
+  players: ["bot", lathra.address, "bot", "bot"],
+  stake: 20,
+  params: { item: "One night in the lighthouse", reserve: "2" },    // item: 1 to 80 characters. reserve: optional, public
+});
+```
+
+| You send | Who | |
+|---|---|---|
+| `{ bid: "7.5" }` | a bidder, once | more than 0, at most the stake. Final. |
+| `{ pass: true }` | a bidder, once | looks the same to everybody else |
+
+| You get | Who | |
+|---|---|---|
+| `{ type: "taken", bid: "7.5" }` | the bidder | your bid is in. `bid: null` for a pass |
+| `{ type: "bidder", seat: 2, in: 1, of: 3 }` | everybody | seat 2 has sent something. Not what. |
+| `{ type: "sold", winner: 2, price: "7" }` | everybody, at the end | `price` is the second highest bid, or the reserve when nobody else reached it |
+| `{ type: "unsold" }` | everybody, at the end | no bid reached the reserve |
+| `{ type: "yours", won: true, bid: "7.5", price: "7" }` | each bidder, at the end | `won: false`, `price: null` when you lost |
+
+It ends when every bidder has sent something, or when the time is over. The winner gets the stake minus the price, the seller the stake plus the
+price, everybody else the stake. Two equal highest bids: drand's number picks the winner, who then pays that bid. The other bids are never told
+to anybody, not even after the end. What everybody can see: who won and the price, which is somebody's bid, not whose.
+
+### rps
+
+Rock paper scissors. Two players, no params.
+
+| You send | You get | |
+|---|---|---|
+| `{ hand: "rock" }`, `"paper"` or `"scissors"`, once | `{ type: "played", seat: 0 }` | to both: that seat has played. Not what. |
+| | `{ type: "shown", hands: ["rock", "paper"], winner: 1 }` | to both, at the end. `winner: null`: a draw. A hand is `null` for who never played |
+
+The winner gets both stakes. A draw sends them back. Who never plays loses to who did.
+
+### perps
+
+What the trading page runs: [the older client](#the-trading-page) speaks to it.
+
+## Bots, and what whoever runs the server sees
+
+`lathra.bots` are the server's own accounts; `state.players[i].bot` marks them. They pay in and send sealed messages like you do and know nothing
+more. In an auction a bot bids a random amount between 20% and 90% of the stake; in rock paper scissors it plays a random hand; both 2 to 8
+seconds after the start. A bot that sells does nothing.
+
+There is no window into the auction or into rock paper scissors: the server has no route that shows a message, to its operator neither. It is
+still not attested, so its operator could change the program and read them. Say so in your page: `lathra.warning`.
+
+## Seal and open by hand
+
+```ts
+seal(key: string, message: object, sessionId: string, player: string): Sealed            // what `send` uses
+openSealed(secret: string, sealed: Sealed, sessionId: string, player: string): object    // throws when anything differs
+const { key, secret } = sealingKeys();                                                   // a throwaway pair, hex
+```
+
+## The server's routes
+
+| Route | |
+|---|---|
+| `GET /apps` | the apps this server runs |
+| `POST /apps/:app/sessions` | `{ opener, salt, players, stake, token, params, seconds }`. The id is the one the contract will give this opener and salt |
+| `GET /apps/:app/sessions/:id` | its public state |
+| `POST /apps/:app/sessions/:id/seat` | takes a free seat |
+| `POST /apps/:app/sessions/:id/settlement` | signs the result again, for the session's current number on Stellar |
+| `GET /apps/:app/sessions/:id/ws` | the players' line: a signed challenge first, then sealed messages |
+
+# The parts underneath
 
 ```ts
 import { SessionHub, BeaconContract, SequencerClient, PriceFeed, TESTNET, keypairSigner } from "@lathra/sdk";
@@ -80,7 +311,7 @@ await feed.history(20);                          // newest first; Reflector test
 await hub.verifyMark(id, mark);                  // settle's oracle check alone: true or OraclePriceMismatch
 ```
 
-## Trade through the sequencer
+## The trading page
 
 ```ts
 const seq = new SequencerClient("https://<your-phala-app>");
