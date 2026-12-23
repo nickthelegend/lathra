@@ -4,6 +4,7 @@
 #   LATHRA_HOST=lathra-api.example.org LATHRA_ORIGIN=https://lathra-stellar.vercel.app deploy/practice/deploy.sh root@server [ssh options]
 #
 # The server needs Docker, and Traefik on a network called `coolify`. A round that is being played is played to its end first.
+# The image that ran until now stays as hk-lathra-api:before. README.md says how to go back to it.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 : "${LATHRA_HOST:?the name of the server for the venue}" "${LATHRA_ORIGIN:?the page that may use it}"
@@ -33,6 +34,12 @@ COPYFILE_DISABLE=1 tar --no-xattrs -C "$work" -cz . | ssh "$@" "$to" "set -e; mk
   cp deploy/practice/compose.yaml $dir/compose.yaml
   printf 'LATHRA_COMMIT=%s\nLATHRA_HOST=%s\nLATHRA_ORIGIN=%s\n' '$commit' '$LATHRA_HOST' '$LATHRA_ORIGIN' > $dir/.env
   cd $dir; rm -rf $dir/build-$commit
+  id() { docker images -q --no-trunc hk-lathra-api:\$1; }
+  ran=\$(docker inspect -f '{{.Image}}' \$(docker compose ps -q api) 2>/dev/null || true); new=\$(id $commit); older=\$(id before)
+  if [ -n \"\$ran\" ] && [ \"\$ran\" != \"\$new\" ]; then
+    docker tag \$ran hk-lathra-api:before; echo \"   Kept as hk-lathra-api:before: \$ran\"
+    case \"\$older\" in ''|\$ran|\$new) ;; *) docker rmi \$older >/dev/null 2>&1 || true ;; esac
+  fi
   if [ -n \"\$(docker compose ps -q api)\" ]; then
     docker compose kill -s USR2 api >/dev/null
     for i in \$(seq 100); do
@@ -41,7 +48,7 @@ COPYFILE_DISABLE=1 tar --no-xattrs -C "$work" -cz . | ssh "$@" "$to" "set -e; mk
     done
   fi
   docker compose up -d --wait --wait-timeout 120
-  docker images --format '{{.Repository}}:{{.Tag}}' | grep '^hk-lathra-api:' | grep -v ':$commit\$' | xargs -r docker rmi >/dev/null"
+  docker images --format '{{.Repository}}:{{.Tag}}' | grep '^hk-lathra-api:' | grep -vE ':($commit|before)\$' | xargs -r docker rmi >/dev/null"
 
 echo "3. From outside"
 for i in $(seq 30); do health=$(curl -fsS --max-time 10 "https://$LATHRA_HOST/health" 2>/dev/null) && echo "$health" | grep '"ok":true' && exit 0; sleep 4; done

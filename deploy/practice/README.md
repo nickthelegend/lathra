@@ -34,6 +34,20 @@ deploy/practice/page.sh
 
 It builds the page here, looks for keys and paths in it, and uploads only the built files.
 
+## Going back
+
+**The server.** `deploy.sh` keeps the image that ran before as `hk-lathra-api:before`, so going back is a restart and not a build. On the server, in `/opt/hk/lathra`, when `/health` says `"playing":0`:
+
+```bash
+sed -i 's/^LATHRA_COMMIT=.*/LATHRA_COMMIT=before/' .env && docker compose up -d --wait
+```
+
+`/health` then names the older commit. Going further back is `deploy.sh` from a clean checkout of that commit, but not before 1a50731 while the page has the auction and the game: older servers have neither.
+
+**The page.** Run `page.sh` from a clean checkout of the commit you want back. a69205d is the first page with the apps, and a420105 is the last one before them; that one works with the newer server as well. `vercel rollback` should be quicker. Not tried, and Vercel's free plan may only go one step back.
+
+**The release.** It stays. The page and `docs/BUILD.md` name its files, and older versions remain installable. A mistake is fixed in the next version.
+
 ## Look and stop
 
 On the server, in `/opt/hk/lathra`:
