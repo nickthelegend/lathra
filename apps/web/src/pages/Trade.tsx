@@ -8,7 +8,8 @@ import { NET, OWN_SERVER, accountUrl, txUrl } from "../lib/net";
 import { STAKE, STEPS, isBot, TOO_DEAR, useAttested, useBalances, useBurner, useOpenCost, usePrices, useRefund, useRound, useVenue, type Opening, type Price, type Refund, type Round } from "../lib/round";
 import { ATTESTED, PRACTICE, recentSessions } from "../lib/sessions";
 import { roundTime, type SequencerStatus } from "@lathra/sdk";
-import { clock, money, px, short, signed } from "../lib/format";
+import { clock, money, px, shares, short, signed } from "../lib/format";
+import { why } from "../lib/why";
 import { useAsync } from "../lib/useAsync";
 import { useNow } from "../lib/useNow";
 import { Terminal, plot } from "./Terminal";
@@ -156,7 +157,7 @@ function PastRound() {
   return (
     <section className="past4" aria-label="A past round, already paid">
       <Link to={`/explorer/session/${PAST.id}`}><b>Past round</b><small>{data ? new Date(data.openedAt * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }) : "\u00a0"}</small></Link>
-      <p><small>Paid</small>{data ? <b>{data.payouts.map((x) => money(Number(x) / 1e7)).join(" / ")} <em>USDC</em></b> : <b className="skeleton" aria-label="Reading it from Stellar" />}</p>
+      <p><small>Paid</small>{data ? <b>{shares(data.payouts).map(money).join(" / ")} <em>USDC</em></b> : <b className="skeleton" aria-label="Reading it from Stellar" />}</p>
       <nav aria-label="On Stellar">{tx(PAST.deposits[0], "Deposit 1")}{tx(PAST.deposits[1], "Deposit 2")}{tx(PAST.payout, "Payout")}</nav>
     </section>
   );
@@ -305,12 +306,14 @@ function Stopped({ at, paid, busy, topping, error, unsure, tx, send, marketId, a
 function Paid({ round, again }: { round: Round; again: () => void }) {
   const p = round.paid!;
   const change = p.mine - Number(STAKE) / 1e7;
+  const marks = new Map(round.state?.batches.map((b) => [b.batch, b.mark_micro]));
   return (
     <section className="paid">
       <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING, delay: 0.25 }}>
         <p className="paid-l">Paid to you</p>
         <p className="paid-n"><CountUp value={p.mine} format={money} /><small>USDC</small></p>
         <p className={`paid-d ${change >= 0 ? "up" : "down"}`}>{signed(change)}</p>
+        {round.account && <p className="paid-w">{why({ events: round.events, mark: p.mark, marks })}</p>}
         <div className="row4">
           <Btn className="btn4 hot xl" onClick={again}>Play again</Btn>
           {p.tx ? <BtnA className="btn4 white xl" href={txUrl(NET, p.tx)} target="_blank" rel="noreferrer">Paid on Stellar</BtnA>

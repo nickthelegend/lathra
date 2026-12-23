@@ -10,7 +10,7 @@ import { useNow } from "../lib/useNow";
 import { machineOf } from "../lib/machines";
 import { isAttested, keepRounds, keptRounds, lookUpRound, recentSessions, sessionHash, type Listed } from "../lib/sessions";
 import { STATE, amount, pot, stateOf } from "../lib/sessionState";
-import { ago, short, tokenName, utc } from "../lib/format";
+import { ago, money, shares, short, tokenName, utc } from "../lib/format";
 import { named, type Kind } from "../lib/runs";
 import { AnimatePresence, BtnLink, Indicator, Reveal, motion, useGroupId } from "../motion/kit";
 
@@ -156,7 +156,7 @@ function Rounds({ rows: list, live, failed, reload }: RoundList) {
 }
 
 const result = ({ session: s }: Listed): [string, string] =>
-  s.status === "settled" ? ["Paid", s.payouts.map(amount).join(" / ")] : [s.status === "refunded" ? "Returned" : "Staked", amount(s.status === "refunded" ? s.stake * BigInt(s.players.length) : pot(s))];
+  s.status === "settled" ? ["Paid", shares(s.payouts).map(money).join(" / ")] : [s.status === "refunded" ? "Returned" : "Staked", amount(s.status === "refunded" ? s.stake * BigInt(s.players.length) : pot(s))];
 
 /** The ledger's side of a round. The orders are not on it, so a piece of the curtain stands in their place. */
 function RoundRow({ r, to, focus }: { r: Listed; to: string; focus: () => void }) {

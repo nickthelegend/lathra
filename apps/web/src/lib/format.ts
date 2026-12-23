@@ -38,3 +38,16 @@ export const money = (n: number) => n.toLocaleString("en-US", { minimumFractionD
 export const signed = (n: number) => `${n < 0 ? "−" : "+"}${money(Math.abs(n))}`;
 /** Seconds as m:ss. */
 export const clock = (s: number) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, "0")}`;
+
+/**
+ * Amounts with 7 decimals as cents that add up to the same total: each is rounded down, and the cents left over go to those
+ * that lost most by it. Rounded one by one, 99.875 and 100.125 would read 99.88 and 100.13.
+ */
+export function shares(stroops: readonly bigint[]): number[] {
+  const CENT = 100_000n;
+  const cents = stroops.map((x) => x / CENT);
+  const total = (stroops.reduce((a, b) => a + b, 0n) + CENT / 2n) / CENT;
+  const order = stroops.map((x, i) => ({ i, rest: x % CENT })).sort((a, b) => Number(b.rest - a.rest) || a.i - b.i);
+  for (let left = Number(total - cents.reduce((a, b) => a + b, 0n)), k = 0; left > 0; left--, k++) cents[order[k].i] += 1n;
+  return cents.map((c) => Number(c) / 100);
+}

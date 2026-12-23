@@ -23,7 +23,7 @@ export function Terminal({ round, mark, prices, status }: { round: Round; mark: 
   return (
     <div className="term4">
       <section className="ch4" aria-label="Price">
-        <header><b className="pair">XLM</b><span className="ch-price">${mark ? px(mark) : "…"}</span><button type="button" className="link4 end" onClick={() => setPanel("history")}>History</button></header>
+        <header><b className="pair">XLM</b><span className="ch-price">${mark ? px(mark) : "…"}</span><NextPrice at={Math.max(prices.at(-1)?.t ?? 0, Number(round.batch?.record.mark.timestamp ?? 0))} /><button type="button" className="link4 end" onClick={() => setPanel("history")}>History</button></header>
         <Chart prices={prices} mark={mark} entry={entry} side={a && a.position < 0 ? "short" : "long"} />
       </section>
       <Book round={round} status={status} />
@@ -54,6 +54,14 @@ export function Terminal({ round, mark, prices, status }: { round: Round; mark: 
       <Wiped events={round.events} />
     </div>
   );
+}
+
+/** Reflector writes a new price every five minutes; between two of them nothing here moves. */
+const ORACLE_SECS = 300;
+function NextPrice({ at }: { at: number }) {
+  const left = at + ORACLE_SECS - useNow() / 1000;
+  if (!at) return null;
+  return <span className="ch-next">{left > 0 ? <>Next price <i>in </i><b>{clock(left)}</b></> : <>New price <b>due</b></>}</span>;
 }
 
 /** Liquidation is the one event that must not pass as a line in a list. */

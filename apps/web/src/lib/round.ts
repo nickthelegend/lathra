@@ -11,6 +11,7 @@ import {
   type AccountMsg, type Asker, type Balances, type BatchRecord, type LathraNetwork, type MarketSocket, type MarketState, type OrderEnvelope, type PerpOrder,
   type PrivateEvent, type SequencerStatus, type ServerMsg,
 } from "@lathra/sdk";
+import { shares } from "./format";
 import { NET, SEQUENCER_URL } from "./net";
 import { useAsync } from "./useAsync";
 import { Arrivals } from "./arrivals";
@@ -165,6 +166,8 @@ export interface Paid {
   sessionId: string;
   payouts: number[];
   mine: number;
+  /** the oracle price it was settled at, in micro-USD */
+  mark: number;
   /** the payout's transaction. undefined: still looking for the one somebody else sent. null: not found */
   tx?: string | null;
 }
@@ -496,9 +499,9 @@ export function useRound(venue: Venue, ask: () => Promise<SequencerStatus>, kp: 
           return undefined;
         });
     }
-    const payouts = s.payouts.map((p) => Number(p) / 1e7);
+    const payouts = shares(s.payouts.map(BigInt));
     forget(s.sessionId);
-    setPaid({ sessionId: s.sessionId, payouts, mine: payouts[state!.traders.indexOf(me)] ?? 0, tx });
+    setPaid({ sessionId: s.sessionId, payouts, mine: payouts[state!.traders.indexOf(me)] ?? 0, mark: priceToMicro(BigInt(s.mark.price), DECIMALS), tx });
     void refresh();
     if (!tx) void payoutTx(net, round).then((found) => setPaid((p) => (p?.sessionId === s.sessionId ? { ...p, tx: found } : p)));
   }, [me, net, refresh, settlement, signer, state, track]);

@@ -5,7 +5,7 @@ import { Cipher, Curtain, Switch, orderText } from "../components/Veil";
 import { AnimatePresence, Btn, BtnLink, CountUp, EASE, SPRING, motion, useReducedMotion } from "../motion/kit";
 import { NET, RUNS, txUrl } from "../lib/net";
 import { ATTESTED, PRACTICE, recentSessions } from "../lib/sessions";
-import { utc } from "../lib/format";
+import { shares, utc } from "../lib/format";
 import { useAsync } from "../lib/useAsync";
 
 const REFUSED = RUNS.find((r) => r.tx && /^settle .*REFUSED by the attested hub/.test(r.label));
@@ -90,7 +90,7 @@ function Operator() {
 function LastRound() {
   const q = useAsync(async () => (await recentSessions(40)).find((x) => x.session.status === "settled" && (x.hub === PRACTICE || x.hub === ATTESTED)) ?? null, []);
   const s = q.data?.session;
-  const paid = useMemo(() => (s?.payouts ?? []).map((p) => Number(p) / 1e7), [s]);
+  const paid = useMemo(() => shares(s?.payouts ?? []), [s]);
   if (q.error || q.data === null) return null;
   const win = Math.max(0, ...paid);
   return (

@@ -9,7 +9,8 @@ import { machineOf } from "../lib/machines";
 import { ATTESTED, findSession, isAttested, roundNumber, sessionHash, type HubRef } from "../lib/sessions";
 import { STATE, amount, stateOf } from "../lib/sessionState";
 import { named } from "../lib/runs";
-import { clock, short, tokenName, usd14, utc } from "../lib/format";
+import { clock, money, shares, short, tokenName, usd14, utc } from "../lib/format";
+import { useNames } from "../lib/names";
 import { useAsync } from "../lib/useAsync";
 import { useNow } from "../lib/useNow";
 import { AnimatePresence, Btn, BtnLink, SPRING, motion, useReducedMotion } from "../motion/kit";
@@ -42,7 +43,8 @@ function TicketCard({ s, hub }: { s: Session; hub: HubRef }) {
   const state = stateOf(s);
   const n = useAsync(() => roundNumber(s.id, hub.contract), [String(s.id)]).data;
   const token = tokenName(s.token, NET);
-  const money = s.players.map((_, i) => s.payouts[i] ?? (s.deposited[i] || s.status === "refunded" ? s.stake : 0n));
+  const paid = shares(s.players.map((_, i) => s.payouts[i] ?? (s.deposited[i] || s.status === "refunded" ? s.stake : 0n)));
+  const names = useNames(s.players, hub.kind === "practice");
   const top = s.payouts.length ? s.payouts.reduce((a, b) => (b > a ? b : a)) : null;
   const even = top !== null && s.payouts.every((p) => p === top);
   const root = BLANK_ROOT.test(s.stateRoot) ? s.seedCommitment : s.stateRoot;
@@ -62,8 +64,8 @@ function TicketCard({ s, hub }: { s: Session; hub: HubRef }) {
           {hub.kind === "retired" && <span className="ink4">{hub.name}</span>}
         </header>
         <div className={`tkt-pay n${Math.min(4, s.players.length)}`}>
-          {money.map((m, i) => (
-            <p key={i} className={top !== null && m === top && !even ? "win" : ""}><small>Trader {String.fromCharCode(65 + i)}</small><b>{amount(m)}</b></p>
+          {paid.map((m, i) => (
+            <p key={i} className={top !== null && s.payouts[i] === top && !even ? "win" : ""}><small>{names[i]}</small><b>{money(m)}</b></p>
           ))}
         </div>
         <div className="tkt-line"><span>{hm(s.openedAt)}</span><i /><span className="tkt-orders"><small>Orders</small><u className="bar4 dark" aria-label="hidden" /></span><i /><End s={s} state={state} /></div>
@@ -100,13 +102,14 @@ function Code({ hex }: { hex: string }) {
 
 function OnChain({ s, hub, close }: { s: Session; hub: HubRef; close: () => void }) {
   // numbered ids restart with every deployment, so only runs against the hub that holds this round count
+  const names = useNames(s.players, hub.kind === "practice");
   const until = hub.kind === "retired" ? ATTESTED.deployedAt : "9";
   const re = new RegExp(`(#|session )${s.id}(?![0-9])`);
   const ours = RUNS.filter((r) => r.tx && r.at >= hub.deployedAt && r.at < until && re.test(r.label)).slice().reverse();
   // the round's own transactions, by the events its contract wrote. Stellar's server lists those for seven days
   const q = useAsync(() => roundTxs(NET, hub.contract, s), [String(s.id)]);
   const seen = q.data?.txs ?? [];
-  const label = (t: RoundTx) => (t.what === "deposit" ? `Deposit · ${String.fromCharCode(65 + s.players.indexOf(t.player!))}` : t.what === "opened" ? "Round opened" : "Checkpoint");
+  const label = (t: RoundTx) => (t.what === "deposit" ? `Deposit · ${names[s.players.indexOf(t.player!)]}` : t.what === "opened" ? "Round opened" : "Checkpoint");
   const over = (what: string) => /settle|refund/.test(what);
   const txs: [string, string][] = seen.length
     ? seen.filter((t) => !over(t.what)).map((t) => [label(t), t.txHash])
@@ -124,7 +127,7 @@ function OnChain({ s, hub, close }: { s: Session; hub: HubRef; close: () => void
     ["Refund from", utc(s.timeoutAt)],
     ["drand round", String(s.beaconRound)],
     null,
-    ...s.players.map((p, i): SheetRow => [`Trader ${String.fromCharCode(65 + i)}`, <>{link(accountUrl(NET, p), short(p, 6, 6))} {s.deposited[i] ? "" : "· no deposit"}</>]),
+    ...s.players.map((p, i): SheetRow => [names[i], <>{link(accountUrl(NET, p), short(p, 6, 6))} {s.deposited[i] ? "" : "· no deposit"}</>]),
     ["Opened by", link(accountUrl(NET, s.creator), short(s.creator, 6, 6))],
     null,
     ["Venue key", s.enclave],
