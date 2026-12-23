@@ -1,4 +1,5 @@
 /** The five calls, running for real: pick a hand, and each line of the code lights up when the network has done it. */
+import { useEffect, useState } from "react";
 import { HANDS, Boil, type Demo, type Hand, type Said } from "./Minis";
 import { AnimatePresence, Btn, EASE, SPRING, motion } from "../motion/kit";
 import { NET, OWN_SERVER, txUrl } from "../lib/net";
@@ -91,11 +92,38 @@ export const Trail = ({ p }: { p: Play }) => (
   </ul>
 );
 
+/** Counted from this round: the sealed messages in its signed log, and what the app told this player. */
+const messages = (p: Play) => (p.end?.result ? p.end.result.log.length + p.heard.length : 0);
+/** The same in one line, for the demos. */
+export const CountLink = ({ p, className }: { p: Play; className: string }) => <a className={className} href={txUrl(NET, p.end!.txHash)} target="_blank" rel="noreferrer">{messages(p) ? `${messages(p)} messages, 1 payout` : "The payout"}</a>;
+/** Many messages, one payout. */
+export function Counts({ p }: { p: Play }) {
+  if (!p.end?.result) return null;
+  return (
+    <dl className="counts">
+      <div><dd>{messages(p)}</dd><dt>messages</dt></div>
+      <div><dd>1</dd><dt><a href={txUrl(NET, p.end.txHash)} target="_blank" rel="noreferrer">payout on Stellar</a></dt></div>
+    </dl>
+  );
+}
+
+/** Seconds until drand publishes the number this session waits for. */
+export function Drand({ at }: { at: number | null }) {
+  const [now, setNow] = useState(() => Date.now() / 1000);
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now() / 1000), 500);
+    return () => clearInterval(t);
+  }, []);
+  const left = at ? Math.ceil(at - now) : 0;
+  return <>{left > 0 ? `The draw comes in ${left} s` : "Checking the draw"}</>;
+}
+
 /** Beside the code: the player's screen above, and under it what the network got of the same moment. */
 export function Table({ p, start, again, net = true }: ReturnType<typeof usePlay> & { net?: boolean }) {
   const hand = handOf(p), shown = shownIn(p), over = p.end !== null;
   const bot = shown?.hands[1 - p.you] ?? null;
   const won = shown && (shown.winner === null ? null : shown.winner === p.you);
+  const waits = p.state?.phase === "drawing";
   const word = p.bad ? (p.bad.soft ? "Not connected" : "It stopped") : over ? (p.end!.refunded ? "Sent back" : won === null ? "A draw" : won ? "You win" : "The bot wins") : p.now ? DOING[p.now] : hand ? "One moment" : "Pick a hand";
   return (
     <div className="table5">
@@ -113,6 +141,8 @@ export function Table({ p, start, again, net = true }: ReturnType<typeof usePlay
         )}
         <div className="t-foot">
           {p.bad && <span className="t-why">{p.bad.why}</span>}
+          {waits && !over && !p.bad && <span className="t-why"><Drand at={p.state!.randomAt} /></span>}
+          {over && <Counts p={p} />}
           {p.bad || over ? <Btn className="btn4 hot" onClick={again}>{p.bad ? "Back" : "Again"}</Btn> : <Trust what="it" />}
         </div>
       </div>
@@ -127,4 +157,4 @@ export function Table({ p, start, again, net = true }: ReturnType<typeof usePlay
 }
 
 /** Said where somebody decides to send something. */
-export const Trust = ({ what }: { what: string }) => <><span className="c4 warn">Not attested</span><span className="t-why">{OWN_SERVER ? `You run this server and could read ${what}.` : `We run this server and could read ${what}.`}</span></>;
+export const Trust = ({ what }: { what: string }) => <><span className="c4 warn">Not attested</span><span className="t-why">{OWN_SERVER ? `You run it and could read ${what}.` : `We run it and could read ${what}.`}</span></>;

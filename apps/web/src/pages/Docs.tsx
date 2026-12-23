@@ -13,11 +13,11 @@ import testing from "../../../../TESTING.md?raw";
 
 const PAGES = [
   { slug: "build", title: "Build an app", file: "BUILD.md", md: build },
-  { slug: "run", title: "Run it", file: "RUN.md", md: run },
-  { slug: "architecture", title: "Architecture", file: "ARCHITECTURE.md", md: architecture },
   { slug: "sdk", title: "SDK", file: "SDK.md", md: sdk },
+  { slug: "architecture", title: "Architecture", file: "ARCHITECTURE.md", md: architecture },
   { slug: "security", title: "Security", file: "SECURITY.md", md: security },
   { slug: "comparison", title: "Comparison", file: "COMPARISON.md", md: comparison },
+  { slug: "run", title: "Run it", file: "RUN.md", md: run },
   { slug: "testing", title: "Testing", file: "TESTING.md", md: testing },
 ];
 

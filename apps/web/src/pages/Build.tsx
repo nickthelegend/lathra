@@ -25,7 +25,7 @@ export function Build() {
         <div className="b5-code">
           <div className="b5-top">
             <Switch id="b5-side" label="Code" value={side} onChange={setSide} options={[["page", "Your page"], ["rules", "Your rules"]]} />
-            <Copy text={side === "page" ? CODE : RULES} label="Copy the code" />
+            <Copy text={side === "page" ? CODE : RULES} label="Copy code" />
           </div>
           {side === "page" ? <Code p={play.p} /> : <pre className="rust" tabIndex={0} aria-label="src/main.rs"><Rust text={RULES} /></pre>}
           <div className="b5-bar"><code>{install}</code><Copy text={install} /></div>
@@ -74,7 +74,7 @@ function Lanes({ p }: { p: Play }) {
   if (p.end) rows.push({ call: "settle", you: `${p.end.you} XLM back`, all: tx("settled", "refunded") });
   return (
     <section className="lanes">
-      <header><span /><h2>Only you</h2><h2>The network</h2></header>
+      <header><span /><h2>You see</h2><h2>The network sees</h2></header>
       {rows.length === 0 ? <p>{handOf(p) && !p.bad ? "Running" : "Pick a hand above."}</p> : rows.map((r) => (
         <Reveal key={r.call} className="lane"><b>{r.call}</b><code>{r.you}</code><div>{r.all}</div></Reveal>
       ))}

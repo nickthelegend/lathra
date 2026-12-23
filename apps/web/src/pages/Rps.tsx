@@ -3,10 +3,9 @@ import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Invite } from "../components/Invite";
 import { HANDS, type Hand } from "../components/Minis";
-import { HandPic, Trail, Trust, handOf, shownIn } from "../components/Run";
+import { CountLink, Drand, HandPic, Trail, Trust, handOf, shownIn } from "../components/Run";
 import { Switch } from "../components/Veil";
 import { AnimatePresence, Btn, BtnLink, EASE, SPRING, motion } from "../motion/kit";
-import { NET, txUrl } from "../lib/net";
 import { usePlay } from "../lib/play";
 
 const STAKE = 10;
@@ -27,13 +26,14 @@ export function Rps() {
   const pick = (h: Hand) => void (guest ? join(id, { hand: h }) : start((me) => ({ players: [me, against === "bot" ? "bot" : "free"], stake: STAKE }), { hand: h }));
   const waits = p.state?.phase === "seats";
 
-  const [big, small] = p.bad ? [p.bad.soft ? "Not connected" : "It stopped", p.bad.why]
+  const [big, small]: [string, React.ReactNode] = p.bad ? [p.bad.soft ? "Not connected" : "It stopped", p.bad.why]
     : !hand ? ["Pick a hand", ""]
     : over ? result()
     : waits ? ["Waiting", "Send your friend the link."]
     : p.now === "deposit" ? ["Paper…", `Paying in ${STAKE} XLM`]
     : p.now === "send" ? ["Scissors…", "Sealing your hand"]
-    : p.now === "settle" ? ["Shoot!", p.state?.phase === "signed" ? "Paying out" : "Opening both at once"]
+    : p.state?.phase === "drawing" ? ["Wait for it…", <Drand key="d" at={p.state.randomAt} />]
+    : p.now === "settle" ? p.state?.phase === "signed" ? ["Shoot!", "Paying out"] : ["Scissors…", `${them} is choosing`]
     : ["Rock…", "Opening the table"];
   function result(): [string, string] {
     if (p.end!.refunded || !shown) return ["Sent back", "Both stakes returned."];
@@ -62,7 +62,7 @@ export function Rps() {
         {p.bad || over ? (
           <div className="row4 mid">
             <Btn className="btn4 hot xl" onClick={() => (again(), nav("/demos/rps"))}>{p.bad ? "Back" : "Again"}</Btn>
-            {over && p.end!.txHash ? <a className="btn4 xl" href={txUrl(NET, p.end!.txHash)} target="_blank" rel="noreferrer">The payout</a> : <BtnLink className="btn4 xl" to="/build">See the code</BtnLink>}
+            {over && p.end!.txHash ? <CountLink p={p} className="btn4 xl" /> : <BtnLink className="btn4 xl" to="/build">See the code</BtnLink>}
           </div>
         ) : hand ? (waits ? <Invite /> : <Trail p={p} />) : (
           <>

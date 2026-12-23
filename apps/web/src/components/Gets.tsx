@@ -1,5 +1,6 @@
 /** What an app gets from Lathra: four things to press. Every answer comes from this browser or from the contract on testnet. */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Link } from "react-router-dom";
 import { fetchRound, hybridKeygen, parseTdxQuote, signHybrid, LathraError, type DrandRound, openSealed, seal, sealingKeys, type Sealed } from "@lathra/sdk";
 import { Boil } from "./Minis";
 import { QuotePlate } from "./QuotePlate";
@@ -95,7 +96,7 @@ function Machine() {
   }
   const say: Say = busy ? { word: "Asking Stellar" } : !res ? null : res.ok ? { word: flipped === null ? "Real" : "Still passes", why: flipped === null ? "Intel signed it." : "Nobody signs that byte.", good: true } : { word: res.why === "Stellar did not answer." ? "No answer" : "Refused", why: res.why, good: false };
   return (
-    <Cell className="g-tee" title="A machine Stellar checks" say={say} chip={<span className="c4">Proof of Dec 23, perps only</span>} foot={<>
+    <Cell className="g-tee" title="A machine Stellar checks" say={say} chip={<Link className="c4" to="/proof">Dec 23, before the apps</Link>} foot={<>
       {(!res || (!res.ok && flipped === null)) && <Btn className="btn4 hot xl" disabled={busy || !bytes} onClick={() => void ask(bytes!, flipped)}>Ask the contract</Btn>}
       {res && (flipped === null ? res.ok && <Btn className="btn4 hot xl" onClick={() => flip(48 + 136)}>Break one bit</Btn> : <Btn className="btn4 hot xl" onClick={() => flip(flipped)}>Repair it</Btn>)}
       <BtnLink className="btn4 xl" to="/explorer/verify">Any quote</BtnLink>
@@ -142,7 +143,7 @@ function Sig({ bytes, on, cell, onCell }: { bytes: Uint8Array; on: boolean; cell
   return <div ref={box} className="sig5"><canvas ref={cv} style={{ width: cols * cell, height: h }} aria-hidden="true" /></div>;
 }
 
-const PAYOUT = CLAIMS[1].tx;
+const PAYOUT = CLAIMS[0].tx; // the auction that four wallets played
 /** One result, signed twice in this browser. The contract wants both. */
 function Twice() {
   const s = useMemo(() => {

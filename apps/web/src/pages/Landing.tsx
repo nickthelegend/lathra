@@ -38,7 +38,7 @@ function Hero() {
       </div>
       <div className="h5-stage" data-app={app}>
         <div className="h5-side src">
-          <h2>You write</h2>
+          <h2>You write{app === "perps" && <small>older client</small>}</h2>
           <Swap id={app}><Snippet app={app} said={said} /></Swap>
         </div>
         <div className="h5-side you">
@@ -111,10 +111,10 @@ function Operator() {
     <section className="scene4 oper">
       <motion.img src="/art/v3/box-clear.webp" alt="A clear glass box: the slips inside can be read" width={1536} height={1024} loading="lazy" animate={{ opacity: clear ? 1 : 0 }} transition={{ duration: reduce ? 0 : 0.5 }} aria-hidden={!clear} />
       <motion.img src="/art/v3/box-sealed.webp" alt="The same box, sealed and opaque" width={1536} height={1024} loading="lazy" initial={{ opacity: 0 }} animate={{ opacity: clear ? 0 : 1 }} transition={{ duration: reduce ? 0 : 0.5 }} aria-hidden={clear} />
-      <div className="scene-top"><h2>{clear ? "We could look." : "We can’t look."}</h2></div>
+      <div className="scene-top"><h2>{clear ? <>On our server, <br className="tight" />we could look.</> : <>In a secure machine, <br className="tight" />we couldn’t.</>}</h2></div>
       <div className="scene-bar">
         <Switch id="oper" label="Server" value={v} onChange={setV} options={[["practice", "Our public server"], ["attested", "A secure machine"]]} />
-        <span className="c4">{clear ? "Live · Not attested" : "Dec 23, perps only"}</span>
+        {clear ? <span className="c4 warn">Never attested</span> : <><TapLink className="c4" to="/proof">Proven Dec 23, before the apps</TapLink><span className="c4 warn">With the apps: not yet</span></>}
         <BtnLink className="link4" to="/docs/security">Compare</BtnLink>
       </div>
     </section>
