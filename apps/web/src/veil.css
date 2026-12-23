@@ -392,7 +392,7 @@
 }
 @media (max-width: 385px) {
   .ch-price { font-size: 34px; }
-  .unattested { gap: 7px; padding: 3px 10px; }
+  .unattested { gap: 7px; padding: 3px 10px; font-size: 12px; letter-spacing: 0; }
   .pos4 { gap: 10px 8px; }
   .pos4 .btn4 { padding: 0 13px; }
 }
