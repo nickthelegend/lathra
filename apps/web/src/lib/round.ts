@@ -208,7 +208,8 @@ export function useRound(venue: Venue, ask: () => Promise<SequencerStatus>, kp: 
   const [events, setEvents] = useState<PrivateEvent[]>([]);
   const [batch, setBatch] = useState<{ record: BatchRecord; at: number } | null>(null);
   const [sent, setSent] = useState<Sent | null>(null);
-  const [gone, setGone] = useState(false);
+  /** the round the server no longer knows: it stays gone when a new server shows up */
+  const [gone, setGone] = useState<string>();
   /** the venue cannot be reached at the moment */
   const [away, setAway] = useState(false);
   const [voted, setVoted] = useState(false);
@@ -296,18 +297,18 @@ export function useRound(venue: Venue, ask: () => Promise<SequencerStatus>, kp: 
 
   // the market's socket: orders out as ciphertext, this trader's account and every batch in
   useEffect(() => {
-    setState(null); setAccount(null); setEvents([]); setBatch(null); setSent(null); setGone(false); setAway(false); setVoted(false); setPaid(null);
+    setState(null); setAccount(null); setEvents([]); setBatch(null); setSent(null); setAway(false); setVoted(false); setPaid(null);
     if (!marketId || !status?.orderKey) return;
     let live = true;
     let tries = 0;
     let lastHeard = Date.now();
     // a server that starts anew has forgotten the round; one that is only slow to answer has not
     const later = () => {
-      if (Date.now() - lastHeard > GIVE_UP_MS) return setGone(true);
+      if (Date.now() - lastHeard > GIVE_UP_MS) return setGone(marketId);
       if (++tries > 1) setAway(true);
       setTimeout(() => live && void find(), Math.min(8000, 1000 * tries));
     };
-    const find = () => seq.market(marketId).then(() => live && open(), (e: SequencerError) => live && (e.status === 404 ? setGone(true) : later()));
+    const find = () => seq.market(marketId).then(() => live && open(), (e: SequencerError) => live && (e.status === 404 ? setGone(marketId) : later()));
     const open = () => {
       socket.current = seq.connect(marketId, me, status.orderKey!, asker(kp).sign, (m: ServerMsg) => {
         if (!live) return;
@@ -364,7 +365,7 @@ export function useRound(venue: Venue, ask: () => Promise<SequencerStatus>, kp: 
   const phase: Phase = unsure ? "unsure"
     : !marketId
     ? step === null ? "idle" : "starting"
-    : gone || venue.kind === "setup" || (venue.kind === "offline" && Date.now() - venue.since > GIVE_UP_MS) || state?.phase === "closed" || state?.phase === "halted" ? "lost"
+    : gone === marketId || venue.kind === "setup" || (venue.kind === "offline" && Date.now() - venue.since > GIVE_UP_MS) || state?.phase === "closed" || state?.phase === "halted" ? "lost"
     : paid ? "paid"
     : !state ? "waiting"
     : state.phase === "settling" || state.phase === "settlement-signed" || voted || state.settleVotes[mine] ? "closing"
@@ -413,16 +414,17 @@ export interface Refund {
 /**
  * An earlier round of this browser that is not over: the way back to it, and its money. After the contract's timeout anyone may
  * send that back. The venue is asked too: a page closed while it was opening a round had not written it down yet.
+ * null: there is none; undefined: still looking.
  */
-export function useRefund(kp: Keypair, active: boolean, refresh: () => Promise<Balances | null>, practice: boolean): Refund | null {
-  const [stake, setStake] = useState<(Stake & { at: number; paid: boolean }) | null>(null);
+export function useRefund(kp: Keypair, active: boolean, refresh: () => Promise<Balances | null>, practice: boolean): Refund | null | undefined {
+  const [stake, setStake] = useState<(Stake & { at: number; paid: boolean }) | null>();
   const [busy, setBusy] = useState(false);
   const [topping, setTopping] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [unsure, setUnsure] = useState<string | null>(null);
   const [tx, setTx] = useState<string | null>(null);
   useEffect(() => {
-    if (active) return setStake(null), setTx(null), setError(null), setUnsure(null);
+    if (active) return setStake(undefined), setTx(null), setError(null), setUnsure(null);
     let live = true;
     void (async () => {
       const known = stakes();
@@ -437,10 +439,12 @@ export function useRefund(kp: Keypair, active: boolean, refresh: () => Promise<B
         if (x.status === "open" && (paid || Date.now() / 1000 < x.timeoutAt - SETTLE_SECS)) return setStake({ ...s, at: x.timeoutAt, paid });
         forget(s.sessionId);
       }
-    })().catch(() => undefined);
+      if (live) setStake(null);
+    })().catch(() => live && setStake(null));
     return () => void (live = false);
   }, [active, kp, practice]);
-  if (active || !stake) return null;
+  if (active) return null;
+  if (!stake) return stake;
   return {
     at: stake.at, paid: stake.paid, marketId: stake.marketId, busy, topping, error, unsure, tx,
     send: async () => {

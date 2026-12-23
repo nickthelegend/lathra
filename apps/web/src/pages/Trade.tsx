@@ -94,7 +94,7 @@ export function Trade() {
               {round.error && <Btn className="btn4 hot" onClick={round.retryPay}>Try again</Btn>}
             </Front>
           )}
-          {phase === "lost" && !refund && <Front key="lost"><p className="say">This round has ended.</p><Btn className="btn4 hot xl" onClick={() => nav("/trade")}>New round</Btn></Front>}
+          {phase === "lost" && refund === null && <Front key="lost"><p className="say">This round has ended.</p><Btn className="btn4 hot xl" onClick={() => nav("/trade")}>New round</Btn></Front>}
         </AnimatePresence>
       </div>
 
