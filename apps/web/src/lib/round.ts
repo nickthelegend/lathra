@@ -403,7 +403,7 @@ export function useRound(venue: Venue, ask: () => Promise<SequencerStatus>, kp: 
         if ("state" in m) (tries = 0), (trading = m.state.phase === "trading"), setAway(false), setState(m.state);
         else if (m.type === "batch") setBatch({ record: m.batch, at: Date.now() }), setTaken([]), setState((s) => s && { ...s, batches: [m.batch, ...s.batches].slice(0, 50) });
         else if (m.type === "account") {
-          setAccount(m);
+          setAccount(m), setTaken([]); // it lists every order that waits, so what was taken before it is in there or matched
           const news = again ? m.events.slice(told) : m.events;
           again = false;
           told += news.length;
