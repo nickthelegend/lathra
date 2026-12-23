@@ -26,7 +26,7 @@ echo "2. Commit $commit to the server, and its image"
 git archive --format=tar HEAD package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json packages/sdk apps/house scripts deploy/practice | tar -x -C "$work"
 rm "$work/$file"
 # shellcheck disable=SC2029
-COPYFILE_DISABLE=1 tar -C "$work" -cz . | ssh "$@" "$to" "set -e; mkdir -p $dir/build-$commit; tar -xz -C $dir/build-$commit
+COPYFILE_DISABLE=1 tar --no-xattrs -C "$work" -cz . | ssh "$@" "$to" "set -e; mkdir -p $dir/build-$commit; tar -xz -C $dir/build-$commit
   [ \$(df --output=avail -k / | tail -1) -gt 10485760 ] || { echo 'Less than 10 GB free on the server: not building.' >&2; exit 1; }
   cd $dir/build-$commit
   flock -w 3600 /opt/hk/.build.lock nice -n 15 docker build --quiet --build-arg LATHRA_COMMIT=$commit -t hk-lathra-api:$commit -f deploy/practice/Dockerfile .

@@ -8,9 +8,10 @@
  *
  *   BASE=http://localhost:5180 pnpm tsx scripts/strangers.ts [names...]     needs Google Chrome
  *
- * SHOTS (a folder for screenshots), SEQUENCER (default: what the page uses, from its own requests)
+ * SHOTS (a folder for screenshots), CHROME (path of another Chrome), PAGE (a folder with a built page: it is shown at BASE without
+ * being there, to try a public server before its page is public: deploy/practice/page.sh --check)
  */
-import { mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, statSync } from "node:fs";
 import { chromium, type Page } from "playwright-core";
 import { SessionHub, TESTNET, practiceNet } from "../packages/sdk/src/index.js";
 
@@ -26,6 +27,12 @@ const hub = await SessionHub.connect(practiceNet(TESTNET));
 interface Person { name: string; page: Page; errors: string[]; market?: string; api?: string; address: string }
 async function visit(name: string, phone = false, path = "/trade"): Promise<Person> {
   const c = await browser.newContext({ viewport: phone ? { width: 390, height: 844 } : { width: 1440, height: 900 }, isMobile: phone, hasTouch: phone });
+  if (process.env.PAGE) {
+    await c.route(`${BASE}/**`, (r) => {
+      const file = process.env.PAGE + new URL(r.request().url()).pathname;
+      return r.fulfill({ path: existsSync(file) && statSync(file).isFile() ? file : `${process.env.PAGE}/index.html` });
+    });
+  }
   const page = await c.newPage();
   const p: Person = { name, page, errors: [], address: "" };
   page.on("pageerror", (e) => p.errors.push(e.message));
