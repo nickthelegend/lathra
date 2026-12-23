@@ -1,0 +1,32 @@
+# The practice venue behind Traefik. No port of the server is opened, nothing is stored, and there is no secret to give it.
+name: lathra
+services:
+  api:
+    image: hk-lathra-api:${LATHRA_COMMIT:?run deploy.sh}
+    environment:
+      LATHRA_ORIGIN: ${LATHRA_ORIGIN:?the page that may use it, such as https://lathra-stellar.vercel.app}
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    memswap_limit: 256m
+    cpus: 0.75
+    pids_limit: 128
+    logging:
+      driver: json-file
+      options: { max-size: 5m, max-file: "2" }
+    networks: [coolify]
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=coolify
+      - traefik.http.routers.hk-lathra-api.rule=Host(`${LATHRA_HOST:?the name of this server for the venue}`)
+      - traefik.http.routers.hk-lathra-api.entrypoints=https
+      - traefik.http.routers.hk-lathra-api.tls=true
+      - traefik.http.routers.hk-lathra-api.tls.certresolver=letsencrypt
+      - traefik.http.routers.hk-lathra-api.service=hk-lathra-api
+      - traefik.http.services.hk-lathra-api.loadbalancer.server.port=8790
+networks:
+  coolify:
+    external: true

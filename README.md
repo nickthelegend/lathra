@@ -8,7 +8,9 @@ Traders put USDC into a Soroban contract. Orders are sealed in the browser, matc
 
 ## Try it
 
-You need [Node 22 or newer](https://nodejs.org) and git. No keys, no account, only test money.
+**In your browser: https://lathra-stellar.vercel.app/trade.** Nothing to install, no account, only test money. We run that server, so we can read the orders in it: it is the practice venue, [not attested](#what-is-real-and-what-is-not).
+
+**Or on your own computer**, where nothing goes through us. You need [Node 22 or newer](https://nodejs.org) and git. No keys, no account, only test money.
 
 ```bash
 npm install -g pnpm@10     # if you don't have pnpm
@@ -20,12 +22,12 @@ When it says "Lathra is running" (10 to 25 seconds on our machines), open the li
 
 1. **Start a round.** Your browser makes a test wallet, gets test USDC and deposits 100 of it on Stellar testnet. The bot does the same. This takes about a minute.
 2. **Long** or **Short**, then the big button. Your order leaves the browser as ciphertext and goes behind the curtain. A match runs every 6 seconds.
-3. **Peek** to see what the operator can read, and what the network sees instead.
+3. **Peek** to see what the operator can read of you and the bot, and what the network sees instead.
 4. **Cash out.** The contract pays you, and **On chain** shows the round.
 
 Then look at [a quote the contract checks](http://localhost:5180/explorer/verify): press **Ask the contract**, then **Break one bit**. And at [a past round](http://localhost:5180/explorer/session/15896274022484011017): somebody was liquidated, and both were still paid.
 
-> **This is the practice venue, and it is not attested.** Whoever runs the sequencer can read the orders; here, that is you. Your opponent is a bot, and it is labelled as one. The attested venue uses a different contract and needs an Intel TDX machine we do not have yet. Matching on orders that stay encrypted, so that nobody can read them, is **not in this version**: see [what is real](#what-is-real-and-what-is-not).
+> **This is the practice venue, and it is not attested.** Whoever runs the sequencer can read the orders: on your computer that is you, on our page it is us. Your opponent is a bot, and it is labelled as one. The attested venue uses a different contract and needs an Intel TDX machine we do not have yet. Matching on orders that stay encrypted, so that nobody can read them, is **not in this version**: see [what is real](#what-is-real-and-what-is-not).
 
 **Check it yourself:** `pnpm verify` asks the live contracts, looks up every transaction in the proof table below and runs the unit and contract tests. It sends nothing and needs no keys. It takes about 15 seconds. The contract tests need [Rust](https://rustup.rs) and add a few minutes the first time; without Rust the rest still runs. [A clean Linux machine on GitHub](.github/workflows/fresh-clone.yml) follows these steps, plays the round in Chrome and times each one: [the times](TESTING.md#from-a-fresh-clone).
 
@@ -39,7 +41,7 @@ Every row is a real Stellar testnet transaction. Failed ones are failures on pur
 
 | Claim | Transaction | Code |
 |---|---|---|
-| Two browsers opened a round, traded with each other and were paid (session 5060408499205126515) | open [`3db88fc1…deb7`](https://stellar.expert/explorer/testnet/tx/3db88fc10958f4edbe350ce3d8fc896f0a0ce817a679a3e2d4a874b5a12bdeb7), deposits [`b81a2063…6300`](https://stellar.expert/explorer/testnet/tx/b81a2063c69cdbdad4d76445a3bce1990857621b8bbe983e333552978c376300) [`000900d9…267b`](https://stellar.expert/explorer/testnet/tx/000900d99184540668a71c987465ce4ca5a6292d99c7bd683d176b11c9cb267b), settle [`7cfe852f…28a9`](https://stellar.expert/explorer/testnet/tx/7cfe852ff64d1bc6af1b6de6427540ea7d4e1faab2831df3c5a0b30b209228a9) | [`round.ts:236`](apps/web/src/lib/round.ts#L236) |
+| Two browsers opened a round, traded with each other and were paid (session 5060408499205126515) | open [`3db88fc1…deb7`](https://stellar.expert/explorer/testnet/tx/3db88fc10958f4edbe350ce3d8fc896f0a0ce817a679a3e2d4a874b5a12bdeb7), deposits [`b81a2063…6300`](https://stellar.expert/explorer/testnet/tx/b81a2063c69cdbdad4d76445a3bce1990857621b8bbe983e333552978c376300) [`000900d9…267b`](https://stellar.expert/explorer/testnet/tx/000900d99184540668a71c987465ce4ca5a6292d99c7bd683d176b11c9cb267b), settle [`7cfe852f…28a9`](https://stellar.expert/explorer/testnet/tx/7cfe852ff64d1bc6af1b6de6427540ea7d4e1faab2831df3c5a0b30b209228a9) | [`round.ts:277`](apps/web/src/lib/round.ts#L277) |
 | A buyer at 10x paid 6.5% over the oracle price, was liquidated at Reflector's own price in the same batch, and the round still paid out: 162.23 / 37.77 USDC (session 15896274022484011017; two of our browsers, the overpaying was on purpose) | open [`d0298108…9669`](https://stellar.expert/explorer/testnet/tx/d02981086e8af28290bc912e190fa2da1dade0d40302e9bbe24eb27bd0d99669), settle [`3e1d4a68…5fc7`](https://stellar.expert/explorer/testnet/tx/3e1d4a68fdb3a893250d9e9990c61118e8fdae358b8c65bec5a44b321f455fc7) | [`perps.rs:356`](crates/sequencer/src/perps.rs#L356) |
 | A round was left open and the venue stopped; **Refund** in the app returned both 100 USDC stakes after the timeout. Anyone can send it: a third account refunded another expired round | open [`9e1406ad…79e4`](https://stellar.expert/explorer/testnet/tx/9e1406adf9e0c6899e8c6806dc35e95383ba9c739b08bc59b26b095544ab79e4), refund [`4c52b14f…47d5`](https://stellar.expert/explorer/testnet/tx/4c52b14f4cb29993f10d0d01fe97ccbfa7029fc4c91a6425983adef5b30647d5), by a third account [`5eb3df4f…112a`](https://stellar.expert/explorer/testnet/tx/5eb3df4f8bccd507ff11cd447e4ceb738f913bbcd5d185a7b67e56a4c65e112a) | [`lib.rs:1079`](contracts/session-hub/src/lib.rs#L1079) |
 | A round against the bot settled at 99.88 / 100.12 USDC | open [`216674f1…ff42`](https://stellar.expert/explorer/testnet/tx/216674f1ad4c069ef5705e235534196225007d2ae714dfd816163ad867c0ff42), settle [`e36b642a…81f3`](https://stellar.expert/explorer/testnet/tx/e36b642a646a57649018bdf3d0ceb9848e71d419b0b868e0b191d46ec2d081f3) | [`practice.testnet.test.ts:113`](packages/sdk/test/testnet/practice.testnet.test.ts#L113) |
@@ -66,7 +68,7 @@ Every row is a real Stellar testnet transaction. Failed ones are failures on pur
 |---|---|
 | Matching, deposits, settlement and refunds on the practice venue | **Real**, on testnet with test USDC |
 | Privacy from the network and from everybody reading Stellar | **Real**: they see ciphertext and batch results |
-| Privacy from the other trader | **Not on the practice venue**: Peek is open to everybody on this computer, so in a round between two browsers each can look. The attested build has no such window |
+| Privacy from the other trader | **Yes, but it rests on the operator**: Peek asks for your signature and shows you your own orders and the bot's, never another person's. The sequencer has them all, so nothing proves this to you |
 | Privacy from the operator | **Not on the practice venue**: the sequencer opens each order to match it. Only the attested venue hides orders from its operator |
 | Matching on orders that stay encrypted, so that nobody can open them | **Not in this version** |
 | The attested venue | **Not running.** The contract is live and refuses everyone, because no enclave of ours is registered yet |
@@ -146,12 +148,12 @@ Earlier proof transactions:
 ```bash
 pnpm verify               # everything that needs no keys, but not the matching engine
 pnpm verify --all         # the matching engine and the quote checker too
-pnpm test:start           # the whole start, next to other apps that hold its ports; sends nothing
+pnpm test:start           # the whole start next to other apps that hold its ports, and the gate; sends nothing
 pnpm test:pages --round   # the main pages in Chrome, and a real round; needs `pnpm start` in another terminal
 pnpm test:testnet         # real testnet transactions; needs `pnpm start` too, and the deployer's key for one test
 ```
 
-212 tests pass. Counts, commands for the Rust suites, on-chain costs and FHE timings: [TESTING.md](TESTING.md). CI runs the contracts in both builds, the sequencer, the SDK and the web build on every push.
+222 tests pass. Counts, commands for the Rust suites, on-chain costs and FHE timings: [TESTING.md](TESTING.md). CI runs the contracts in both builds, the sequencer, the SDK and the web build on every push.
 
 The testnet suite's admin steps sign with the stellar CLI identity named in `LATHRA_ADMIN` (default `lathra-deployer`). Its key lives in the stellar CLI's config, never in this repo.
 
@@ -165,8 +167,9 @@ The testnet suite's admin steps sign with the stellar CLI identity named in `LAT
 | `crates/verifier` | `lathra-verifier`: dcap-qvl TCB and CRL checks, key binding, RTMR3 replay |
 | `packages/sdk` | `@lathra/sdk` ([docs](docs/SDK.md)) |
 | `apps/web` | Landing, trade, explorer, proof, docs |
-| `apps/house` | The bot of the practice venue |
+| `apps/house` | The bot of the practice venue, and the gate in front of its sequencer |
 | `deploy/phala` | The attested sequencer's image and the steps behind `scripts/phala.sh` ([guide](docs/PHALA.md)) |
+| `deploy/practice` | The practice venue on a public server ([how](deploy/practice/README.md)) |
 | `scripts` | `pnpm start`, `pnpm verify`, testnet deploy, storage rent (`pnpm extend:storage`), beacon relayer (`pnpm relayer`), refunds, cost reader |
 
 More: [Run it](docs/RUN.md) · [Architecture](docs/ARCHITECTURE.md) · [Security](docs/SECURITY.md) · [SDK](docs/SDK.md) · [Comparison](docs/COMPARISON.md) · [Testing](TESTING.md)

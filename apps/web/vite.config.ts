@@ -1,9 +1,19 @@
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
 
+/** Only for a public address. SITE_URL: link previews need the picture's full address. LATHRA_COMMIT: which source this page is. */
+const { SITE_URL, LATHRA_COMMIT } = process.env;
+const publicPage: Plugin = {
+  name: "lathra-public-page",
+  transformIndexHtml(html) {
+    const more = [SITE_URL && `<meta property="og:url" content="${SITE_URL}/" />`, LATHRA_COMMIT && `<meta name="lathra-commit" content="${LATHRA_COMMIT}" />`].filter(Boolean);
+    return (SITE_URL ? html.replaceAll('content="/art/', `content="${SITE_URL}/art/`) : html).replace("<title>", `${more.join("\n    ")}${more.length ? "\n    " : ""}<title>`);
+  },
+};
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), publicPage],
   define: { global: "globalThis" },
   resolve: {
     alias: {

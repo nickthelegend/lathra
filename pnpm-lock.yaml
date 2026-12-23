@@ -20,6 +20,9 @@ importers:
       '@types/node':
         specifier: ^25.0.0
         version: 25.9.13
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
       playwright-core:
         specifier: 1.57.0
         version: 1.57.0
