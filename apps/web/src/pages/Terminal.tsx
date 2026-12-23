@@ -145,7 +145,7 @@ function Book({ round, status }: { round: Round; status: SequencerStatus }) {
   return (
     <section className={`book4 ${peek ? "peeking" : ""}`} aria-label="Order book, hidden">
       <header>
-        {!peek ? <Countdown at={round.batch?.at ?? null} secs={status.market.batchSecs} />
+        {!peek ? <Countdown at={round.batch?.at ?? (status.accounts ? round.since : null)} secs={status.market.batchSecs} slow={!!status.accounts} />
           : practice ? <Switch id="peek" label="Who is looking" value={peek} onChange={setPeek} options={[["operator", "Operator"], ["network", "Network"]]} />
           : <b>Network</b>}
         <button type="button" className="btn4 sm" onClick={() => setPeek(peek ? null : practice ? "operator" : "network")}>{peek ? "Hide" : "Peek"}</button>
@@ -215,9 +215,12 @@ function Network({ round }: { round: Round }) {
   );
 }
 
-function Countdown({ at, secs }: { at: number | null; secs: number }) {
+/** `slow`: on encrypted accounts a match itself takes minutes, so its time is counted instead of a standing 0. */
+function Countdown({ at, secs, slow }: { at: number | null; secs: number; slow: boolean }) {
   const now = useNow(250);
-  const left = at ? Math.max(0, Math.ceil(secs - (now - at) / 1000)) : null;
+  const past = at ? (now - at) / 1000 - secs : 0;
+  if (slow && past > 0) return <p className="count4"><small>Matching, a few minutes</small><b>{clock(past)}</b></p>;
+  const left = at ? Math.max(0, Math.ceil(-past)) : null;
   return <p className="count4"><small>Next match</small><b>{left ?? "…"}</b></p>;
 }
 

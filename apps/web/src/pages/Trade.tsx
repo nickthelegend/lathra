@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { Curtain } from "../components/Veil";
 import { AnimatePresence, Btn, BtnLink, CountUp, EASE, SPRING, motion } from "../motion/kit";
 import { NET, accountUrl, txUrl } from "../lib/net";
-import { STAKE, STEPS, isBot, TOO_DEAR, useBalances, useBurner, useOpenCost, usePrices, useRefund, useRound, useVenue, type Opening, type Price, type Refund, type Round } from "../lib/round";
+import { STAKE, STEPS, isBot, TOO_DEAR, useAttested, useBalances, useBurner, useOpenCost, usePrices, useRefund, useRound, useVenue, type Opening, type Price, type Refund, type Round } from "../lib/round";
 import { ATTESTED, PRACTICE, recentSessions } from "../lib/sessions";
 import { clock, money, px, short, signed } from "../lib/format";
 import { useAsync } from "../lib/useAsync";
@@ -21,6 +21,7 @@ export function Trade() {
   const { bal, refresh } = useBalances(kp.publicKey());
   const prices = usePrices();
   const round = useRound(venue, ask, kp, marketId, refresh);
+  const proof = useAttested(venue.kind === "ready" ? venue.status : null);
   const opening = useOpenCost((round.phase === "idle" || round.phase === "lost") && venue.kind === "ready" ? venue.status : null, kp.publicKey(), bal);
   const refund = useRefund(kp, round.phase !== "idle" && round.phase !== "lost", refresh, venue.kind === "ready" && venue.status.venue === "practice");
   const status = venue.kind === "ready" ? venue.status : null;
@@ -45,6 +46,8 @@ export function Trade() {
         : null}
       <Curtain open={open} className="full" />
       {status?.venue === "practice" && <p className="unattested"><b>Not attested</b> The operator can see your orders.</p>}
+      {status?.venue === "attested" && (proof.ok ? <p className="unattested ok"><b>Attested</b> Only the machine reads your orders.</p>
+        : <p className="unattested" role="status">{proof.bad ? <><b>Not attested</b> This machine's proof does not hold.</> : "Checking the machine's proof"}</p>)}
 
       <div className="tr-front" data-phase={phase}>
         {phase === "idle" && !refund && !opening.cost?.over && <PriceLine prices={prices} />}
@@ -70,7 +73,7 @@ export function Trade() {
               {status?.house ? <Open opening={opening} onClick={() => round.start(status.house!)}>Start a round</Open> : venue.kind !== "loading" && <Watch setup={venue.kind !== "ready"} />}
               {status?.house && <Fee opening={opening} />}
               {venue.kind === "offline" && <p className="fee4" role="status">The practice server does not answer. Trying again.</p>}
-              {status && <Friend me={kp.publicKey()} onStart={round.start} solo={!status.house} ready={!status.house || !!opening.cost} />}
+              {status && <Friend me={kp.publicKey()} onStart={round.start} solo={!status.house} ready={status.venue === "attested" ? proof.ok : !status.house || !!opening.cost} />}
             </Front>
           )}
           {(phase === "starting" || phase === "waiting") && (
@@ -87,7 +90,7 @@ export function Trade() {
               <a className="btn4 xl" href={txUrl(NET, round.unsure!.hash)} target="_blank" rel="noreferrer">On chain</a>
             </Front>
           )}
-          {phase === "join" && <Front key="join"><p className="say">A trader is waiting.</p><Btn className="btn4 hot xl" onClick={round.join}>Join with 100 USDC</Btn></Front>}
+          {phase === "join" && <Front key="join"><p className="say">A trader is waiting.</p><Btn className="btn4 hot xl" onClick={round.join} disabled={status?.venue === "attested" && !proof.ok}>Join with 100 USDC</Btn></Front>}
           {phase === "closing" && (
             <Front key="closing">
               <p className="say" role="status">{round.topping ? TOPPING : round.state?.settlement ? "Paying out on Stellar" : round.state?.phase === "trading" && !allVoted(round) ? (round.unanswered && round.state.tradingEndsAt ? <Ends at={round.state.tradingEndsAt} /> : "Waiting for the other trader") : "Closing the round"}</p>

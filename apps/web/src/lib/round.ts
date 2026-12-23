@@ -7,7 +7,7 @@ import { Buffer } from "buffer";
 import { useNavigate } from "react-router-dom";
 import { Keypair } from "@stellar/stellar-sdk";
 import {
-  BeaconContract, LathraError, PriceFeed, SentError, SequencerClient, SequencerError, SessionHub, balances, buyTestUsdc, friendbot, hasAccount, keypairSigner, onLedger, practiceNet, priceToMicro, reach, roundAt, topUpsUsed,
+  BeaconContract, LathraError, checkAttestationKeys, hexToBytes, PriceFeed, SentError, SequencerClient, SequencerError, SessionHub, balances, buyTestUsdc, friendbot, hasAccount, keypairSigner, onLedger, practiceNet, priceToMicro, reach, roundAt, topUpsUsed,
   type AccountMsg, type Asker, type Balances, type BatchRecord, type LathraNetwork, type MarketSocket, type MarketState, type OrderEnvelope, type PerpOrder,
   type PrivateEvent, type SequencerStatus, type ServerMsg,
 } from "@lathra/sdk";
@@ -65,6 +65,9 @@ export type Venue =
 const GIVE_UP_MS = 90_000;
 /** Tries follow each other within 28 s. After a longer gap this device slept: nobody was asked meanwhile, so the count starts again. */
 const SLEPT_MS = 30_000;
+/** On encrypted accounts one match takes minutes (266 s on one core of a secure machine), and the venue may answer nothing meanwhile. */
+const MATCH_MS = 540_000;
+const patience = (status: SequencerStatus | null) => (status?.accounts ? MATCH_MS : 0);
 /** The venue, asked again now and then: it may be full for a while, or start anew with other keys. Once it was there it stays: a round goes on through a bad minute. */
 export function useVenue(): { venue: Venue; ask: () => Promise<SequencerStatus> } {
   const [venue, setVenue] = useState<Venue>({ kind: "loading" });
@@ -87,6 +90,24 @@ export function useVenue(): { venue: Venue; ask: () => Promise<SequencerStatus> 
     return () => clearInterval(id);
   }, [ask, often]);
   return { venue, ask };
+}
+
+/**
+ * Whether the venue is the secure machine the contract accepted: its quote is the one a transaction verified, and it covers
+ * the signing keys and the key orders are locked to. The contract cannot see the order key, so this browser checks it itself.
+ */
+export function useAttested(status: SequencerStatus | null): { ok: boolean; bad: boolean } {
+  const { venue, enclaveKey, orderKey } = status ?? {};
+  const q = useAsync(async () => {
+    if (venue !== "attested" || !enclaveKey) return false;
+    const [att, hub] = await Promise.all([seq.attestation(), SessionHub.connect(NET)]);
+    const e = await hub.getEnclave(enclaveKey);
+    const quote = Buffer.from(await crypto.subtle.digest("SHA-256", hexToBytes(att.quote) as BufferSource)).toString("hex");
+    const keys = checkAttestationKeys(att);
+    return !!e?.attested && !e.revoked && e.expiresAt > Date.now() / 1000 && e.quoteHash === quote
+      && att.sessionKey === enclaveKey && att.orderKey === orderKey && keys.enclaveBound && keys.orderKeyBound;
+  }, [venue, enclaveKey, orderKey]);
+  return { ok: q.data === true, bad: venue === "attested" && (q.data === false || !!q.error) && !q.loading };
 }
 
 export const isBot = (status: SequencerStatus | null, address: string) => !!status && (status.houses ?? [status.house]).includes(address);
@@ -214,6 +235,10 @@ export function useRound(venue: Venue, ask: () => Promise<SequencerStatus>, kp: 
   const [account, setAccount] = useState<AccountMsg | null>(null);
   const [events, setEvents] = useState<PrivateEvent[]>([]);
   const [batch, setBatch] = useState<{ record: BatchRecord; at: number } | null>(null);
+  /** when this browser saw trading start: the first match is counted from there */
+  const [since, setSince] = useState<number | null>(null);
+  const isTrading = state?.phase === "trading";
+  useEffect(() => setSince(isTrading ? Date.now() : null), [isTrading]);
   const [sent, setSent] = useState<Sent | null>(null);
   /** the round the server no longer knows: it stays gone when a new server shows up */
   const [gone, setGone] = useState<string>();
@@ -336,7 +361,7 @@ export function useRound(venue: Venue, ask: () => Promise<SequencerStatus>, kp: 
       const now = Date.now();
       silent = { since: silent && now - silent.asked < SLEPT_MS ? silent.since : now, asked: now };
       // it goes on asking: a round that was given up comes back when the venue does
-      if (now - silent.since > GIVE_UP_MS) setGone(marketId);
+      if (now - silent.since > GIVE_UP_MS + patience(status)) setGone(marketId);
       if (++tries > 1) setAway(true);
       clearTimeout(timer);
       timer = setTimeout(find, Math.min(8000, 1000 * tries));
@@ -385,7 +410,7 @@ export function useRound(venue: Venue, ask: () => Promise<SequencerStatus>, kp: 
     };
     find();
     // every match is told; a line that says nothing for longer is dead, even if the browser has not noticed
-    const quiet = status.market.batchSecs * 1000 + 15_000;
+    const quiet = status.market.batchSecs * 1000 + 15_000 + patience(status);
     const watch = setInterval(() => trading && !silent && Date.now() - lastHeard > quiet && wake(), 5000);
     document.addEventListener("visibilitychange", wake);
     window.addEventListener("online", wake);
@@ -465,7 +490,7 @@ export function useRound(venue: Venue, ask: () => Promise<SequencerStatus>, kp: 
   }, [asked, marketId, me]);
 
   return {
-    phase, step, topping, error, unsure, away: away || (!!marketId && venue.kind === "offline"), state, account, events, batch, sent, paid, mine, unanswered,
+    phase, step, topping, error, unsure, away: away || (!!marketId && venue.kind === "offline"), state, account, events, batch, since, sent, paid, mine, unanswered,
     clearError: () => setError(null),
     /** what the operator reads in this round, as far as it is ours or the bot's */
     window: () => seq.operatorView(marketId!, asker(kp)),
