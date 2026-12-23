@@ -56,10 +56,12 @@ export type Venue =
   /** `freeAt`: no new round can start now, but one can then, in unix seconds */
   | { kind: "ready"; status: SequencerStatus; freeAt: number | null }
   | { kind: "setup" }
-  /** `since`: ms */
-  | { kind: "offline"; since: number };
+  /** no answer from `since` to `asked`, the last try, in ms */
+  | { kind: "offline"; since: number; asked: number };
 /** A server that does not answer for this long is not coming back for this round. */
 const GIVE_UP_MS = 90_000;
+/** Tries follow each other within 28 s. After a longer gap this device slept: nobody was asked meanwhile, so the count starts again. */
+const SLEPT_MS = 30_000;
 /** The venue, asked again now and then: it may be full for a while, or start anew with other keys. Once it was there it stays: a round goes on through a bad minute. */
 export function useVenue(): { venue: Venue; ask: () => Promise<SequencerStatus> } {
   const [venue, setVenue] = useState<Venue>({ kind: "loading" });
@@ -69,7 +71,8 @@ export function useVenue(): { venue: Venue; ask: () => Promise<SequencerStatus> 
       setVenue(status.ready ? { kind: "ready", status, freeAt: status.busy ? Date.now() / 1000 + status.busy.freeIn : null } : { kind: "setup" });
       return status;
     } catch (e) {
-      setVenue((v) => (v.kind === "ready" ? v : { kind: "offline", since: v.kind === "offline" ? v.since : Date.now() }));
+      const now = Date.now();
+      setVenue((v) => (v.kind === "ready" ? v : { kind: "offline", since: v.kind === "offline" && now - v.asked < SLEPT_MS ? v.since : now, asked: now }));
       throw e;
     }
   }, []);
@@ -302,17 +305,38 @@ export function useRound(venue: Venue, ask: () => Promise<SequencerStatus>, kp: 
     let live = true;
     let tries = 0;
     let lastHeard = Date.now();
+    /** the first and the last try nobody answered, since the venue was last heard */
+    let silent: { since: number; asked: number } | null = null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let turn = 0;
+    const heard = () => (lastHeard = Date.now(), silent = null);
     // a server that starts anew has forgotten the round; one that is only slow to answer has not
     const later = () => {
-      if (Date.now() - lastHeard > GIVE_UP_MS) return setGone(marketId);
+      const now = Date.now();
+      silent = { since: silent && now - silent.asked < SLEPT_MS ? silent.since : now, asked: now };
+      // it goes on asking: a round that was given up comes back when the venue does
+      if (now - silent.since > GIVE_UP_MS) setGone(marketId);
       if (++tries > 1) setAway(true);
-      setTimeout(() => live && void find(), Math.min(8000, 1000 * tries));
+      clearTimeout(timer);
+      timer = setTimeout(find, Math.min(8000, 1000 * tries));
     };
-    const find = () => seq.market(marketId).then(() => live && open(), (e: SequencerError) => live && (e.status === 404 ? setGone(marketId) : later()));
+    const find = () => {
+      const mine = ++turn;
+      const still = () => live && mine === turn;
+      seq.market(marketId).then(() => still() && (heard(), setGone(undefined), open()), (e: SequencerError) => still() && (e.status === 404 ? setGone(marketId) : later()));
+    };
+    // back from a locked phone or from no network: look at once, do not wait for the next try
+    const wake = () => {
+      if (document.visibilityState !== "visible" || (!silent && Date.now() - lastHeard < 15_000)) return;
+      clearTimeout(timer);
+      tries = 0;
+      find();
+    };
     const open = () => {
+      socket.current?.close();
       socket.current = seq.connect(marketId, me, status.orderKey!, asker(kp).sign, (m: ServerMsg) => {
         if (!live) return;
-        if (m.type !== "error") lastHeard = Date.now();
+        if (m.type !== "error") heard();
         if ("state" in m) (tries = 0), setAway(false), setState(m.state);
         else if (m.type === "batch") setBatch({ record: m.batch, at: Date.now() }), setState((s) => s && { ...s, batches: [m.batch, ...s.batches].slice(0, 50) });
         else if (m.type === "account") setAccount(m), m.events.length && (setEvents((e) => [...[...m.events].reverse(), ...e].slice(0, 100)), setError(missed(m.events)));
@@ -320,9 +344,14 @@ export function useRound(venue: Venue, ask: () => Promise<SequencerStatus>, kp: 
         else if (m.type === "error") later();
       });
     };
-    void find();
+    find();
+    document.addEventListener("visibilitychange", wake);
+    window.addEventListener("online", wake);
     return () => {
       live = false;
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", wake);
+      window.removeEventListener("online", wake);
       socket.current?.close();
       socket.current = null;
     };
@@ -365,7 +394,7 @@ export function useRound(venue: Venue, ask: () => Promise<SequencerStatus>, kp: 
   const phase: Phase = unsure ? "unsure"
     : !marketId
     ? step === null ? "idle" : "starting"
-    : gone === marketId || venue.kind === "setup" || (venue.kind === "offline" && Date.now() - venue.since > GIVE_UP_MS) || state?.phase === "closed" || state?.phase === "halted" ? "lost"
+    : gone === marketId || venue.kind === "setup" || (venue.kind === "offline" && venue.asked - venue.since > GIVE_UP_MS) || state?.phase === "closed" || state?.phase === "halted" ? "lost"
     : paid ? "paid"
     : !state ? "waiting"
     : state.phase === "settling" || state.phase === "settlement-signed" || voted || state.settleVotes[mine] ? "closing"

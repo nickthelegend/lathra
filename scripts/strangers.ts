@@ -5,15 +5,17 @@
  *   rita        reloads the page once in every phase of hers
  *   lee         leaves in the middle, with an open position
  *   moe         leaves before paying in, so the round never starts
+ *   zoe         locks the phone for 100 s in the middle: the round goes on
+ *   kim         has no network for two minutes: the page gives the round up, and takes it back when the network is there again
  *   fay, gil    play each other by invite link; neither can read the other's order
  *
- *   BASE=http://localhost:5180 pnpm tsx scripts/strangers.ts [ann bob rita lee moe fay]     needs Google Chrome
+ *   BASE=http://localhost:5180 pnpm tsx scripts/strangers.ts [ann bob rita lee moe zoe kim fay]     needs Google Chrome
  *
  * SHOTS (a folder for screenshots), CHROME (path of another Chrome), PAGE (a folder with a built page: it is shown at BASE without
  * being there, to try a public server before its page is public: deploy/practice/page.sh --check)
  */
 import { existsSync, mkdirSync, statSync } from "node:fs";
-import { chromium, type Page } from "playwright-core";
+import { chromium, type Page, type WebSocketRoute } from "playwright-core";
 import { SessionHub, TESTNET, practiceNet } from "../packages/sdk/src/index.js";
 
 const BASE = process.env.BASE ?? "http://localhost:5180";
@@ -132,6 +134,27 @@ async function ends(p: Person, as: "settled" | "refunded") {
   }
 }
 
+/** Lets the test cut this page's line to the venue, as a phone does when it is locked. */
+async function line(p: Person) {
+  let cut = false;
+  const sockets = new Set<WebSocketRoute>();
+  await p.page.route(/\/(status|markets(\/[0-9a-f]{16}(\/\w+)?)?)$/, (r) => (cut ? r.abort("internetdisconnected") : r.fallback()));
+  await p.page.routeWebSocket(/\/markets\/[0-9a-f]{16}\/ws$/, (s) => {
+    if (cut) return void s.close();
+    s.connectToServer();
+    sockets.add(s);
+  });
+  await p.page.reload({ waitUntil: "domcontentloaded" }); // a page keeps the sockets it had before
+  return {
+    cut: async () => {
+      cut = true;
+      for (const s of sockets) await s.close();
+      sockets.clear();
+    },
+    mend: () => void (cut = false),
+  };
+}
+
 const people: Record<string, () => Promise<unknown>> = {
   ann: async () => {
     const p = await visit("ann");
@@ -159,6 +182,48 @@ const people: Record<string, () => Promise<unknown>> = {
     await play(p, { until: "opened" });
     say("moe", "leaves before paying in");
     return ends(p, "refunded");
+  },
+  zoe: async () => {
+    const p = await visit("zoe", true);
+    const net = await line(p);
+    await play(p, { until: "held" });
+    // A stop in the debugger holds everything on the page while the clock goes on. Chrome does not freeze a page that is in view.
+    const phone = await p.page.context().newCDPSession(p.page);
+    await phone.send("Debugger.enable");
+    say("zoe", "locks the phone");
+    await p.page.evaluate("ticks = 0; setInterval(() => ticks++, 100)");
+    const before = (await p.page.evaluate("ticks")) as number;
+    const held = new Promise((r) => phone.once("Debugger.paused", r));
+    void phone.send("Runtime.evaluate", { expression: "debugger; document.dispatchEvent(new Event('visibilitychange'))" }).catch(() => undefined);
+    await held;
+    void net.cut(); // the page hears of it when it wakes up
+    await wait(100_000);
+    net.mend();
+    say("zoe", "unlocks it");
+    await phone.send("Debugger.resume");
+    const ran = ((await p.page.evaluate("ticks")) as number) - before;
+    if (ran > 20) throw new Error(`the page was not asleep: it ran ${ran / 10} s of the 100`);
+    await play(p);
+    return { ...p, errors: [] }; // the browser itself reports each request that found no network
+  },
+  kim: async () => {
+    const p = await visit("kim");
+    const net = await line(p);
+    await play(p, { until: "held" });
+    say("kim", "has no network");
+    await net.cut();
+    const cut = Date.now();
+    await p.page.getByText("Connection lost. Trying again.").waitFor({ timeout: 30_000 });
+    await p.page.getByText("Your round stopped.").waitFor({ timeout: 180_000 });
+    const after = (Date.now() - cut) / 1000;
+    say("kim", `the page gave the round up after ${after.toFixed(0)} s`);
+    if (after < 90) throw new Error("that was too early");
+    net.mend();
+    await p.page.evaluate(`window.dispatchEvent(new Event("online"))`);
+    say("kim", "has network again");
+    await p.page.locator(".pos4", { hasText: "Entry" }).waitFor({ timeout: 20_000 });
+    await play(p);
+    return { ...p, errors: [] };
   },
   fay: async () => {
     const [fay, gil] = await Promise.all([visit("fay"), visit("gil", true)]);
