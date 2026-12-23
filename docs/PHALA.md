@@ -131,6 +131,7 @@ Free. The first time it compiles our checker, about 3 minutes. Every line must s
   ok      the boot record adds up to the quote's RTMR3 (… events)
   ok      Intel's lists say the machine's hardware is up to date and none of its certificates is revoked
   ok      the machine measured our compose file, which names exactly our image (…)
+  ok      the machine also runs a script of Phala's that checks Phala's signature on the machine's settings file and empties the file if it is wrong (read on 23 December 2026)
   ok      nothing else was given to the machine to run
   ok      dstack's own verifier recomputed the operating system's measurements and they match (https://github.com/…)
 
@@ -265,13 +266,23 @@ A green word on our own page proves nothing, so step 4 follows a chain in which 
 
 1. **Intel signed the quote.** The hub on Stellar checks this itself, against Intel's root key, which is written into the contract. Nobody can change it, us included.
 2. **The quote names our keys.** It carries a fingerprint of the two keys that sign results and of the key your orders are locked to. A key made anywhere else doesn't match.
-3. **The machine started our program.** The quote's last register (RTMR3) adds up only if the machine was given exactly our compose file, and that file names the image by its digest. The quote doesn't say which source the image was built from. That is in the log of GitHub's build, which names the commit and the digest. `deploy/phala/build.sh image.tar` builds it again and prints the digest, for anyone who wants to compare. It is made to give the same digest everywhere; step 2 shows whether it did on two machines.
+3. **The machine started our program.** The quote's last register (RTMR3) adds up only if the machine was started with exactly the settings we checked: our compose file, which names the image by its digest, and [one script of Phala's](#the-script-phala-adds). The quote doesn't say which source the image was built from. That is in the log of GitHub's build, which names the commit and the digest. `deploy/phala/build.sh image.tar` builds it again and prints the digest, for anyone who wants to compare. It is made to give the same digest everywhere; step 2 shows whether it did on two machines.
 4. **The system under it is the real one.** dstack's own verifier, run by GitHub and not by us, recomputes the operating system's measurements and compares them with the quote.
 5. **The hub took it.** `/explorer?tab=attestations` in the app shows the machine, its measurement and the transaction.
 
 If you want someone else's opinion, paste the `quote` from the sequencer's `/attestation` page into Phala's own checker at [proof.t16z.com](https://proof.t16z.com).
 
 One thing no check shows: that the chip itself has no flaw. You trust Intel for that. [Security](SECURITY.md) says what else you trust.
+
+### The script Phala adds
+
+Since December 2026 Phala puts a small script of its own beside our compose file, without being asked. It is part of what the machine measures, and anyone can read it in the machine's settings ([ours](proof/2026-12-23/app-compose.json), under `init_script`).
+
+It looks at one file, `.user-config`, which can be sent to a machine later and is not measured. If the file has Phala's signature for this machine, the script keeps its contents. If not, it replaces them with `{}`. It does nothing else.
+
+By the source of dstack 0.6.7, the system does nothing with that file unless the settings contain `launch_token_hash`, and ours don't. Our container can't see the file either: it is only given dstack's socket. We checked this for the image `dstack-0.6.7`, the production one: dstack's own description of it says `is_dev: false`. With another version, or a development image, somebody has to look again.
+
+`attest` knows the script by its SHA-256 (31bdb7e7…). Any other script stops the step.
 
 ## What changes in the app
 
@@ -308,7 +319,7 @@ The script stops at the first problem and names it. Nothing after that point has
 | `Intel's lists do not clear this machine` | A certificate of this machine was withdrawn. Delete it and deploy again to get another |
 | `NOTE Intel says this machine's hardware is "…"` | Phala has not installed Intel's newest fix. The hub still takes it. It is weaker proof: say so if you show it, or try another machine |
 | `The machine runs another compose file than ours` | You changed something since the deploy. Run `deploy` again, then `attest` |
-| `NOTE besides our compose file, the machine was also given this` | Phala added a script of its own, or you used a private image. Read what is shown. A script that logs in to a registry or cleans up is fine. One that starts a login service (`ssh`) or a second program is not: answer anything but yes, and delete the machine |
+| `Nobody has read this yet, so the machine is not allowed` | The machine was given a script that `attest` doesn't know: Phala changed [the one it adds](#the-script-phala-adds), or you used a private image. Read all of what is shown. If it opens a door into the machine (a login service such as `ssh`, a second program, a download), delete the machine. If not, write its SHA-256 and what it does into `KNOWN_SCRIPTS` in `deploy/phala/checks.ts`, and run `attest` again |
 | `dstack's verifier does not accept the machine's operating system` | Open the link for the reason. Do **not** go on to `allow` |
 | `Setup required: the hub's permission for this machine` | Run `attest`, then `allow` |
 | `Setup required: a lower price for testnet storage`, or `Stellar storage is unusually expensive right now` | [When testnet is too dear](#when-testnet-is-too-dear). Nothing was sent |
@@ -373,7 +384,7 @@ Then name the file, and only its name, before the deploy step:
 export LATHRA_REGISTRY_ENV=/path/to/that/file
 ```
 
-Our script never opens the file; it hands the path to Phala's program, which encrypts it for the machine ([Phala's page](https://docs.phala.com/phala-cloud/cvm/create-with-private-docker-image.md)). The machine then also runs Phala's own start script, which logs in to the registry. Step 4 shows it to you and asks. A public image is simpler and leaves less to trust.
+Our script never opens the file; it hands the path to Phala's program, which encrypts it for the machine ([Phala's page](https://docs.phala.com/phala-cloud/cvm/create-with-private-docker-image.md)). The machine then also runs Phala's own start script, which logs in to the registry, and is sent the registry's name and key. Step 4 knows the login by its name, but not that script: it shows it to you and stops. Read it, and add its SHA-256 as the table above says. A public image is simpler and leaves less to trust.
 
 ## Three ways to keep an order private
 

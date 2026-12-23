@@ -1,0 +1,9 @@
+{
+  "tcb_status": "UpToDate",
+  "advisory_ids": [],
+  "measurement": "4a5d76f15eb5f40ac1579913cd369da9e53b9cf0b1bce9131d616548fbd69072",
+  "mrtd": "2a674327c50218dba880066b349b8d559d749ed68dce33fd651c184a877d084b07a9e583767a7ad5da13ed91deec2b70",
+  "rtmr3": "a30e3e82f3b86691d5bfdf26a71b5006838db8696d5e479613abeb1a9146230a4e4002275b777c11620c6c61c12f5e69",
+  "report_data": "74e96cbaa91052a9d761c5b7f81cac2063710c0a3d49e91e155a4951ba1be523a3fad30d8afc80dd7d61f7c6fd99f5f67589bf6d70920c710bbf77c591ecec1c",
+  "keys_bound": true
+}

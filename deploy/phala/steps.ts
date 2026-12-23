@@ -504,13 +504,19 @@ async function attest() {
     const img = state.image ?? missing("the image this computer built", "scripts/phala.sh image");
     if (app.compose.trim() !== renderCompose(readFileSync(TEMPLATE, "utf8"), img.ref).trim()) stop(`The machine runs another compose file than ours:\n${app.compose}`);
     ok(`the machine measured our compose file, which names exactly our image (${short(img.ref.split("sha256:")[1])})`);
+    for (const does of app.known) ok(`the machine also ${does}`);
     const extras = Object.entries(app.extras);
-    if (!extras.length) ok("nothing else was given to the machine to run");
-    else {
-      say("  NOTE    besides our compose file, the machine was also given this (it is measured too):");
-      for (const [k, v] of extras) note(`${k}: ${(typeof v === "string" ? v : JSON.stringify(v)).trim().slice(0, 2000).replace(/\n/g, "\n            ")}`);
-      await agree("Read it. Is it only Phala's own start script, with nothing that opens a door into the machine?");
+    if (extras.length) {
+      say("\n  Besides our compose file, the machine was also given this:");
+      for (const [k, v] of extras) {
+        for (const one of k.includes("script") && Array.isArray(v) ? v : [v]) {
+          const text = typeof one === "string" ? one : JSON.stringify(one);
+          note(`${k}, SHA-256 ${sha256Hex(text)}:\n            ${text.trim().replace(/\n/g, "\n            ")}`);
+        }
+      }
+      stop("Nobody has read this yet, so the machine is not allowed. docs/PHALA.md, \"When a step fails\", says what to look for.");
     }
+    ok(app.known.length ? "nothing else was given to the machine to run" : "nothing but our compose file was given to the machine to run");
     await osCheck(sequencerUrl(), q.reportData);
   }
   remember({ attested: { measurement: q.measurement, sessionKey: att.sessionKey, at: new Date().toISOString() } });

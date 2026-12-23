@@ -1,0 +1,5 @@
+{
+  "image": "ghcr.io/nickthelegend/lathra-sequencer@sha256:5850107635615465aaf823869470713747c9abb38ea80e70bda77cdf3b71b82d",
+  "os": { "name": "dstack 0.6.7", "hash": "e6cd2f2dad00b90830f6e4b647d98056e580590adbf70b3449830c6e69de7ca5" },
+  "rounds": ["15296474574864388843"]
+}

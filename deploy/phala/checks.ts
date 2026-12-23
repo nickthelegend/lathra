@@ -51,10 +51,24 @@ export function bootEvents(eventLog: string, rtmr3: string): Map<string, string>
   return out;
 }
 
+/**
+ * Scripts Phala puts beside our compose file by itself, by the SHA-256 of their text. Somebody read
+ * each of them, and docs/PHALA.md says what it does. Any other script stops the attest step.
+ */
+export const KNOWN_SCRIPTS: Record<string, string> = {
+  "31bdb7e71f97cdfdbb9360976dfc7bc30edfb4cce58cbfe43e9481db6a5dd605":
+    "checks Phala's signature on the machine's settings file and empties the file if it is wrong (read on 23 December 2026)",
+};
+
+/** A private registry's login, sent in later. It cannot change what runs: the compose file names the image by its digest. */
+const REGISTRY_LOGIN = ["DSTACK_DOCKER_USERNAME", "DSTACK_DOCKER_PASSWORD", "DSTACK_DOCKER_REGISTRY"];
+
 /** What dstack was told to run. */
 export interface AppSettings {
   compose: string;
-  /** anything that can change what runs without changing the compose file: scripts before the start, values sent in later */
+  /** what else it was given that we know: each says what it does */
+  known: string[];
+  /** anything else that can change what runs without changing the compose file: other scripts, values sent in later */
   extras: Record<string, unknown>;
 }
 
@@ -66,8 +80,21 @@ export function measuredApp(appCompose: string, events: Map<string, string>): Ap
   const app = JSON.parse(appCompose) as Record<string, unknown>;
   if (typeof app.docker_compose_file !== "string") throw new Error("the app's settings hold no compose file");
   const filled = (v: unknown) => (Array.isArray(v) ? v.length > 0 : typeof v === "string" ? v.trim() !== "" : Boolean(v));
-  const extras = Object.fromEntries(Object.entries(app).filter(([k, v]) => (k.includes("script") || k === "allowed_envs") && filled(v)));
-  return { compose: app.docker_compose_file, extras };
+  const known: string[] = [];
+  const extras: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(app)) {
+    if (!(k.includes("script") || k === "allowed_envs") || !filled(v)) continue;
+    const items: unknown[] = Array.isArray(v) ? v : [v];
+    if (k === "allowed_envs") {
+      if (items.every((x) => REGISTRY_LOGIN.includes(x as string))) known.push("takes the login of a private registry");
+      else extras[k] = v;
+      continue;
+    }
+    const does = items.map((x) => (typeof x === "string" ? KNOWN_SCRIPTS[sha256Hex(x)] : undefined));
+    if (does.every((d) => d !== undefined)) known.push(...does.map((d) => `runs a script of Phala's that ${d}`));
+    else extras[k] = v;
+  }
+  return { compose: app.docker_compose_file, known, extras };
 }
 
 /**
