@@ -67,7 +67,12 @@ export async function follow(s: rpc.Server, hashes: string[], timeoutMs = 90_000
     for (const hash of hashes) {
       try {
         const got = await s.getTransaction(hash);
-        if (got.status !== rpc.Api.GetTransactionStatus.NOT_FOUND) return { hash, got };
+        if (got.status !== rpc.Api.GetTransactionStatus.NOT_FOUND) {
+          if (hash === hashes[0]) return { hash, got };
+          // a ledger closed between two questions: by now it is there under its own name too, the one an explorer shows
+          const own = await s.getTransaction(hashes[0]).catch(() => null);
+          return own && own.status !== rpc.Api.GetTransactionStatus.NOT_FOUND ? { hash: hashes[0], got: own } : { hash, got };
+        }
         why = got.status;
       } catch (e) {
         why = said(e);
