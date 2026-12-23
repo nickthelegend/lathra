@@ -371,3 +371,26 @@
 {"at":"2026-12-23T17:19:29.977Z","label":"practice hub: deposit into session 3249029436322761279: 100 USDC margin","tx":"1b944bb5e0ea87d12825729a400d901cb2f729efee3f003bcfd4753b44c8a076","result":null}
 {"at":"2026-12-23T17:20:45.822Z","label":"practice hub: settle session 3249029436322761279: hybrid-signed payouts 99.88 / 100.12 USDC (UNATTESTED practice venue)","tx":"acde35e77579e17e3876861ed1bc3aebb297a7319431056fe40a2837ce5c527f","result":null}
 {"at":"2026-12-23T17:22:25.941Z","label":"practice hub: settle session 1578161821057528982: two traders, one of whom said the cash-out three times on two lines (UNATTESTED practice venue)","tx":"418523f983c04acd26a2df51b92f92210658c8b2685297154751d8dec77310b9","result":null}
+{"at":"2026-12-23T18:41:00.713Z","label":"auction 1655bb31c6cb8084: key, by the seller","tx":"08569808cb634fcc0492e791cfa2e21e3b03cfab79864bab2eace0cf35809bb2","result":null}
+{"at":"2026-12-23T18:41:00.714Z","label":"auction 1655bb31c6cb8084: opened, by the seller","tx":"62ec935603eb3f6452fa85b3e11f3bc92c507d834ee60c23b0b34bfb1b820ee3","result":null}
+{"at":"2026-12-23T18:41:00.714Z","label":"auction 1655bb31c6cb8084: deposit, by the seller","tx":"13272b17f746f76339fbb16fa32d9b29b7570f2f8780eac1573d1312357a69a0","result":null}
+{"at":"2026-12-23T18:41:00.714Z","label":"auction 1655bb31c6cb8084: deposit, bidder 1","tx":"8819e1c16c2fb776789ef15ba9ade3674fd5689e11098c093d66019080821c83","result":null}
+{"at":"2026-12-23T18:41:00.714Z","label":"auction 1655bb31c6cb8084: deposit, bidder 2","tx":"09afb750527b6e85ba529ad567905eedf14e76654cb8d8559035fd743ad3307d","result":null}
+{"at":"2026-12-23T18:41:00.714Z","label":"auction 1655bb31c6cb8084: deposit, bidder 3","tx":"1bb1aa7ef1fedf6d3e53317f32930e3543510526692a8b31a2e8ca31f2a485cc","result":null}
+{"at":"2026-12-23T18:41:34.738Z","label":"auction 1655bb31c6cb8084: settle with one stroop too much, refused","tx":"12d35943be890b4cbedc61d4b106aa2e6f76a28f04c1ad66376cc78b49078828","result":"BadPayouts"}
+{"at":"2026-12-23T18:41:40.077Z","label":"auction 1655bb31c6cb8084: settle without the ML-DSA-65 signature, refused","tx":"bf628d1e604d8fd56a05855dbbba5866cb2ca4b83daf836241c7c63c5295b180","result":"PqSignatureMissing"}
+{"at":"2026-12-23T18:42:03.910Z","label":"auction 1655bb31c6cb8084: settle, 4 payouts","tx":"d754930e1a500a777ee8e4c1735ce1f1ae9d9d0987e4228757510a0961c52798","result":["27.1234567","20","12.8765433","20"]}
+{"at":"2026-12-23T18:43:17.378Z","label":"rps 181e683950bd29a4: settle, paper beats rock","tx":"7f5e6c77b53729850bf693408b1d9941e52c028157643c8c20c51684a17545b5","result":["0","20"]}
+{"at":"2026-12-23T18:46:10.870Z","label":"rps 28e688d0dd839d3f: refund, the other player never paid in","tx":"97cd6ea79f4ec8f0e5f7339e6eec670ef20f0b03090cc847cd6717857f28aa92","result":["5","0"]}
+{"at":"2026-12-23T18:47:35.045Z","label":"auction 12de3194d45e2f8d: key, by the seller","tx":"26fce306cf819eb08dd6becd61e15a69a2dfc5851b26f297eae3bd074c9930cd","result":null}
+{"at":"2026-12-23T18:47:35.046Z","label":"auction 12de3194d45e2f8d: opened, by the seller","tx":"325b7480d0fc9d5aac952c9fb288d3a864c38e11654698ed7c92d27c469df742","result":null}
+{"at":"2026-12-23T18:47:35.046Z","label":"auction 12de3194d45e2f8d: deposit, by the seller","tx":"7d3a4d9ea00333e3b1765086ff029b4f6eac5d98db6153db1b4654f557505309","result":null}
+{"at":"2026-12-23T18:47:35.046Z","label":"auction 12de3194d45e2f8d: deposit, bidder 1","tx":"29b32ad605e6fe28282482a6f3a32f94eb68ed6239b559c71621ba2d33f853d8","result":null}
+{"at":"2026-12-23T18:47:35.046Z","label":"auction 12de3194d45e2f8d: deposit, bidder 2","tx":"5b24cf802609cf411b249d753cf4bbb920ed5aa14785860e301e59b8838dbd57","result":null}
+{"at":"2026-12-23T18:47:35.047Z","label":"auction 12de3194d45e2f8d: deposit, bidder 3","tx":"6141741c55b4c1cf2fec41d48d7884547dc0647f03a41474a3a1235fc4e6c546","result":null}
+{"at":"2026-12-23T18:48:04.529Z","label":"auction 12de3194d45e2f8d: settle with one stroop too much, refused","tx":"cde73e167351b869167e0eb3350a540f745bcd6ed4580c5eb28001acd0ae9c06","result":"BadPayouts"}
+{"at":"2026-12-23T18:48:09.813Z","label":"auction 12de3194d45e2f8d: settle without the ML-DSA-65 signature, refused","tx":"61cafdf6eb54789d57509b2b59a7c9baaf0b49901d27831b2fcb73d87d773130","result":"PqSignatureMissing"}
+{"at":"2026-12-23T18:48:34.470Z","label":"auction 12de3194d45e2f8d: settle, 4 payouts","tx":"82855d32a304f569d6bd4234f7c052aa0fc1dcde9d18914f22f19959373c91e1","result":["27.1234567","20","12.8765433","20"]}
+{"at":"2026-12-23T18:50:48.722Z","label":"rps a5751be8e2492df7: settle, paper beats rock","tx":"5ecf1a471e9a50eab879c064677a6f7b63ab81891cadbbaa9bdff1494eaff741","result":["0","20"]}
+{"at":"2026-12-23T18:52:30.246Z","label":"auction cdf935cd755d27ed: settle, one person and two bots","tx":"289d97fd14f58f7a7b43dbfc6b09851134d6ede4b41bc626553bda7507b3f081","result":["16.8","3.2","10"]}
+{"at":"2026-12-23T18:53:41.524Z","label":"rps ff39e87b14bfe7f0: refund, the other player never paid in","tx":"a7af9be7d53d027200fc90016f30ac9eddc1c231ab71aa4976ea7de032dde140","result":["5","0"]}
