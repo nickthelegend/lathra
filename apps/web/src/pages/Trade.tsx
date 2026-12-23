@@ -92,7 +92,7 @@ export function Trade() {
           )}
           {phase === "join" && <Front key="join"><p className="say">A trader is waiting.</p><Btn className="btn4 hot xl" onClick={round.join} disabled={status?.venue === "attested" && !proof.ok}>Join with 100 USDC</Btn></Front>}
           {phase === "closing" && (
-            <Front key="closing">
+            <Front key="closing" after={0.45}>
               <p className="say" role="status">{round.topping ? TOPPING : round.state?.settlement ? "Paying out on Stellar" : round.state?.phase === "trading" && !allVoted(round) ? (round.unanswered && round.state.tradingEndsAt ? <Ends at={round.state.tradingEndsAt} /> : "Waiting for the other trader") : "Closing the round"}</p>
               {round.error && round.state?.settlement && <Btn className="btn4 hot" onClick={round.retryPay}>Try again</Btn>}
             </Front>
@@ -136,8 +136,9 @@ function Ends({ at }: { at: number }) {
   return <>Paid when the round ends, in {clock(Math.max(0, at - useNow() / 1000))}</>;
 }
 
-function Front({ children }: { children: ReactNode }) {
-  return <motion.div className="front-in" initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, transition: { duration: 0.12 } }} transition={{ duration: 0.28, ease: EASE }}>{children}</motion.div>;
+/** `after`: wait that many seconds, so the words come when the curtain has met and never stand on the order book. */
+function Front({ children, after = 0 }: { children: ReactNode; after?: number }) {
+  return <motion.div className="front-in" initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, transition: { duration: 0.12 } }} transition={{ duration: 0.28, ease: EASE, delay: after }}>{children}</motion.div>;
 }
 
 // ------------------------------------------------------------ before and after a round
