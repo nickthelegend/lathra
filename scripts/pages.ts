@@ -120,7 +120,9 @@ if (process.argv.includes("--round")) {
     await p.getByRole("button", { name: "Cash out" }).click();
     await p.locator(".paid-n").waitFor({ timeout: 120_000 });
     await p.waitForTimeout(1500); // the number counts up
-    return `${await text(".paid-n")}, ${await p.getByRole("link", { name: "On chain" }).getAttribute("href")}`;
+    const link = p.getByRole("link", { name: "Paid on Stellar" });
+    await link.waitFor(); // if the bot was faster, the page looks its transaction up
+    return `${await text(".paid-n")}, paid by ${await link.getAttribute("href")}`;
   });
 }
 

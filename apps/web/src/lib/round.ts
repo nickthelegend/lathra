@@ -7,7 +7,7 @@ import { Buffer } from "buffer";
 import { useNavigate } from "react-router-dom";
 import { Keypair } from "@stellar/stellar-sdk";
 import {
-  BeaconContract, LathraError, checkAttestationKeys, hexToBytes, PriceFeed, SentError, SequencerClient, SequencerError, SessionHub, balances, buyTestUsdc, friendbot, hasAccount, keypairSigner, onLedger, practiceNet, priceToMicro, reach, roundAt, roundTxs, topUpsUsed,
+  BeaconContract, LathraError, beaconTx, checkAttestationKeys, hexToBytes, PriceFeed, SentError, SequencerClient, SequencerError, SessionHub, balances, buyTestUsdc, friendbot, hasAccount, keypairSigner, onLedger, practiceNet, priceToMicro, reach, roundAt, roundTime, roundTxs, topUpsUsed,
   type AccountMsg, type Asker, type Balances, type BatchRecord, type LathraNetwork, type MarketSocket, type MarketState, type OrderEnvelope, type PerpOrder,
   type PrivateEvent, type SequencerStatus, type ServerMsg,
 } from "@lathra/sdk";
@@ -144,7 +144,20 @@ export type Phase =
   | "unsure" // a payment went out and testnet never answered: nothing more is sent until the ledger is read
   | "lost"; // the venue no longer has this market, or stopped it
 
-export const STEPS = ["Getting test USDC", "Opening on Stellar", "Depositing 100 USDC", "Waiting for the other side"] as const;
+export const STEPS = ["Getting test USDC", "Opening on Stellar", "Depositing 100 USDC"] as const;
+
+/** The transactions of the round on the screen, as far as this browser knows them. */
+export interface Trail {
+  /** the swap that got the test USDC; null: it was in the wallet already */
+  usdc?: string | null;
+  opened?: string;
+  /** by who paid in */
+  deposits: Record<string, string>;
+  /** the drand round, put on the beacon contract */
+  beacon?: string;
+}
+/** By round: the page is built anew when its address gets the round's id, and must not forget what it just did. */
+const trails = new Map<string, Trail>();
 
 const NOT_SENT = "No connection. Nothing was sent. Try again.";
 export interface Sent { order: PerpOrder; envelope: OrderEnvelope; at: number }
@@ -269,6 +282,10 @@ export function useRound(venue: Venue, ask: () => Promise<SequencerStatus>, kp: 
   const [away, setAway] = useState(false);
   const [voted, setVoted] = useState(false);
   const [paid, setPaid] = useState<Paid | null>(null);
+  const known = useRef<Trail>(trails.get(marketId ?? "") ?? { deposits: {} });
+  const [trail, setTrail] = useState(known.current);
+  const track = useCallback((t: Partial<Trail>) => setTrail((known.current = { ...known.current, ...t, deposits: { ...known.current.deposits, ...t.deposits } })), []);
+  const freshTrail = useCallback(() => setTrail((known.current = { usdc: null, deposits: {} })), []);
   const [unsure, setUnsure] = useState<Unsure | null>(() => JSON.parse(localStorage.getItem(UNSURE_KEY) ?? "null") as Unsure | null);
   const socket = useRef<MarketSocket | null>(null);
   /** this trader asked to cash out: said again on every new line until the venue has it */
@@ -313,25 +330,26 @@ export function useRound(venue: Venue, ask: () => Promise<SequencerStatus>, kp: 
     }
     let bal = await refresh();
     if (Number(bal?.usdc ?? 0) * 1e7 < Number(STAKE)) {
-      await buyTestUsdc(NET, kp, SWAP_XLM);
+      track({ usdc: (await buyTestUsdc(NET, kp, SWAP_XLM)).txHash });
       bal = await refresh();
     }
-  }, [kp, me, refresh]);
+  }, [kp, me, refresh, track]);
 
   const deposit = useCallback(async (hub: SessionHub, s: Stake) => {
     remember({ ...s, sentAt: Date.now() });
     try {
-      await hub.deposit(BigInt(s.sessionId), me);
+      track({ deposits: { [me]: (await hub.deposit(BigInt(s.sessionId), me)).txHash } });
     } catch (e) {
       if (!(e instanceof SentError)) remember(s); // it did not go out: it may be sent again
       throw e;
     }
     void refresh();
-  }, [me, refresh]);
+  }, [me, refresh, track]);
 
   /** Opens a round against `other`: the house bot, or a friend's address. */
   const start = useCallback((other: string) => attempt(async () => {
     setStep(0);
+    freshTrail();
     // the venue may have filled up, or started anew with other keys, since this page read it
     const { busy } = await ask();
     if (busy) throw new Error(busy.why);
@@ -342,25 +360,28 @@ export function useRound(venue: Venue, ask: () => Promise<SequencerStatus>, kp: 
     const key = await keyToRegister(hub, await ask());
     if (key) await hub.registerPracticeKey(key);
     const m = await seq.createMarket([me, other], STAKE, asker(kp)).catch((e) => (void ask().catch(() => undefined), Promise.reject(e)));
-    const { result: id } = await hub.openSession(me, {
+    const { result: id, txHash } = await hub.openSession(me, {
       enclave: m.enclaveKey, token: m.token, players: m.traders, stake: STAKE, beaconRound: BigInt(m.beaconRound),
       seedCommitment: m.seedCommitment, timeoutSecs: m.timeoutSecs, oracle: m.oracle,
     });
+    track({ opened: txHash });
     await seq.bindSession(m.marketId, id);
     setStep(2);
     await deposit(hub, { marketId: m.marketId, sessionId: String(id), hub: net.sessionHub });
     setStep(3);
+    trails.set(m.marketId, known.current);
     nav(`/trade/${m.marketId}`, { replace: true });
-  }), [ask, attempt, deposit, fund, kp, me, nav, net, signer]);
+  }), [ask, attempt, deposit, freshTrail, fund, kp, me, nav, net, signer, track]);
 
   /** Puts this browser's margin into a round someone else opened. */
   const join = useCallback(() => attempt(async () => {
     setStep(0);
+    freshTrail();
     await fund();
     setStep(2);
     await deposit(await SessionHub.connect(net, signer), { marketId: state!.marketId, sessionId: state!.sessionId!, hub: net.sessionHub });
     setStep(3);
-  }), [attempt, deposit, fund, net, signer, state]);
+  }), [attempt, freshTrail, deposit, fund, net, signer, state]);
 
   // the market's socket: orders out as ciphertext, this trader's account and every batch in
   useEffect(() => {
@@ -462,7 +483,7 @@ export function useRound(venue: Venue, ask: () => Promise<SequencerStatus>, kp: 
     let tx: string | undefined;
     if (round.status === "open") {
       const beacon = await BeaconContract.connect(net, signer);
-      if (!(await beacon.getRound(s.beaconRound))) await beacon.submit(s.beaconRound);
+      if (!(await beacon.getRound(s.beaconRound))) track({ beacon: (await beacon.submit(s.beaconRound)).txHash });
       tx = await hub
         .settle({
           id, payouts: s.payouts.map(BigInt), stateRoot: s.stateRoot, nonce: BigInt(s.nonce), deadline: BigInt(s.deadline),
@@ -480,7 +501,7 @@ export function useRound(venue: Venue, ask: () => Promise<SequencerStatus>, kp: 
     setPaid({ sessionId: s.sessionId, payouts, mine: payouts[state!.traders.indexOf(me)] ?? 0, tx });
     void refresh();
     if (!tx) void payoutTx(net, round).then((found) => setPaid((p) => (p?.sessionId === s.sessionId ? { ...p, tx: found } : p)));
-  }, [me, net, refresh, settlement, signer, state]);
+  }, [me, net, refresh, settlement, signer, state, track]);
   useEffect(() => {
     if (!settlement || unsure || settling.current === settlement.signature) return;
     settling.current = settlement.signature;
@@ -504,6 +525,26 @@ export function useRound(venue: Venue, ask: () => Promise<SequencerStatus>, kp: 
     if (phase === "trading") setStep(null);
   }, [phase]);
 
+  // while the page waits: the round's transactions by the contract's events, the others' and, after a reload, this browser's own
+  const waiting = phase === "waiting" || phase === "closing" || (phase === "starting" && !!state) || (phase === "trading" && !trail.beacon);
+  const session = state?.sessionId, drand = state?.beaconRound;
+  useEffect(() => {
+    if (!waiting || !session || !drand) return;
+    let live = true;
+    let round: { id: bigint; openedAt: number } | null = null;
+    const look = async () => {
+      round ??= await (await SessionHub.connect(net)).getSession(BigInt(session));
+      const [{ txs }, beacon] = await Promise.all([roundTxs(net, net.sessionHub, round), Date.now() / 1000 < roundTime(drand) ? null : beaconTx(net, drand, roundTime(drand))]);
+      if (!live) return;
+      const opened = txs.find((t) => t.what === "opened")?.txHash;
+      track({ ...(opened && { opened }), ...(beacon && { beacon }), deposits: Object.fromEntries(txs.filter((t) => t.what === "deposit").map((t) => [t.player!, t.txHash])) });
+    };
+    const again = () => void look().catch(() => undefined);
+    again();
+    const id = setInterval(again, 3000);
+    return () => void ((live = false), clearInterval(id));
+  }, [waiting, session, drand, net, track]);
+
   // the others have not asked to cash out: read from the venue what it has, and say when the round pays without them
   const [unanswered, setUnanswered] = useState(false);
   const asked = phase === "closing" && state?.phase === "trading";
@@ -521,7 +562,7 @@ export function useRound(venue: Venue, ask: () => Promise<SequencerStatus>, kp: 
   }, [asked, marketId, me]);
 
   return {
-    phase, step, topping, error, unsure, away: away || (!!marketId && venue.kind === "offline"), state, account, events, batch, since, sent, taken, filled, paid, mine, unanswered,
+    phase, step, topping, error, unsure, away: away || (!!marketId && venue.kind === "offline"), state, account, events, batch, since, sent, taken, filled, paid, mine, unanswered, trail,
     clearError: () => setError(null),
     /** what the operator reads in this round, as far as it is ours or the bot's */
     window: () => seq.operatorView(marketId!, asker(kp)),

@@ -1,10 +1,13 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import type { V2Name } from "../components/Art";
 import { Curtain } from "../components/Veil";
+import { Walk, type Leg } from "../components/Walk";
 import { AnimatePresence, Btn, BtnA, BtnLink, CountUp, EASE, SPRING, motion } from "../motion/kit";
 import { NET, OWN_SERVER, accountUrl, txUrl } from "../lib/net";
 import { STAKE, STEPS, isBot, TOO_DEAR, useAttested, useBalances, useBurner, useOpenCost, usePrices, useRefund, useRound, useVenue, type Opening, type Price, type Refund, type Round } from "../lib/round";
 import { ATTESTED, PRACTICE, recentSessions } from "../lib/sessions";
+import { roundTime, type SequencerStatus } from "@lathra/sdk";
 import { clock, money, px, short, signed } from "../lib/format";
 import { useAsync } from "../lib/useAsync";
 import { useNow } from "../lib/useNow";
@@ -12,6 +15,9 @@ import { Terminal, plot } from "./Terminal";
 
 /** At rest the curtain stands parted around the public price, wide enough that no pleat runs behind it. */
 const REST = matchMedia("(max-width: 860px)").matches ? 0.42 : 0.46;
+
+/** While a round starts, the steps stand between its halves: on a wide page they fit, elsewhere it opens further. */
+const WALK = matchMedia("(min-width: 1280px)").matches ? REST : REST < 0.45 ? 0.86 : 0.7;
 
 export function Trade() {
   const { marketId } = useParams();
@@ -30,7 +36,7 @@ export function Trade() {
   const { phase } = round;
   const live = phase === "trading" || phase === "closing";
   // the curtain parts a little more with every transaction that lands, and all the way when trading starts
-  const open = phase === "trading" || phase === "paid" ? 1 : phase === "starting" ? REST + 0.03 * (round.step ?? 0) : phase === "waiting" ? REST + 0.12 : phase === "idle" || phase === "join" || phase === "unsure" ? REST : 0;
+  const open = phase === "trading" || phase === "paid" ? 1 : phase === "starting" ? WALK + 0.01 * (round.step ?? 0) : phase === "waiting" ? WALK + 0.03 : phase === "idle" || phase === "join" || phase === "unsure" ? REST : 0;
 
   // the price went over the limit after the page had read it: read it again, so the screen says so too
   const { check } = opening;
@@ -71,6 +77,7 @@ export function Trade() {
             <Front key="idle">
               <p className="big-price"><small>XLM</small>{mark ? <span>${px(mark)}</span> : <span className="skeleton" aria-label="Loading price" />}</p>
               {status?.house ? <Open opening={opening} onClick={() => round.start(status.house!)}>Start a round</Open> : venue.kind !== "loading" && <Watch setup={venue.kind !== "ready"} />}
+              {status?.house && <p className="fee4 whole"><span>100 test USDC.</span>{status.venue === "practice" && <> <span>Starts in about a minute.</span></>}</p>}
               {status?.house && <Fee opening={opening} />}
               {venue.kind === "offline" && <p className="fee4" role="status">The practice server does not answer. Trying again.</p>}
               {status && <Friend me={kp.publicKey()} onStart={round.start} solo={!status.house} ready={status.venue === "attested" ? proof.ok : !status.house || !!opening.cost} />}
@@ -78,7 +85,7 @@ export function Trade() {
           )}
           {(phase === "starting" || phase === "waiting") && (
             <Front key="steps">
-              <Steps step={phase === "waiting" ? 3 : round.step ?? 0} topping={round.topping} />
+              <Starting round={round} status={status} />
               {round.away && <p className="fee4" role="status">{AWAY}</p>}
               {phase === "waiting" && round.state && !round.state.traders.some((t) => isBot(status, t)) && !round.state.deposited.every(Boolean) && <Copy text={location.href} label="Copy invite link" className="btn4 white xl" />}
             </Front>
@@ -93,7 +100,7 @@ export function Trade() {
           {phase === "join" && <Front key="join"><p className="say">A trader is waiting.</p><Btn className="btn4 hot xl" onClick={round.join} disabled={status?.venue === "attested" && !proof.ok}>Join with 100 USDC</Btn></Front>}
           {phase === "closing" && (
             <Front key="closing" after={0.65}>
-              <p className="say" role="status">{round.topping ? TOPPING : round.state?.settlement ? "Paying out on Stellar" : round.state?.phase === "trading" && !allVoted(round) ? (round.unanswered && round.state.tradingEndsAt ? <Ends at={round.state.tradingEndsAt} /> : "Waiting for the other trader") : "Closing the round"}</p>
+              <Closing round={round} status={status} />
               {round.error && round.state?.settlement && <Btn className="btn4 hot" onClick={round.retryPay}>Try again</Btn>}
             </Front>
           )}
@@ -124,16 +131,10 @@ const AWAY = "Connection lost. Trying again.";
 /** While Friendbot's money for a fee this wallet cannot pay is on its way. */
 const TOPPING = "Getting more test XLM";
 const xlm = (x: number) => x.toLocaleString("en-US", { maximumFractionDigits: x < 10 ? 1 : 0 });
-const allVoted = (r: Round) => !!r.state?.settleVotes.every(Boolean);
 
 /** How long a full venue takes at most until somebody's round is over. */
 function FreeAt({ at }: { at: number }) {
   return <p className="big-price"><small>Free within</small><span>{clock(Math.max(0, at - useNow() / 1000))}</span></p>;
-}
-
-/** The other side does not cash out: the round pays anyway once trading is over. */
-function Ends({ at }: { at: number }) {
-  return <>Paid when the round ends, in {clock(Math.max(0, at - useNow() / 1000))}</>;
 }
 
 /** `after`: wait that many seconds, so the words come when the curtain has met and never stand on the order book. */
@@ -173,15 +174,51 @@ function PriceLine({ prices }: { prices: Price[] }) {
   );
 }
 
-function Steps({ step, topping }: { step: number; topping: boolean }) {
-  return (
-    <div className="steps" role="status">
-      <AnimatePresence mode="wait" initial={false}>
-        <motion.p key={topping ? TOPPING : step} className="say" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.2, ease: EASE }}>{topping ? TOPPING : STEPS[step]}</motion.p>
-      </AnimatePresence>
-      <div className="ticks" aria-hidden="true">{STEPS.map((s, i) => <i key={s} className={i < step ? "done" : i === step ? "now" : ""} />)}</div>
-    </div>
-  );
+/** From Start to the first match. Each tick is something that happened, with its transaction on Stellar. */
+function Starting({ round: { phase, step, state, mine, trail, topping }, status }: { round: Round; status: SequencerStatus | null }) {
+  const now = useNow() / 1000;
+  if (phase === "waiting" && !state) return <Walk say="Finding your round" art="session-missing" legs={[]} />;
+  const others = state ? state.traders.filter((_, i) => i !== mine) : [];
+  const bot = state ? others.every((t) => isBot(status, t)) : !!status?.house;
+  const inn = (t: string) => !!trail.deposits[t] || !!state?.deposited[state.traders.indexOf(t)];
+  const me = state && inn(state.traders[mine]);
+  // after a reload the deposit may still be on its way
+  const at = phase === "starting" ? step ?? 0 : me || step === 3 ? 3 : 2;
+  const them = others.length > 0 && others.every(inn);
+  const due = state && them ? roundTime(state.beaconRound) - now : 0;
+  const legs: Leg[] = [
+    { say: "Test USDC", done: at > 0 || !!trail.usdc, tx: trail.usdc },
+    { say: "Round opened", done: at > 1 || !!trail.opened, tx: trail.opened },
+    { say: "Your 100 USDC", done: at > 2, tx: state ? trail.deposits[state.traders[mine]] : null },
+    ...(others.length ? others : [""]).map((t, i): Leg => ({ say: `${isBot(status, t) || (!t && bot) ? "Bot" : "Friend"}${others.length > 1 ? ` ${i + 1}` : ""}'s 100 USDC`, done: !!t && inn(t), tx: trail.deposits[t] })),
+    // drand publishes it at a time everybody knows; then the bot, or this page, puts it on Stellar
+    { say: "Random number", done: !!trail.beacon, tx: trail.beacon, left: due > 0 ? clock(due) : undefined },
+  ];
+  const [say, art]: [string, V2Name] = at === 0 ? [STEPS[0], "feat-order"] : at === 1 ? [STEPS[1], "session-missing"] : at === 2 ? [STEPS[2], "feat-deposit"]
+    : them ? ["Waiting for the random number", "feat-beacon"] : [bot ? "The bot pays in" : "Waiting for the other side", "seen-veil"];
+  return <Walk say={topping ? TOPPING : say} art={art} legs={legs} />;
+}
+
+/** From Cash out to the money. */
+function Closing({ round: { state, mine, trail, topping, unanswered }, status }: { round: Round; status: SequencerStatus | null }) {
+  const now = useNow();
+  if (!state) return null;
+  const { settlement, settleVotes, traders, tradingEndsAt } = state;
+  const over = state.phase !== "trading" || settleVotes.every(Boolean);
+  const bot = traders.every((t, i) => i === mine || isBot(status, t));
+  const legs: Leg[] = [
+    // when the time runs out, a round ends without everybody asking for it
+    ...(over && !settleVotes.every(Boolean) ? [{ say: "Trading time is over", done: true }]
+      : [{ say: "You cash out", done: true }, { say: bot ? "Bot agrees" : "The others agree", done: over }]),
+    { say: "Random number", done: !!trail.beacon, tx: trail.beacon },
+    { say: "Two signatures", done: !!settlement },
+    { say: "Payout", done: false },
+  ];
+  const [say, art]: [string, V2Name] = !over ? [unanswered && tradingEndsAt ? `Paid when the round ends, in ${clock(Math.max(0, tradingEndsAt - now / 1000))}` : bot ? "Asking the bot" : "Waiting for the other trader", "seen-veil"]
+    : !settlement ? ["Closing the round", "feat-pq"]
+    : !trail.beacon ? ["Paying out on Stellar", "feat-beacon"]
+    : ["Paying out on Stellar", "feat-settle"];
+  return <Walk say={topping ? TOPPING : say} art={art} legs={legs} />;
 }
 
 /** No venue on this computer: show the last round that really settled instead of a dead end. */

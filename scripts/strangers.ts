@@ -89,7 +89,7 @@ async function play(p: Person, o: { reload?: boolean; until?: "opened" | "held";
     if (s.phase === "paid") {
       await wait(1500);
       await shot(p, "paid");
-      const link = await page.getByRole("link", { name: "On chain" }).getAttribute("href");
+      const link = await page.locator(".paid .link4").getAttribute("href");
       const id = link!.split("/").at(-1)!;
       const x = await hub.getSession(BigInt(id));
       say(p.name, `PAID ${(await see(page))!.paid}, session ${id} on chain: ${x.status}, ${x.payouts.map((v) => (Number(v) / 1e7).toFixed(2)).join(" / ")}`);
