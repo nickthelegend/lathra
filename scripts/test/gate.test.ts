@@ -1,0 +1,168 @@
+/**
+ * `pnpm test:start`: the gate in front of a real sequencer. Needs the network (the sequencer reads its contract as it starts);
+ * nothing is sent to Stellar, so a round here stays one that nobody opened on the ledger.
+ */
+import { spawn, type ChildProcess } from "node:child_process";
+import { Buffer } from "node:buffer";
+import { Keypair } from "@stellar/stellar-sdk";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { SequencerClient, type OperatorView } from "../../packages/sdk/src/index.js";
+import { Gate, PUBLIC, cover, type Limits } from "../../apps/house/src/gate.js";
+import { freePort } from "../lib/port.js";
+import { sequencerBinary } from "../lib/sequencer.js";
+
+const PAGE = "https://lathra.example";
+const STAKE = 1_000_000_000n;
+const person = () => {
+  const kp = Keypair.random();
+  return { address: kp.publicKey(), sign: (m: string) => Buffer.from(kp.sign(Buffer.from(m))).toString("hex") };
+};
+const bots = [person(), person()].map((p) => ({ address: p.address, trouble: false }));
+
+let sequencer: ChildProcess;
+let inside: number;
+/** a new one for each gate: Node's fetch keeps its connections to the last */
+let port: number;
+let gate: Gate;
+let url: string;
+let venue: SequencerClient;
+beforeAll(async () => {
+  inside = (await freePort(24_000, 500))!;
+  sequencer = spawn(await sequencerBinary(), ["--unattested-dev"], { env: { ...process.env, PORT: String(inside), LATHRA_BIND: "127.0.0.1" }, stdio: "ignore" });
+  const direct = new SequencerClient(`http://127.0.0.1:${inside}`);
+  while (!(await direct.status().then((x) => x.ready, () => false))) await new Promise((r) => setTimeout(r, 300));
+}, 90_000);
+afterAll(() => void sequencer.kill());
+afterEach(() => {
+  gate.close();
+  for (const b of bots) b.trouble = false;
+});
+async function openGate(limits?: Partial<Limits>) {
+  port = (await freePort((port ?? inside) + 1, 500))!;
+  gate = new Gate({ port: inside, bots, origin: (o) => o === PAGE, commit: "abc", limits: limits && { ...PUBLIC, ...limits } });
+  await gate.listen(port, "127.0.0.1");
+  url = `http://127.0.0.1:${port}`;
+  venue = new SequencerClient(url);
+}
+const get = (path: string, init?: RequestInit) => fetch(url + path, init).then(async (r) => ({ status: r.status, allowed: r.headers.get("access-control-allow-origin"), body: await r.json() }));
+
+describe("the gate", { timeout: 30_000 }, () => {
+  it("tells a trader's rounds to that trader only", async () => {
+    await openGate();
+    const [ann, bob] = [person(), person()];
+    const m = await venue.createMarket([ann.address, bots[0].address], STAKE, ann);
+    // the old way in: anybody, by address
+    expect((await get(`/practice/markets?trader=${ann.address}`)).status).toBe(401);
+    expect(await venue.myMarkets(bob)).toEqual([]);
+    expect((await venue.myMarkets(ann)).map((x) => x.marketId)).toEqual([m.marketId]);
+    // somebody else's signature under Ann's address
+    await expect(venue.myMarkets({ address: ann.address, sign: bob.sign })).rejects.toMatchObject({ status: 401 });
+  });
+
+  it("opens the operator's window for the traders of the round only", async () => {
+    await openGate();
+    const [ann, bob] = [person(), person()];
+    const m = await venue.createMarket([ann.address, bots[0].address], STAKE, ann);
+    expect((await get(`/practice/operator/${m.marketId}`)).status).toBe(401);
+    await expect(venue.operatorView(m.marketId, bob)).rejects.toMatchObject({ status: 403 });
+    expect((await venue.operatorView(m.marketId, ann)).traders).toEqual(m.traders);
+  });
+
+  it("covers another person's orders and account, not the bot's", () => {
+    const order = (trader: number) => ({ order: trader, trader, at: 0, terms: { side: "long", kind: "market", size: 5, leverage: 1 }, envelope: {} }) as unknown as OperatorView["orders"][number];
+    const account = { position: 5, cost: 1, cash: 2 };
+    const seen = cover({ warning: "", traders: ["ann", "bob", "bot"], orders: [order(0), order(1), order(2)], accounts: [account, account, account] }, ["ann", "bot"]);
+    expect(seen.orders.map((o) => o.terms?.size ?? null)).toEqual([5, null, 5]);
+    expect(seen.accounts).toEqual([account, null, account]);
+  });
+
+  it("opens rounds only for who signs, and corrects a wrong clock", async () => {
+    await openGate();
+    const [ann, bob] = [person(), person()];
+    await expect(venue.createMarket([ann.address, bots[0].address], STAKE)).rejects.toMatchObject({ status: 401 });
+    await expect(venue.createMarket([ann.address, bots[0].address], STAKE, bob)).rejects.toMatchObject({ status: 403 });
+    Object.assign(venue, { behind: -3600 }); // as on a computer that is an hour late
+    await expect(venue.createMarket([ann.address, bots[0].address], STAKE, ann)).resolves.toMatchObject({ traders: [ann.address, bots[0].address] });
+  });
+
+  it("answers its own page only", async () => {
+    await openGate();
+    expect(await get("/status", { headers: { origin: PAGE } })).toMatchObject({ status: 200, allowed: PAGE, body: { ready: true, venue: "practice", commit: "abc", busy: null } });
+    expect(await get("/status", { headers: { origin: "https://elsewhere.example" } })).toMatchObject({ status: 403, allowed: null });
+    expect((await get("/status")).body.warning).toContain("operator could see your orders");
+    for (const path of ["/", "/practice/operator", "/markets", "/markets/zz"]) expect((await get(path)).status).toBe(404);
+    const long = await get("/markets", { method: "POST", body: "x".repeat(5000), headers: { "x-lathra-trader": "?" } });
+    expect(long.status).toBe(401); // it reads nothing from strangers
+  });
+
+  it("gives each person the bot with the least to do, and none that is in trouble", async () => {
+    await openGate(PUBLIC);
+    const open = async () => {
+      const p = person();
+      return (await venue.createMarket([p.address, bots[0].address], STAKE, p)).traders[1];
+    };
+    expect(new Set([await open(), await open()])).toEqual(new Set(bots.map((b) => b.address)));
+    bots[0].trouble = true;
+    expect([await open(), await open()]).toEqual([bots[1].address, bots[1].address]);
+    bots[1].trouble = true;
+    await expect(open()).rejects.toMatchObject({ status: 503, freeIn: 180, message: expect.stringContaining("Stellar's testnet") });
+  });
+
+  it("says when it is full, and for how long", async () => {
+    await openGate({ seats: 2 });
+    const [ann, bob, eve] = [person(), person(), person()];
+    const open = (p: typeof ann) => venue.createMarket([p.address, bots[0].address], STAKE, p);
+    await Promise.all([open(ann), open(bob)]);
+    const { busy } = await venue.status();
+    expect(busy).toMatchObject({ why: "All bots are busy." });
+    expect(busy!.freeIn).toBeGreaterThan(100);
+    expect(busy!.freeIn).toBeLessThanOrEqual(120);
+    await expect(open(eve)).rejects.toMatchObject({ status: 503, message: "All bots are busy. Try again in 2 minutes at the latest." });
+    // five at once cannot slip past the count either
+    gate.close();
+    await openGate({ seats: 2 });
+    const all = await Promise.allSettled(Array.from({ length: 5 }, () => open(person())));
+    expect(all.filter((r) => r.status === "fulfilled")).toHaveLength(2);
+  });
+
+  it("limits one network, and one wallet that starts again takes no second place", async () => {
+    await openGate({ perAddress: 3 });
+    const ann = person();
+    const open = (p: typeof ann) => venue.createMarket([p.address, bots[0].address], STAKE, p);
+    for (let i = 0; i < 5; i++) await open(ann); // five reloads while opening
+    expect(gate.playing).toBe(1);
+    await open(person());
+    await open(person());
+    await expect(open(person())).rejects.toMatchObject({ status: 429, message: expect.stringContaining("Your network already has 3 open rounds") });
+    const p = person();
+    await expect(venue.createMarket([p.address, bots[0].address], STAKE * 2n, p)).rejects.toMatchObject({ status: 400 });
+  });
+
+  it("takes no new rounds before it is replaced", async () => {
+    await openGate({});
+    gate.draining = true;
+    const ann = person();
+    await expect(venue.createMarket([ann.address, bots[0].address], STAKE, ann)).rejects.toMatchObject({ status: 503, message: expect.stringContaining("starts again soon") });
+    expect((await get("/health")).body).toMatchObject({ ok: true, playing: 0, draining: true });
+  });
+
+  it("hands a market's socket through, for its own page, and closes one that floods", async () => {
+    await openGate(PUBLIC);
+    const ann = person();
+    const m = await venue.createMarket([ann.address, bots[0].address], STAKE, ann);
+    const said: string[] = [];
+    const s = venue.connect(m.marketId, ann.address, m.orderKey, ann.sign, (x) => said.push(x.type));
+    await expect.poll(() => said, { timeout: 5000 }).toContain("welcome");
+    s.close();
+    const ws = `${url.replace("http", "ws")}/markets/${m.marketId}/ws`;
+    const flood = new WebSocket(ws);
+    const closed = new Promise((r) => (flood.onclose = r));
+    await new Promise((r) => (flood.onopen = r));
+    for (let i = 0; i < 100; i++) flood.send("x".repeat(1000));
+    await closed;
+    // Node's fetch and WebSocket send no Origin unless asked to
+    const other = await fetch(ws.replace("ws", "http"), { headers: { origin: "https://elsewhere.example" } });
+    expect(other.status).toBe(403);
+    await expect.poll(async () => (await get("/health")).body.sockets).toBe(0);
+  });
+});

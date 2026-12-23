@@ -17,10 +17,10 @@ The operator is whoever runs the sequencer. There are two venues, on two separat
 | Can they fake the price? | No: the contract re-reads Reflector at settle | No: same check |
 | Can they stop the service? | Yes: everyone is refunded after the timeout | Yes: same refund |
 | What the network and readers of Stellar see | Ciphertext and batch results | Ciphertext and batch results |
-| What the other traders see | **Every order, if they press Peek.** The operator's window has no lock, on purpose. Only this computer can reach it | Batch results |
+| What the other traders see | Batch results. Peek shows a trader their own orders and the bot's, and asks for their signature; another person's stay covered. A gate in front of the sequencer does that (`apps/house/src/gate.ts`), so it is as good as its operator's word | Batch results |
 | Contract | `practiceHub`: `venue()` returns `practice` | `sessionHub`: `venue()` returns `attested` |
 
-Play the practice venue with test money and people you trust. It exists so the matching, the settlement and the contract can be tried for real without a TDX machine.
+On https://lathra-stellar.vercel.app we are the operator. Play the practice venue with test money and an operator you trust. It exists so the matching, the settlement and the contract can be tried for real without a TDX machine.
 
 ## Who is trusted for what
 

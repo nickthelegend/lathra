@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { MAX_LEVERAGE, liquidationPrice, type BatchRecord, type OperatorView, type OrderKind, type PerpOrder, type PrivateEvent, type RestingOrder, type SequencerStatus, type Side } from "@lathra/sdk";
 import { Cipher, Curtain, Switch, orderText } from "../components/Veil";
 import { AnimatePresence, Btn, SPRING, motion, useReducedMotion } from "../motion/kit";
-import { STAKE, seq, type Price, type Round } from "../lib/round";
+import { STAKE, isBot, type Price, type Round } from "../lib/round";
 import { ago, clock, money, px, short, signed } from "../lib/format";
 import { useNow } from "../lib/useNow";
 
@@ -131,7 +131,6 @@ type View = "operator" | "network";
 /** Where a public order book would be: the curtain, with every waiting order as a sealed slip.
     It parts for each match, or when you peek behind it. */
 function Book({ round, status }: { round: Round; status: SequencerStatus }) {
-  const house = status.house ?? null;
   const practice = status.venue === "practice";
   const [peek, setPeek] = useState<View | null>(null);
   const [part, setPart] = useState(false);
@@ -160,8 +159,8 @@ function Book({ round, status }: { round: Round; status: SequencerStatus }) {
             <AnimatePresence initial={false}>
               {waiting.slice(0, waiting.length > ROWS ? ROWS - 1 : ROWS).map((o) => (
                 <motion.li key={o.id} layout="position" initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.12 } }} transition={SPRING}>
-                  <span>{o.trader === round.mine ? "You" : house && o.address === house ? "Bot" : "Them"}</span>
-                  {peek ? <b className={o.terms.side}>{orderText(o.terms)}</b> : <i className="bar4" role="img" aria-label="sealed" />}
+                  <span>{o.trader === round.mine ? "You" : isBot(status, o.address) ? "Bot" : "Them"}</span>
+                  {peek ? (o.terms ? <b className={o.terms.side}>{orderText(o.terms)}</b> : <b>Operator only</b>) : <i className="bar4" role="img" aria-label="sealed" />}
                 </motion.li>
               ))}
             </AnimatePresence>
@@ -176,14 +175,15 @@ function Book({ round, status }: { round: Round; status: SequencerStatus }) {
 
 /** The order list never cuts a row off: past this many, the last one counts the rest. */
 const ROWS = 5;
-interface Waiting { id: number; trader: number; address: string; terms: PerpOrder }
-/** Orders waiting for the next match. The unattested venue shows its operator all of them; an attested one shows you only yours. */
+/** `terms`: null for another person's order, which only the operator can read */
+interface Waiting { id: number; trader: number; address: string; terms: PerpOrder | null }
+/** Orders waiting for the next match. The unattested venue shows what its operator reads of you and the bot; an attested one shows you only yours. */
 function useWaiting(round: Round, practice: boolean): Waiting[] {
   const [seen, setSeen] = useState<OperatorView | null>(null);
   const marketId = round.state!.marketId;
   useEffect(() => {
     if (!practice) return;
-    const look = () => void seq.operatorView(marketId).then(setSeen, () => undefined);
+    const look = () => void round.window().then(setSeen, () => undefined);
     look();
     const id = setInterval(look, 2000);
     return () => clearInterval(id);

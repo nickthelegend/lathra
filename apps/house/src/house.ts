@@ -3,7 +3,8 @@
  * account, so one person can finish a round alone. It has no shortcut into the
  * matching engine: it deposits the same USDC, sends sealed orders over the same
  * socket, and can lose. It also posts drand rounds to the beacon. It sends
- * nothing until someone opens a round against it.
+ * nothing until someone opens a round against it. When its opponent walks away,
+ * it pays the round out itself, or takes both stakes back after the timeout.
  */
 import type { Keypair } from "@stellar/stellar-sdk";
 import {
@@ -23,6 +24,7 @@ import {
   type MarketSocket,
   type MarketState,
   type ServerMsg,
+  type Settlement,
 } from "../../../packages/sdk/src/index.js";
 import { Buffer } from "node:buffer";
 import { quotes, sameQuotes } from "./quotes.js";
@@ -32,10 +34,16 @@ export const MAX_STAKE = 2_000_000_000n;
 /** XLM swapped for USDC whenever the house runs low. */
 const REFILL_XLM = "1000";
 const POLL_MS = 1500;
+/** A deposit that failed is tried again: Friendbot, the DEX and the RPC all have bad minutes. */
+const TRIES = 4;
+/** The opponent's page pays out as soon as the result is signed. This long after it, the house does. */
+const PAY_AFTER_MS = 45_000;
 
 export interface HouseOptions {
   kp: Keypair;
   sequencerUrl: string;
+  /** the open markets, to look for its name in */
+  markets: () => MarketState[];
   /** called for every transaction the house sends */
   onTx?: (label: string, txHash: string) => void;
   log?: (line: string) => void;
@@ -54,6 +62,12 @@ export class House {
   private readonly quoted = new Set<string>();
   /** one account, one sequence number: transactions go out one at a time */
   private queue: Promise<unknown> = Promise.resolve();
+  /** markets that were paid out: nothing to take back there */
+  private readonly done = new Set<string>();
+  /** deposits, payouts and refunds it still has to see through */
+  private jobs = 0;
+  /** when a deposit last failed for good */
+  private failedAt = 0;
   /** test XLM and the first swap to USDC, started by the first market; deposits wait for it */
   private funded: Promise<void> | null = null;
 
@@ -83,18 +97,32 @@ export class House {
   /** Joins every market that names the house, until aborted. */
   async run(): Promise<void> {
     while (!this.o.signal.aborted) {
-      try {
-        for (const m of await this.seq.practiceMarkets(this.address)) {
-          // the market exists before its session does: buy the USDC while the player opens it
-          if (m.phase !== "closed") void this.fund().catch(() => undefined);
-          if (m.sessionId && !this.tables.has(m.marketId) && !this.refused.has(m.marketId)) this.join(m);
-        }
-      } catch (e) {
-        if (!this.o.signal.aborted) this.log(`waiting for the sequencer: ${(e as Error).message}`);
+      for (const m of this.o.markets()) {
+        if (!m.traders.includes(this.address)) continue;
+        // the market exists before its session does: buy the USDC while the player opens it
+        if (m.phase !== "closed") void this.fund().catch(() => undefined);
+        if (m.sessionId && !this.tables.has(m.marketId) && !this.refused.has(m.marketId)) this.join(m);
       }
       await sleep(POLL_MS);
     }
     for (const t of this.tables.values()) t.close();
+  }
+
+  /** Nothing left to pay out or take back. */
+  get idle() {
+    return this.jobs === 0;
+  }
+  /** Its deposits fail: better to give the next round to another bot for some minutes. */
+  get trouble() {
+    return Date.now() - this.failedAt < 180_000;
+  }
+
+  /** Runs `work` to its end, and says so if it fails. */
+  private see(what: string, work: () => Promise<unknown>) {
+    this.jobs++;
+    void work()
+      .catch((e: Error) => this.log(`${what}: ${e.message}`))
+      .finally(() => this.jobs--);
   }
 
   private log(line: string) {
@@ -133,15 +161,33 @@ export class House {
     const sign = (msg: string) => Buffer.from(this.o.kp.sign(Buffer.from(msg))).toString("hex");
     const table = this.seq.connect(m.marketId, this.address, this.orderKey, sign, (msg) => this.on(m, msg));
     this.tables.set(m.marketId, table);
-    void this.deposit(m).catch((e: Error) => this.log(`market ${m.marketId}: deposit failed: ${e.message}`));
-    void this.postRound(m.beaconRound).catch((e: Error) => this.log(`beacon round ${m.beaconRound}: ${e.message}`));
+    this.see(`market ${m.marketId}: deposit failed`, () => this.deposit(m));
+    this.see(`session ${m.sessionId}: stakes not taken back`, () => this.reclaim(m));
+    this.see(`beacon round ${m.beaconRound}`, () => this.postRound(m.beaconRound));
   }
 
   private async deposit(m: MarketState) {
-    await this.fund();
-    const have = Number((await balances(this.address)).usdc ?? 0) * 1e7;
-    if (have < Number(m.stake)) await this.refill();
-    await this.send(`practice hub: house deposit into session ${m.sessionId}`, () => this.hub.deposit(BigInt(m.sessionId!), this.address));
+    const id = BigInt(m.sessionId!);
+    for (let i = 1; ; i++) {
+      try {
+        await this.fund();
+        const have = Number((await balances(this.address)).usdc ?? 0) * 1e7;
+        if (have < Number(m.stake)) await this.refill();
+        await this.send(`practice hub: house deposit into session ${id}`, () => this.hub.deposit(id, this.address));
+        this.failedAt = 0;
+        return;
+      } catch (e) {
+        await sleep(3000 * i);
+        // an answer that got lost is not a failure
+        const s = await this.hub.getSession(id).catch(() => null);
+        if (s?.deposited[s.players.indexOf(this.address)]) return;
+        if (i === TRIES || this.o.signal.aborted || (s && s.status !== "open")) {
+          this.failedAt = Date.now();
+          throw e;
+        }
+        this.log(`market ${m.marketId}: deposit failed, trying again: ${(e as Error).message}`);
+      }
+    }
   }
 
   /** The session settles against its drand round, so the round has to be on the beacon by then. */
@@ -149,6 +195,43 @@ export class House {
     while (Date.now() / 1000 < roundTime(round) + 2) await sleep(500);
     if (await this.beacon.getRound(round)) return;
     await this.send(`beacon: submit round ${round}, verified on chain by pairing check`, () => this.beacon.submit(round));
+  }
+
+  /** Posts a signed result nobody posted: its opponent may have closed the page. */
+  private async payOut(marketId: string, s: Settlement) {
+    await sleep(PAY_AFTER_MS);
+    const id = BigInt(s.sessionId);
+    const open = async () => (await this.hub.getSession(id)).status === "open";
+    try {
+      if (await open()) await this.post(id, s);
+    } catch (e) {
+      // the opponent's page may have been a moment faster
+      if (await open()) throw e;
+    }
+    this.done.add(marketId);
+  }
+  private async post(id: bigint, s: Settlement) {
+    await this.postRound(s.beaconRound);
+    await this.send(`practice hub: settle session ${id}, posted by the house`, () =>
+      this.hub.settle({
+        id, payouts: s.payouts.map(BigInt), stateRoot: s.stateRoot, nonce: BigInt(s.nonce), deadline: BigInt(s.deadline),
+        mark: { price: BigInt(s.mark.price), timestamp: BigInt(s.mark.timestamp) }, signature: s.signature, pqSignature: s.pqSignature,
+      }),
+    );
+  }
+
+  /** A round without a result keeps the stakes until its timeout. Then anyone may send them back, so the house does. */
+  private async reclaim(m: MarketState) {
+    const id = BigInt(m.sessionId!);
+    const { timeoutAt } = await this.hub.getSession(id);
+    while (Date.now() / 1000 < timeoutAt + 10) {
+      if (this.o.signal.aborted || this.done.has(m.marketId)) return;
+      await sleep(2000);
+    }
+    this.tables.get(m.marketId)?.close();
+    const s = await this.hub.getSession(id);
+    if (s.status !== "open" || !s.deposited.some(Boolean)) return;
+    await this.send(`practice hub: refund session ${id}, both stakes back after the timeout`, () => this.hub.refund(id));
   }
 
   private on(m: MarketState, msg: ServerMsg) {
@@ -167,7 +250,11 @@ export class House {
       }
     }
     if (msg.type === "account" && msg.markMicro !== null && msg.equity !== null) this.quote(table, msg, msg.markMicro, msg.equity);
-    if (msg.type === "settlement") table.close();
+    if (msg.type === "settlement") {
+      table.close();
+      const s = msg.state.settlement;
+      if (s) this.see(`session ${s.sessionId}: not paid out by the house`, () => this.payOut(m.marketId, s));
+    }
   }
 
   private async openingQuotes(table: MarketSocket, m: MarketState) {

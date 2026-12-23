@@ -8,7 +8,7 @@ import { useNavigate } from "react-router-dom";
 import { Keypair } from "@stellar/stellar-sdk";
 import {
   BeaconContract, LathraError, PriceFeed, SentError, SequencerClient, SequencerError, SessionHub, balances, buyTestUsdc, friendbot, keypairSigner, onLedger, practiceNet, priceToMicro, reach, roundAt, topUpsUsed,
-  type AccountMsg, type Balances, type BatchRecord, type LathraNetwork, type MarketSocket, type MarketState, type OrderEnvelope, type PerpOrder,
+  type AccountMsg, type Asker, type Balances, type BatchRecord, type LathraNetwork, type MarketSocket, type MarketState, type OrderEnvelope, type PerpOrder,
   type PrivateEvent, type SequencerStatus, type ServerMsg,
 } from "@lathra/sdk";
 import { NET, SEQUENCER_URL } from "./net";
@@ -34,6 +34,9 @@ export function useBurner(): Keypair {
   return useState(() => Keypair.fromSecret(saved("lathra.burner", () => Keypair.random().secret())))[0];
 }
 
+/** Proves to the venue who asks: what belongs to one trader is only told to them. */
+const asker = (kp: Keypair): Asker => ({ address: kp.publicKey(), sign: (m) => Buffer.from(kp.sign(Buffer.from(m, "utf8"))).toString("hex") });
+
 /** Set once this burner has an account on the ledger; before that there is nothing to look up. */
 const FUNDED = "lathra.funded";
 export function useBalances(address: string) {
@@ -48,19 +51,39 @@ export function useBalances(address: string) {
   return { bal, refresh };
 }
 
-export type Venue = { kind: "loading" } | { kind: "ready"; status: SequencerStatus } | { kind: "setup" } | { kind: "offline" };
-export function useVenue(): Venue {
-  const [v, setV] = useState<Venue>({ kind: "loading" });
-  useEffect(() => {
-    let live = true;
-    seq
-      .status()
-      .then((status) => live && setV(status.ready ? { kind: "ready", status } : { kind: "setup" }))
-      .catch(() => live && setV({ kind: "offline" }));
-    return () => void (live = false);
+export type Venue =
+  | { kind: "loading" }
+  /** `freeAt`: no new round can start now, but one can then, in unix seconds */
+  | { kind: "ready"; status: SequencerStatus; freeAt: number | null }
+  | { kind: "setup" }
+  /** `since`: ms */
+  | { kind: "offline"; since: number };
+/** A server that does not answer for this long is not coming back for this round. */
+const GIVE_UP_MS = 90_000;
+/** The venue, asked again now and then: it may be full for a while, or start anew with other keys. Once it was there it stays: a round goes on through a bad minute. */
+export function useVenue(): { venue: Venue; ask: () => Promise<SequencerStatus> } {
+  const [venue, setVenue] = useState<Venue>({ kind: "loading" });
+  const ask = useCallback(async () => {
+    try {
+      const status = await seq.status();
+      setVenue(status.ready ? { kind: "ready", status, freeAt: status.busy ? Date.now() / 1000 + status.busy.freeIn : null } : { kind: "setup" });
+      return status;
+    } catch (e) {
+      setVenue((v) => (v.kind === "ready" ? v : { kind: "offline", since: v.kind === "offline" ? v.since : Date.now() }));
+      throw e;
+    }
   }, []);
-  return v;
+  const often = venue.kind !== "ready" || venue.freeAt !== null;
+  useEffect(() => {
+    const look = () => void ask().catch(() => undefined);
+    look();
+    const id = setInterval(() => document.visibilityState === "visible" && look(), often ? 5000 : 30_000);
+    return () => clearInterval(id);
+  }, [ask, often]);
+  return { venue, ask };
 }
+
+export const isBot = (status: SequencerStatus | null, address: string) => !!status && (status.houses ?? [status.house]).includes(address);
 
 let feed: Promise<PriceFeed> | null = null;
 export interface Price { t: number; micro: number }
@@ -95,7 +118,13 @@ export const STEPS = ["Getting test USDC", "Opening on Stellar", "Depositing 100
 export interface Sent { order: PerpOrder; envelope: OrderEnvelope; at: number }
 export interface Paid { sessionId: string; payouts: number[]; mine: number }
 /** An open session this browser has money in: kept so it can be refunded if the venue dies. */
-interface Stake { marketId: string; sessionId: string; hub: string }
+interface Stake {
+  marketId: string;
+  sessionId: string;
+  hub: string;
+  /** when the deposit was sent, in ms: until it is on the ledger, or can no longer land, nothing else is sent for this round */
+  sentAt?: number;
+}
 const OPEN_KEY = "lathra.open";
 /** Oldest first. A list: a new round must not make the browser forget an older one that still holds money. */
 const stakes = () => ([] as Stake[]).concat(JSON.parse(localStorage.getItem(OPEN_KEY) ?? "[]") as Stake | Stake[]);
@@ -113,11 +142,13 @@ const missed = (events: PrivateEvent[]) =>
 /** A transaction the network never answered about, and when that was. */
 interface Unsure { hash: string; at: number }
 const UNSURE_KEY = "lathra.unsure";
+/** Trading stops this long before a round's timeout. */
+const SETTLE_SECS = 120;
 /** After this long it can no longer land: it was signed with 60 seconds to live. */
 const EXPIRED_MS = 90_000;
 export const TOO_DEAR = "Stellar testnet storage is unusually expensive right now.";
 const explain = (e: unknown) =>
-  e instanceof SequencerError && e.status === 0 ? "The venue stopped answering."
+  e instanceof SequencerError && e.status === 0 ? "The practice server does not answer. Try again in a minute."
   : e instanceof LathraError && e.code === "FeeTooHigh" ? `${TOO_DEAR} Nothing was sent.`
   : e instanceof LathraError && e.code === "TxFailed" ? "Stellar refused it. No stake moved. Try again."
   : /insufficient_?balance/i.test((e as Error).message) ? "This wallet is out of test XLM. Use a new one."
@@ -161,7 +192,7 @@ export function useOpenCost(status: SequencerStatus | null, me: string, bal: Bal
 
 export type Opening = ReturnType<typeof useOpenCost>;
 
-export function useRound(venue: Venue, kp: Keypair, marketId: string | undefined, refresh: () => Promise<Balances | null>) {
+export function useRound(venue: Venue, ask: () => Promise<SequencerStatus>, kp: Keypair, marketId: string | undefined, refresh: () => Promise<Balances | null>) {
   const nav = useNavigate();
   const me = kp.publicKey();
   const status = venue.kind === "ready" ? venue.status : null;
@@ -178,6 +209,8 @@ export function useRound(venue: Venue, kp: Keypair, marketId: string | undefined
   const [batch, setBatch] = useState<{ record: BatchRecord; at: number } | null>(null);
   const [sent, setSent] = useState<Sent | null>(null);
   const [gone, setGone] = useState(false);
+  /** the venue cannot be reached at the moment */
+  const [away, setAway] = useState(false);
   const [voted, setVoted] = useState(false);
   const [paid, setPaid] = useState<Paid | null>(null);
   const [unsure, setUnsure] = useState<Unsure | null>(() => JSON.parse(localStorage.getItem(UNSURE_KEY) ?? "null") as Unsure | null);
@@ -218,21 +251,29 @@ export function useRound(venue: Venue, kp: Keypair, marketId: string | undefined
   }, [kp, me, refresh]);
 
   const deposit = useCallback(async (hub: SessionHub, s: Stake) => {
-    remember(s);
-    await hub.deposit(BigInt(s.sessionId), me);
+    remember({ ...s, sentAt: Date.now() });
+    try {
+      await hub.deposit(BigInt(s.sessionId), me);
+    } catch (e) {
+      if (!(e instanceof SentError)) remember(s); // it did not go out: it may be sent again
+      throw e;
+    }
     void refresh();
   }, [me, refresh]);
 
   /** Opens a round against `other`: the house bot, or a friend's address. */
   const start = useCallback((other: string) => attempt(async () => {
     setStep(0);
+    // the venue may have filled up, or started anew with other keys, since this page read it
+    const { busy } = await ask();
+    if (busy) throw new Error(busy.why);
     await fund();
     setStep(1);
     const hub = await SessionHub.connect(net, signer);
     // before the market is made: its drand round is picked then, and does not wait
-    const key = await keyToRegister(hub, status!);
+    const key = await keyToRegister(hub, await ask());
     if (key) await hub.registerPracticeKey(key);
-    const m = await seq.createMarket([me, other], STAKE);
+    const m = await seq.createMarket([me, other], STAKE, asker(kp)).catch((e) => (void ask().catch(() => undefined), Promise.reject(e)));
     const { result: id } = await hub.openSession(me, {
       enclave: m.enclaveKey, token: m.token, players: m.traders, stake: STAKE, beaconRound: BigInt(m.beaconRound),
       seedCommitment: m.seedCommitment, timeoutSecs: m.timeoutSecs, oracle: m.oracle,
@@ -242,7 +283,7 @@ export function useRound(venue: Venue, kp: Keypair, marketId: string | undefined
     await deposit(hub, { marketId: m.marketId, sessionId: String(id), hub: net.sessionHub });
     setStep(3);
     nav(`/trade/${m.marketId}`, { replace: true });
-  }), [attempt, deposit, fund, me, nav, net, signer, status]);
+  }), [ask, attempt, deposit, fund, kp, me, nav, net, signer]);
 
   /** Puts this browser's margin into a round someone else opened. */
   const join = useCallback(() => attempt(async () => {
@@ -255,21 +296,27 @@ export function useRound(venue: Venue, kp: Keypair, marketId: string | undefined
 
   // the market's socket: orders out as ciphertext, this trader's account and every batch in
   useEffect(() => {
-    setState(null); setAccount(null); setEvents([]); setBatch(null); setSent(null); setGone(false); setVoted(false); setPaid(null);
+    setState(null); setAccount(null); setEvents([]); setBatch(null); setSent(null); setGone(false); setAway(false); setVoted(false); setPaid(null);
     if (!marketId || !status?.orderKey) return;
     let live = true;
-    let drops = 0;
-    const find = () => seq.market(marketId).then(() => live && open(), (e: SequencerError) => live && (e.status === 404 || drops ? setGone(true) : setError(explain(e))));
+    let tries = 0;
+    let lastHeard = Date.now();
+    // a server that starts anew has forgotten the round; one that is only slow to answer has not
+    const later = () => {
+      if (Date.now() - lastHeard > GIVE_UP_MS) return setGone(true);
+      if (++tries > 1) setAway(true);
+      setTimeout(() => live && void find(), Math.min(8000, 1000 * tries));
+    };
+    const find = () => seq.market(marketId).then(() => live && open(), (e: SequencerError) => live && (e.status === 404 ? setGone(true) : later()));
     const open = () => {
-      const sign = (m: string) => Buffer.from(kp.sign(Buffer.from(m, "utf8"))).toString("hex");
-      socket.current = seq.connect(marketId, me, status.orderKey!, sign, (m: ServerMsg) => {
+      socket.current = seq.connect(marketId, me, status.orderKey!, asker(kp).sign, (m: ServerMsg) => {
         if (!live) return;
-        if ("state" in m) (drops = 0), setState(m.state);
+        if (m.type !== "error") lastHeard = Date.now();
+        if ("state" in m) (tries = 0), setAway(false), setState(m.state);
         else if (m.type === "batch") setBatch({ record: m.batch, at: Date.now() }), setState((s) => s && { ...s, batches: [m.batch, ...s.batches].slice(0, 50) });
         else if (m.type === "account") setAccount(m), m.events.length && (setEvents((e) => [...[...m.events].reverse(), ...e].slice(0, 100)), setError(missed(m.events)));
         else if (m.type === "error" && m.message !== "connection to the sequencer closed") setError(m.message);
-        else if (m.type === "error" && ++drops > 3) setGone(true);
-        else if (m.type === "error") setTimeout(() => live && void find(), 1000);
+        else if (m.type === "error") later();
       });
     };
     void find();
@@ -312,23 +359,27 @@ export function useRound(venue: Venue, kp: Keypair, marketId: string | undefined
   }, [attempt, pay, settlement, unsure]);
 
   const mine = state ? state.traders.indexOf(me) : -1;
+  // after a reload: this browser's deposit may still land, so it must not be offered again yet
+  const onItsWay = Date.now() - (stakes().find((s) => s.marketId === marketId)?.sentAt ?? 0) < EXPIRED_MS;
   const phase: Phase = unsure ? "unsure"
     : !marketId
     ? step === null ? "idle" : "starting"
-    : gone || venue.kind === "offline" || venue.kind === "setup" || state?.phase === "closed" || state?.phase === "halted" ? "lost"
+    : gone || venue.kind === "setup" || (venue.kind === "offline" && Date.now() - venue.since > GIVE_UP_MS) || state?.phase === "closed" || state?.phase === "halted" ? "lost"
     : paid ? "paid"
     : !state ? "waiting"
-    : state.phase === "settling" || state.phase === "settlement-signed" || voted ? "closing"
+    : state.phase === "settling" || state.phase === "settlement-signed" || voted || state.settleVotes[mine] ? "closing"
     : state.phase === "trading" ? "trading"
-    : state.phase === "awaiting-deposits" && mine >= 0 && !state.deposited[mine] && step !== 3 ? (step === null ? "join" : "starting")
+    : state.phase === "awaiting-deposits" && mine >= 0 && !state.deposited[mine] && step !== 3 && !onItsWay ? (step === null ? "join" : "starting")
     : "waiting";
   useEffect(() => {
     if (phase === "trading") setStep(null);
   }, [phase]);
 
   return {
-    phase, step, topping, error, unsure, state, account, events, batch, sent, paid, mine,
+    phase, step, topping, error, unsure, away: away || (!!marketId && venue.kind === "offline"), state, account, events, batch, sent, paid, mine,
     clearError: () => setError(null),
+    /** what the operator reads in this round, as far as it is ours or the bot's */
+    window: () => seq.operatorView(marketId!, asker(kp)),
     start, join,
     order: (order: PerpOrder) => {
       const envelope = socket.current?.order(order);
@@ -348,6 +399,8 @@ export interface Refund {
   marketId: string;
   /** unix seconds from which the contract pays it back */
   at: number;
+  /** this browser's stake is in it */
+  paid: boolean;
   busy: boolean;
   topping: boolean;
   error: string | null;
@@ -357,9 +410,12 @@ export interface Refund {
   tx: string | null;
   send: () => Promise<void>;
 }
-/** Money of an earlier round that never settled: anyone may send it back after the contract's timeout. */
-export function useRefund(kp: Keypair, active: boolean, refresh: () => Promise<Balances | null>): Refund | null {
-  const [stake, setStake] = useState<(Stake & { at: number }) | null>(null);
+/**
+ * An earlier round of this browser that is not over: the way back to it, and its money. After the contract's timeout anyone may
+ * send that back. The venue is asked too: a page closed while it was opening a round had not written it down yet.
+ */
+export function useRefund(kp: Keypair, active: boolean, refresh: () => Promise<Balances | null>, practice: boolean): Refund | null {
+  const [stake, setStake] = useState<(Stake & { at: number; paid: boolean }) | null>(null);
   const [busy, setBusy] = useState(false);
   const [topping, setTopping] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -369,19 +425,24 @@ export function useRefund(kp: Keypair, active: boolean, refresh: () => Promise<B
     if (active) return setStake(null), setTx(null), setError(null), setUnsure(null);
     let live = true;
     void (async () => {
-      for (const s of stakes()) {
+      const known = stakes();
+      const { sessionHub } = practiceNet(NET);
+      const told = practice ? await seq.myMarkets(asker(kp)).catch(() => []) : [];
+      const more = told.filter((m) => m.sessionId && !known.some((s) => s.sessionId === m.sessionId)).map((m): Stake => ({ marketId: m.marketId, sessionId: m.sessionId!, hub: sessionHub }));
+      for (const s of [...known, ...more]) {
         const hub = await SessionHub.connect({ ...NET, sessionHub: s.hub });
         const x = await hub.getSession(BigInt(s.sessionId));
         if (!live) return;
-        if (x.status !== "open" || !x.deposited[x.players.indexOf(kp.publicKey())]) forget(s.sessionId);
-        else return setStake({ ...s, at: x.timeoutAt });
+        const paid = x.deposited[x.players.indexOf(kp.publicKey())];
+        if (x.status === "open" && (paid || Date.now() / 1000 < x.timeoutAt - SETTLE_SECS)) return setStake({ ...s, at: x.timeoutAt, paid });
+        forget(s.sessionId);
       }
     })().catch(() => undefined);
     return () => void (live = false);
-  }, [active, kp]);
+  }, [active, kp, practice]);
   if (active || !stake) return null;
   return {
-    at: stake.at, marketId: stake.marketId, busy, topping, error, unsure, tx,
+    at: stake.at, paid: stake.paid, marketId: stake.marketId, busy, topping, error, unsure, tx,
     send: async () => {
       setBusy(true);
       setError(null);

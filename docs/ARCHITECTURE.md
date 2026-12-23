@@ -14,7 +14,7 @@ The pieces around them:
 - `@lathra/sdk` (`packages/sdk`): TypeScript clients for the contracts, the sequencer and drand.
 - The beacon relayer (`scripts/beacon-relayer.ts`).
 - The web app (`apps/web`).
-- The house (`apps/house`): a labelled bot that trades on the practice venue, so one person can finish a round.
+- The house (`apps/house`): a labelled bot that trades on the practice venue, so one person can finish a round. The gate next to it (`gate.ts`) stands in front of the practice sequencer: it asks for a trader's signature where something is theirs alone, and has the limits of the public server.
 
 ## Two venues, two contracts
 

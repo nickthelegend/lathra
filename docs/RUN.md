@@ -28,7 +28,7 @@ With `pnpm start` in another terminal, `pnpm test:pages` opens the main pages in
 
 1. **Start a round.** Your browser makes a throwaway wallet, gets test XLM from friendbot and swaps some for test USDC. The first round after `pnpm start` also registers the sequencer's new key on the practice contract; the network fee on the page includes it. Then your browser opens a session on Stellar and deposits 100 USDC. The bot deposits the same.
 2. **Long or Short.** Your order is encrypted in the browser. Orders are matched together every 6 seconds, at one price.
-3. **Peek** shows what the operator can read: every order.
+3. **Peek** shows what the operator can read of you and the bot: every order.
 4. **Cash out.** The sequencer signs the result with two signatures. Your browser posts it, and the contract checks both and pays.
 
 A round takes about a minute and a half and costs nothing.
@@ -37,11 +37,13 @@ A round takes about a minute and a half and costs nothing.
 
 Open `/trade` in two browsers. In the first, choose **Play a friend** and paste the address from the second. Then send the second browser the invite link.
 
-On this venue each of you can press **Peek** and read the other's order. The operator's window is open to everybody on this computer; the attested build has none.
+**Peek** shows each of you your own orders. The other's say "Operator only": whoever runs the sequencer can read them, the other trader cannot. The page proves with your key who asks.
+
+Coming back works too. Reload the page or close it: `/trade` finds your open round again.
 
 ## This venue is not attested
 
-Whoever runs the sequencer can read the orders. Here that is you. The attested venue runs the same code inside an Intel TDX machine and settles on a different contract, which refuses this venue's signatures. See [Security](SECURITY.md).
+Whoever runs the sequencer can read the orders. On your computer that is you. On https://lathra-stellar.vercel.app it is us ([what runs there](https://github.com/nickthelegend/lathra/blob/main/deploy/practice/README.md)). The attested venue runs the same code inside an Intel TDX machine and settles on a different contract, which refuses this venue's signatures. See [Security](SECURITY.md).
 
 ## The attested venue
 
@@ -58,6 +60,6 @@ With those, the machine makes its own quote and `register_enclave` puts its key 
 | Variable | Default | What it does |
 |---|---|---|
 | `LATHRA_WEB_PORT` | 5180 | Port of the web app, or the next free one after it |
-| `LATHRA_SEQUENCER_PORT` | 8790 | Port of the sequencer, or the next free one after it |
+| `LATHRA_SEQUENCER_PORT` | 8790 | Port of the venue, or the next free one after it. The sequencer behind it takes one 1,000 higher |
 | `LATHRA_BUILD` | checked binary | `source` compiles the sequencer |
 | `LATHRA_SEQUENCER_BIN` | none | Path of a sequencer you built |

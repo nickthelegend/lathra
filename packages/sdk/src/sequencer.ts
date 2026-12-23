@@ -47,8 +47,12 @@ export interface SequencerStatus {
   warning?: string;
   /** practice only: the key pair's proof for `register_practice_key` */
   registration?: PracticeRegistration;
-  /** practice only: address of the labelled house trader, if one is running */
+  /** practice only: name this address to play against a bot, if one is running. The market says which bot it is. */
   house?: string | null;
+  /** practice only: every bot of the venue */
+  houses?: string[];
+  /** practice only: no new round can start now; one can within `freeIn` seconds */
+  busy?: { why: string; freeIn: number } | null;
   /** how accounts are kept in memory */
   accounts?: { scheme: string; keygenMs: number };
   enclaveKey?: string;
@@ -129,12 +133,15 @@ export interface MarketState {
   settleVotes: boolean[];
 }
 
-/** What the operator of an UNATTESTED sequencer can read. The attested one has no such route. */
+/**
+ * What the operator of an UNATTESTED sequencer can read. The attested one has no such route.
+ * Shown to one trader: the bots and that trader in full; `null` where it is another person's, which only the operator sees.
+ */
 export interface OperatorView {
   warning: string;
   traders: string[];
-  orders: { order: number; trader: number; at: number; terms: PerpOrder; envelope: OrderEnvelope }[];
-  accounts: { position: number; cost: number; cash: number }[];
+  orders: { order: number; trader: number; at: number; terms: PerpOrder | null; envelope: OrderEnvelope }[];
+  accounts: ({ position: number; cost: number; cash: number } | null)[];
 }
 
 export interface RestingOrder {
@@ -179,6 +186,8 @@ export class SequencerError extends Error {
     message: string,
     readonly status: number,
     readonly setupRequired = false,
+    /** the venue is full: a place is free within this many seconds */
+    readonly freeIn?: number,
   ) {
     super(message);
   }
@@ -186,6 +195,14 @@ export class SequencerError extends Error {
 
 /** The message a trader signs to join a market's socket. */
 export const authMessage = (marketId: string, nonce: string) => `lathra-ws-auth:${marketId}:${nonce}`;
+
+/** Who asks, proved with the key that also signs on the market's socket. */
+export interface Asker {
+  address: string;
+  sign: (message: string) => Promise<string> | string;
+}
+/** The message a trader signs to ask for what is theirs alone. `time` is in unix seconds. */
+export const askMessage = (method: string, path: string, time: number) => `lathra-ask:${method} ${path}:${time}`;
 
 export interface MarketSocket {
   /** Seals the order, sends the ciphertext, and returns it: exactly what left this machine. */
@@ -197,21 +214,36 @@ export interface MarketSocket {
 }
 
 export class SequencerClient {
+  /** how far this computer's clock is behind the venue's, in seconds */
+  private behind = 0;
   constructor(readonly url: string) {}
 
-  private async call<T>(path: string, init?: RequestInit): Promise<T> {
+  private async call<T>(path: string, init?: RequestInit, who?: Asker, again = true): Promise<T> {
+    const time = Math.floor(Date.now() / 1000) + this.behind;
+    const proof = who && {
+      "x-lathra-trader": who.address,
+      "x-lathra-time": String(time),
+      "x-lathra-signature": await who.sign(askMessage(init?.method ?? "GET", path, time)),
+    };
     let res: Response;
     try {
       res = await fetch(this.url.replace(/\/$/, "") + path, {
+        signal: AbortSignal.timeout(20_000),
         ...init,
-        headers: { "content-type": "application/json", ...(init?.headers ?? {}) },
+        headers: { "content-type": "application/json", ...proof, ...(init?.headers ?? {}) },
       });
     } catch (e) {
       throw new SequencerError(`sequencer unreachable at ${this.url}: ${(e as Error).message}`, 0);
     }
     const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    if (res.status === 401 && who && again && typeof body.now === "number") {
+      // this computer's clock is off: sign once more with the venue's
+      this.behind += body.now - time;
+      return this.call<T>(path, init, who, false);
+    }
     if (!res.ok) {
-      throw new SequencerError(String(body.error ?? res.statusText), res.status, body.setupRequired === true);
+      const freeIn = typeof body.freeIn === "number" ? body.freeIn : undefined;
+      throw new SequencerError(String(body.error ?? (res.statusText || `HTTP ${res.status}`)), res.status, body.setupRequired === true, freeIn);
     }
     return body as T;
   }
@@ -222,9 +254,9 @@ export class SequencerClient {
   attestation() {
     return this.call<SequencerAttestation>("/attestation");
   }
-  /** `stake`: USDC stroops (7 decimals) each trader deposits as margin. */
-  createMarket(traders: string[], stake: bigint) {
-    return this.call<NewMarket>("/markets", { method: "POST", body: JSON.stringify({ traders, stake: stake.toString() }) });
+  /** `stake`: USDC stroops (7 decimals) each trader deposits as margin. On the practice venue `who` is the first trader. */
+  createMarket(traders: string[], stake: bigint, who?: Asker) {
+    return this.call<NewMarket>("/markets", { method: "POST", body: JSON.stringify({ traders, stake: stake.toString() }) }, who);
   }
   bindSession(marketId: string, sessionId: bigint | number) {
     return this.call<{ ok: true }>(`/markets/${marketId}/session`, {
@@ -235,13 +267,13 @@ export class SequencerClient {
   market(marketId: string) {
     return this.call<MarketState>(`/markets/${marketId}`);
   }
-  /** Practice venue only: the operator's view of a market, orders and accounts in the clear. */
-  operatorView(marketId: string) {
-    return this.call<OperatorView>(`/practice/operator/${marketId}`);
+  /** Practice venue only, for a trader of the market: what its operator can read. */
+  operatorView(marketId: string, who: Asker) {
+    return this.call<OperatorView>(`/practice/operator/${marketId}`, undefined, who);
   }
-  /** Practice venue only: the markets a trader is in. */
-  async practiceMarkets(trader: string) {
-    return (await this.call<{ markets: MarketState[] }>(`/practice/markets?trader=${trader}`)).markets;
+  /** Practice venue only: the rounds `who` opened that are not over. */
+  async myMarkets(who: Asker) {
+    return (await this.call<{ markets: MarketState[] }>("/practice/markets", undefined, who)).markets;
   }
   /** Re-signs the settlement at the chain's current nonce. */
   resignSettlement(marketId: string) {

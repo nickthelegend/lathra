@@ -6,7 +6,7 @@
  * Needs a running venue: `pnpm start` in another terminal.
  */
 import { Buffer } from "buffer";
-import { Asset, Horizon, Operation, TransactionBuilder } from "@stellar/stellar-sdk";
+import { Asset, Horizon, Keypair, Operation, TransactionBuilder } from "@stellar/stellar-sdk";
 import { beforeAll, describe, expect, it } from "vitest";
 import {
   SequencerClient,
@@ -116,7 +116,9 @@ describe("the unattested practice venue on testnet", () => {
     await buyTestUsdc(TESTNET, kp, "100");
     const before = Number((await balances(me)).usdc);
     const hub = await SessionHub.connect(practiceNet(TESTNET), signer);
-    const m = await seq.createMarket([me, status.house!], STAKE);
+    const who = { address: me, sign: (msg: string) => Buffer.from(kp.sign(Buffer.from(msg))).toString("hex") };
+    await expect(seq.createMarket([me, status.house!], STAKE)).rejects.toMatchObject({ status: 401 });
+    const m = await seq.createMarket([me, status.house!], STAKE, who);
     const terms = {
       enclave: m.enclaveKey, token: m.token, players: m.traders, stake: STAKE, beaconRound: BigInt(m.beaconRound),
       seedCommitment: m.seedCommitment, timeoutSecs: m.timeoutSecs, oracle: m.oracle,
@@ -133,8 +135,7 @@ describe("the unattested practice venue on testnet", () => {
     record(`practice hub: deposit into session ${id}: 100 USDC margin`, dep.txHash, null);
 
     const box = inbox();
-    const sign = (msg: string) => Buffer.from(kp.sign(Buffer.from(msg))).toString("hex");
-    const table = seq.connect(m.marketId, me, m.orderKey, sign, (x) => box.push(x));
+    const table = seq.connect(m.marketId, me, m.orderKey, who.sign, (x) => box.push(x));
     await box.until("trading", state((s) => s.phase === "trading"), 90);
     await box.until("a first batch", (x) => x.type === "batch" && x);
 
@@ -143,7 +144,10 @@ describe("the unattested practice venue on testnet", () => {
     expect(JSON.stringify(sent)).not.toContain("long");
     const filled = await box.until("the fill", account((a) => a.position === 1000));
     expect(filled.events.some((e) => e.type === "fill")).toBe(true);
-    const seen = await seq.operatorView(m.marketId);
+    const stranger = Keypair.random();
+    await expect(seq.operatorView(m.marketId, { address: stranger.publicKey(), sign: (msg) => Buffer.from(stranger.sign(Buffer.from(msg))).toString("hex") })).rejects.toMatchObject({ status: 403 });
+    expect((await seq.myMarkets(who)).map((x) => x.marketId)).toEqual([m.marketId]);
+    const seen = await seq.operatorView(m.marketId, who);
     expect(seen.orders.find((o) => o.envelope.ct === sent.ct)?.terms).toMatchObject({ side: "long", size: 1000 });
 
     // close, then both sides agree to settle

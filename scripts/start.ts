@@ -4,8 +4,9 @@
  *
  *   1. runs the sequencer as the UNATTESTED practice venue: the binary CI built
  *      from this source, after checking its hash, or one compiled here
- *   2. starts the web app
- *   3. runs the house trader, a labelled bot to trade against
+ *   2. puts the gate in front of it (apps/house/src/gate.ts): a trader's orders are for them and for you, its operator
+ *   3. starts the web app
+ *   4. runs the house trader, a labelled bot to trade against
  *
  * Nothing is sent to Stellar until someone opens a round.
  *
@@ -20,6 +21,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { Keypair } from "@stellar/stellar-sdk";
 import { SequencerClient, TESTNET, txUrl } from "../packages/sdk/src/index.js";
+import { Gate } from "../apps/house/src/gate.js";
 import { House } from "../apps/house/src/house.js";
 import { freePort } from "./lib/port.js";
 import { sequencerBinary } from "./lib/sequencer.js";
@@ -86,17 +88,26 @@ async function main() {
   const webPort = await portFor("the web app", "LATHRA_WEB_PORT", 5180);
   const sequencerPort = await portFor("the sequencer", "LATHRA_SEQUENCER_PORT", 8790);
   const sequencerUrl = `http://localhost:${sequencerPort}`;
+  // the gate has the port people know; the sequencer behind it is for this computer only
+  const inside = await freePort(sequencerPort + 1000, 200);
+  if (inside === undefined) throw new Error(`Ports ${sequencerPort + 1000} to ${sequencerPort + 1200} are all taken.`);
   const house = Keypair.random();
-  const seq = new SequencerClient(sequencerUrl);
+  const seq = new SequencerClient(`http://127.0.0.1:${inside}`);
+  let player: House | undefined;
+  const gate = new Gate({
+    port: inside,
+    bots: [{ address: house.publicKey(), get trouble() { return player?.trouble ?? false; } }],
+    // a web app on this computer, on whatever port
+    origin: (o) => /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(o),
+  });
   const venue = async () => {
     const bin = await sequencerBinary();
     // it reads its contract as it starts, and Stellar's public RPC turns readers away when it is busy
     let tries = 0;
     const launch = () =>
       run("sequencer", bin, ["--unattested-dev"], ROOT, {
-        PORT: String(sequencerPort),
-        LATHRA_HOUSE: house.publicKey(),
-        ...(inDocker ? { LATHRA_BIND: "0.0.0.0" } : {}),
+        PORT: String(inside),
+        LATHRA_BIND: "127.0.0.1",
       }, (said) => {
         if (!/RPC error|error sending request/i.test(said) || ++tries > 12) return false;
         if (tries === 1) console.log("Stellar's public RPC is busy. Trying again...");
@@ -105,6 +116,7 @@ async function main() {
       });
     launch();
     await until("The sequencer", "sequencer", async () => (await seq.status()).ready, 60);
+    await gate.listen(sequencerPort, inDocker ? "0.0.0.0" : "127.0.0.1");
   };
   const web = async () => {
     const vite = `${ROOT}apps/web/node_modules/vite/bin/vite.js`;
@@ -117,9 +129,10 @@ async function main() {
   await Promise.all([venue(), web()]);
   if (stopping.signal.aborted) return;
 
-  const player = await House.open({
+  player = await House.open({
     kp: house,
-    sequencerUrl,
+    sequencerUrl: seq.url,
+    markets: gate.markets,
     signal: stopping.signal,
     log: (l) => console.log(`  ${l}`),
     onTx: (label, tx) => console.log(`  ${label}\n    ${txUrl(TESTNET, tx)}`),

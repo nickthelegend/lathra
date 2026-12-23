@@ -108,11 +108,19 @@ conn.cancel(orderId);
 ```ts
 import { practiceNet } from "@lathra/sdk";
 
-const status = await new SequencerClient("http://localhost:8790").status();   // { venue: "practice", warning, house, ... }
+const seq = new SequencerClient("http://localhost:8790");
+const status = await seq.status();              // { venue: "practice", warning, house, busy, ... }
 const hub = await SessionHub.connect(practiceNet(TESTNET), signer);
 await hub.venue();                              // "practice"; "attested" on TESTNET.sessionHub
-await seq.operatorView(market.marketId);        // what the operator can read: every order in plain text
+
+// opening a round, your open rounds and the operator's window are for whoever holds the key
+const alice = { address: kp.publicKey(), sign: (msg) => Buffer.from(kp.sign(Buffer.from(msg))).toString("hex") };
+const market = await seq.createMarket([alice.address, status.house], 1_000_000_000n, alice);  // market.traders: which bot it is
+await seq.myMarkets(alice);
+await seq.operatorView(market.marketId, alice); // what the operator can read of you and the bot; other people's terms are null
 ```
+
+A full venue answers 503 with `freeIn`, the seconds until a place is free at the latest (`SequencerError.freeIn`).
 
 Without a TDX quote and without `--unattested-dev`, every market route answers HTTP 503 with `setupRequired: true`. `SequencerError.setupRequired` tells you so.
 

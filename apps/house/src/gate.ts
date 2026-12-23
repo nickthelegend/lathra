@@ -1,0 +1,415 @@
+/**
+ * The door of the practice venue. The sequencer listens on this computer only; every page and every bot-less trader comes
+ * through here, on `pnpm start` as well as on a public server:
+ *
+ *   - only the routes the app needs, and only for the app's own page;
+ *   - what belongs to one trader (opening a round, their open rounds, the operator's window) needs that trader's signature;
+ *   - in the operator's window another person's orders stay covered. The operator can read them. Nobody else can;
+ *   - whoever asks for "the bot" gets the least busy one;
+ *   - on a public server also limits, per address and in total. A full server says so, and when a place will be free.
+ *
+ * Lathra's sequencer keeps a round's state in memory for good, so a public server also starts anew now and then (scripts/online.ts).
+ */
+import { createServer, request, type IncomingMessage, type ServerResponse } from "node:http";
+import { connect, isIPv6, type Socket } from "node:net";
+import { Buffer } from "node:buffer";
+import { Keypair } from "@stellar/stellar-sdk";
+import { askMessage, type MarketState, type NewMarket, type OperatorView, type SequencerStatus } from "../../../packages/sdk/src/index.js";
+
+export interface Limits {
+  /** rounds at the same time */
+  seats: number;
+  perTrader: number;
+  perAddress: number;
+  /** new rounds from one address in an hour */
+  opensPerHour: number;
+  /** questions a minute, from one address and in total */
+  asksPerAddress: number;
+  asks: number;
+  socketsPerAddress: number;
+  sockets: number;
+  /** most each trader may put in, in stroops */
+  stake: bigint;
+}
+export const PUBLIC: Limits = {
+  seats: 12, perTrader: 2, perAddress: 5, opensPerHour: 20, asksPerAddress: 600, asks: 6000, socketsPerAddress: 12, sockets: 80, stake: 1_000_000_000n,
+};
+
+export interface Bot {
+  readonly address: string;
+  /** its deposits are failing */
+  readonly trouble: boolean;
+}
+export interface GateOptions {
+  /** the sequencer, on 127.0.0.1 */
+  port: number;
+  bots: Bot[];
+  /** may a page of this origin use the venue? */
+  origin: (origin: string) => boolean;
+  /** none on your own computer */
+  limits?: Limits;
+  /** more for /health and /status */
+  commit?: string;
+}
+
+interface Round {
+  /** who opened it, proved by signature */
+  by: string;
+  address: string;
+  bot?: string;
+  madeAt: number;
+  state: MarketState | null;
+}
+
+/** A market whose session is not on Stellar after this long never comes: its drand round has passed. */
+const OPEN_MS = 120_000;
+/** Rounds older than this are over, whatever happened. */
+const OVER_MS = 25 * 60_000;
+const CLOCK_SECS = 300;
+/** Bytes one socket may send: an order is about 600. */
+const BURST = 64_000;
+const PER_SEC = 2_000;
+/** The operator's window shows the last orders only. */
+const SHOWN = 200;
+
+class Refusal extends Error {
+  constructor(readonly status: number, message: string, readonly more: Record<string, unknown> = {}) {
+    super(message);
+  }
+}
+const now = () => Math.floor(Date.now() / 1000);
+/** "in about 4 minutes" */
+export const inWords = (secs: number) => (secs <= 60 ? "within a minute" : `in ${Math.ceil(secs / 60)} minutes at the latest`);
+
+/** Counts per key, forgotten all at once every `ms`. */
+class Counter {
+  private n = new Map<string, number>();
+  constructor(ms: number) {
+    setInterval(() => this.n.clear(), ms).unref();
+  }
+  add(key: string) {
+    const v = (this.n.get(key) ?? 0) + 1;
+    this.n.set(key, v);
+    return v;
+  }
+}
+
+export class Gate {
+  private readonly rounds = new Map<string, Round>();
+  /** rounds being made right now: they already take their place */
+  private readonly making = new Map<symbol, { address: string; by: string; bot?: string }>();
+  private readonly minute = new Counter(60_000);
+  private readonly hour = new Counter(3_600_000);
+  private readonly sockets = new Map<string, number>();
+  private open = 0;
+  private status: { at: number; body: Promise<SequencerStatus> } | null = null;
+  /** the last time the sequencer answered */
+  private heard = Date.now();
+  /** rounds since the start */
+  made = 0;
+  readonly since = Date.now();
+  /** no new rounds: the server is about to start anew */
+  draining = false;
+  private readonly server = createServer((q, a) => void this.answer(q, a));
+
+  constructor(private readonly o: GateOptions) {
+    this.server.on("upgrade", (q: IncomingMessage, s: Socket, head: Buffer) => this.upgrade(q, s, head));
+    this.server.headersTimeout = 10_000;
+    this.server.requestTimeout = 15_000;
+    // longer than the proxy in front keeps its connections, so that it never picks one we are closing
+    this.server.keepAliveTimeout = 120_000;
+    this.server.maxConnections = 600;
+  }
+
+  listen(port: number, host: string) {
+    setInterval(() => void this.refresh(), 1500).unref();
+    return new Promise<void>((ok, no) => this.server.once("error", no).listen(port, host, ok));
+  }
+  close() {
+    this.server.close();
+    this.server.closeAllConnections();
+  }
+
+  /** What the bots look through for their name. */
+  markets = (): MarketState[] => [...this.rounds.values()].flatMap((r) => (r.state && this.live(r) ? [r.state] : []));
+  get playing() {
+    return [...this.rounds.values()].filter((r) => this.live(r)).length + this.making.size;
+  }
+
+  private live(r: Round) {
+    if (!r.state?.sessionId) return Date.now() - r.madeAt < OPEN_MS;
+    return !["settlement-signed", "closed", "halted"].includes(r.state.phase) && Date.now() - r.madeAt < OVER_MS;
+  }
+  /** Seconds until the first of these rounds is over, at the latest. */
+  private freeIn(rounds: Round[]) {
+    const ends = rounds.map((r) => (r.state?.tradingEndsAt ? r.state.tradingEndsAt + 10 : (r.madeAt + OPEN_MS) / 1000));
+    const t = Date.now() / 1000;
+    return Math.max(5, Math.ceil(Math.min(...ends, t + 60 * 15) - t));
+  }
+
+  private async refresh() {
+    for (const [id, r] of this.rounds) {
+      if (Date.now() - r.madeAt > OVER_MS) this.rounds.delete(id);
+      else if (this.live(r)) await this.look(id, r).catch(() => undefined);
+    }
+  }
+  private async look(id: string, r: Round) {
+    const { status, body } = await this.ask("GET", `/markets/${id}`);
+    if (status === 200) r.state = body as MarketState;
+  }
+
+  /** Asks the sequencer. */
+  private ask(method: string, path: string, body?: string): Promise<{ status: number; body: unknown }> {
+    return new Promise((ok, no) => {
+      const q = request({ host: "127.0.0.1", port: this.o.port, method, path, timeout: 15_000, headers: body ? { "content-type": "application/json", "content-length": Buffer.byteLength(body) } : {} }, (a) => {
+        const parts: Buffer[] = [];
+        a.on("data", (b: Buffer) => parts.push(b));
+        a.on("error", no);
+        a.on("end", () => {
+          this.heard = Date.now();
+          try {
+            ok({ status: a.statusCode!, body: JSON.parse(Buffer.concat(parts).toString() || "{}") });
+          } catch {
+            // axum answers a body it cannot read in plain text
+            ok({ status: a.statusCode!, body: { error: Buffer.concat(parts).toString().slice(0, 200) } });
+          }
+        });
+      });
+      q.on("timeout", () => q.destroy(new Error("timeout")));
+      q.on("error", () => no(new Refusal(503, "The practice server is starting again. Try again in a minute.")));
+      q.end(body);
+    });
+  }
+
+  private readStatus(): Promise<SequencerStatus> {
+    if (this.status && Date.now() - this.status.at < 5000) return this.status.body;
+    const body = this.ask("GET", "/status").then((r) => r.body as SequencerStatus);
+    this.status = { at: Date.now(), body };
+    body.catch(() => (this.status = null));
+    return body;
+  }
+
+  /** Why no new round can start now. */
+  private busy(): { why: string; freeIn: number } | null {
+    if (this.draining) return { why: "The practice server starts again soon.", freeIn: this.playing ? this.freeIn([...this.rounds.values()].filter((r) => this.live(r))) + 30 : 30 };
+    if (this.o.limits && this.playing >= this.o.limits.seats) return { why: "All bots are busy.", freeIn: this.freeIn([...this.rounds.values()].filter((r) => this.live(r))) };
+    return null;
+  }
+
+  // ------------------------------------------------------------ who asks
+
+  /** The address as our proxy saw it (the last hop it added), or the connection's own. An IPv6 home has a /64. */
+  private from(q: IncomingMessage): string {
+    const seen = this.o.limits ? String(q.headers["x-forwarded-for"] ?? "").split(",").at(-1)!.trim() : "";
+    const ip = (seen || q.socket.remoteAddress || "?").replace(/^::ffff:/, "");
+    return isIPv6(ip) ? ip.split(":").slice(0, 4).join(":") : ip;
+  }
+  /** The trader who signed this very question within the last minutes. */
+  private who(q: IncomingMessage, path: string): string {
+    const h = (name: string) => String(q.headers[`x-lathra-${name}`] ?? "");
+    const [trader, time, signature] = [h("trader"), Number(h("time")), h("signature")];
+    const no = (why: string) => new Refusal(401, why, { now: now() });
+    if (!trader) throw no("Only for the trader it belongs to: sign with your key.");
+    if (!(Math.abs(time - now()) <= CLOCK_SECS)) throw no("This signature is too old. Check your computer's clock.");
+    let ok = false;
+    try {
+      ok = Keypair.fromPublicKey(trader).verify(Buffer.from(askMessage(q.method!, path, time)), Buffer.from(signature, "hex"));
+    } catch {
+      // not a key, or not a signature
+    }
+    if (!ok) throw no("This signature does not fit the address.");
+    return trader;
+  }
+
+  // ------------------------------------------------------------ answers
+
+  private async answer(q: IncomingMessage, a: ServerResponse) {
+    const origin = q.headers.origin;
+    const known = origin === undefined || this.o.origin(origin);
+    const send = (status: number, body: unknown) => {
+      if (a.headersSent) return;
+      a.writeHead(status, {
+        "content-type": "application/json", "cache-control": "no-store", vary: "Origin", "x-content-type-options": "nosniff",
+        ...(origin && known ? { "access-control-allow-origin": origin } : {}),
+      });
+      a.end(JSON.stringify(body));
+    };
+    try {
+      if (!known) throw new Refusal(403, "This server only answers Lathra's own page.");
+      if (q.method === "OPTIONS") {
+        a.writeHead(204, {
+          vary: "Origin", "access-control-allow-origin": origin ?? "null", "access-control-allow-methods": "GET, POST", "access-control-max-age": "7200",
+          "access-control-allow-headers": "content-type, x-lathra-trader, x-lathra-time, x-lathra-signature",
+        });
+        return void a.end();
+      }
+      const path = (q.url ?? "/").split("?")[0];
+      if (path === "/health") return send(...this.health());
+      const ip = this.from(q);
+      const { limits } = this.o;
+      if (limits && this.minute.add("") > limits.asks) throw new Refusal(503, "The practice server is busy. Try again in a minute.");
+      if (limits && this.minute.add(ip) > limits.asksPerAddress) throw new Refusal(429, "Too many questions from your network. Try again in a minute.");
+      const { status, body } = await this.route(q, path, ip);
+      send(status, body);
+    } catch (e) {
+      if (e instanceof Refusal) return send(e.status, { error: e.message, ...e.more });
+      console.error(`gate: ${(e as Error).message}`);
+      send(500, { error: "The practice server made a mistake. Try again." });
+    }
+  }
+
+  private health(): [number, unknown] {
+    const ok = Date.now() - this.heard < 60_000;
+    return [ok ? 200 : 503, { ok, commit: this.o.commit, since: new Date(this.since).toISOString(), playing: this.playing, seats: this.o.limits?.seats, rounds: this.made, sockets: this.open, bots: this.o.bots.length, draining: this.draining }];
+  }
+
+  private async route(q: IncomingMessage, path: string, ip: string): Promise<{ status: number; body: unknown }> {
+    const what = `${q.method} ${path}`;
+    if (what === "GET /status") {
+      const s = await this.readStatus();
+      const houses = this.o.bots.map((b) => b.address);
+      return { status: 200, body: { ...s, house: houses[0] ?? null, houses, busy: this.busy(), commit: this.o.commit } };
+    }
+    if (what === "GET /attestation") return this.ask("GET", path);
+    if (what === "POST /markets") return this.make(this.who(q, path), ip, await text(q));
+    if (what === "GET /practice/markets") {
+      const me = this.who(q, path);
+      return { status: 200, body: { markets: [...this.rounds.values()].filter((r) => r.by === me && r.state).map((r) => r.state) } };
+    }
+    let m = /^GET \/practice\/operator\/([0-9a-f]{16})$/.exec(what);
+    if (m) return this.window(m[1], this.who(q, path));
+    if (/^GET \/markets\/[0-9a-f]{16}$/.test(what)) return this.ask("GET", path);
+    m = /^POST \/markets\/([0-9a-f]{16})\/(session|settlement)$/.exec(what);
+    if (m) {
+      const r = this.rounds.get(m[1]);
+      if (!r) throw new Refusal(404, "unknown market");
+      if (m[2] === "session" && !this.live(r)) throw new Refusal(410, "Opening took too long. Start a new round.");
+      const done = await this.ask("POST", path, m[2] === "session" ? await text(q) : undefined);
+      await this.look(m[1], r).catch(() => undefined);
+      return done;
+    }
+    throw new Refusal(404, "There is nothing here.");
+  }
+
+  private async make(me: string, ip: string, text: string) {
+    let traders: string[], stake: bigint;
+    try {
+      const b = JSON.parse(text) as { traders: string[]; stake: string };
+      [traders, stake] = [b.traders.map(String), BigInt(b.stake)];
+    } catch {
+      throw new Refusal(400, "a market needs `traders` and `stake`");
+    }
+    if (traders[0] !== me) throw new Refusal(403, "Only the first trader can open a round.");
+    const { limits, bots } = this.o;
+    const busy = this.busy();
+    if (busy) throw new Refusal(503, `${busy.why} Try again ${inWords(busy.freeIn)}.`, { freeIn: busy.freeIn });
+    if (limits) {
+      if (traders.length !== 2) throw new Refusal(400, "A round here has two traders.");
+      if (stake > limits.stake) throw new Refusal(400, `A round here takes ${limits.stake / 10_000_000n} USDC from each trader at most.`);
+      const taken = [...this.rounds.values()].filter((r) => this.live(r) && r.state?.sessionId);
+      const full = (mine: Round[], making: number, most: number, whose: string) => {
+        if (mine.length + making < most) return;
+        const freeIn = mine.length ? this.freeIn(mine) : 60;
+        throw new Refusal(429, `${whose} already has ${most} open rounds. Try again ${inWords(freeIn)}.`, { freeIn });
+      };
+      // a round this trader never opened on Stellar does not count, and gives its place back below
+      const making = [...this.making.values()];
+      full(taken.filter((r) => r.by === me), making.filter((r) => r.by === me).length, limits.perTrader, "Your wallet");
+      full([...this.rounds.values()].filter((r) => this.live(r) && r.address === ip && (r.by !== me || r.state?.sessionId)), making.filter((r) => r.address === ip).length, limits.perAddress, "Your network");
+      if (this.hour.add(ip) > limits.opensPerHour) throw new Refusal(429, "That was a lot of rounds from your network. Try again in an hour.", { freeIn: 3600 });
+    }
+    // "the bot" means whichever has the least to do
+    let bot: string | undefined;
+    if (traders.some((t) => bots.some((b) => b.address === t))) {
+      const has = (b: Bot) => [...this.making.values(), ...[...this.rounds.values()].filter((r) => this.live(r))].filter((r) => r.bot === b.address).length;
+      const well = bots.filter((b) => !b.trouble);
+      if (!well.length) throw new Refusal(503, "The bots have trouble with Stellar's testnet. Try again in 3 minutes.", { freeIn: 180 });
+      bot = well.reduce((x, y) => (has(y) < has(x) ? y : x)).address;
+      traders = traders.map((t) => (bots.some((b) => b.address === t) ? bot! : t));
+    }
+    const place = Symbol();
+    this.making.set(place, { address: ip, by: me, bot });
+    try {
+      const r = await this.ask("POST", "/markets", JSON.stringify({ traders, stake: String(stake) }));
+      if (r.status === 200) {
+        for (const [id, x] of this.rounds) if (x.by === me && !x.state?.sessionId) this.rounds.delete(id);
+        const round: Round = { by: me, address: ip, bot, madeAt: Date.now(), state: null };
+        this.rounds.set((r.body as NewMarket).marketId, round);
+        this.made++;
+        await this.look((r.body as NewMarket).marketId, round).catch(() => undefined);
+      }
+      return r;
+    } finally {
+      this.making.delete(place);
+    }
+  }
+
+  private async window(id: string, me: string) {
+    const r = await this.ask("GET", `/practice/operator/${id}`);
+    if (r.status !== 200) return r;
+    const v = r.body as OperatorView;
+    if (!v.traders.includes(me)) throw new Refusal(403, "Only for the traders of this round.");
+    return { status: 200, body: cover(v, [me, ...this.o.bots.map((b) => b.address)]) };
+  }
+
+  // ------------------------------------------------------------ a market's socket
+
+  /** Hands the socket through as it is: the sequencer checks who it belongs to, and the orders in it are sealed. */
+  private upgrade(q: IncomingMessage, client: Socket, head: Buffer) {
+    client.on("error", () => client.destroy());
+    const refuse = (status: string) => void client.end(`HTTP/1.1 ${status}\r\nconnection: close\r\ncontent-length: 0\r\n\r\n`);
+    const ip = this.from(q);
+    const { limits, origin } = this.o;
+    const mine = this.sockets.get(ip) ?? 0;
+    if (!/^\/markets\/[0-9a-f]{16}\/ws$/.test(q.url ?? "")) return refuse("404 Not Found");
+    if (q.headers.origin !== undefined && !origin(q.headers.origin)) return refuse("403 Forbidden");
+    if (limits && (mine >= limits.socketsPerAddress || this.open >= limits.sockets)) return refuse("429 Too Many Requests");
+    this.open++;
+    this.sockets.set(ip, mine + 1);
+    client.once("close", () => {
+      this.open--;
+      const left = this.sockets.get(ip)! - 1;
+      if (left) this.sockets.set(ip, left);
+      else this.sockets.delete(ip);
+    });
+    const up = connect(this.o.port, "127.0.0.1", () => {
+      const lines = [`${q.method} ${q.url} HTTP/1.1`];
+      for (let i = 0; i < q.rawHeaders.length; i += 2) lines.push(`${q.rawHeaders[i]}: ${q.rawHeaders[i + 1]}`);
+      up.write(`${lines.join("\r\n")}\r\n\r\n`);
+      if (head.length) up.write(head);
+      up.pipe(client);
+      client.pipe(up);
+    });
+    const end = () => (up.destroy(), client.destroy());
+    if (limits) {
+      let left = BURST, at = Date.now();
+      client.on("data", (b: Buffer) => {
+        left = Math.min(BURST, left + ((Date.now() - at) / 1000) * PER_SEC) - b.length;
+        at = Date.now();
+        if (left < 0) end();
+      });
+    }
+    for (const s of [up, client]) {
+      s.setTimeout(300_000, end);
+      s.once("close", end);
+    }
+    up.on("error", end);
+  }
+}
+
+/** What the operator can read, for somebody who may read these traders only: everybody else's orders and account stay covered. */
+export const cover = (v: OperatorView, mayRead: string[]): OperatorView => {
+  const open = v.traders.map((t) => mayRead.includes(t));
+  return {
+    ...v,
+    orders: v.orders.slice(-SHOWN).map((o) => (open[o.trader] ? o : { ...o, terms: null })),
+    accounts: v.accounts.map((x, i) => (open[i] ? x : null)),
+  };
+};
+
+/** A request's body, up to 4 KB. */
+async function text(q: IncomingMessage): Promise<string> {
+  let s = "";
+  for await (const b of q) if ((s += b).length > 4096) throw new Refusal(413, "That is too long.");
+  return s;
+}

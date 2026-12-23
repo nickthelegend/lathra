@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { Curtain } from "../components/Veil";
 import { AnimatePresence, Btn, BtnLink, CountUp, EASE, SPRING, motion } from "../motion/kit";
 import { NET, accountUrl, txUrl } from "../lib/net";
-import { STAKE, STEPS, TOO_DEAR, useBalances, useBurner, useOpenCost, usePrices, useRefund, useRound, useVenue, type Opening, type Price, type Refund, type Round } from "../lib/round";
+import { STAKE, STEPS, isBot, TOO_DEAR, useBalances, useBurner, useOpenCost, usePrices, useRefund, useRound, useVenue, type Opening, type Price, type Refund, type Round } from "../lib/round";
 import { ATTESTED, PRACTICE, recentSessions } from "../lib/sessions";
 import { clock, money, px, short, signed } from "../lib/format";
 import { useAsync } from "../lib/useAsync";
@@ -17,13 +17,14 @@ export function Trade() {
   const { marketId } = useParams();
   const nav = useNavigate();
   const kp = useBurner();
-  const venue = useVenue();
+  const { venue, ask } = useVenue();
   const { bal, refresh } = useBalances(kp.publicKey());
   const prices = usePrices();
-  const round = useRound(venue, kp, marketId, refresh);
+  const round = useRound(venue, ask, kp, marketId, refresh);
   const opening = useOpenCost((round.phase === "idle" || round.phase === "lost") && venue.kind === "ready" ? venue.status : null, kp.publicKey(), bal);
-  const refund = useRefund(kp, round.phase !== "idle" && round.phase !== "lost", refresh);
+  const refund = useRefund(kp, round.phase !== "idle" && round.phase !== "lost", refresh, venue.kind === "ready" && venue.status.venue === "practice");
   const status = venue.kind === "ready" ? venue.status : null;
+  const freeAt = venue.kind === "ready" ? venue.freeAt : null;
   const mark = round.batch?.record.mark_micro ?? prices.at(-1)?.micro ?? null;
   const { phase } = round;
   const live = phase === "trading" || phase === "closing";
@@ -48,7 +49,7 @@ export function Trade() {
       <div className="tr-front" data-phase={phase}>
         {phase === "idle" && !refund && !opening.cost?.over && <PriceLine prices={prices} />}
         <AnimatePresence mode="wait" initial={false}>
-          {(phase === "idle" || phase === "lost") && refund && <Front key="refund"><Stopped {...refund} alive={phase === "idle"} opening={opening} onNew={status?.house ? () => round.start(status.house!) : undefined} /></Front>}
+          {(phase === "idle" || phase === "lost") && refund && <Front key="refund"><Stopped {...refund} alive={phase === "idle"} opening={opening} onNew={status?.house && !freeAt ? () => round.start(status.house!) : undefined} /></Front>}
           {phase === "idle" && !refund && opening.cost?.over && (
             <Front key="dear">
               <p className="say dear">{TOO_DEAR}</p>
@@ -57,18 +58,26 @@ export function Trade() {
               <PastRound />
             </Front>
           )}
-          {phase === "idle" && !refund && !opening.cost?.over && (
+          {phase === "idle" && !refund && !opening.cost?.over && freeAt && (
+            <Front key="busy">
+              <p className="say" role="status">{status!.busy!.why}</p>
+              <FreeAt at={freeAt} />
+            </Front>
+          )}
+          {phase === "idle" && !refund && !opening.cost?.over && !freeAt && (
             <Front key="idle">
               <p className="big-price"><small>XLM</small>{mark ? <span>${px(mark)}</span> : <span className="skeleton" aria-label="Loading price" />}</p>
               {status?.house ? <Open opening={opening} onClick={() => round.start(status.house!)}>Start a round</Open> : venue.kind !== "loading" && <Watch setup={venue.kind !== "ready"} />}
               {status?.house && <Fee opening={opening} />}
+              {venue.kind === "offline" && <p className="fee4" role="status">The practice server does not answer. Trying again.</p>}
               {status && <Friend me={kp.publicKey()} onStart={round.start} solo={!status.house} ready={!status.house || !!opening.cost} />}
             </Front>
           )}
-          {(phase === "starting" || (phase === "waiting" && venue.kind === "ready")) && (
+          {(phase === "starting" || phase === "waiting") && (
             <Front key="steps">
               <Steps step={phase === "waiting" ? 3 : round.step ?? 0} topping={round.topping} />
-              {phase === "waiting" && round.state && !round.state.traders.includes(status?.house ?? "") && !round.state.deposited.every(Boolean) && <Copy text={location.href} label="Copy invite link" className="btn4 white xl" />}
+              {round.away && <p className="fee4" role="status">{AWAY}</p>}
+              {phase === "waiting" && round.state && !round.state.traders.some((t) => isBot(status, t)) && !round.state.deposited.every(Boolean) && <Copy text={location.href} label="Copy invite link" className="btn4 white xl" />}
             </Front>
           )}
           {phase === "unsure" && (
@@ -89,6 +98,7 @@ export function Trade() {
         </AnimatePresence>
       </div>
 
+      {live && round.away && <div className="oops" role="status"><span>{AWAY}</span></div>}
       {(phase === "idle" || phase === "lost") && (
         <footer className="tr-foot">
           <span className="chips"><span className="c4">Test money</span>{status?.house && !opening.cost?.over && <span className="c4">Against a bot</span>}</span>
@@ -106,10 +116,17 @@ export function Trade() {
   );
 }
 
+/** In a round, when the server cannot be reached. The stake is on Stellar, not there. */
+const AWAY = "Connection lost. Trying again.";
 /** While Friendbot's money for a fee this wallet cannot pay is on its way. */
 const TOPPING = "Getting more test XLM";
 const xlm = (x: number) => x.toLocaleString("en-US", { maximumFractionDigits: x < 10 ? 1 : 0 });
 const allVoted = (r: Round) => !!r.state?.settleVotes.every(Boolean);
+
+/** How long a full venue takes at most until somebody's round is over. */
+function FreeAt({ at }: { at: number }) {
+  return <p className="big-price"><small>Free within</small><span>{clock(Math.max(0, at - useNow() / 1000))}</span></p>;
+}
 
 function Front({ children }: { children: ReactNode }) {
   return <motion.div className="front-in" initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, transition: { duration: 0.12 } }} transition={{ duration: 0.28, ease: EASE }}>{children}</motion.div>;
@@ -211,7 +228,7 @@ function Wallet({ address, usdc }: { address: string; usdc: string | null }) {
 }
 
 /** A round that never settled: its margin comes back from the contract after the timeout, by anyone's hand. */
-function Stopped({ at, busy, topping, error, unsure, tx, send, marketId, alive, opening, onNew }: Refund & { alive: boolean; opening: Opening; onNew?: () => void }) {
+function Stopped({ at, paid, busy, topping, error, unsure, tx, send, marketId, alive, opening, onNew }: Refund & { alive: boolean; opening: Opening; onNew?: () => void }) {
   const nav = useNavigate();
   const left = at - useNow() / 1000;
   const again = onNew && <Open opening={opening} className={tx ? "btn4 hot xl" : "link4"} onClick={onNew}>{tx ? "Start a round" : "Start a new round"}</Open>;
@@ -225,7 +242,8 @@ function Stopped({ at, busy, topping, error, unsure, tx, send, marketId, alive, 
   return (
     <>
       <p className="say">{left > 0 && alive ? "Your round is still open." : "Your round stopped."}</p>
-      {left > 0
+      {!paid ? null
+        : left > 0
         ? <p className="big-price"><small>Refund in</small><span>{clock(left)}</span></p>
         : unsure ? <a className="btn4 xl" href={txUrl(NET, unsure)} target="_blank" rel="noreferrer">On chain</a>
         : <Btn className="btn4 hot xl" disabled={busy} onClick={() => void send()}>{topping ? TOPPING : busy ? "Refunding" : "Refund 100 USDC"}</Btn>}
