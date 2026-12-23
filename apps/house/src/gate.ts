@@ -105,8 +105,6 @@ export class Gate {
   private readonly sockets = new Map<string, number>();
   private open = 0;
   private status: { at: number; body: Promise<SequencerStatus> } | null = null;
-  /** the last time the sequencer answered */
-  private heard = Date.now();
   /** rounds since the start */
   made = 0;
   readonly since = Date.now();
@@ -168,7 +166,6 @@ export class Gate {
         a.on("data", (b: Buffer) => parts.push(b));
         a.on("error", no);
         a.on("end", () => {
-          this.heard = Date.now();
           try {
             ok({ status: a.statusCode!, body: JSON.parse(Buffer.concat(parts).toString() || "{}") });
           } catch {
@@ -246,7 +243,7 @@ export class Gate {
         return void a.end();
       }
       const path = (q.url ?? "/").split("?")[0];
-      if (path === "/health") return send(...this.health());
+      if (path === "/health") return send(...(await this.health()));
       const ip = this.from(q);
       const { limits } = this.o;
       if (limits && this.minute.add("") > limits.asks) throw new Refusal(503, "The practice server is busy. Try again in a minute.");
@@ -260,8 +257,9 @@ export class Gate {
     }
   }
 
-  private health(): [number, unknown] {
-    const ok = Date.now() - this.heard < 60_000;
+  /** Asks the sequencer every time: while nobody plays, nothing else does. */
+  private async health(): Promise<[number, unknown]> {
+    const ok = await this.readStatus().then((s) => s.ready, () => false);
     return [ok ? 200 : 503, { ok, commit: this.o.commit, since: new Date(this.since).toISOString(), playing: this.playing, seats: this.o.limits?.seats, rounds: this.made, sockets: this.open, bots: this.o.bots.length, draining: this.draining }];
   }
 

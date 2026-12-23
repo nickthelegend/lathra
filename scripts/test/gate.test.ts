@@ -5,7 +5,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { Buffer } from "node:buffer";
 import { Keypair } from "@stellar/stellar-sdk";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { SequencerClient, type OperatorView } from "../../packages/sdk/src/index.js";
 import { Gate, PUBLIC, cover, type Limits } from "../../apps/house/src/gate.js";
 import { freePort } from "../lib/port.js";
@@ -37,9 +37,9 @@ afterEach(() => {
   gate.close();
   for (const b of bots) b.trouble = false;
 });
-async function openGate(limits?: Partial<Limits>) {
+async function openGate(limits?: Partial<Limits>, behind = inside) {
   port = (await freePort((port ?? inside) + 1, 500))!;
-  gate = new Gate({ port: inside, bots, origin: (o) => o === PAGE, commit: "abc", limits: limits && { ...PUBLIC, ...limits } });
+  gate = new Gate({ port: behind, bots, origin: (o) => o === PAGE, commit: "abc", limits: limits && { ...PUBLIC, ...limits } });
   await gate.listen(port, "127.0.0.1");
   url = `http://127.0.0.1:${port}`;
   venue = new SequencerClient(url);
@@ -145,6 +145,17 @@ describe("the gate", { timeout: 30_000 }, () => {
     const sign = () => get(`/markets/${m.marketId}/settlement`, { method: "POST" }).then((r) => r.status);
     expect([await sign(), await sign(), await sign()]).toEqual([409, 409, 429]); // 409: trading has not ended
     expect((await get("/markets/0000000000000000/session", { method: "POST", body: "{}" })).status).toBe(404);
+  });
+
+  it("stays healthy when nobody plays, and is not without its sequencer", async () => {
+    await openGate({});
+    const later = Date.now() + 3_600_000;
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => later);
+    expect(await get("/health")).toMatchObject({ status: 200, body: { ok: true } });
+    clock.mockRestore();
+    gate.close();
+    await openGate({}, (await freePort(port + 200, 500))!);
+    expect(await get("/health")).toMatchObject({ status: 503, body: { ok: false } });
   });
 
   it("takes no new rounds before it is replaced", async () => {

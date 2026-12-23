@@ -18,9 +18,9 @@ Without keys, `pnpm verify` runs the SDK, bot and contract tests and checks the 
 | Checks before a machine is registered | `pnpm exec vitest run deploy/phala` | 7 | M4 (2) |
 | The ports `pnpm start` takes | `pnpm test` | 5 | M4 (2) |
 | The whole of `pnpm start` next to other apps on its ports | `pnpm test:start` | 4 | M4 (2). Real sequencer, nothing sent to Stellar |
-| The gate in front of the practice sequencer | `pnpm test:start` | 11 | M4 (2). Real sequencer, nothing sent to Stellar |
+| The gate in front of the practice sequencer | `pnpm test:start` | 12 | M4 (2). Real sequencer, nothing sent to Stellar |
 | SDK on Stellar testnet | `pnpm test:testnet`, with `pnpm start` running | 21 | M4: 20 of them (2), about 560 s, one file after another. The one that needs the deployer's key on Dec 22, 12:19 UTC |
-| **Total** | | **223** | **all pass** |
+| **Total** | | **224** | **all pass** |
 
 (1) [CI's run](https://github.com/nickthelegend/lathra/actions/runs/51148653375) of commit `1718d44`. The Rust code is the same today: git gives `crates/`, `contracts/` and `fixtures/` the same hashes at both commits (`git rev-parse HEAD:crates HEAD:contracts HEAD:fixtures`).
 (2) On Dec 23, on the commit that is on `main`, in a fresh clone. GitHub Actions started no jobs that day, because the repository was private and its account had no build minutes left, so CI has not run on this commit.
@@ -49,13 +49,14 @@ SessionHub (41 + 5):
 - **Practice build:** it says it is the practice venue, a practice key needs both halves of the pair, cannot be re-pointed at another key and expires after a day, and a practice session settles through the same checks as an attested one.
 - Settle, refund, nonce, deadline, replay across sessions, payouts that do not sum, revoked and expired enclaves, and admin-only allowlisting are all tested.
 
-The gate (11), which stands between the page and the practice sequencer:
+The gate (12), which stands between the page and the practice sequencer:
 - a round, its operator window and the list of a trader's rounds are given only to that trader, who signs the question; a signature for one address, trader or time does not open another;
 - in the operator's window the other person's orders stay covered;
 - a page from another site is refused;
 - every limit answers with its reason, and a full venue also says when a place is free;
 - a round nobody pays into gives its place up;
-- before the server is replaced it takes no new rounds, and lets the open ones end.
+- before the server is replaced it takes no new rounds, and lets the open ones end;
+- its health answer asks the sequencer, so a quiet hour does not look like a broken server.
 
 Sequencer (42 in the practice build):
 - `perps.rs` (9): the matching engine.
