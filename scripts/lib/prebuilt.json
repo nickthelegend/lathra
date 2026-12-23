@@ -1,11 +1,11 @@
 {
-  "source": "8d0686b8be30f6ca315f0fde9932b964bad350833918cdd89d11c4a6be0f694b",
+  "source": "f26395b39936ca7ee5ffe7ff32cbe5f681e955a3336f36e0fd6cb793f2ab13c2",
   "files": {
     "darwin-arm64": {
-      "sha256": "a98d3e41b07dff4e6cdd577e57a674f16a8476a3aade7faa090d7e6e33f93f2d"
+      "sha256": "ea3ef5af033552fb4045ffac152a497ec9fc3c5ea6af06a0bc28bf3f96782c06"
     },
     "linux-x64": {
-      "sha256": "fba2432ca2be5ccde7119b3b6bca1f2af21c9a14504520ded2d1a6b4210a58ec"
+      "sha256": "063ac9ae69946ec126f572a587da58bbcd928027a335ca43a805eb423cade3f9"
     }
   }
 }
