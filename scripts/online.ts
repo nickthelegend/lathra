@@ -61,9 +61,14 @@ async function main() {
   process.on("SIGUSR2", () => ((gate.draining = true), say("no new rounds from now on")));
   let quiet = 0;
   let silent = 0;
-  setInterval(() => {
-    // one that hangs does not exit, so nothing would start it again
-    inside.status().then((s) => (silent = s.ready ? 0 : silent + 1), () => silent++).then(() => silent > 2 && stop(1, "the sequencer does not answer any more"));
+  let wrong: string | null = null;
+  setInterval(async () => {
+    const h = await gate.health();
+    if (h.why !== wrong) say(h.why ? `not well: ${h.why}` : "well again");
+    wrong = h.why;
+    // one that hangs does not exit, so nothing else would start it again
+    silent = h.sequencer ? 0 : silent + 1;
+    if (silent > 2) return stop(1, "starting anew: no answer from the sequencer for a minute");
     quiet = gate.playing === 0 && bots.every((b) => b.idle) ? quiet + 1 : 0;
     const old = Date.now() - gate.since > 20 * HOUR || gate.made >= 300 || process.memoryUsage.rss() > 170e6;
     if (quiet > 2 && old && !gate.draining) stop(0, `starting anew after ${gate.made} rounds`);

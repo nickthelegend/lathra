@@ -147,15 +147,17 @@ describe("the gate", { timeout: 30_000 }, () => {
     expect((await get("/markets/0000000000000000/session", { method: "POST", body: "{}" })).status).toBe(404);
   });
 
-  it("stays healthy when nobody plays, and is not without its sequencer", async () => {
+  it("is well when nobody plays, and says what is wrong when it is not", async () => {
     await openGate({});
     const later = Date.now() + 3_600_000;
     const clock = vi.spyOn(Date, "now").mockImplementation(() => later);
-    expect(await get("/health")).toMatchObject({ status: 200, body: { ok: true } });
+    expect(await get("/health")).toMatchObject({ status: 200, body: { ok: true, why: null } });
     clock.mockRestore();
+    for (const b of bots) b.trouble = true;
+    expect(await get("/health")).toMatchObject({ status: 200, body: { ok: false, sequencer: true, why: expect.stringContaining("No bot can pay") } });
     gate.close();
     await openGate({}, (await freePort(port + 200, 500))!);
-    expect(await get("/health")).toMatchObject({ status: 503, body: { ok: false } });
+    expect(await get("/health")).toMatchObject({ status: 200, body: { ok: false, sequencer: false, why: "The sequencer does not answer." } });
   });
 
   it("takes no new rounds before it is replaced", async () => {

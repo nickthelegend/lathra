@@ -74,6 +74,8 @@ export class House {
   private constructor(
     private readonly o: HouseOptions,
     private readonly hub: SessionHub,
+    /** the same contract, read from an account that always exists: the house's own comes with its first market */
+    private readonly reader: SessionHub,
     private readonly beacon: BeaconContract,
     private readonly orderKey: string,
   ) {
@@ -90,8 +92,8 @@ export class House {
     if (status.venue !== "practice") {
       throw new Error("the house only plays on the unattested practice venue");
     }
-    const [hub, beacon] = await Promise.all([SessionHub.connect(net, signer), BeaconContract.connect(net, signer)]);
-    return new House(o, hub, beacon, status.orderKey!);
+    const [hub, reader, beacon] = await Promise.all([SessionHub.connect(net, signer), SessionHub.connect(net), BeaconContract.connect(net, signer)]);
+    return new House(o, hub, reader, beacon, status.orderKey!);
   }
 
   /** Joins every market that names the house, until aborted. */
@@ -123,6 +125,18 @@ export class House {
     void work()
       .catch((e: Error) => this.log(`${what}: ${e.message}`))
       .finally(() => this.jobs--);
+  }
+
+  /** Runs `work` until it goes well. One bad answer from Stellar must not cost anybody their stakes. */
+  private async again<T>(times: number, work: () => Promise<T>): Promise<T> {
+    for (let i = 1; ; i++) {
+      try {
+        return await work();
+      } catch (e) {
+        if (i === times || this.o.signal.aborted) throw e;
+        await sleep(Math.min(30_000, 3000 * i));
+      }
+    }
   }
 
   private log(line: string) {
@@ -163,7 +177,7 @@ export class House {
     this.tables.set(m.marketId, table);
     this.see(`market ${m.marketId}: deposit failed`, () => this.deposit(m));
     this.see(`session ${m.sessionId}: stakes not taken back`, () => this.reclaim(m));
-    this.see(`beacon round ${m.beaconRound}`, () => this.postRound(m.beaconRound));
+    this.see(`beacon round ${m.beaconRound}`, () => this.again(4, () => this.postRound(m.beaconRound)));
   }
 
   private async deposit(m: MarketState) {
@@ -179,7 +193,7 @@ export class House {
       } catch (e) {
         await sleep(3000 * i);
         // an answer that got lost is not a failure
-        const s = await this.hub.getSession(id).catch(() => null);
+        const s = await this.reader.getSession(id).catch(() => null);
         if (s?.deposited[s.players.indexOf(this.address)]) return;
         if (i === TRIES || this.o.signal.aborted || (s && s.status !== "open")) {
           this.failedAt = Date.now();
@@ -201,13 +215,8 @@ export class House {
   private async payOut(marketId: string, s: Settlement) {
     await sleep(PAY_AFTER_MS);
     const id = BigInt(s.sessionId);
-    const open = async () => (await this.hub.getSession(id)).status === "open";
-    try {
-      if (await open()) await this.post(id, s);
-    } catch (e) {
-      // the opponent's page may have been a moment faster
-      if (await open()) throw e;
-    }
+    // looks again before each try: the opponent's page may have been a moment faster
+    await this.again(6, async () => (await this.reader.getSession(id)).status === "open" && this.post(id, s));
     this.done.add(marketId);
   }
   private async post(id: bigint, s: Settlement) {
@@ -223,15 +232,18 @@ export class House {
   /** A round without a result keeps the stakes until its timeout. Then anyone may send them back, so the house does. */
   private async reclaim(m: MarketState) {
     const id = BigInt(m.sessionId!);
-    const { timeoutAt } = await this.hub.getSession(id);
+    const { timeoutAt } = await this.again(20, () => this.reader.getSession(id));
     while (Date.now() / 1000 < timeoutAt + 10) {
       if (this.o.signal.aborted || this.done.has(m.marketId)) return;
       await sleep(2000);
     }
     this.tables.get(m.marketId)?.close();
-    const s = await this.hub.getSession(id);
-    if (s.status !== "open" || !s.deposited.some(Boolean)) return;
-    await this.send(`practice hub: refund session ${id}, both stakes back after the timeout`, () => this.hub.refund(id));
+    await this.again(20, async () => {
+      const s = await this.reader.getSession(id);
+      if (s.status !== "open" || !s.deposited.some(Boolean)) return;
+      await this.fund();
+      await this.send(`practice hub: refund session ${id}, both stakes back after the timeout`, () => this.hub.refund(id));
+    });
   }
 
   private on(m: MarketState, msg: ServerMsg) {

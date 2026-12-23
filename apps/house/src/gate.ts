@@ -243,7 +243,7 @@ export class Gate {
         return void a.end();
       }
       const path = (q.url ?? "/").split("?")[0];
-      if (path === "/health") return send(...(await this.health()));
+      if (path === "/health") return send(200, await this.health());
       const ip = this.from(q);
       const { limits } = this.o;
       if (limits && this.minute.add("") > limits.asks) throw new Refusal(503, "The practice server is busy. Try again in a minute.");
@@ -257,10 +257,18 @@ export class Gate {
     }
   }
 
-  /** Asks the sequencer every time: while nobody plays, nothing else does. */
-  private async health(): Promise<[number, unknown]> {
-    const ok = await this.readStatus().then((s) => s.ready, () => false);
-    return [ok ? 200 : 503, { ok, commit: this.o.commit, since: new Date(this.since).toISOString(), playing: this.playing, seats: this.o.limits?.seats, rounds: this.made, sockets: this.open, bots: this.o.bots.length, draining: this.draining }];
+  /**
+   * Says what is wrong, and always answers: a proxy takes a server with a failing health check off the net, and then nobody
+   * could read what is wrong. Asks the sequencer every time, because while nobody plays, nothing else does.
+   */
+  async health() {
+    const s = await Promise.race([this.readStatus(), new Promise<null>((r) => setTimeout(r, 3000, null).unref())]).catch(() => null);
+    const { bots } = this.o;
+    const why = !s ? "The sequencer does not answer."
+      : !s.ready ? `The sequencer takes no rounds: ${s.reason}`
+      : bots.length && bots.every((b) => b.trouble) ? "No bot can pay into a round: Stellar's testnet refuses their deposits."
+      : null;
+    return { ok: !why, why, sequencer: !!s?.ready, commit: this.o.commit, since: new Date(this.since).toISOString(), playing: this.playing, seats: this.o.limits?.seats, rounds: this.made, sockets: this.open, bots: bots.length, draining: this.draining };
   }
 
   private async route(q: IncomingMessage, path: string, ip: string): Promise<{ status: number; body: unknown }> {

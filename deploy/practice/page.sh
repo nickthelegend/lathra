@@ -28,5 +28,5 @@ if [ "${1:-}" = "--check" ]; then
   [ -z "${2:-}" ] || { mkdir -p "$2"; cp -R "$out/dist/." "$2"; }
   exit 0
 fi
-curl -fsS --max-time 15 "$VITE_SEQUENCER_URL/health" >/dev/null || { echo "Not uploaded: $VITE_SEQUENCER_URL does not answer." >&2; exit 1; }
+curl -fsS --max-time 15 "$VITE_SEQUENCER_URL/health" | grep -q '"ok":true' || { echo "Not uploaded: $VITE_SEQUENCER_URL is not well. Its /health says why." >&2; exit 1; }
 vercel deploy "$out/dist" --prod --yes --project lathra-stellar

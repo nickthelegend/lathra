@@ -44,5 +44,5 @@ COPYFILE_DISABLE=1 tar --no-xattrs -C "$work" -cz . | ssh "$@" "$to" "set -e; mk
   docker images --format '{{.Repository}}:{{.Tag}}' | grep '^hk-lathra-api:' | grep -v ':$commit\$' | xargs -r docker rmi >/dev/null"
 
 echo "3. From outside"
-for i in $(seq 30); do curl -fsS --max-time 10 "https://$LATHRA_HOST/health" && echo && exit 0; sleep 4; done
-echo "https://$LATHRA_HOST/health does not answer." >&2; exit 1
+for i in $(seq 30); do health=$(curl -fsS --max-time 10 "https://$LATHRA_HOST/health" 2>/dev/null) && echo "$health" | grep '"ok":true' && exit 0; sleep 4; done
+echo "https://$LATHRA_HOST/health is not well: ${health:-no answer}" >&2; exit 1

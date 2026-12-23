@@ -4,9 +4,10 @@
  *   ann, bob    play a round each, at the same moment, on a wide screen and on a phone
  *   rita        reloads the page once in every phase of hers
  *   lee         leaves in the middle, with an open position
+ *   moe         leaves before paying in, so the round never starts
  *   fay, gil    play each other by invite link; neither can read the other's order
  *
- *   BASE=http://localhost:5180 pnpm tsx scripts/strangers.ts [ann bob rita lee fay]     needs Google Chrome
+ *   BASE=http://localhost:5180 pnpm tsx scripts/strangers.ts [ann bob rita lee moe fay]     needs Google Chrome
  *
  * SHOTS (a folder for screenshots), CHROME (path of another Chrome), PAGE (a folder with a built page: it is shown at BASE without
  * being there, to try a public server before its page is public: deploy/practice/page.sh --check)
@@ -55,7 +56,7 @@ const shot = (p: Person, what: string) => SHOTS && p.page.screenshot({ path: `${
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Plays until paid, by pressing what the screen offers. `reload`: once in every phase. `until`: stops there. */
-async function play(p: Person, o: { reload?: boolean; until?: "held"; start?: () => Promise<void>; side?: "Long" | "Short"; mayOrder?: () => boolean } = {}) {
+async function play(p: Person, o: { reload?: boolean; until?: "opened" | "held"; start?: () => Promise<void>; side?: "Long" | "Short"; mayOrder?: () => boolean } = {}) {
   const { page } = p;
   const click = (name: string) => page.getByRole("button", { name, exact: true }).click({ timeout: 5000 }).catch(() => undefined);
   const done = new Set<string>();
@@ -80,6 +81,7 @@ async function play(p: Person, o: { reload?: boolean; until?: "held"; start?: ()
       last = "";
       continue;
     }
+    if (o.until === "opened" && s.phase === "starting" && s.say.startsWith("Depositing")) return;
     if (s.phase === "paid") {
       await wait(1500);
       await shot(p, "paid");
@@ -114,6 +116,22 @@ async function play(p: Person, o: { reload?: boolean; until?: "held"; start?: ()
 }
 const address = async (p: Person) => (p.address ||= await p.page.evaluate<string>(`document.querySelector(".wallet4")?.href.split("/").at(-1) ?? localStorage.getItem("lathra.funded") ?? ""`));
 
+/** Closes the page for good and waits until the round is over on Stellar without them. */
+async function ends(p: Person, as: "settled" | "refunded") {
+  const { market, api, name } = p;
+  await p.page.context().close();
+  for (;;) {
+    const m = await (await fetch(`${api}/markets/${market}`, { headers: { origin: BASE } })).json() as { sessionId: string };
+    const x = await hub.getSession(BigInt(m.sessionId));
+    if (x.status !== "open") {
+      say(name, `their round is over without them, session ${m.sessionId}: ${x.status}, paid in ${x.deposited.join(" / ")}, paid out ${x.payouts.map((v) => (Number(v) / 1e7).toFixed(2)).join(" / ")}`);
+      if (x.status !== as) throw new Error(`${name}'s round is ${x.status}, not ${as}`);
+      return p;
+    }
+    await wait(10_000);
+  }
+}
+
 const people: Record<string, () => Promise<unknown>> = {
   ann: async () => {
     const p = await visit("ann");
@@ -133,18 +151,14 @@ const people: Record<string, () => Promise<unknown>> = {
   lee: async () => {
     const p = await visit("lee");
     await play(p, { until: "held" });
-    const { market, api } = p;
     say("lee", "leaves, with an open position");
-    await p.page.context().close();
-    for (;;) {
-      const m = await (await fetch(`${api}/markets/${market}`, { headers: { origin: BASE } })).json() as { phase: string; sessionId: string };
-      const x = await hub.getSession(BigInt(m.sessionId));
-      if (x.status !== "open") {
-        say("lee", `their round is over without them, session ${m.sessionId}: ${x.status}, ${x.payouts.map((v) => (Number(v) / 1e7).toFixed(2)).join(" / ")}`);
-        return p;
-      }
-      await wait(10_000);
-    }
+    return ends(p, "settled");
+  },
+  moe: async () => {
+    const p = await visit("moe", true);
+    await play(p, { until: "opened" });
+    say("moe", "leaves before paying in");
+    return ends(p, "refunded");
   },
   fay: async () => {
     const [fay, gil] = await Promise.all([visit("fay"), visit("gil", true)]);

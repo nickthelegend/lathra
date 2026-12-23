@@ -13,6 +13,7 @@ One container without root, with a read-only disk and no secret: the sequencer, 
 - **When it is full**, the page says so, with the time until a round ends at the latest.
 - **When somebody leaves**, the bot pays the round out for them once trading has ended. If there was no result, it sends both stakes back after the timeout. Either takes up to 15 minutes.
 - **When the server starts anew**, open rounds stop. The contract still holds the stakes, and the page offers the refund after the timeout.
+- **When something is wrong**, `/health` says what (`ok`, `why`) and the log says it once. It still answers with 200: Docker marks a container with a failing check, the proxy then takes it off its address, and the page could no longer tell anybody why. If the sequencer does not answer for a minute, the container ends and Docker starts it again.
 - It starts anew by itself when nobody plays and it is 20 hours old or has had 300 rounds. The sequencer keeps every round in memory.
 
 ## Put a commit online

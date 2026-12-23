@@ -56,7 +56,7 @@ The gate (12), which stands between the page and the practice sequencer:
 - every limit answers with its reason, and a full venue also says when a place is free;
 - a round nobody pays into gives its place up;
 - before the server is replaced it takes no new rounds, and lets the open ones end;
-- its health answer asks the sequencer, so a quiet hour does not look like a broken server.
+- its health answer asks the sequencer, so a quiet hour does not look like a broken server, and it says what is wrong.
 
 Sequencer (42 in the practice build):
 - `perps.rs` (9): the matching engine.
@@ -249,6 +249,8 @@ Dec 23, `scripts/strangers.ts` in headless Chrome, each person in a browser of t
 - **At the same time, on the public server:** one at 1440 px and one at 390 px each played a round against a bot, one reloaded the page in every phase (12 times in one round), and two played each other by invite link. All five were paid, 70 to 95 s after opening the page.
 - **Peek between friends:** the other person's orders read "Operator only".
 - **One left with an open position** and never came back. After the round's time the bot posted the result, and both sides were paid.
+- **One left before paying in.** The round never started, and after its timeout the bot took its 100 USDC back.
+- **The sequencer was frozen** (local only). `/health` said so 3 s later, and after a minute the server ended itself to be started again.
 - **The server was stopped in the middle of a round** (local only). The page tried again for 90 s, said "Your round stopped. Refund in 14:12", and after the timeout returned the 100 USDC.
 - **A venue with one place:** the second visitor read "All bots are busy. Free within 13:02".
 
