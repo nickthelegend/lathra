@@ -138,6 +138,15 @@ describe("the gate", { timeout: 30_000 }, () => {
     await expect(venue.createMarket([p.address, bots[0].address], STAKE * 2n, p)).rejects.toMatchObject({ status: 400 });
   });
 
+  it("lets nobody make the sequencer read Stellar again and again", async () => {
+    await openGate({ readsPerAddress: 2 });
+    const ann = person();
+    const m = await venue.createMarket([ann.address, bots[0].address], STAKE, ann);
+    const sign = () => get(`/markets/${m.marketId}/settlement`, { method: "POST" }).then((r) => r.status);
+    expect([await sign(), await sign(), await sign()]).toEqual([409, 409, 429]); // 409: trading has not ended
+    expect((await get("/markets/0000000000000000/session", { method: "POST", body: "{}" })).status).toBe(404);
+  });
+
   it("takes no new rounds before it is replaced", async () => {
     await openGate({});
     gate.draining = true;

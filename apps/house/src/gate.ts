@@ -26,13 +26,15 @@ export interface Limits {
   /** questions a minute, from one address and in total */
   asksPerAddress: number;
   asks: number;
+  /** of those from one address, the ones for which the sequencer reads Stellar */
+  readsPerAddress: number;
   socketsPerAddress: number;
   sockets: number;
   /** most each trader may put in, in stroops */
   stake: bigint;
 }
 export const PUBLIC: Limits = {
-  seats: 12, perTrader: 2, perAddress: 5, opensPerHour: 20, asksPerAddress: 600, asks: 6000, socketsPerAddress: 12, sockets: 80, stake: 1_000_000_000n,
+  seats: 12, perTrader: 2, perAddress: 5, opensPerHour: 20, asksPerAddress: 600, asks: 6000, readsPerAddress: 20, socketsPerAddress: 12, sockets: 80, stake: 1_000_000_000n,
 };
 
 export interface Bot {
@@ -283,6 +285,7 @@ export class Gate {
     if (m) {
       const r = this.rounds.get(m[1]);
       if (!r) throw new Refusal(404, "unknown market");
+      if (this.o.limits && this.minute.add(`${ip} reads`) > this.o.limits.readsPerAddress) throw new Refusal(429, "Too many questions from your network. Try again in a minute.");
       if (m[2] === "session" && !this.live(r)) throw new Refusal(410, "Opening took too long. Start a new round.");
       const done = await this.ask("POST", path, m[2] === "session" ? await text(q) : undefined);
       await this.look(m[1], r).catch(() => undefined);
