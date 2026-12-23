@@ -120,7 +120,7 @@ jobs:
         working-directory: crates
 
   container:
-    name: docker compose up, then one real round on testnet
+    name: docker compose up, then real sessions of all three apps on testnet
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -138,6 +138,8 @@ jobs:
       - run: curl --fail --silent --show-error --output /dev/null http://localhost:5180/trade
       - name: Open, deposit, trade against the house, settle
         run: pnpm --filter @lathra/sdk exec vitest run test/testnet/practice.testnet.test.ts --testTimeout 300000
+      - name: An auction with four wallets, one with bots, a game, and a stake given back
+        run: pnpm --filter @lathra/sdk exec vitest run test/testnet/apps.testnet.test.ts --testTimeout 300000 --reporter=verbose
       - if: always()
         run: docker compose logs --tail 60
 

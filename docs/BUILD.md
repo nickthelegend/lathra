@@ -131,7 +131,7 @@ That was a real settlement: a contract on Stellar held both stakes, checked your
 
 - **In a page:** the same calls, with Freighter or any wallet that has `signTransaction` and `signMessage` in place of `Keypair`. See
   [SDK.md](SDK.md).
-- **More to read:** [the sealed auction](../crates/sequencer/src/apps/auction.rs), about 100 lines with the comments, has private answers, a
+- **More to read:** [the sealed auction](../crates/sequencer/src/apps/auction.rs), 80 lines with the comments, has private answers, a
   draw between equal bids, and params.
 - **On a secure machine:** the same program without `--unattested-dev`, in an Intel TDX machine whose proof Stellar checks: [PHALA.md](PHALA.md).
   Until then, tell your players that whoever runs the server can read what they send.
