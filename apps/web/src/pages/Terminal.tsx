@@ -137,6 +137,8 @@ function Book({ round, status }: { round: Round; status: SequencerStatus }) {
   const [part, setPart] = useState(false);
   const cleared = round.batch?.record.cleared ? round.batch : null;
   const waiting = useWaiting(round, practice);
+  const filled = useRecent(round.filled, FILLED_MS);
+  const room = ROWS - Number(!!filled);
   useEffect(() => {
     if (!cleared) return;
     setPart(true);
@@ -158,14 +160,15 @@ function Book({ round, status }: { round: Round; status: SequencerStatus }) {
         {peek === "network" ? <Network round={round} /> : (
           <ul className={`bk-seen ${part && !peek ? "gone" : ""}`} aria-label="Orders waiting">
             <AnimatePresence initial={false}>
-              {waiting.slice(0, waiting.length > ROWS ? ROWS - 1 : ROWS).map((o) => (
+              {filled && <motion.li key={`f${filled.at}`} className="done" layout="position" initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.12 } }} transition={SPRING}><span>You</span><b>Filled at {px(filled.price)}</b></motion.li>}
+              {waiting.slice(0, waiting.length > room ? room - 1 : room).map((o) => (
                 <motion.li key={o.id} layout="position" initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.12 } }} transition={SPRING}>
                   <span>{o.trader === round.mine ? "You" : isBot(status, o.address) ? "Bot" : "Them"}</span>
                   {peek ? (o.terms ? <b className={o.terms.side}>{orderText(o.terms)}</b> : <b>Operator only</b>) : <i className="bar4" role="img" aria-label="sealed" />}
                 </motion.li>
               ))}
             </AnimatePresence>
-            {waiting.length > ROWS && <li><span>+{waiting.length - ROWS + 1}</span></li>}
+            {waiting.length > room && <li><span>+{waiting.length - room + 1}</span></li>}
           </ul>
         )}
         <Slip round={round} />
@@ -176,23 +179,37 @@ function Book({ round, status }: { round: Round; status: SequencerStatus }) {
 
 /** The order list never cuts a row off: past this many, the last one counts the rest. */
 const ROWS = 5;
+/** How long your fill stands in the list. The curtain is parted for the first 1.9 seconds of it. */
+const FILLED_MS = 7000;
+/** The thing itself for `ms` after it came, then null. */
+function useRecent<T extends { at: number }>(thing: T | null, ms: number): T | null {
+  const [over, setOver] = useState<T | null>(null);
+  useEffect(() => {
+    if (!thing) return;
+    const id = setTimeout(() => setOver(thing), thing.at + ms - Date.now());
+    return () => clearTimeout(id);
+  }, [thing, ms]);
+  return thing === over ? null : thing;
+}
+
 /** `terms`: null for another person's order, which only the operator can read */
 interface Waiting { id: number; trader: number; address: string; terms: PerpOrder | null }
 /** Orders waiting for the next match. The unattested venue shows what its operator reads of you and the bot; an attested one shows you only yours. */
 function useWaiting(round: Round, practice: boolean): Waiting[] {
   const [seen, setSeen] = useState<OperatorView | null>(null);
   const marketId = round.state!.marketId;
+  // looked at anew after each match and each order of yours too, so an order that filled does not stand there as waiting
   useEffect(() => {
     if (!practice) return;
     const look = () => void round.window().then(setSeen, () => undefined);
     look();
     const id = setInterval(look, 2000);
     return () => clearInterval(id);
-  }, [practice, marketId]);
+  }, [practice, marketId, round.account, round.taken]);
   const mine = (t: number) => Number(t === round.mine);
   const all: Waiting[] = practice
-    ? (seen?.orders ?? []).map((o) => ({ id: o.order, trader: o.trader, address: seen!.traders[o.trader], terms: o.terms }))
-    : [...(round.account?.openOrders ?? []).map((o) => ({ id: o.id, trader: o.trader, address: "", terms: o.order })), ...round.taken.map((terms, i) => ({ id: -1 - i, trader: round.mine, address: "", terms }))];
+    ? (seen?.orders ?? []).map((o) => ({ id: o.order, trader: o.trader, address: seen!.traders[o.trader], terms: o.terms && { ...o.terms, size: o.remaining } }))
+    : [...(round.account?.openOrders ?? []).map((o) => ({ id: o.id, trader: o.trader, address: "", terms: { ...o.order, size: o.remaining } })), ...round.taken.map((terms, i) => ({ id: -1 - i, trader: round.mine, address: "", terms }))];
   return all.reverse().sort((x, y) => mine(y.trader) - mine(x.trader));
 }
 

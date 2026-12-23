@@ -143,13 +143,17 @@ describe("the unattested practice venue on testnet", () => {
     // open: long 1,000 XLM, sealed; the operator view shows why this venue is not private
     const sent = table.order({ side: "long", kind: "market", size: 1000, leverage: 5 });
     expect(JSON.stringify(sent)).not.toContain("long");
+    const mine = async () => (await seq.operatorView(m.marketId, who)).orders.find((o) => o.envelope.ct === sent.ct);
+    await box.until("the venue's answer", (x) => x.type === "accepted");
+    // a match may come between that answer and this question: then the order is over, and no longer listed
+    const waiting = await mine();
+    if (waiting) expect(waiting).toMatchObject({ remaining: 1000, terms: { side: "long", size: 1000 } });
     const filled = await box.until("the fill", account((a) => a.position === 1000));
     expect(filled.events.some((e) => e.type === "fill")).toBe(true);
     const stranger = Keypair.random();
     await expect(seq.operatorView(m.marketId, { address: stranger.publicKey(), sign: (msg) => Buffer.from(stranger.sign(Buffer.from(msg))).toString("hex") })).rejects.toMatchObject({ status: 403 });
     expect((await seq.myMarkets(who)).map((x) => x.marketId)).toEqual([m.marketId]);
-    const seen = await seq.operatorView(m.marketId, who);
-    expect(seen.orders.find((o) => o.envelope.ct === sent.ct)?.terms).toMatchObject({ side: "long", size: 1000 });
+    expect(await mine()).toBeUndefined(); // filled, so it waits no more
 
     // close, then both sides agree to settle
     table.order({ side: "short", kind: "market", size: 1000, leverage: 5 });

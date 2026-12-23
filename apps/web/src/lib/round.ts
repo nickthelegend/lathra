@@ -13,6 +13,7 @@ import {
 } from "@lathra/sdk";
 import { NET, SEQUENCER_URL } from "./net";
 import { useAsync } from "./useAsync";
+import { Arrivals } from "./arrivals";
 import { waits } from "./waits";
 
 export const seq = new SequencerClient(SEQUENCER_URL);
@@ -245,6 +246,8 @@ export function useRound(venue: Venue, ask: () => Promise<SequencerStatus>, kp: 
   const [sent, setSent] = useState<Sent | null>(null);
   /** this browser's orders the venue has taken for the next match */
   const [taken, setTaken] = useState<PerpOrder[]>([]);
+  /** the price this trader's order last filled at, and when this browser heard of it */
+  const [filled, setFilled] = useState<{ price: number; at: number } | null>(null);
   /** the round the server no longer knows: it stays gone when a new server shows up */
   const [gone, setGone] = useState<string>();
   /** the venue cannot be reached at the moment */
@@ -346,13 +349,16 @@ export function useRound(venue: Venue, ask: () => Promise<SequencerStatus>, kp: 
 
   // the market's socket: orders out as ciphertext, this trader's account and every batch in
   useEffect(() => {
-    setState(null); setAccount(null); setEvents([]); setBatch(null); setSent(null); setTaken([]); setAway(false); setVoted(false); setPaid(null);
+    setState(null); setAccount(null); setEvents([]); setBatch(null); setSent(null); setTaken([]); setFilled(null); setAway(false); setVoted(false); setPaid(null);
     if (!marketId || !status?.orderKey) return;
     leaving.current = false;
     flying.current = [];
     let live = true;
     /** a new line tells this trader's events again from the first one; so many are known */
     let again = false, told = 0;
+    const orders = new Arrivals();
+    /** orders that were on their way when the line broke */
+    let lost = 0;
     let trading = false;
     let tries = 0;
     let lastHeard = Date.now();
@@ -383,13 +389,6 @@ export function useRound(venue: Venue, ask: () => Promise<SequencerStatus>, kp: 
       tries = 0;
       find();
     };
-    // the line broke while orders were on their way: ask the venue whether it has them. They are never sent again by themselves
-    const arrived = async (orders: Sent[]) => {
-      const seen = await seq.operatorView(marketId, asker(kp)).catch(() => null);
-      if (!live) return;
-      if (!seen) setError("The connection broke on your order. Check your position.");
-      else if (!orders.every((o) => seen.orders.some((x) => x.envelope.ct === o.envelope.ct))) setError("Your order has not arrived.");
-    };
     const open = () => {
       socket.current?.close();
       socket.current = seq.connect(marketId, me, status.orderKey!, asker(kp).sign, (m: ServerMsg) => {
@@ -398,17 +397,22 @@ export function useRound(venue: Venue, ask: () => Promise<SequencerStatus>, kp: 
         if (m.type === "welcome") {
           again = true;
           if (leaving.current && m.state.phase === "trading" && !m.state.settleVotes[m.you]) socket.current?.settle();
-          if (flying.current.length) void arrived(flying.current.splice(0));
+          lost += flying.current.splice(0).length;
         }
         if ("state" in m) (tries = 0), (trading = m.state.phase === "trading"), setAway(false), setState(m.state);
         else if (m.type === "batch") setBatch({ record: m.batch, at: Date.now() }), setTaken([]), setState((s) => s && { ...s, batches: [m.batch, ...s.batches].slice(0, 50) });
         else if (m.type === "account") {
           setAccount(m), setTaken([]); // it lists every order that waits, so what was taken before it is in there or matched
           const news = again ? m.events.slice(told) : m.events;
-          again = false;
           told += news.length;
           if (news.length) setEvents((e) => [...[...news].reverse(), ...e].slice(0, 100)), setError(missed(news));
+          const fill = news.filter((e) => e.type === "fill").at(-1);
+          if (fill) setFilled({ price: fill.price, at: Date.now() });
+          // the line broke while orders were on their way: does the venue have them? They are never sent again by themselves
+          if (again && orders.news(m) < lost) setError("Your order has not arrived.");
+          if (again) (again = false), (lost = 0);
         } else if (m.type === "accepted") {
+          orders.accepted(m.order);
           const o = flying.current.shift();
           if (o) setTaken((t) => [...t, o.order]);
         }
@@ -498,7 +502,7 @@ export function useRound(venue: Venue, ask: () => Promise<SequencerStatus>, kp: 
   }, [asked, marketId, me]);
 
   return {
-    phase, step, topping, error, unsure, away: away || (!!marketId && venue.kind === "offline"), state, account, events, batch, since, sent, taken, paid, mine, unanswered,
+    phase, step, topping, error, unsure, away: away || (!!marketId && venue.kind === "offline"), state, account, events, batch, since, sent, taken, filled, paid, mine, unanswered,
     clearError: () => setError(null),
     /** what the operator reads in this round, as far as it is ours or the bot's */
     window: () => seq.operatorView(marketId!, asker(kp)),

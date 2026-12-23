@@ -140,7 +140,8 @@ export interface MarketState {
 export interface OperatorView {
   warning: string;
   traders: string[];
-  orders: { order: number; trader: number; at: number; terms: PerpOrder | null; envelope: OrderEnvelope }[];
+  /** the ones that wait for a match; `remaining` is what is left of one that filled in part */
+  orders: { order: number; trader: number; at: number; remaining: number; terms: PerpOrder | null; envelope: OrderEnvelope }[];
   accounts: ({ position: number; cost: number; cash: number } | null)[];
 }
 
