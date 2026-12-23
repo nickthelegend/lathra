@@ -5,7 +5,7 @@ import { SEQUENCER_URL } from "./net";
 import { useAsync } from "./useAsync";
 
 /** This browser's trader, without making one. */
-function me(): string | null {
+export function me(): string | null {
   try {
     return Keypair.fromSecret(localStorage.getItem("lathra.burner")!).publicKey();
   } catch {

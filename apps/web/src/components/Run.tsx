@@ -1,5 +1,6 @@
 /** The five calls, running for real: pick a hand, and each line of the code lights up when the network has done it. */
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { HANDS, Boil, type Demo, type Hand, type Said } from "./Minis";
 import { AnimatePresence, Btn, EASE, SPRING, motion } from "../motion/kit";
 import { NET, OWN_SERVER, txUrl } from "../lib/net";
@@ -8,8 +9,9 @@ import { secs, type Call, type Play, type usePlay } from "../lib/play";
 import type { Terms, Tx } from "../lib/lathra";
 
 type Shown = { hands: (Hand | null)[]; winner: number | null };
-export const handOf = (p: Play) => (p.mine as { hand: Hand } | null)?.hand ?? null;
 export const shownIn = (p: Play) => (p.heard.find((m) => m.type === "shown") as unknown as Shown | undefined) ?? null;
+/** After a reload the page has forgotten it, and the app says it again at the end. */
+export const handOf = (p: Play) => (p.mine as { hand: Hand } | null)?.hand ?? shownIn(p)?.hands[p.you] ?? null;
 /** Ten test XLM each, against one of the server's bots. */
 export const DUEL = (me: string): Terms => ({ players: [me, "bot"], stake: 10 });
 
@@ -95,7 +97,11 @@ export const Trail = ({ p }: { p: Play }) => (
 /** Counted from this round: the sealed messages in its signed log, and what the app told this player. */
 const messages = (p: Play) => (p.end?.result ? p.end.result.log.length + p.heard.length : 0);
 /** The same in one line, for the demos. */
-export const CountLink = ({ p, className }: { p: Play; className: string }) => <a className={className} href={txUrl(NET, p.end!.txHash)} target="_blank" rel="noreferrer">{messages(p) ? `${messages(p)} messages, 1 payout` : "The payout"}</a>;
+export function CountLink({ p, className }: { p: Play; className: string }) {
+  // after a week Stellar's server no longer names the transaction: then the round's ticket
+  if (!p.end!.txHash) return <Link className={className} to={`/explorer/session/${BigInt(`0x${p.id}`)}`}>The payout</Link>;
+  return <a className={className} href={txUrl(NET, p.end!.txHash)} target="_blank" rel="noreferrer">{messages(p) ? `${messages(p)} messages, 1 payout` : p.end!.refunded ? "The refund" : "The payout"}</a>;
+}
 /** Many messages, one payout. */
 export function Counts({ p }: { p: Play }) {
   if (!p.end?.result) return null;

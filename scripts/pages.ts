@@ -42,6 +42,30 @@ async function step(name: string, see: (p: Page) => Promise<string>) {
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name.replace(/\W+/g, "-").toLowerCase()}.png` });
 }
 const open = (path: string) => page.goto(BASE + path, { waitUntil: "domcontentloaded" });
+/** Everything on the screen, without what only a screen reader hears. */
+const screen = async (p: Page) => (await p.locator("main").innerText()).replace(/\s+/g, " ").trim();
+/** The same address in somebody else's browser: another wallet, or none. */
+async function stranger(path: string): Promise<Page> {
+  const p = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  p.on("pageerror", (e) => errors.push(`${path}, a stranger: ${e.message}`));
+  await p.goto(BASE + path, { waitUntil: "domcontentloaded" });
+  return p;
+}
+/** What a visitor plays with. None of it may show up, not even for a moment, on an address where there is nothing to play. */
+const FORMS = ".auc-slip, .rps-pick";
+const watchForms = (p: Page) => p.addInitScript(`new MutationObserver(() => { if (document.querySelector("${FORMS}")) window.sawForm = true; }).observe(document, { childList: true, subtree: true })`);
+const noForm = async (p: Page, when: string) => {
+  if (await p.evaluate("window.sawForm === true")) throw new Error(`${when}: the page offered to play`);
+};
+/** On a phone too, for the eye. */
+async function phone(p: Page, name: string) {
+  if (!SHOTS) return;
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.waitForTimeout(1_000);
+  await p.screenshot({ path: `${SHOTS}/${name}-390.png` });
+  await p.setViewportSize({ width: 1440, height: 900 });
+}
+const picture = async (p: Page, name: string) => void (SHOTS && (await p.waitForTimeout(1_000), await p.screenshot({ path: `${SHOTS}/${name}.png` })));
 
 await step("Home", async (p) => {
   await open("/");
@@ -116,6 +140,31 @@ await step("Rock paper scissors", async (p) => {
   await p.locator(".rps-pick button").nth(2).waitFor();
   return `${await text("h1")}. "${await text(".rps-trust")}"`;
 });
+/** Sold on Dec 23 on the public server. The one behind this page has never heard of it, but Stellar has. */
+const SOLD = { id: "447b444ee54f7e63", price: "14.46" };
+await step("An auction the server has forgotten", async () => {
+  const p = await stranger(`/demos/auction/${SOLD.id}`);
+  await p.getByRole("heading", { name: "Sold", exact: true }).waitFor();
+  await p.locator(".auc-price", { hasText: SOLD.price }).waitFor();
+  const link = await p.locator("main").getByRole("link", { name: /payout/ }).getAttribute("href");
+  await p.getByRole("button", { name: "Another one" }).waitFor();
+  if (await p.locator(FORMS).count()) throw new Error("the page offers to bid");
+  const saw = await screen(p);
+  await p.context().close();
+  return `${saw}, ${link}`;
+});
+await step("Addresses that lead nowhere", async () => {
+  const saw: string[] = [];
+  for (const path of ["/demos/auction/0123456789abcdef", "/demos/rps/0123456789abcdef", "/demos/rps/nonsense", "/trade/0123456789abcdef"]) {
+    const p = await stranger(path);
+    await p.getByText("Not found", { exact: true }).waitFor();
+    await p.getByRole("button", { name: "Another one" }).click();
+    await p.locator(path.startsWith("/trade") ? ".big-price" : FORMS).waitFor();
+    saw.push(path);
+    await p.context().close();
+  }
+  return `Not found, and a way on: ${saw.join(", ")}`;
+});
 await step("Trade", async (p) => {
   await open("/trade");
   await p.getByRole("button", { name: "Start a round" }).and(p.locator(":not([disabled])")).waitFor();
@@ -165,21 +214,76 @@ await step("Docs", async (p) => {
 
 if (process.argv.includes("--apps")) {
   const paid = (p: Page) => p.locator('a[href*="/tx/"]', { hasText: "1 payout" });
-  await step("A real auction", async (p) => {
-    await open("/demos/auction");
-    await p.getByRole("button", { name: "Seal my bid" }).click();
-    await paid(p).waitFor({ timeout: 180_000 });
-    return `${await text("h1")}, ${await text(".auc-price")}; ${await text(".auc-l .link4")}, ${await paid(p).getAttribute("href")}`;
-  });
-  await step("A real hand", async (p) => {
-    await open("/demos/rps");
-    await p.locator(".rps-pick button").first().click();
-    await paid(p).waitFor({ timeout: 180_000 });
-    return `${await text("h1")}: ${await text(".rps-say p")}, ${await paid(p).getAttribute("href")}`;
-  });
+  /** Who won and what, in words and by the colour of the page, as this player sees it. */
+  const outcome = (p: Page) => p.evaluate<string>(`[document.querySelector("main").className.trim(), ...[...document.querySelectorAll("main h1, .auc-price, .rps-say p, .bids strong, .bids b, .rps-duel img, main a[href*='/tx/']")].map((x) => x.alt ?? x.innerText)].join(" | ").replace(/\\s+/g, " ")`);
+  /** A session against bots. Somebody else opens its address meanwhile, and the player reloads it when it is over. */
+  const demo = async (name: string, app: "auction" | "rps", go: (p: Page) => Promise<void>, theirs: RegExp) => {
+    let other: Page | undefined, meanwhile = "", before = "", look = "", href: string | null = null;
+    const there = async (p: Page, when: string) => {
+      const link = p.locator('main a[href*="/tx/"]').first();
+      await link.waitFor();
+      await p.waitForTimeout(1_000);
+      await noForm(p, when);
+      if ((await link.getAttribute("href")) !== href) throw new Error(`${when}: another payout, ${await link.getAttribute("href")}`);
+      await p.getByRole("button", { name: "Another one" }).waitFor();
+    };
+    await step(`A real ${name}`, async (p) => {
+      await open(`/demos/${app}`);
+      await go(p);
+      await p.waitForURL(/\/demos\/\w+\/[0-9a-f]{16}$/);
+      other = await stranger(new URL(p.url()).pathname);
+      const busy = other.getByRole("heading", { name: "Already running", exact: true });
+      await busy.waitFor({ timeout: 15_000 }).catch(() => undefined);
+      meanwhile = await screen(other);
+      await picture(other, `${name}-stranger-meanwhile`);
+      await paid(p).waitFor({ timeout: 180_000 });
+      href = await paid(p).getAttribute("href");
+      await p.waitForTimeout(1_000);
+      before = await outcome(p);
+      look = await p.locator("main").getAttribute("class") ?? "";
+      return `${before}, ${href}`;
+    });
+    await step(`Somebody else at the ${name}`, async () => {
+      if (!other || !href) throw new Error(`there was no ${name}`);
+      if (meanwhile !== "Already running Another one") throw new Error(`while it ran, the page said "${meanwhile}"`);
+      // nobody touches the page: it sees the end by itself
+      await other.getByRole("heading", { name: theirs }).waitFor();
+      await there(other, "after the end");
+      if (await other.locator(`${FORMS}, .bids`).count()) throw new Error("the page offers to play, or shows who bid");
+      await picture(other, `${name}-stranger-after`);
+      const saw = await screen(other);
+      await other.context().close();
+      return `"${meanwhile}", then "${saw}"`;
+    });
+    await step(`The ${name} after a reload`, async (p) => {
+      if (!href) throw new Error(`there was no ${name}`);
+      await watchForms(p);
+      await p.reload({ waitUntil: "domcontentloaded" });
+      await there(p, "after the reload");
+      const after = await outcome(p);
+      if (after !== before) throw new Error(`"${before}" became "${after}"`);
+      await phone(p, `the-${name}-after-a-reload`);
+      return after;
+    });
+    await step(`The ${name} when the server has forgotten it`, async (p) => {
+      if (!href) throw new Error(`there was no ${name}`);
+      const one = /\/sessions\/[0-9a-f]{16}$/;
+      await p.route(one, (r) => r.fulfill({ status: 404, json: { error: "unknown session" } })); // what it answers after a new start
+      await p.reload({ waitUntil: "domcontentloaded" });
+      await there(p, "with a new server");
+      await p.unroute(one);
+      if ((await p.locator("main").getAttribute("class")) !== look) throw new Error("the page says another outcome");
+      return outcome(p);
+    });
+    await page.getByRole("button", { name: "Another one" }).click({ timeout: 5_000 }).catch(() => undefined);
+  };
+  await demo("auction", "auction", (p) => p.getByRole("button", { name: "Seal my bid" }).click(), /^Sold$/);
+  await demo("hand", "rps", (p) => p.locator(".rps-pick button").first().click(), /^(It’s over|A draw)$/);
 }
 
 if (process.argv.includes("--round")) {
+  let other: Page | undefined, before = "";
+  const result = async (p: Page) => `${await text(".paid-n")}, ${await p.getByRole("link", { name: "Paid on Stellar" }).getAttribute("href")}`;
   await step("Start a round", async (p) => {
     await open("/trade");
     await p.getByRole("button", { name: "Start a round" }).and(p.locator(":not([disabled])")).waitFor();
@@ -201,13 +305,53 @@ if (process.argv.includes("--round")) {
     await p.locator(".net4").waitFor();
     return `the network sees ${await text(".wire4")}`;
   });
+  await step("Somebody else at the running round", async (p) => {
+    other = await stranger(new URL(p.url()).pathname);
+    await other.getByText("Already running", { exact: true }).waitFor();
+    await other.getByRole("button", { name: "Another one" }).waitFor();
+    await picture(other, "round-stranger-meanwhile");
+    return "Already running";
+  });
   await step("Cash out", async (p) => {
     await p.getByRole("button", { name: "Cash out" }).click();
     await p.locator(".paid-n").waitFor({ timeout: 120_000 });
     await p.waitForTimeout(1500); // the number counts up
     const link = p.getByRole("link", { name: "Paid on Stellar" });
     await link.waitFor(); // if the bot was faster, the page looks its transaction up
-    return `${await text(".paid-n")}, paid by ${await link.getAttribute("href")}`;
+    before = await result(p);
+    return before;
+  });
+  await step("The round after a reload", async (p) => {
+    await p.reload({ waitUntil: "domcontentloaded" });
+    await p.getByRole("link", { name: "Paid on Stellar" }).waitFor();
+    await p.waitForTimeout(1500);
+    const after = await result(p);
+    if (after !== before) throw new Error(`"${before}" became "${after}"`);
+    await phone(p, "the-round-after-a-reload");
+    return after;
+  });
+  await step("The round when the server has forgotten it", async (p) => {
+    const one = /\/markets\/[0-9a-f]{16}$/;
+    await p.route(one, (r) => r.fulfill({ status: 404, json: { error: "unknown market" } }));
+    await p.reload({ waitUntil: "domcontentloaded" });
+    await p.getByRole("link", { name: "Paid on Stellar" }).waitFor();
+    await p.waitForTimeout(1500);
+    await p.unroute(one);
+    const after = await result(p);
+    if (after !== before) throw new Error(`"${before}" became "${after}"`);
+    return after;
+  });
+  await step("Somebody else after the round", async () => {
+    if (!other) throw new Error("nobody was there");
+    const p = other;
+    await p.getByText("This round is over", { exact: true }).waitFor();
+    const link = p.getByRole("link", { name: "Paid on Stellar" });
+    await link.waitFor();
+    if (!before.endsWith((await link.getAttribute("href"))!)) throw new Error("another payout");
+    await picture(p, "round-stranger-after");
+    const saw = await screen(p);
+    await p.context().close();
+    return saw;
   });
 }
 

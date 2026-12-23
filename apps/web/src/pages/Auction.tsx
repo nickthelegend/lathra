@@ -1,6 +1,7 @@
 /** /demos/auction: one lantern, two to four sealed bids. The highest wins and pays the second highest; the others are never told. */
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import { Door } from "../components/Door";
 import { Invite } from "../components/Invite";
 import { Boil } from "../components/Minis";
 import { CountLink, Drand, Trail, Trust } from "../components/Run";
@@ -8,6 +9,7 @@ import { Switch } from "../components/Veil";
 import { AnimatePresence, Btn, BtnLink, EASE, SPRING, motion } from "../motion/kit";
 import { usePlay, type Play } from "../lib/play";
 import type { Terms } from "../lib/lathra";
+import { fromStroops, toStroops } from "@lathra/sdk";
 
 const ITEM = "The Lathra lantern";
 const STAKE = 20;
@@ -20,33 +22,46 @@ const seats = (against: Against, me: string): Terms => ({ players: against === "
 /** What the page can say about this auction, from the app's own messages. */
 function read(p: Play) {
   const find = (type: string) => p.heard.find((m) => m.type === type);
-  const sold = find("sold") as { winner: number; price: string } | undefined;
+  const told = find("sold") as { winner: number; price: string } | undefined;
+  const sold = told ?? paid(p);
   return {
     sold,
-    unsold: !!find("unsold"),
+    /** the app itself said how it ended; without it there are only the payouts, which everybody may know */
+    told: !!told || !!find("unsold"),
     won: !!sold && sold.winner === p.you,
     sealed: new Set(p.heard.filter((m) => m.type === "bidder").map((m) => m.seat as number)),
-    bid: (p.mine as { bid: string } | null)?.bid ?? null,
+    bid: (p.mine as { bid: string } | null)?.bid ?? (find("taken") as { bid?: string } | undefined)?.bid ?? null,
   };
+}
+/** The price moves inside the stakes: the seller, seat 0, gets it on top of the stake, and the winner that much less. */
+function paid(p: Play): { winner: number; price: string } | undefined {
+  if (!p.end || p.end.refunded) return;
+  const [seller, ...bidders] = p.end.payouts.map(toStroops);
+  const stake = [seller, ...bidders].reduce((a, b) => a + b, 0n) / BigInt(bidders.length + 1);
+  const winner = bidders.findIndex((x) => x < stake) + 1;
+  return winner ? { winner, price: fromStroops(seller - stake) } : undefined;
 }
 
 export function Auction() {
   const { id } = useParams();
   const nav = useNavigate();
-  const { p, start, join, again } = usePlay("auction");
+  const { p, found, start, join, again } = usePlay("auction", id);
   const [bid, setBid] = useState("12");
   const [against, setAgainst] = useState<Against>("bots");
   const a = read(p);
-  const live = p.mine !== null;
+  const live = p.mine !== null || p.id !== null || p.bad !== null;
   // the address names the auction, so a link brings a friend to the same one
   useEffect(() => { if (p.id && p.id !== id) nav(`/demos/auction/${p.id}`, { replace: true }); }, [p.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const guest = !!id && !live;
   const go = () => void (guest ? join(id, { bid }) : start((me) => seats(against, me), { bid }));
   const over = p.end !== null;
   const waitsForFriend = p.state?.phase === "seats";
+  const other = () => (again(), nav("/demos/auction"));
+  if (found && found.is !== "free" && found.is !== "over" && !live) return <Door found={found} again={other} />;
   const say = p.bad ? (p.bad.soft ? "Not connected" : "It stopped")
-    : over ? (p.end!.refunded ? "Everybody got their money back" : a.won ? "It’s yours" : a.sold ? "Sold, not to you" : "Nobody bought it")
+    : over ? (p.end!.refunded ? "Everybody got their money back" : a.won ? "It’s yours" : a.sold ? p.you > 0 ? "Sold, not to you" : "Sold" : a.told ? "Nobody bought it" : "It’s over")
     : !live ? "One lantern. Sealed bids."
+    : p.state?.phase === "failed" ? "It stopped"
     : waitsForFriend ? "Waiting for your friend"
     : p.now === "open" ? "Opening the auction"
     : p.now === "deposit" ? p.state?.players[p.you]?.paid ? "The others are paying in" : "Paying in 20 XLM"
@@ -61,8 +76,10 @@ export function Auction() {
           <motion.h1 key={say} role="status" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.12 } }} transition={{ duration: 0.36, ease: EASE }}>{say}</motion.h1>
         </AnimatePresence>
         {!live && <p>Highest bid wins and pays the second highest.</p>}
-        {over && a.sold && <><p className="auc-price">{a.sold.price}<small>XLM</small></p><p>{Number(a.sold.price) > 0 ? "The second highest bid." : "Nobody else bid."}</p></>}
-        {over && p.end!.txHash && <CountLink p={p} className="link4" />}
+        {over && a.sold && <><p className="auc-price">{a.sold.price}<small>XLM</small></p><p>{!a.told ? "What the winner pays." : Number(a.sold.price) > 0 ? "The second highest bid." : "Nobody else bid."}</p></>}
+        {over && !p.end!.refunded && !a.sold && !a.told && <p>Everybody got the whole stake back.</p>}
+        {over && <CountLink p={p} className="link4" />}
+        {live && !over && !p.bad && p.state?.phase === "failed" && <p>Your {p.state.stake} {p.state.token} come back after the time limit.</p>}
         {live && !over && !p.bad && p.state?.phase === "drawing" && <p><Drand at={p.state.randomAt} /></p>}
         {live && !over && !p.bad && !waitsForFriend && <Trail p={p} />}
         {waitsForFriend && <Invite />}
@@ -80,11 +97,11 @@ export function Auction() {
             <div className="auc-trust"><Trust what="it" /></div>
           </motion.div>
         ) : (p.bad || over) && (
-          <div className="row4"><Btn className="btn4 hot xl" onClick={() => (again(), nav("/demos/auction"))}>{p.bad ? "Back" : "Another one"}</Btn><BtnLink className="btn4 xl" to="/build">See the code</BtnLink></div>
+          <div className="row4"><Btn className="btn4 hot xl" onClick={other}>{p.bad ? "Back" : "Another one"}</Btn><BtnLink className="btn4 xl" to="/build">See the code</BtnLink></div>
         )}
       </div>
 
-      <AnimatePresence>{live && !p.bad && <Bids key="bids" p={p} a={a} over={over} />}</AnimatePresence>
+      <AnimatePresence>{live && !p.bad && (p.state || !over) && <Bids key="bids" p={p} a={a} over={over} />}</AnimatePresence>
     </main>
   );
 }
@@ -99,12 +116,12 @@ function Bids({ p, a, over }: { p: Play; a: ReturnType<typeof read>; over: boole
       {players.map((x, seat) => {
         if (seat === 0) return null;
         const name = x.you ? "You" : x.bot ? (bots > 1 ? `Bot ${++n}` : "Bot") : x.address ? "Friend" : "Free seat";
-        const shut = x.you ? p.sealed !== null : a.sealed.has(seat) || x.done;
+        const shut = x.you ? p.sealed !== null || a.sealed.has(seat) : a.sealed.has(seat) || x.done;
         const top = over && a.sold?.winner === seat;
         return (
           <li key={seat} className={`${x.you ? "you" : ""} ${shut ? "shut" : ""} ${top ? "top" : ""}`}>
             <span>{name}{top && <b>Won</b>}</span>
-            {x.you ? <strong>{a.bid}<small>XLM</small></strong> : <><i aria-label={shut ? "A sealed bid" : "No bid yet"} />{over && shut && <em>Never shown</em>}</>}
+            {x.you && a.bid ? <strong>{a.bid}<small>XLM</small></strong> : <><i aria-label={shut ? "A sealed bid" : "No bid yet"} />{over && shut && <em>Never shown</em>}</>}
             {x.you && p.sealed && <Boil hex={p.sealed.ct.slice(0, 60)} ms={900} />}
           </li>
         );

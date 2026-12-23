@@ -37,7 +37,7 @@ export function Trade() {
   const { phase } = round;
   const live = phase === "trading" || phase === "closing";
   // the curtain parts a little more with every transaction that lands, and all the way when trading starts
-  const open = phase === "trading" || phase === "paid" ? 1 : phase === "starting" ? WALK + 0.01 * (round.step ?? 0) : phase === "waiting" ? WALK + 0.03 : phase === "idle" || phase === "join" || phase === "unsure" ? REST : 0;
+  const open = phase === "trading" || phase === "paid" ? 1 : phase === "starting" ? WALK + 0.01 * (round.step ?? 0) : phase === "waiting" ? WALK + 0.03 : phase === "idle" || phase === "join" || phase === "unsure" || phase === "watching" ? REST : 0;
 
   // the price went over the limit after the page had read it: read it again, so the screen says so too
   const { check } = opening;
@@ -105,7 +105,8 @@ export function Trade() {
               {round.error && round.state?.settlement && <Btn className="btn4 hot" onClick={round.retryPay}>Try again</Btn>}
             </Front>
           )}
-          {phase === "lost" && refund === null && <Front key="lost"><p className="say">This round has ended.</p><Btn className="btn4 hot xl" onClick={() => nav("/trade")}>New round</Btn></Front>}
+          {phase === "lost" && refund === null && <Front key="lost"><p className="say" role="status">{round.state ? "This round has ended." : "Not found"}</p><Btn className="btn4 hot xl" onClick={() => nav("/trade")}>Another one</Btn></Front>}
+          {phase === "watching" && <Front key="watching"><p className="say" role="status">Already running</p><Btn className="btn4 hot xl" onClick={() => nav("/trade")}>Another one</Btn></Front>}
         </AnimatePresence>
       </div>
 
@@ -305,6 +306,19 @@ function Stopped({ at, paid, busy, topping, error, unsure, tx, send, marketId, a
 
 function Paid({ round, again }: { round: Round; again: () => void }) {
   const p = round.paid!;
+  const onStellar = p.tx ? <BtnA className="btn4 white xl" href={txUrl(NET, p.tx)} target="_blank" rel="noreferrer">{p.refunded ? "Refund on Stellar" : "Paid on Stellar"}</BtnA>
+    : p.tx === undefined && <Btn className="btn4 xl" disabled>Finding the payment</Btn>;
+  // somebody else's round, or one that never ended: what everybody may know
+  if (p.mine === null || p.refunded) return (
+    <section className="paid">
+      <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING, delay: 0.25 }}>
+        <p className="paid-l">{p.refunded ? "Sent back" : "This round is over"}</p>
+        <p className="paid-n two">{p.payouts.map(money).join(" / ")}<small>USDC</small></p>
+        <div className="row4"><Btn className="btn4 hot xl" onClick={again}>Another one</Btn>{onStellar}</div>
+        <Link className="link4" to={`/explorer/session/${p.sessionId}`}>The round's ticket</Link>
+      </motion.div>
+    </section>
+  );
   const change = p.mine - Number(STAKE) / 1e7;
   const marks = new Map(round.state?.batches.map((b) => [b.batch, b.mark_micro]));
   return (
@@ -316,8 +330,7 @@ function Paid({ round, again }: { round: Round; again: () => void }) {
         {round.account && <p className="paid-w">{why({ events: round.events, mark: p.mark, marks })}</p>}
         <div className="row4">
           <Btn className="btn4 hot xl" onClick={again}>Play again</Btn>
-          {p.tx ? <BtnA className="btn4 white xl" href={txUrl(NET, p.tx)} target="_blank" rel="noreferrer">Paid on Stellar</BtnA>
-            : p.tx === undefined && <Btn className="btn4 xl" disabled>Finding the payment</Btn>}
+          {onStellar}
         </div>
         <Link className="link4" to={`/explorer/session/${p.sessionId}`}>Your round's ticket</Link>
       </motion.div>

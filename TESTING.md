@@ -30,10 +30,11 @@ The testnet suite's admin steps sign with the stellar CLI identity named in `LAT
 | The ports `pnpm start` takes | `pnpm test` | 5 | CI and M4 |
 | How long the page waits for a silent server | `pnpm test` | 3 | CI and M4 |
 | What the page says: orders that arrived, a round's result and its reason, the proofs, the version in the install lines | `pnpm test` | 13 | CI and M4 |
+| What the address of a session leads to: its end, a seat, or neither | `pnpm test` | 6 | CI and M4 |
 | The whole of `pnpm start` next to other apps on its ports | `pnpm test:start` | 4 | M4, and CI by hand. Real sequencer, nothing sent to Stellar |
 | The gate in front of the server | `pnpm test:start` | 14 | M4, and CI by hand. Real sequencer, nothing sent to Stellar |
 | SDK on Stellar testnet | `pnpm test:testnet`, with `pnpm start` running | 30 | M4, one file after another: 29 of them on Dec 23, the one that needs the deployer's key on Dec 22 |
-| **Total** | | **283** | **all pass** |
+| **Total** | | **289** | **all pass** |
 
 CI is [this workflow](https://github.com/nickthelegend/lathra/actions/workflows/ci.yml): it runs on every push to `main`, and all of it when started by hand. The M4 numbers come from a fresh clone.
 

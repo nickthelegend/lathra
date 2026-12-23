@@ -3,12 +3,13 @@ import type { ReactNode } from "react";
 import { Btn } from "../motion/kit";
 import { Obj } from "./Art";
 
-export function Blank({ art, title, chip, children, alert = false }: { art: "att-none" | "error" | "session-missing" | "setup"; title: string; chip?: string; children?: ReactNode; alert?: boolean }) {
+export function Blank({ art, title, chip, line, children, alert = false }: { art: "att-none" | "error" | "session-missing" | "setup"; title: string; chip?: string; line?: ReactNode; children?: ReactNode; alert?: boolean }) {
   return (
     <div className="blank4" role={alert ? "alert" : "status"}>
       <img src={`/art/v4/${art}.webp`} width={1000} height={1239} alt="" />
       {chip && <span className="c4 warn">{chip}</span>}
       <h2>{title}</h2>
+      {line && <p>{line}</p>}
       {children && <div className="row4 mid">{children}</div>}
     </div>
   );

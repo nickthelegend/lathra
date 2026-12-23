@@ -9,10 +9,11 @@ import { Keypair } from "@stellar/stellar-sdk";
 import {
   BeaconContract, LathraError, beaconTx, checkAttestationKeys, hexToBytes, PriceFeed, SentError, SequencerClient, SequencerError, SessionHub, balances, buyTestUsdc, friendbot, hasAccount, keypairSigner, onLedger, practiceNet, priceToMicro, reach, roundAt, roundTime, roundTxs, topUpsUsed,
   type AccountMsg, type Asker, type Balances, type BatchRecord, type LathraNetwork, type MarketSocket, type MarketState, type OrderEnvelope, type PerpOrder,
-  type PrivateEvent, type SequencerStatus, type ServerMsg,
+  type PrivateEvent, type SequencerStatus, type ServerMsg, type Session,
 } from "@lathra/sdk";
 import { shares } from "./format";
 import { NET, SEQUENCER_URL } from "./net";
+import { plain } from "./plain";
 import { useAsync } from "./useAsync";
 import { Arrivals } from "./arrivals";
 import { waits } from "./waits";
@@ -142,6 +143,7 @@ export type Phase =
   | "trading"
   | "closing" // settlement is being agreed, signed or paid
   | "paid"
+  | "watching" // somebody else's round, and it goes on
   | "unsure" // a payment went out and testnet never answered: nothing more is sent until the ledger is read
   | "lost"; // the venue no longer has this market, or stopped it
 
@@ -165,21 +167,37 @@ export interface Sent { order: PerpOrder; envelope: OrderEnvelope; at: number }
 export interface Paid {
   sessionId: string;
   payouts: number[];
-  mine: number;
+  /** null: this browser was not in it */
+  mine: number | null;
   /** the oracle price it was settled at, in micro-USD */
   mark: number;
+  /** it never ended, so every stake went back */
+  refunded?: boolean;
   /** the payout's transaction. undefined: still looking for the one somebody else sent. null: not found */
   tx?: string | null;
 }
 /** Somebody else's browser, or the bot, paid the round out: their transaction, from the contract's own events. */
 async function payoutTx(net: LathraNetwork, round: { id: bigint; openedAt: number }): Promise<string | null> {
   for (let i = 0; i < 5; i++) {
-    const hit = (await roundTxs(net, net.sessionHub, round).catch(() => null))?.txs.find((t) => t.what === "settled");
+    const hit = (await roundTxs(net, net.sessionHub, round).catch(() => null))?.txs.find((t) => t.what === "settled" || t.what === "refunded");
     if (hit) return hit.txHash;
     await new Promise((r) => setTimeout(r, 2000));
   }
   return null;
 }
+/** How a round ended, from Stellar alone: for who was not in it, and for a player when the server has forgotten it. Null: it is still open there. */
+async function ended(net: LathraNetwork, sessionId: string, me: string): Promise<{ paid: Paid; round: Session } | null> {
+  const round = await (await SessionHub.connect(net)).getSession(BigInt(sessionId));
+  if (round.status === "open") return null;
+  const refunded = round.status === "refunded", seat = round.players.indexOf(me);
+  const payouts = shares(refunded ? round.deposited.map((d) => (d ? round.stake : 0n)) : round.payouts);
+  return { round, paid: { sessionId, payouts, mine: payouts[seat] ?? null, mark: priceToMicro(round.mark.price, DECIMALS), refunded } };
+}
+/** This browser's finished rounds, the session on Stellar by the round's address: the server forgets them when it starts anew. */
+const DONE_KEY = "lathra.done";
+const doneRounds = () => JSON.parse(localStorage.getItem(DONE_KEY) ?? "[]") as [marketId: string, sessionId: string][];
+const keepDone = (marketId: string, sessionId: string) => localStorage.setItem(DONE_KEY, JSON.stringify([...doneRounds().filter(([m]) => m !== marketId), [marketId, sessionId]].slice(-50)));
+
 /** An open session this browser has money in: kept so it can be refunded if the venue dies. */
 interface Stake {
   marketId: string;
@@ -215,7 +233,7 @@ const explain = (e: unknown) =>
   : e instanceof LathraError && e.code === "FeeTooHigh" ? `${TOO_DEAR} Nothing was sent.`
   : e instanceof LathraError && e.code === "TxFailed" ? "Stellar refused it. No stake moved. Try again."
   : /insufficient_?balance/i.test((e as Error).message) ? "This wallet is out of test XLM. Use a new one."
-  : (e as Error).message;
+  : plain((e as Error).message);
 
 /** The first round on a fresh venue also registers its key on the practice contract. Later rounds find it there. */
 const keyToRegister = async (hub: SessionHub, status: SequencerStatus) =>
@@ -416,10 +434,32 @@ export function useRound(venue: Venue, ask: () => Promise<SequencerStatus>, kp: 
       clearTimeout(timer);
       timer = setTimeout(find, Math.min(8000, 1000 * tries));
     };
+    /** Shows how it ended, once Stellar has it. */
+    const ending = async (sessionId: string | null | undefined): Promise<boolean> => {
+      const end = sessionId ? await ended(net, sessionId, me).catch(() => null) : null;
+      if (!live || !end) return false;
+      setPaid((p) => p ?? end.paid); // what this page saw itself says more
+      void payoutTx(net, end.round).then((tx) => live && setPaid((p) => p && { ...p, tx: p.tx ?? tx }));
+      return true;
+    };
     const find = () => {
       const mine = ++turn;
       const still = () => live && mine === turn;
-      seq.market(marketId).then(() => still() && (heard(), setGone(undefined), open()), (e: SequencerError) => still() && (e.status === 404 ? setGone(marketId) : later()));
+      seq.market(marketId).then((m) => {
+        if (!still()) return;
+        heard();
+        setGone(undefined);
+        if (m.traders.includes(me)) return m.phase === "closed" ? void ending(m.sessionId).then((over) => over || !still() || open()) : open();
+        // somebody else's: no line, only what everybody may know
+        setState(m);
+        void (m.settlement || m.phase === "closed" ? ending(m.sessionId) : Promise.resolve(false)).then((over) => over || !still() || (timer = setTimeout(find, 5000)));
+      }, (e: SequencerError) => {
+        if (!still()) return;
+        if (e.status !== 404) return later();
+        // forgotten there, but Stellar still has it, if this browser knows under which number
+        const known = doneRounds().find(([id]) => id === marketId)?.[1] ?? stakes().find((s) => s.marketId === marketId)?.sessionId;
+        void ending(known).then((over) => over || !still() || setGone(marketId));
+      });
     };
     // back from a locked phone or from no network: look at once, do not wait for the next try
     const wake = () => {
@@ -455,7 +495,7 @@ export function useRound(venue: Venue, ask: () => Promise<SequencerStatus>, kp: 
           const o = flying.current.shift();
           if (o) setTaken((t) => [...t, o.order]);
         }
-        else if (m.type === "error" && m.message !== "connection to the sequencer closed") flying.current.shift(), setError(m.message);
+        else if (m.type === "error" && m.message !== "connection to the sequencer closed") flying.current.shift(), setError(plain(m.message));
         else if (m.type === "error") later();
       });
     };
@@ -474,7 +514,7 @@ export function useRound(venue: Venue, ask: () => Promise<SequencerStatus>, kp: 
       socket.current?.close();
       socket.current = null;
     };
-  }, [kp, marketId, me, status?.orderKey]);
+  }, [kp, marketId, me, net, status?.orderKey]);
 
   // once the settlement is signed, anyone can submit it: this browser does
   const settlement = state?.settlement;
@@ -501,15 +541,16 @@ export function useRound(venue: Venue, ask: () => Promise<SequencerStatus>, kp: 
     }
     const payouts = shares(s.payouts.map(BigInt));
     forget(s.sessionId);
+    keepDone(state!.marketId, s.sessionId);
     setPaid({ sessionId: s.sessionId, payouts, mine: payouts[state!.traders.indexOf(me)] ?? 0, mark: priceToMicro(BigInt(s.mark.price), DECIMALS), tx });
     void refresh();
     if (!tx) void payoutTx(net, round).then((found) => setPaid((p) => (p?.sessionId === s.sessionId ? { ...p, tx: found } : p)));
   }, [me, net, refresh, settlement, signer, state, track]);
   useEffect(() => {
-    if (!settlement || unsure || settling.current === settlement.signature) return;
+    if (!settlement || unsure || !state!.traders.includes(me) || settling.current === settlement.signature) return;
     settling.current = settlement.signature;
     void attempt(pay);
-  }, [attempt, pay, settlement, unsure]);
+  }, [attempt, me, pay, settlement, unsure]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const mine = state ? state.traders.indexOf(me) : -1;
   // after a reload: this browser's deposit may still land, so it must not be offered again yet
@@ -517,9 +558,10 @@ export function useRound(venue: Venue, ask: () => Promise<SequencerStatus>, kp: 
   const phase: Phase = unsure ? "unsure"
     : !marketId
     ? step === null ? "idle" : "starting"
-    : gone === marketId || venue.kind === "setup" || (venue.kind === "offline" && venue.asked - venue.since > waits(null).giveUpMs) || state?.phase === "closed" || state?.phase === "halted" ? "lost"
     : paid ? "paid"
+    : gone === marketId || venue.kind === "setup" || (venue.kind === "offline" && venue.asked - venue.since > waits(null).giveUpMs) || state?.phase === "closed" || state?.phase === "halted" ? "lost"
     : !state ? "waiting"
+    : mine < 0 ? "watching"
     : state.phase === "settling" || state.phase === "settlement-signed" || voted || state.settleVotes[mine] ? "closing"
     : state.phase === "trading" ? "trading"
     : state.phase === "awaiting-deposits" && mine >= 0 && !state.deposited[mine] && step !== 3 && !onItsWay ? (step === null ? "join" : "starting")

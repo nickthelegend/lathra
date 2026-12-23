@@ -1,6 +1,8 @@
 /** One session with the five calls, as a screen needs it: which call runs, what it took, what came back. Nothing here is made up: no step is done before its call returned. */
 import { useCallback, useEffect, useRef, useState } from "react";
+import { find, sendBack, type Found } from "./find";
 import { NotConnected, link, type Session, type Settled, type State, type Terms, type Tx } from "./lathra";
+import { plain } from "./plain";
 import type { Sealed } from "@lathra/sdk";
 
 export const CALLS = ["open", "on", "deposit", "send", "settle"] as const;
@@ -27,9 +29,17 @@ export interface Play {
 const FRESH: Play = { now: null, done: {}, mine: null, sealed: null, id: null, you: 0, state: null, heard: [], txs: [], end: null, bad: null };
 /** The session this tab is in, so that a reload comes back to it. */
 const kept = (app: string) => `lathra.play.${app}`;
+interface Kept { id: string; message: object; sent: boolean }
+const keptIn = (app: string) => JSON.parse(sessionStorage.getItem(kept(app)) ?? "null") as Kept | null;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export function usePlay(app: string) {
+/** `id`: the session the address names, if it names one. */
+export function usePlay(app: string, id?: string) {
   const [p, set] = useState<Play>(FRESH);
+  /** what the address leads to, until this browser is in it */
+  const [found, setFound] = useState<Found | null>(id ? { is: "asking" } : null);
+  /** the session on the screen */
+  const at = useRef<string | null>(null);
   const line = useRef<Session | null>(null);
   const turn = useRef(0);
   const leave = useCallback(() => {
@@ -37,7 +47,7 @@ export function usePlay(app: string) {
     line.current?.close();
     line.current = null;
   }, []);
-  useEffect(() => leave, [leave]);
+  useEffect(() => () => (leave(), void (at.current = null)), [leave]);
 
   const run = useCallback(async (how: { terms: (me: string) => Terms } | { id: string }, message: object | null, sent = false) => {
     leave();
@@ -58,6 +68,7 @@ export function usePlay(app: string) {
         return "id" in how ? lathra.open(how.id) : lathra.open(app, how.terms(lathra.address));
       });
       line.current = s;
+      at.current = s.id;
       up({ id: s.id, you: s.you, state: s.state });
       sessionStorage.setItem(kept(app), JSON.stringify({ id: s.id, message, sent }));
       await step("on", async () => {
@@ -86,19 +97,54 @@ export function usePlay(app: string) {
       up({ end });
     } catch (e) {
       if (e instanceof Left) return;
-      up({ now: null, bad: { why: (e as Error).message, soft: e instanceof NotConnected } });
+      up({ now: null, bad: { why: plain((e as Error).message), soft: e instanceof NotConnected } });
     }
   }, [app, leave]);
 
+  const look = useCallback(async (id: string, was: Kept | null) => {
+    leave();
+    const me = turn.current;
+    at.current = id;
+    set(FRESH);
+    setFound({ is: "asking" });
+    for (;;) {
+      try {
+        const { found, play } = await find(app, id);
+        if (me !== turn.current) return;
+        if (found.is === "mine" || (found.is === "free" && was)) return void run({ id }, was?.message ?? null, was?.sent ?? true);
+        if (was) sessionStorage.removeItem(kept(app)); // there is nothing to go back to
+        if (play) set({ ...FRESH, ...play });
+        setFound(found);
+        // the others go on, or a stake is still in there: this page sees the end of it
+        if (found.is === "stopped" && found.back) {
+          if (await until(found.back.at + 6, () => me === turn.current)) await sendBack(id).catch(() => (me === turn.current && setFound({ ...found, failed: true }), sleep(15_000)));
+        } else if (found.is === "busy") await sleep(5000);
+        else return;
+      } catch (e) {
+        if (me === turn.current) set({ ...FRESH, bad: { why: plain((e as Error).message), soft: true } });
+        return;
+      }
+      if (me !== turn.current) return;
+    }
+  }, [app, leave, run]);
+
   const start = useCallback((terms: (me: string) => Terms, message: object) => run({ terms }, message), [run]);
   const join = useCallback((id: string, message: object) => run({ id }, message), [run]);
-  const again = useCallback(() => (leave(), sessionStorage.removeItem(kept(app)), set(FRESH)), [app, leave]);
-  // a reload in the middle comes back to the same seat
+  const again = useCallback(() => (leave(), (at.current = null), sessionStorage.removeItem(kept(app)), setFound(null), set(FRESH)), [app, leave]);
+  // an address with an id is looked up first; without one, a reload in the middle comes back to the same seat
   useEffect(() => {
-    const was = JSON.parse(sessionStorage.getItem(kept(app)) ?? "null") as { id: string; message: object; sent: boolean } | null;
+    if (id && id === at.current) return;
+    const was = keptIn(app);
+    if (id) return void look(id, was?.id === id ? was : null);
+    if (at.current) leave(), (at.current = null), setFound(null), set(FRESH); // the address was left
     if (was) void run({ id: was.id }, was.message, was.sent);
-  }, [app, run]);
-  return { p, start, join, again };
+  }, [app, id, leave, look, run]);
+  return { p, found, start, join, again };
+}
+/** Waits until that time, in unix seconds. False: this page went on to something else. */
+async function until(at: number, still: () => boolean): Promise<boolean> {
+  while (still() && Date.now() / 1000 < at) await sleep(1000);
+  return still();
 }
 /** Waits until the session is in one of these phases. */
 const reached = (s: Session, there: (phase: State["phase"]) => boolean) => new Promise<void>((ok) => {

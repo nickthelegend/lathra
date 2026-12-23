@@ -92,6 +92,7 @@
 .scene-left.low { top: auto; bottom: 12vh; transform: none; }
 .last h2 { font-size: 32px; letter-spacing: -0.02em; color: var(--ink-2); }
 .paid-n { margin: 0; font-size: clamp(76px, 11vw, 168px); line-height: 0.95; letter-spacing: -0.055em; font-weight: 600; font-variant-numeric: tabular-nums; }
+.paid-n.two { margin-bottom: 30px; font-size: clamp(46px, 6vw, 92px); }
 .paid-n small { margin-left: 14px; font-size: 26px; letter-spacing: 0; color: var(--ink-2); }
 
 /* footer */
