@@ -286,7 +286,7 @@ One thing no check shows: that the chip itself has no flaw. You trust Intel for 
 
 ### The script Phala adds
 
-Since December 2026 Phala puts a small script of its own beside our compose file, without being asked. It is part of what the machine measures, and anyone can read it in the machine's settings ([ours](proof/2026-12-23/app-compose.json), under `init_script`).
+Phala puts a small script of its own beside our compose file, without being asked. We saw it on 23 December 2026, and had read nothing about it in the pages listed [at the end](#where-the-facts-come-from). It is part of what the machine measures, and anyone can read it in the machine's settings ([ours](proof/2026-12-23/app-compose.json), under `init_script`).
 
 It looks at one file, `.user-config`, which can be sent to a machine later and is not measured. If the file has Phala's signature for this machine, the script keeps its contents. If not, it replaces them with `{}`. It does nothing else.
 
