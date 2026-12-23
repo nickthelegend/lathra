@@ -28,6 +28,8 @@ import { feesPaid, fundedAccount, record, sleep } from "./helpers.js";
 
 const URL_ = process.env.LATHRA_SEQUENCER_URL ?? "http://localhost:8790";
 const seq = new SequencerClient(URL_);
+/** A settled session of the practice hub (docs/PROOF.md). */
+const OVER = 15896274022484011017n;
 const STAKE = 1_000_000_000n; // 100 USDC
 let status: SequencerStatus;
 
@@ -198,9 +200,16 @@ describe("the unattested practice venue on testnet", () => {
       return { address: kp.publicKey(), sign: (msg: string) => Buffer.from(kp.sign(Buffer.from(msg))).toString("hex"), signer, hub: await SessionHub.connect(practiceNet(TESTNET), signer) };
     };
     const [ann, bob] = await Promise.all([trader(), trader()]);
-    // Two nodes of the RPC can be a ledger apart: the server and a deposit both ask again for a session that isn't there yet, then give up.
     const never = await seq.createMarket([bob.address, ann.address], STAKE, bob);
-    const asked = Date.now();
+    // a session that is there, but somebody else's and long over, is refused at once
+    let asked = Date.now();
+    await Promise.all([
+      expect(seq.bindSession(never.marketId, OVER)).rejects.toMatchObject({ status: 409 }),
+      expect(ann.hub.deposit(OVER, ann.address)).rejects.toMatchObject({ code: "SessionNotOpen" }),
+    ]);
+    expect(Date.now() - asked).toBeLessThan(7_000);
+    // Two nodes of the RPC can be a ledger apart: only a session that isn't there yet is asked for again, for some seconds.
+    asked = Date.now();
     await Promise.all([
       expect(seq.bindSession(never.marketId, 1n)).rejects.toMatchObject({ status: 502 }),
       expect(ann.hub.deposit(1n, ann.address)).rejects.toMatchObject({ code: "UnknownSession" }),
