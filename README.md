@@ -4,6 +4,8 @@
 
 A smart contract can't keep a secret: whatever it reads, everybody reads. So sealed bids, hidden orders and secret hands don't work on Stellar by themselves. Lathra runs that part of your app off chain, in a session of two to six players. A Soroban contract holds their stakes, checks the signed result and pays everybody in one transaction.
 
+<img src="docs/shots/landing.webp" width="800" alt="Lathra's page: the code you write, the bid the player sees, and the sealed bytes the network sees">
+
 **Your app is three functions in Rust. Your page needs five calls:**
 
 ```ts
@@ -27,6 +29,8 @@ const { you, txHash } = await s.settle();    // checked, then paid out on Stella
 - **Made for a secure machine.** In Intel TDX not even who runs the program can read the messages, and the contract itself checks Intel's proof. On December 23 this program [ran in such a machine](docs/proof/2026-12-23/README.md) with private perps, and Stellar checked its proof (commit [`ec37a2b`](https://github.com/nickthelegend/lathra/tree/ec37a2b)). The version with apps has not run in one yet, and our public server never has.
 
 ## Built on Lathra
+
+<img src="docs/shots/auction.webp" width="800" alt="The sealed auction while it waits for the draw: your own bid of 12 XLM, and the two bots' bids behind a curtain">
 
 | | What stays secret | The rules |
 |---|---|---|

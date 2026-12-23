@@ -70,11 +70,11 @@ jobs:
           timed "pnpm start, until the app answers" bash -c up || failed=1
           cat ../start.log
           [ -z "$failed" ]
-      - name: The pages in Chrome, and a round against the bot
+      - name: The pages in Chrome, and a real session of each app against bots
         working-directory: lathra
         run: |
           set +e
-          timed "The seven pages in Chrome, then a whole round on testnet" pnpm test:pages --round | tee ../pages.log
+          timed "Every page in Chrome, then an auction, a game and a round of perps on testnet" pnpm test:pages --round --apps | tee ../pages.log
           code=${PIPESTATUS[0]}
           { echo; echo '```'; grep -E '^  (ok|FAIL)' ../pages.log; echo '```'; echo; printf '| Step | Time | |\n|---|---:|---|\n'; } >> "$GITHUB_STEP_SUMMARY"
           exit $code

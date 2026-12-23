@@ -169,12 +169,11 @@ Every image was generated in one ChatGPT chat in Chrome (one image per message, 
 | File | Size | Used for | Subject |
 |---|---|---|---|
 | `v2/hero.webp` | 34 KB | landing hero stage | A tall obsidian smoked-glass enclave monolith standing on a low satin-chrome plinth, placed in the right third of the frame, its core glowing electric pink through a fine geometric lattice window; from the left, a loose stream of tiny scrambled glass slips and pink particles drifts into it, and from its right side it emits several perfectly straight, thin, parallel pink light beams; the left half of the frame stays dark, calm and empty for a headline. |
-| `v2/og.webp` | 28 KB | landing CTA band; OG card (og-card.jpg, 1200x630 crop) | Two slim obsidian glass order slips, each sealed with a round glowing pink lattice seal, float on either side of a small glowing obsidian enclave cube, all three joined by straight thin pink light beams; centred symmetric composition with calm dark space around it. |
+| `v2/og.webp` | 28 KB | nowhere since Dec 23 | Two slim obsidian glass order slips, each sealed with a round glowing pink lattice seal, float on either side of a small glowing obsidian enclave cube, all three joined by straight thin pink light beams; centred symmetric composition with calm dark space around it. |
 | `v2/docs-banner.webp` | 20 KB | /docs index banner | A wide, calm panorama: a row of thin obsidian glass slabs standing in perspective like pages of a manual, each lit along its edge with a thin pink light line, fading into darkness on both sides; plenty of empty dark space in the upper half. |
 | `v2/feat-tee.webp` | 27 KB | landing bento 01 | A square obsidian enclave chip with a satin dark-chrome heat spreader and fine contact edges, its core glowing electric pink through a small geometric lattice window in the top face. |
 | `v2/feat-pq.webp` | 50 KB | landing bento 02 | A round satin dark-chrome seal disc, thick like a coin, its face precisely embossed with a geometric lattice of small holes through which electric-pink light shines from inside; it stands upright at a slight angle. |
 | `v2/feat-beacon.webp` | 34 KB | explorer beacon card, beacon empty state | A clear smoked-glass orb resting in a slim satin dark-chrome ring stand, inside the orb a slow constellation of tiny glowing pink points of light arranged like a precise random scatter, a faint ultraviolet haze. |
-| `v2/feat-fhe.webp` | 38 KB | landing bento 04 | A perfect obsidian smoked-glass cube, sealed, holding a smaller floating cube made of a glowing electric-pink lattice of thin bars suspended in its centre. |
 | `v2/feat-oracle.webp` | 18 KB | flow step 3, chart empty state | A faceted triangular smoked-glass prism standing on one end on a thin satin-chrome base, a single thin electric-pink beam enters one face and leaves the opposite face as one precise straight line. |
 | `v2/feat-settle.webp` | 31 KB | flow step 4 | A compact satin dark-chrome press device on an obsidian base, pressing two halves of a round glowing pink seal together into one; a precise mechanical, engineered object. |
 | `v2/feat-deposit.webp` | 27 KB | flow step 2, wallet panel | A plain unmarked satin-chrome coin with a thin glowing pink rim sliding into the slot of a compact obsidian glass vault box whose slot glows pink. |
@@ -204,8 +203,22 @@ Every image was generated in one ChatGPT chat in Chrome (one image per message, 
 | `v2/doc-comparison.webp` | 27 KB | docs: Comparison | An obsidian balance scale with two shallow satin-chrome pans on a slender arm and a glowing pink fulcrum, one pan holding a clear glass cube and the other a glowing pink glass cube. |
 | `v2/doc-testing.webp` | 50 KB | docs: Testing | A small obsidian rack holding three chrome-capped glass test vials, each filled to a different level with glowing pink liquid. |
 
-`v2/og-card.jpg` is a 1200 x 630 centre crop of `og` for link previews.
+`og-card.jpg` (Dec 23) is the picture in link previews: a 1200 x 630 screenshot of the landing. `v2/og-card.jpg`, a crop of `og`, was the one before.
 
 ## v4 (Dec 22): `v4/`
 
-The twelve objects of /proof (`feat-*`, `error`, `seen-veil`, `verify-bad`, `setup`) and two empty states (`session-missing`, `att-none`), saved again at 1000 px from the same v2 originals so they stay sharp at 2x. The dark floor under each one is computed from the image itself: every column is mirrored about the point where the object meets the floor, then blurred and dimmed with distance. No new image was generated.
+The eleven objects of /proof (`feat-*`, `error`, `seen-veil`, `verify-bad`, `setup`) and two empty states (`session-missing`, `att-none`), saved again at 1000 px from the same v2 originals so they stay sharp at 2x. The dark floor under each one is computed from the image itself: every column is mirrored about the point where the object meets the floor, then blurred and dimmed with distance. No new image was generated.
+
+## v5 (Dec 23): `v5/`, generated with ChatGPT in Chrome
+
+The two new demos. Only our own earlier pictures were attached as references. The short descriptions below stand for longer prompts; the style line at the top went with each.
+
+| File | Where | What was asked for |
+|---|---|---|
+| `v5/scene-lantern.webp` | /demos/auction, background | The stage of a sealed auction just before it starts: one lantern, its core a glowing triangular lattice, on a low plinth of black glass before a closed curtain. The sides stay dark for words. |
+| `v5/hand-rock.webp` | /demos/rps | A polite robot hand, seen exactly from the side: a closed fist. The forearm comes in from the left, with one pink ring around the wrist. |
+| `v5/hand-paper.webp` | /demos/rps | The same arm, to the pixel. The hand is flat and open. |
+| `v5/hand-scissors.webp` | /demos/rps | The same arm. Index and middle finger are spread. |
+| `v5/hand-veiled.webp` | /demos/rps, until both hands are shown | The same arm. The hand is under a magician's black silk, and nothing of its shape shows. |
+
+Changed by script afterwards: one broken row of the lantern's lattice was repaired from its own clean rows and the black lifted to #0b0610; the four hands share the forearm of `hand-rock`, so that they can be swapped without a jump; faint leftovers in the transparent parts were removed.

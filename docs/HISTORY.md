@@ -23,4 +23,4 @@ Nothing of Lathra existed before the hackathon opened on Dec 14, 2026: no code, 
 - **Drand-Relay, NebulaVRF and VRF-Soroban** showed BLS12-381 randomness on Soroban.
 - **Phala's dcap-qvl** supplies the TDX sample quotes and the off-chain checks.
 - **Reflector** supplies the price feed.
-- **Art generated with ChatGPT** (OpenAI's image model). The v3 set (8 images in `apps/web/public/art/v3/`) and the v2 set (35 images in `apps/web/public/art/v2/`) were made in ChatGPT itself; the first set came through the Codex CLI. Prompts: `docs/ART.md` and `apps/web/public/art/PROMPTS.md`.
+- **Art generated with ChatGPT** (OpenAI's image model). The v5 set (5 images in `apps/web/public/art/v5/`), the v3 set (7 images in `apps/web/public/art/v3/`) and the v2 set (34 images in `apps/web/public/art/v2/`) were made in ChatGPT itself; the first set came through the Codex CLI. Prompts: `docs/ART.md` and `apps/web/public/art/PROMPTS.md`.
