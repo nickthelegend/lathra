@@ -1,7 +1,7 @@
 /**
  * `pnpm verify`: what anybody can check without keys. Nothing is sent to Stellar.
  *
- *   1. the live contracts on testnet, and every transaction in the README's proof table
+ *   1. the live contracts on testnet, and every transaction in the README's proof table and docs/PROOF.md
  *   2. the unit tests of the SDK and the bot
  *   3. the contract tests, for both builds of the SessionHub. These need Rust
  *   4. with --all: the tests of the matching engine and of the off-chain quote checker. These need Rust too
@@ -11,7 +11,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { stripVTControlCharacters } from "node:util";
-import { rpc } from "@stellar/stellar-sdk";
+import { Address, TransactionBuilder, rpc } from "@stellar/stellar-sdk";
 import { BeaconContract, PriceFeed, SessionHub, TESTNET, fetchRound, formatPrice, practiceNet } from "../packages/sdk/src/index.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -124,30 +124,48 @@ await check("Reflector gives the price", async () => {
   must(p !== null, "it has none");
   return `1 XLM = $${formatPrice(p.price, decimals)}, ${Math.round((Date.now() / 1000 - Number(p.timestamp)) / 60)} min old`;
 });
-for (const [id, paid] of [["5060408499205126515", "100.00 / 100.00"], ["15896274022484011017", "162.23 / 37.77"]] as const) {
-  await check(`round ${id}`, async () => {
-    const s = await practice.getSession(BigInt(id));
+for (const [hub, what, id, paid] of [
+  [attested, "our secure machine's round", "15296474574864388843", "98.80 / 101.20"],
+  [practice, "the liquidation, round", "15896274022484011017", "162.23 / 37.77"],
+] as const) {
+  await check(`${what} ${id}`, async () => {
+    const s = await hub.getSession(BigInt(id));
     const got = s.payouts.map((x) => (Number(x) / 1e7).toFixed(2)).join(" / ");
     must(s.status === "settled" && got === paid, `it is ${s.status}, ${got}`);
     must(s.payouts.reduce((a, b) => a + b, 0n) === s.stake * BigInt(s.players.length), "the payouts are not the pot");
     return `settled, paid ${got} USDC`;
   });
 }
-await check("the README's proof table", async () => {
-  const readme = readFileSync(`${ROOT}README.md`, "utf8");
-  const from = readme.indexOf("\n## Proof");
-  const table = readme.slice(from, readme.indexOf("\n## ", from + 5));
-  const rows = [...table.matchAll(/\/tx\/([0-9a-f]{64})\)( \(failed\))?/g)].map((m) => ({ hash: m[1]!, fails: !!m[2] }));
-  must(rows.length > 15, "it was not found");
+const LIVE = [d.sessionHub.contract, d.practiceHub.contract, d.beacon.contract];
+/** Each transaction is on the ledger, failed only where the text says so, and called a contract that is live now. */
+async function lookUp(text: string, atLeast: number, live: boolean): Promise<string> {
+  const rows = [...text.matchAll(/\/tx\/([0-9a-f]{64})\)( \(failed\))?/g)].map((m) => ({ hash: m[1]!, fails: !!m[2] }));
+  must(rows.length >= atLeast, `only ${rows.length} transactions were found in it`);
   const wrong: string[] = [];
   const ask = async ({ hash, fails }: (typeof rows)[number]) => {
     const r = await fetch(`https://horizon-testnet.stellar.org/transactions/${hash}`);
-    if (!r.ok) wrong.push(`${hash.slice(0, 8)}… is not on the ledger (${r.status})`);
-    else if (((await r.json()) as { successful: boolean }).successful === fails) wrong.push(`${hash.slice(0, 8)}… ${fails ? "did not fail" : "failed"}`);
+    if (!r.ok) return void wrong.push(`${hash.slice(0, 8)}… is not on the ledger (${r.status})`);
+    const tx = (await r.json()) as { successful: boolean; envelope_xdr: string };
+    if (tx.successful === fails) wrong.push(`${hash.slice(0, 8)}… ${fails ? "did not fail" : "failed"}`);
+    if (live && !LIVE.includes(called(tx.envelope_xdr) ?? "")) wrong.push(`${hash.slice(0, 8)}… is from a contract that is not live`);
   };
   for (let i = 0; i < rows.length; i += 5) await Promise.all(rows.slice(i, i + 5).map(ask));
   must(!wrong.length, wrong.join(", "));
   return `all ${rows.length} transactions are on the ledger, and the ${rows.filter((r) => r.fails).length} marked as failed did fail`;
+}
+/** The contract a transaction called. */
+function called(envelope: string): string | null {
+  const outer = TransactionBuilder.fromXDR(envelope, TESTNET.passphrase);
+  const op = ("innerTransaction" in outer ? outer.innerTransaction : outer).operations[0];
+  if (op?.type !== "invokeHostFunction" || op.func.type !== "hostFunctionTypeInvokeContract") return null;
+  return Address.fromScAddress(op.func.invokeContract.contractAddress).toString();
+}
+const section = (text: string, from: string) => text.slice(text.indexOf(from), text.indexOf("\n## ", text.indexOf(from) + 5));
+await check("the README's six proofs", async () => `${await lookUp(section(readFileSync(`${ROOT}README.md`, "utf8"), "\n## Proof"), 6, true)}, all on the live contracts`);
+await check("the longer list in docs/PROOF.md", async () => {
+  const [now, before] = readFileSync(`${ROOT}docs/PROOF.md`, "utf8").split("\n## On contracts since replaced");
+  await lookUp(now!, 20, true);
+  return lookUp(`${now}${before}`, 30, false);
 });
 const machines = await attested.listEnclaves().catch(() => null);
 const live = machines?.filter((m) => !m.revoked && m.expiresAt > Date.now() / 1000).length;

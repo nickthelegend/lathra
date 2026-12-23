@@ -1,0 +1,53 @@
+# Proof, in full
+
+Every row is a real transaction on Stellar testnet. Those marked as failed were sent to fail. `pnpm verify` looks each of them up. The six that matter most are also in the [README](../README.md#proof).
+
+## The secure machine, December 23
+
+The machine is deleted, so no attested venue runs now. What it left behind is in [docs/proof/2026-12-23](proof/2026-12-23/README.md), and `pnpm proof` checks it.
+
+| Claim | Transaction | Code |
+|---|---|---|
+| The contract checked Intel's proof of our machine and took its key | [`459f02ac…8199`](https://stellar.expert/explorer/testnet/tx/459f02ac8bbd92e9a7f14c2a74abf540ce8aa4dff904f07611b33b6308b48199) | [`register_enclave`](../contracts/session-hub/src/lib.rs#L1262) |
+| Round 15296474574864388843: two throwaway accounts, by script. Paid 98.80 / 101.20 USDC on that key's signature | [`70d42d63…c72a`](https://stellar.expert/explorer/testnet/tx/70d42d63420bd58ca558c36e46d90b8c8bfba5c2c35bee1901e2012cb57ec72a) | [`settle`](../contracts/session-hub/src/lib.rs#L1001) |
+| Round 2: two browsers, by invite link. Paid 100.02 / 99.98 USDC | [`22ccdf3f…6607`](https://stellar.expert/explorer/testnet/tx/22ccdf3fbb7c1af2466e2ed4f143920e493e91566a0f65c51f4d29b48a8b6607) | [`settle`](../contracts/session-hub/src/lib.rs#L1001) |
+| The key was revoked when the machine was gone | [`0a4a12ef…4eba`](https://stellar.expert/explorer/testnet/tx/0a4a12ef010506e5596e8cb679af07b9d9a5288ea7d4f654abf2a01443394eba) | |
+
+## What the contracts refuse
+
+| Claim | Transaction | Code |
+|---|---|---|
+| **The attested contract refuses the practice venue's kind of key**: a valid settlement, signed by a key without attestation, fails with `UnknownEnclave` | [`8cf4d9e6…f670`](https://stellar.expert/explorer/testnet/tx/8cf4d9e646d0733ba1083aaa20c5083879c09e74a217f49cd1a76a9e36a1f670) (failed) | [`lib.rs:714`](../contracts/session-hub/src/lib.rs#L714) |
+| A genuine Intel quote of some other program cannot register (`MeasurementNotAllowed`) | [`d8c408d8…4c0a`](https://stellar.expert/explorer/testnet/tx/d8c408d8940d6606e0869ef848910358910df36979481bbe229df86b72c04c0a) (failed) | [`lib.rs:1262`](../contracts/session-hub/src/lib.rs#L1262) |
+
+## Rounds on the practice venue (not attested)
+
+| Claim | Transaction | Code |
+|---|---|---|
+| A buyer at 10x paid 6.5% over the oracle price, was liquidated at Reflector's own price in the same batch, and the round still paid out: 162.23 / 37.77 USDC (session 15896274022484011017; two of our browsers, the overpaying was on purpose) | open [`d0298108…9669`](https://stellar.expert/explorer/testnet/tx/d02981086e8af28290bc912e190fa2da1dade0d40302e9bbe24eb27bd0d99669), settle [`3e1d4a68…5fc7`](https://stellar.expert/explorer/testnet/tx/3e1d4a68fdb3a893250d9e9990c61118e8fdae358b8c65bec5a44b321f455fc7) | [`perps.rs:356`](../crates/sequencer/src/perps.rs#L356) |
+| Two browsers opened a round, traded with each other and were paid (session 5060408499205126515). Both got their 100 USDC back: the oracle price did not move in that minute, so nobody gained or lost | open [`3db88fc1…deb7`](https://stellar.expert/explorer/testnet/tx/3db88fc10958f4edbe350ce3d8fc896f0a0ce817a679a3e2d4a874b5a12bdeb7), deposits [`b81a2063…6300`](https://stellar.expert/explorer/testnet/tx/b81a2063c69cdbdad4d76445a3bce1990857621b8bbe983e333552978c376300) [`000900d9…267b`](https://stellar.expert/explorer/testnet/tx/000900d99184540668a71c987465ce4ca5a6292d99c7bd683d176b11c9cb267b), settle [`7cfe852f…28a9`](https://stellar.expert/explorer/testnet/tx/7cfe852ff64d1bc6af1b6de6427540ea7d4e1faab2831df3c5a0b30b209228a9) | `pay` in [`round.ts`](../apps/web/src/lib/round.ts) |
+| A round against the bot settled at 99.88 / 100.12 USDC | open [`216674f1…ff42`](https://stellar.expert/explorer/testnet/tx/216674f1ad4c069ef5705e235534196225007d2ae714dfd816163ad867c0ff42), settle [`e36b642a…81f3`](https://stellar.expert/explorer/testnet/tx/e36b642a646a57649018bdf3d0ceb9848e71d419b0b868e0b191d46ec2d081f3) | [`practice.testnet.test.ts:113`](../packages/sdk/test/testnet/practice.testnet.test.ts#L113) |
+| A round was left open and the venue stopped; **Refund** in the app returned both 100 USDC stakes after the timeout. Anyone can send it: a third account refunded another expired round | open [`9e1406ad…79e4`](https://stellar.expert/explorer/testnet/tx/9e1406adf9e0c6899e8c6806dc35e95383ba9c739b08bc59b26b095544ab79e4), refund [`4c52b14f…47d5`](https://stellar.expert/explorer/testnet/tx/4c52b14f4cb29993f10d0d01fe97ccbfa7029fc4c91a6425983adef5b30647d5), by a third account [`5eb3df4f…112a`](https://stellar.expert/explorer/testnet/tx/5eb3df4f8bccd507ff11cd447e4ceb738f913bbcd5d185a7b67e56a4c65e112a) | [`lib.rs:1079`](../contracts/session-hub/src/lib.rs#L1079) |
+| Four sessions opened at the same moment all succeed: ids cannot be raced | [`6d8c4911…c7ac`](https://stellar.expert/explorer/testnet/tx/6d8c4911c5781de711700e18f1bd198ae154ef4fecdd676d25913ab43c77c7ac) [`683aacae…cd5d`](https://stellar.expert/explorer/testnet/tx/683aacae9f338f84ae88e546f8afd773e4de21744ae3126c024337ab98f7cd5d) [`35dd7119…2f2e`](https://stellar.expert/explorer/testnet/tx/35dd711907be774397a75bc9ad88f0a3f73cf9dca309afc96a5f0fcaf1fe2f2e) [`08c28135…d2bf`](https://stellar.expert/explorer/testnet/tx/08c2813514ed42c4f054d421bb1584e339c896d974bfbbfe35eeeaf35a78d2bf) | [`lib.rs:784`](../contracts/session-hub/src/lib.rs#L784) |
+
+## Single checks
+
+| Claim | Transaction | Code |
+|---|---|---|
+| ed25519 **and** ML-DSA-65 verified in one Soroban call | [`9b7ec375…b7e4`](https://stellar.expert/explorer/testnet/tx/9b7ec3759083dcaef0f9e5c468f288574d434da6b93b206ceba1218304a4b7e4) | [`lib.rs:654`](../contracts/session-hub/src/lib.rs#L654) |
+| The contract reads Reflector and matches the signed price | [`dfb7e162…8434`](https://stellar.expert/explorer/testnet/tx/dfb7e1627de4dea6300b59cbc67b73d2d9f48830fffe0f24bdd072b8bf0e8434) | [`lib.rs:670`](../contracts/session-hub/src/lib.rs#L670) |
+| A drand round verified on chain by pairing check | [`3d3ef6af…f42e`](https://stellar.expert/explorer/testnet/tx/3d3ef6af6743838fa6fbcc8cfbe5ac489317a3e8b081cc7f982ab6fb7c00f42e) | [`lib.rs:138`](../contracts/beacon/src/lib.rs#L138) |
+| A result opened from randomness committed to in advance | [`8f9d2ce7…7b0f`](https://stellar.expert/explorer/testnet/tx/8f9d2ce7ff935fc30f6be8bfa62e2b0a9a3f60922bba76373f367f3d32f27b0f) | [`lib.rs:285`](../contracts/beacon/src/lib.rs#L285) |
+| Nobody settles: both traders get their 5 USDC back after the timeout | [`f1c07056…51c2`](https://stellar.expert/explorer/testnet/tx/f1c07056d586e34c2ec7542dd0474c1c977209da63267f31babec8ff83c351c2) | [`lib.rs:1079`](../contracts/session-hub/src/lib.rs#L1079) |
+
+## On contracts since replaced
+
+| Claim | Transaction | Code |
+|---|---|---|
+| SessionHub v1: Intel's **sample** TDX quote verified in Soroban (from dcap-qvl, not our enclave): 20.4M instructions, 5.1% of the limit | [`7b5712b3…8cd7`](https://stellar.expert/explorer/testnet/tx/7b5712b3bd6500bb9c9767ec492f9054eeb0f7c2dd27b79821d1f7ababf98cd7) | [`lib.rs:469`](../contracts/session-hub/src/lib.rs#L469) |
+
+- Hybrid signature on v2: [`8bcfcb7d…8ecf`](https://stellar.expert/explorer/testnet/tx/8bcfcb7d77f0b12c16d97c290c82754d40521921b14a4e8ccf181f050e938ecf), [`30348db6…c535`](https://stellar.expert/explorer/testnet/tx/30348db658472ca87ea686bc54f30400f4ac795b37078f5f06ac23500029c535)
+- Oracle match on v2: [`3eb952d6…ee90`](https://stellar.expert/explorer/testnet/tx/3eb952d6b338d153e92c2b74b8a6c53f4d8cc40a0d147e7bda9e163a320eee90), [`e487ba7a…9c44`](https://stellar.expert/explorer/testnet/tx/e487ba7a08a0f021e8ca5064e1bfd1510e918cafb1da9f64bb7da249272e9c44)
+- drand submit and reveal on beacon v1: [`bfafce34…424b`](https://stellar.expert/explorer/testnet/tx/bfafce346a7206074b9117e8654971b81dbe809d6315ecbb8e1492a1fd8b424b), [`c99b452b…cd84`](https://stellar.expert/explorer/testnet/tx/c99b452b24febbc85eeaba1620642e1835b093a4107e3f6148cbfa34bd95cd84)
+- USDC margin path, v2 session #15: swaps [`5b914622…16f4`](https://stellar.expert/explorer/testnet/tx/5b914622f8eaf63771c8c61342465d7d3a041dda0c22c07d74cec94dabaf16f4) [`d958b63b…b852`](https://stellar.expert/explorer/testnet/tx/d958b63bfa2516e1b8e900b975d7639b5e78c0198b16f25ba258276e0a66b852), open [`a6a05223…84ab`](https://stellar.expert/explorer/testnet/tx/a6a05223b666935d6a9064e5aca4e01869166a53842624174aa330a53ab184ab), deposits [`d1c6ae88…18a0`](https://stellar.expert/explorer/testnet/tx/d1c6ae884392a3f878b4e91ef8e70a4a3c993524e157eb50ef6eb6bf353918a0) [`255f362a…0ceb`](https://stellar.expert/explorer/testnet/tx/255f362a043ac7b9fa51b1f3536f06f8f24847d7c03acfb7cfcab07f01fe0ceb), refund [`9fbb8c33…2149`](https://stellar.expert/explorer/testnet/tx/9fbb8c33c6e914edf0444dec895d42b280dd691842e2eec1d7afae2eb5552149)
+- Native XLM path, v2 session #16: refund [`2be4e751…62d9`](https://stellar.expert/explorer/testnet/tx/2be4e751750d7c9f3eddfeeb045c1dad42327524f7e4185a75a8ad37d07462d9)

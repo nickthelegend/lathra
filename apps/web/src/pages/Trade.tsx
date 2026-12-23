@@ -143,11 +143,11 @@ function Front({ children, after = 0 }: { children: ReactNode; after?: number })
 
 // ------------------------------------------------------------ before and after a round
 
-/** A round two people played on Dec 22 (README, proof table): what a round leaves on Stellar, for when a new one cannot be opened. */
+/** The liquidated round of Dec 22 (docs/PROOF.md): what a round leaves on Stellar, for when a new one cannot be opened. */
 const PAST = {
-  id: "5060408499205126515",
-  deposits: ["b81a2063c69cdbdad4d76445a3bce1990857621b8bbe983e333552978c376300", "000900d99184540668a71c987465ce4ca5a6292d99c7bd683d176b11c9cb267b"],
-  payout: "7cfe852ff64d1bc6af1b6de6427540ea7d4e1faab2831df3c5a0b30b209228a9",
+  id: "15896274022484011017",
+  deposits: ["60171d961079b15611ea3d76fb584a28c19b930800f26cb0965c95a4f41d1cda", "000de88455741782d7be6450d92d0f21b3a3523871a823ae35ba4b2c6fefb1d5"],
+  payout: "3e1d4a68fdb3a893250d9e9990c61118e8fdae358b8c65bec5a44b321f455fc7",
 };
 function PastRound() {
   const { data } = useAsync(async () => (await PRACTICE.connect()).getSession(BigInt(PAST.id)));

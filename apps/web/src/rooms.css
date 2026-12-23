@@ -330,10 +330,11 @@
   .pf-obj > * { width: 234px; }
   .pf-foot { justify-content: center; text-align: center; }
   .pf-foot .btn4 { width: 100%; }
-  .pf-list li { min-height: 62px; gap: 10px; }
-  .pf-list button { flex: 1; min-height: 58px; font-size: 21px; }
-  .pf-list li > a { display: none; }
-  .pf-list .c4 { margin-left: 8px; }
+  .pf-list li { flex-wrap: wrap; gap: 0 10px; padding: 8px 0 4px; }
+  .pf-list button { flex: 1 0 100%; min-height: 44px; padding: 8px 0 2px; font-size: 21px; }
+  .pf-list li.on :is(.c4, a) { translate: 14px 0; }
+  .pf-list li > a { margin: 0; padding: 11px 0; }
+  .pf-list .c4 { margin: 0; }
 
   .shelf4 { padding: 18px 12px 20px; gap: 16px; justify-content: flex-start; }
   .spines4 { flex-direction: column; min-height: 0; gap: 8px; }

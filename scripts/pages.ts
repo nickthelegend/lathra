@@ -13,7 +13,7 @@ import { chromium, type Page } from "playwright-core";
 const BASE = process.env.BASE ?? "http://localhost:5180";
 const SHOTS = process.env.SHOTS;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
-/** The second row of the README's proof table: a buyer at 10x, liquidated, and the round still paid out. */
+/** The third row of the README's proof table: a buyer at 10x, liquidated, and the round still paid out. */
 const PAST = { id: "15896274022484011017", paid: ["162.23", "37.77"] };
 
 const browser = await chromium

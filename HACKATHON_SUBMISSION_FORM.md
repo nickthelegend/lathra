@@ -1,6 +1,6 @@
 # Lathra: Stellar Hacks: Full Orbit submission (draft)
 
-> Draft. Rewrite it in your own words before you submit. Deadline Dec 29 2026 20:00 UTC on DoraHacks. Only work from Dec 14–29 is scored; Lathra's first commit is Dec 17.
+> Draft. Rewrite it in your own words before you submit. Deadline: December 29, 2026, 20:00 UTC on DoraHacks.
 
 ## Project name
 
@@ -8,58 +8,51 @@ Lathra
 
 ## One line
 
-Trade perps on Stellar without showing the market your order. The contract itself checks a post-quantum signature, and on the attested venue Intel's proof of the machine.
+Trade with leverage on Stellar without showing the market your order.
 
 ## Summary
 
-On a public perps venue everyone sees your size and your liquidation price. Lathra hides them.
+On a public trading venue everyone sees your order, your size and the price at which you would be liquidated. Lathra (Greek for "in secret") hides them from the other traders. It is a market for XLM with up to 10x leverage, in test USDC.
 
-- **Deposit once.** Traders put USDC into the SessionHub contract.
-- **Trade behind the curtain.** Orders are encrypted in the browser and matched together every few seconds at one uniform price, ordered by drand.
-- **Settle once, checked on chain.** SessionHub pays only if the signing key was registered, the result carries both an ed25519 and an ML-DSA-65 signature (Protocol 30, CAP-87), and the price matches Reflector's record, which the contract reads itself.
-- **Funds are never stuck.** If nothing settles before the timeout, anyone can refund every deposit.
+- **Deposit once.** Each trader puts USDC into a Soroban contract.
+- **Trade behind a curtain.** Your browser seals the order. Orders are matched off chain every six seconds, all at one price.
+- **Get paid in one transaction.** The contract pays everybody in the round at once.
+- **Never stuck.** If nobody settles the round in time, anyone can send every deposit back to its owner.
 
-There are two venues on two contracts:
-- **Practice, live today:** `pnpm start`, no keys, a full round on testnet in about a minute. It is **not attested**, and the app says so on every trading screen: whoever runs it can read the orders.
-- **Attested:** keys enter only with an Intel TDX quote that the contract verifies. It ran on a rented TDX machine on December 23 and settled a round. The machine is deleted since, so it is not running now.
+## How it uses Stellar
 
-**Not in this version:** matching on orders that stay encrypted. Today the sequencer opens each order to match it. The attested build also keeps accounts under FHE (tfhe-rs, experimental); nothing that runs today uses that.
+Before the contract pays, it checks two signatures over the same result (ed25519 and the post-quantum ML-DSA-65 of Protocol 30), the price, which it reads itself from the Reflector oracle, and that the payouts add up to exactly what was deposited. A second contract checks drand's public random numbers, which decide who is filled first inside a match.
 
-## What is new on Stellar
+A stricter version of the contract, the attested venue, takes a signing key only with a proof from Intel TDX hardware. The contract checks that proof itself, inside Soroban. Taking our own machine's key this way used 22.0 million instructions, 5.5% of a transaction's limit.
 
-- SDF's own TEE dark pool checks attestation in the client and lists contract-level attestation as remaining work. **Lathra verifies the TDX quote inside Soroban**: 20.4M instructions on testnet, 5.1% of a transaction's budget.
-- **ML-DSA-65 on Soroban** (Protocol 30) as the second half of a hybrid signature that releases escrowed funds. The ML-DSA key is bound into the TDX quote.
-- **Oracle-checked settlement:** the enclave cannot settle at a made-up price.
+## Transactions
 
-## What runs today (testnet; every hash is in the README)
+- [The contract took our own secure machine's key on Intel's proof](https://stellar.expert/explorer/testnet/tx/459f02ac8bbd92e9a7f14c2a74abf540ce8aa4dff904f07611b33b6308b48199). December 23. The machine is deleted since.
+- [It paid a round on that machine's signature: 98.80 and 101.20 USDC](https://stellar.expert/explorer/testnet/tx/70d42d63420bd58ca558c36e46d90b8c8bfba5c2c35bee1901e2012cb57ec72a). `pnpm proof` checks it without the machine.
+- [A trader was liquidated, and both were still paid: 162.23 and 37.77 USDC](https://stellar.expert/explorer/testnet/tx/3e1d4a68fdb3a893250d9e9990c61118e8fdae358b8c65bec5a44b321f455fc7). Practice venue. We played both sides, and the loser overpaid on purpose.
+- [A result signed without such a proof is refused](https://stellar.expert/explorer/testnet/tx/8cf4d9e646d0733ba1083aaa20c5083879c09e74a217f49cd1a76a9e36a1f670). This one failed on purpose.
+- [Two signatures are checked in one call](https://stellar.expert/explorer/testnet/tx/9b7ec3759083dcaef0f9e5c468f288574d434da6b93b206ceba1218304a4b7e4). ed25519 and ML-DSA-65.
+- [The contract reads Reflector itself and compares the signed price](https://stellar.expert/explorer/testnet/tx/dfb7e1627de4dea6300b59cbc67b73d2d9f48830fffe0f24bdd072b8bf0e8434).
 
-- SessionHub v3 attested `CDM23UVU…PQ2P`, practice `CAVM2KO2…GR3O`, and Beacon v2 `CD76ADCV…FE3G`.
-- Two browsers traded with each other and settled: settle tx `7cfe852f…28a9`.
-- The attested contract refused a settlement signed without attestation: failed tx `8cf4d9e6…f670`.
-- Four sessions opened at the same moment all succeeded (caller-salted ids).
-- An ed25519 + ML-DSA-65 hybrid signature is verified on chain: tx `9b7ec375…b7e4`.
-- SessionHub matched Reflector's price: tx `dfb7e162…8434`.
-- Intel's sample TDX quote is verified on chain, labelled as a sample: tx `7b5712b3…8cd7`.
-- Our own TDX machine registered with its quote and settled a round on December 23: tx `459f02ac…8199` and `70d42d63…c72a`. `pnpm proof` checks it; the machine is deleted.
-- 235 tests pass, 23 of them on Stellar testnet. CI is green. A second workflow clones the repo on a clean machine, follows the README, plays a round in Chrome and runs `pnpm verify`.
+Every one is on the contracts that are live now. More, with the code behind each: `docs/PROOF.md`.
 
-## What does not run now (stated plainly in the app and the README)
+## What is live, and what is not
 
-No attested venue runs today. A TDX machine costs money every hour, so we rented one, played on it, kept its proof in `docs/proof/2026-12-23` and deleted it. Without such a machine the attested sequencer refuses to start rounds. Nothing fakes an enclave.
+- **The practice venue is live** at https://lathra-stellar.vercel.app/trade, against a bot that is labelled as one, or against a friend.
+- **It is not attested.** Other traders can't see your order. We run that server, so we can. The page says so.
+- **No secure machine runs now.** We rented one on December 23, settled two rounds on it with our own test accounts and deleted it after about 70 minutes. Its key is revoked.
+- **Payouts are public**, and in a round of two the other side can work out your trade.
+- Testnet only. No audit.
 
-## Target users
+## How it is tested
 
-- **Traders** who do not want their size, side and liquidation price visible to the whole chain. On a public perps venue they can be front-run or hunted.
-- **Builders on Stellar** who need private state that settles on chain, such as auctions, games, OTC desks or sealed RFQs. They get an escrow that verifies the enclave itself, through `@lathra/sdk`.
+245 tests pass, 23 of them on Stellar testnet. `pnpm verify` asks the live contracts and looks up every transaction in the README and in `docs/PROOF.md`. It needs no key.
 
-## Market and competition
+## Who it is for, and who else is there
 
-- **Zenex** is the live perps venue on Stellar, and it is public by design.
-- **Renegade** (Arbitrum and Base) is the strongest dark pool, built on MPC and ZK with no hardware trust, but it offers spot only.
-- **SDF's stellar-dark-pool** is a TEE prototype with client-side attestation.
-- **MagicBlock** Private Ephemeral Rollups on Solana also check attestation in the client.
+For traders whose size is worth trading against, and for builders who need a private round that pays out on chain (`@lathra/sdk`).
 
-Lathra is the escrow-and-verifier layer none of them has on Stellar, and a perps market is its first use. See docs/COMPARISON.md.
+[docs/COMPARISON.md](docs/COMPARISON.md) says what each of the others does better.
 
 ## Team
 
@@ -69,4 +62,4 @@ Nick: product, design and engineering.
 
 - Repo: https://github.com/nickthelegend/lathra
 - Web app: https://lathra-stellar.vercel.app
-- Video: (optional)
+- Video: none
