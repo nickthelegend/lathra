@@ -1,8 +1,8 @@
 /**
- * The house trader of the practice venue: a labelled bot with its own testnet
- * account, so one person can finish a round alone. It has no shortcut into the
- * matching engine: it deposits the same USDC, sends sealed orders over the same
- * socket, and can lose. It also posts drand rounds to the beacon. It sends
+ * A bot of the practice venue, with its own testnet account and its name on
+ * every page, so one person can finish a round, an auction or a game alone. It
+ * has no shortcut into the machine: it puts in the same stake, sends sealed
+ * messages over the same socket (quotes.ts, plays.ts), and can lose. It also posts drand rounds to the beacon. It sends
  * nothing until someone opens a round against it. When its opponent walks away,
  * it pays the round out itself, or takes both stakes back after the timeout.
  */
@@ -13,8 +13,10 @@ import {
   SequencerClient,
   SessionHub,
   TESTNET,
+  Lathra,
   balances,
   buyTestUsdc,
+  connect,
   friendbot,
   keypairSigner,
   practiceNet,
@@ -27,6 +29,8 @@ import {
   type Settlement,
 } from "../../../packages/sdk/src/index.js";
 import { Buffer } from "node:buffer";
+import type { AppSession } from "./gate.js";
+import { play, thinkMs } from "./plays.js";
 import { quotes, sameQuotes } from "./quotes.js";
 
 /** The most the house puts into one market: 200 USDC, in stroops. */
@@ -44,6 +48,8 @@ export interface HouseOptions {
   sequencerUrl: string;
   /** the open markets, to look for its name in */
   markets: () => MarketState[];
+  /** the same for the apps' sessions */
+  sessions: () => AppSession[];
   /** called for every transaction the house sends */
   onTx?: (label: string, txHash: string) => void;
   log?: (line: string) => void;
@@ -60,8 +66,8 @@ export class House {
   private readonly refused = new Set<string>();
   /** markets the house has quoted at least once */
   private readonly quoted = new Set<string>();
-  /** one account, one sequence number: transactions go out one at a time */
-  private queue: Promise<unknown> = Promise.resolve();
+  /** sessions of the apps it sits in */
+  private readonly seats = new Set<string>();
   /** markets that were paid out: nothing to take back there */
   private readonly done = new Set<string>();
   /** deposits, payouts and refunds it still has to see through */
@@ -70,6 +76,7 @@ export class House {
   private failedAt = 0;
   /** test XLM and the first swap to USDC, started by the first market; deposits wait for it */
   private funded: Promise<void> | null = null;
+  private born: Promise<void> | null = null;
 
   private constructor(
     private readonly o: HouseOptions,
@@ -78,6 +85,8 @@ export class House {
     private readonly reader: SessionHub,
     private readonly beacon: BeaconContract,
     private readonly orderKey: string,
+    /** the five calls every app's player has */
+    private readonly lathra: Lathra,
   ) {
     this.address = o.kp.publicKey();
     this.seq = new SequencerClient(o.sequencerUrl);
@@ -92,8 +101,10 @@ export class House {
     if (status.venue !== "practice") {
       throw new Error("the house only plays on the unattested practice venue");
     }
-    const [hub, reader, beacon] = await Promise.all([SessionHub.connect(net, signer), SessionHub.connect(net), BeaconContract.connect(net, signer)]);
-    return new House(o, hub, reader, beacon, status.orderKey!);
+    const [hub, reader, beacon, lathra] = await Promise.all([
+      SessionHub.connect(net, signer), SessionHub.connect(net), BeaconContract.connect(net, signer), connect(o.kp, { server: o.sequencerUrl }),
+    ]);
+    return new House(o, hub, reader, beacon, status.orderKey!, lathra);
   }
 
   /** Joins every market that names the house, until aborted. */
@@ -104,6 +115,11 @@ export class House {
         // the market exists before its session does: buy the USDC while the player opens it
         if (m.phase !== "closed") void this.fund().catch(() => undefined);
         if (m.sessionId && !this.tables.has(m.marketId) && !this.refused.has(m.marketId)) this.join(m);
+      }
+      for (const s of this.o.sessions()) {
+        if (!s.players.includes(this.address) || this.seats.has(s.id)) continue;
+        this.seats.add(s.id);
+        this.see(`${s.app} ${s.id}`, () => this.sit(s));
       }
       await sleep(POLL_MS);
     }
@@ -144,17 +160,55 @@ export class House {
   }
 
   private send<T extends { txHash: string }>(label: string, call: () => Promise<T>): Promise<T> {
-    const next = this.queue.then(call).then((r) => {
+    return this.lathra.turn(call).then((r) => {
       this.o.onTx?.(label, r.txHash);
       return r;
     });
-    this.queue = next.catch(() => undefined);
-    return next;
   }
 
-  /** Gives the house its account and its first test USDC, once. A failure is thrown to the deposit that needs it, and tried again. */
+  /** A session of an app: the stake, one message of its own, and the payout if nobody else does it. */
+  private async sit(at: AppSession) {
+    void this.account().catch(() => undefined);
+    const s = await this.lathra.open(at.id);
+    s.on("tx", (t) => this.o.onTx?.(`${at.app} ${at.id}: ${t.what}`, t.txHash));
+    try {
+      while (s.state.phase === "seats" || s.state.phase === "opening") {
+        // nobody opened it on Stellar: nothing was paid, so there is nothing to give back
+        if (this.o.signal.aborted || !this.o.sessions().some((x) => x.id === at.id)) return s.close();
+        await sleep(1000);
+      }
+      if (s.state.phase !== "failed") {
+        await this.account();
+        await this.again(TRIES, () => s.deposit()).catch((e) => {
+          this.failedAt = Date.now();
+          throw e;
+        });
+        this.failedAt = 0;
+        const message = play(at.app, s.you, s.state.stake);
+        if (message) {
+          while (s.state.phase === "deposits") await sleep(500);
+          await sleep(thinkMs());
+          // too late, or the round failed: the payout below knows what to do
+          await s.send(message).catch((e: Error) => this.log(`${at.app} ${at.id}: ${e.message}`));
+        }
+      }
+    } catch (e) {
+      this.log(`${at.app} ${at.id}: ${(e as Error).message}`);
+    }
+    await this.again(6, () => s.settle({ after: PAY_AFTER_MS / 1000 }));
+  }
+
+  /** Its account on Stellar, made when it is first needed. */
+  private account() {
+    return (this.born ??= friendbot(TESTNET, this.address).catch((e) => {
+      this.born = null;
+      throw e;
+    }));
+  }
+
+  /** Gives the house its first test USDC, once. A failure is thrown to the deposit that needs it, and tried again. */
   private fund() {
-    return (this.funded ??= friendbot(TESTNET, this.address)
+    return (this.funded ??= this.account()
       .then(() => this.refill())
       .catch((e) => {
         this.funded = null;

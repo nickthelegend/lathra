@@ -50,7 +50,7 @@ function start(web: number, sequencer: number): Promise<{ said: string; port: nu
   return new Promise((ok, no) => {
     const hear = (b: Buffer) => {
       said += b;
-      const link = /Lathra is running:\s+http:\/\/localhost:(\d+)\/trade/.exec(said);
+      const link = /Lathra is running:\s+http:\/\/localhost:(\d+)\b/.exec(said);
       if (link) ok({ said, port: Number(link[1]) });
     };
     c.stdout.on("data", hear);

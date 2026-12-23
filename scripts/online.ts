@@ -52,7 +52,7 @@ async function main() {
   const gate = new Gate({ port: INSIDE, bots, origin: (o) => o === page, limits: { ...PUBLIC, seats: Number(process.env.LATHRA_SEATS ?? PUBLIC.seats) }, commit: process.env.LATHRA_COMMIT });
   const names = Array.from({ length: Number(process.env.LATHRA_BOTS ?? 4) }, (_, i) => `bot ${i + 1}`);
   bots.push(...(await Promise.all(names.map((name) => House.open({
-    kp: Keypair.random(), sequencerUrl: inside.url, markets: gate.markets, signal: stopping.signal,
+    kp: Keypair.random(), sequencerUrl: inside.url, markets: gate.markets, sessions: gate.sessions, signal: stopping.signal,
     log: (l) => say(`${name}: ${l}`),
     onTx: (label, tx) => say(`${name}: ${label} ${tx}`),
   })))));

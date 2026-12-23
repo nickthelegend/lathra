@@ -2,8 +2,8 @@
  * The door of the practice venue. The sequencer listens on this computer only; every page and every bot-less trader comes
  * through here, on `pnpm start` as well as on a public server:
  *
- *   - only the routes the app needs, and only for the app's own page;
- *   - what belongs to one trader (opening a round, their open rounds, the operator's window) needs that trader's signature;
+ *   - only the routes there are; the trading page's (`/markets`) only for that page, a session's (`/apps`) for anybody's page;
+ *   - what belongs to one player (opening a round, taking a seat, the operator's window) needs that player's signature;
  *   - in the operator's window another person's orders stay covered. The operator can read them. Nobody else can;
  *   - whoever asks for "the bot" gets the least busy one;
  *   - on a public server also limits, per address and in total. A full server says so, and when a place will be free.
@@ -13,8 +13,8 @@
 import { createServer, request, type IncomingMessage, type ServerResponse } from "node:http";
 import { connect, isIPv6, type Socket } from "node:net";
 import { Buffer } from "node:buffer";
-import { Keypair } from "@stellar/stellar-sdk";
-import { askMessage, type MarketState, type NewMarket, type OperatorView, type SequencerStatus } from "../../../packages/sdk/src/index.js";
+import { Keypair, hash } from "@stellar/stellar-sdk";
+import { TESTNET, askMessage, type MarketState, type NewMarket, type OperatorView, type Phase, type SequencerStatus } from "../../../packages/sdk/src/index.js";
 
 export interface Limits {
   /** rounds at the same time */
@@ -58,13 +58,31 @@ interface Round {
   /** who opened it, proved by signature */
   by: string;
   address: string;
-  bot?: string;
+  bots: string[];
   madeAt: number;
+  /** where the sequencer has it: /markets/… or /apps/…/sessions/… */
+  path: string;
+  /** one of the two */
   state: MarketState | null;
+  session: AppSession | null;
 }
+/** A session of an app, as the sequencer describes it (docs/SDK.md). */
+export interface AppSession {
+  id: string;
+  app: string;
+  phase: Phase;
+  players: (string | null)[];
+  stake: string;
+  token: string;
+  endsAt: number | null;
+}
+/** The apps the bots know how to play. */
+export const PLAYED = ["auction", "rps"];
 
 /** A market whose session is not on Stellar after this long never comes: its drand round has passed. */
 const OPEN_MS = 120_000;
+/** So long a session waits for a friend to take a free seat. */
+const SEAT_MS = 15 * 60_000;
 /** Rounds older than this are over, whatever happened. */
 const OVER_MS = 25 * 60_000;
 const CLOCK_SECS = 300;
@@ -80,6 +98,8 @@ class Refusal extends Error {
   }
 }
 const now = () => Math.floor(Date.now() / 1000);
+/** What an app on somebody else's page may use. There are no cookies here: whoever changes anything signs it. */
+const forEverybody = (path: string) => /^\/(apps(\/|$)|sessions\/|status$|attestation$)/.test(path.split("?")[0]);
 /** "in about 4 minutes" */
 export const inWords = (secs: number) => (secs <= 60 ? "within a minute" : `in ${Math.ceil(secs / 60)} minutes at the latest`);
 
@@ -99,7 +119,7 @@ class Counter {
 export class Gate {
   private readonly rounds = new Map<string, Round>();
   /** rounds being made right now: they already take their place */
-  private readonly making = new Map<symbol, { address: string; by: string; bot?: string }>();
+  private readonly making = new Map<symbol, { address: string; by: string; bots: string[] }>();
   private readonly minute = new Counter(60_000);
   private readonly hour = new Counter(3_600_000);
   private readonly sockets = new Map<string, number>();
@@ -132,30 +152,38 @@ export class Gate {
 
   /** What the bots look through for their name. */
   markets = (): MarketState[] => [...this.rounds.values()].flatMap((r) => (r.state && this.live(r) ? [r.state] : []));
+  /** The apps' sessions that are on, for the bots to find their name in. */
+  sessions = (): AppSession[] => [...this.rounds.values()].flatMap((r) => (r.session && this.live(r) ? [r.session] : []));
   get playing() {
     return [...this.rounds.values()].filter((r) => this.live(r)).length + this.making.size;
   }
 
   private live(r: Round) {
+    if (r.path.startsWith("/apps")) {
+      if (!r.session || ["seats", "opening"].includes(r.session.phase)) return Date.now() - r.madeAt < SEAT_MS;
+      return !["signed", "failed"].includes(r.session.phase);
+    }
     if (!r.state?.sessionId) return Date.now() - r.madeAt < OPEN_MS;
     return !["settlement-signed", "closed", "halted"].includes(r.state.phase) && Date.now() - r.madeAt < OVER_MS;
   }
   /** Seconds until the first of these rounds is over, at the latest. */
   private freeIn(rounds: Round[]) {
-    const ends = rounds.map((r) => (r.state?.tradingEndsAt ? r.state.tradingEndsAt + 10 : (r.madeAt + OPEN_MS) / 1000));
+    const ends = rounds.map((r) => (r.state?.tradingEndsAt ? r.state.tradingEndsAt + 10 : r.session?.endsAt ? r.session.endsAt + 45 : (r.madeAt + OPEN_MS) / 1000));
     const t = Date.now() / 1000;
     return Math.max(5, Math.ceil(Math.min(...ends, t + 60 * 15) - t));
   }
 
   private async refresh() {
     for (const [id, r] of this.rounds) {
-      if (Date.now() - r.madeAt > OVER_MS) this.rounds.delete(id);
-      else if (this.live(r)) await this.look(id, r).catch(() => undefined);
+      if (Date.now() - r.madeAt > (r.session?.endsAt ? r.session.endsAt * 1000 - r.madeAt + 300_000 : OVER_MS)) this.rounds.delete(id);
+      else if (this.live(r)) await this.look(r).catch(() => undefined);
     }
   }
-  private async look(id: string, r: Round) {
-    const { status, body } = await this.ask("GET", `/markets/${id}`);
-    if (status === 200) r.state = body as MarketState;
+  private async look(r: Round) {
+    const { status, body } = await this.ask("GET", r.path);
+    if (status !== 200) return;
+    if (r.path.startsWith("/apps")) r.session = body as AppSession;
+    else r.state = body as MarketState;
   }
 
   /** Asks the sequencer. */
@@ -212,7 +240,9 @@ export class Gate {
     if (!(Math.abs(time - now()) <= CLOCK_SECS)) throw no("This signature is too old. Check your computer's clock.");
     let ok = false;
     try {
-      ok = Keypair.fromPublicKey(trader).verify(Buffer.from(askMessage(q.method!, path, time)), Buffer.from(signature, "hex"));
+      const [key, asked, sig] = [Keypair.fromPublicKey(trader), askMessage(q.method!, path, time), Buffer.from(signature, "hex")];
+      // a throwaway key signs the words, a wallet their SEP-53 hash
+      ok = key.verify(Buffer.from(asked), sig) || key.verify(hash(Buffer.from(`Stellar Signed Message:\n${asked}`)), sig);
     } catch {
       // not a key, or not a signature
     }
@@ -224,7 +254,7 @@ export class Gate {
 
   private async answer(q: IncomingMessage, a: ServerResponse) {
     const origin = q.headers.origin;
-    const known = origin === undefined || this.o.origin(origin);
+    const known = origin === undefined || forEverybody(q.url ?? "/") || this.o.origin(origin);
     const send = (status: number, body: unknown) => {
       if (a.headersSent) return;
       a.writeHead(status, {
@@ -278,12 +308,15 @@ export class Gate {
       const houses = this.o.bots.map((b) => b.address);
       return { status: 200, body: { ...s, house: houses[0] ?? null, houses, busy: this.busy(), commit: this.o.commit } };
     }
-    if (what === "GET /attestation") return this.ask("GET", path);
+    if (what === "GET /attestation" || what === "GET /apps") return this.ask("GET", path);
     if (what === "POST /markets") return this.make(this.who(q, path), ip, await text(q));
     if (what === "GET /practice/markets") {
       const me = this.who(q, path);
       return { status: 200, body: { markets: [...this.rounds.values()].filter((r) => r.by === me && r.state).map((r) => r.state) } };
     }
+    if (/^GET (\/apps\/[a-z0-9-]{1,40})?\/sessions\/[0-9a-f]{16}$/.test(what)) return this.ask("GET", path);
+    const app = /^POST \/apps\/([a-z0-9-]{1,40})\/sessions(?:\/([0-9a-f]{16})\/(seat|terms|settlement))?$/.exec(what);
+    if (app) return this.session(q, path, ip, app[1], app[2], app[3]);
     let m = /^GET \/practice\/operator\/([0-9a-f]{16})$/.exec(what);
     if (m) return this.window(m[1], this.who(q, path));
     if (/^GET \/markets\/[0-9a-f]{16}$/.test(what)) return this.ask("GET", path);
@@ -294,7 +327,7 @@ export class Gate {
       if (this.o.limits && this.minute.add(`${ip} reads`) > this.o.limits.readsPerAddress) throw new Refusal(429, "Too many questions from your network. Try again in a minute.");
       if (m[2] === "session" && !this.live(r)) throw new Refusal(410, "Opening took too long. Start a new round.");
       const done = await this.ask("POST", path, m[2] === "session" ? await text(q) : undefined);
-      await this.look(m[1], r).catch(() => undefined);
+      await this.look(r).catch(() => undefined);
       return done;
     }
     throw new Refusal(404, "There is nothing here.");
@@ -310,48 +343,99 @@ export class Gate {
     }
     if (traders[0] !== me) throw new Refusal(403, "Only the first trader can open a round.");
     const { limits, bots } = this.o;
+    if (limits && traders.length !== 2) throw new Refusal(400, "A round here has two traders.");
+    if (limits && stake > limits.stake) throw new Refusal(400, `A round here takes ${limits.stake / 10_000_000n} USDC from each trader at most.`);
+    this.room(me, ip);
+    // "the bot" means whichever has the least to do
+    const bot = traders.some((t) => bots.some((b) => b.address === t)) ? this.free(1) : [];
+    traders = traders.map((t) => (bots.some((b) => b.address === t) ? bot[0] : t));
+    return this.start(me, ip, bot, "/markets", { traders, stake: String(stake) }, (r) => `/markets/${(r as NewMarket).marketId}`);
+  }
+
+  /** The least busy bots, all different. */
+  private free(n: number): string[] {
+    const { bots } = this.o;
+    if (!n) return [];
+    const has = (b: Bot) => [...this.making.values(), ...[...this.rounds.values()].filter((r) => this.live(r))].filter((r) => r.bots.includes(b.address)).length;
+    const well = bots.filter((b) => !b.trouble);
+    if (bots.length < n) throw new Refusal(400, bots.length ? `This server has ${bots.length} ${bots.length === 1 ? "bot" : "bots"}.` : "This server has no bots.");
+    if (well.length < n) throw new Refusal(503, "The bots have trouble with Stellar's testnet. Try again in 3 minutes.", { freeIn: 180 });
+    return well.map((b) => ({ b, has: has(b) })).sort((x, y) => x.has - y.has).slice(0, n).map((x) => x.b.address);
+  }
+
+  /** Is there room for one more round of this player, from this address? */
+  private room(me: string, ip: string) {
+    const { limits } = this.o;
     const busy = this.busy();
     if (busy) throw new Refusal(503, `${busy.why} Try again ${inWords(busy.freeIn)}.`, { freeIn: busy.freeIn });
-    if (limits) {
-      if (traders.length !== 2) throw new Refusal(400, "A round here has two traders.");
-      if (stake > limits.stake) throw new Refusal(400, `A round here takes ${limits.stake / 10_000_000n} USDC from each trader at most.`);
-      const taken = [...this.rounds.values()].filter((r) => this.live(r) && r.state?.sessionId);
-      const full = (mine: Round[], making: number, most: number, whose: string) => {
-        if (mine.length + making < most) return;
-        const freeIn = mine.length ? this.freeIn(mine) : 60;
-        throw new Refusal(429, `${whose} already has ${most} open rounds. Try again ${inWords(freeIn)}.`, { freeIn });
-      };
-      // a round this trader never opened on Stellar does not count, and gives its place back below
-      const making = [...this.making.values()];
-      full(taken.filter((r) => r.by === me), making.filter((r) => r.by === me).length, limits.perTrader, "Your wallet");
-      full([...this.rounds.values()].filter((r) => this.live(r) && r.address === ip && (r.by !== me || r.state?.sessionId)), making.filter((r) => r.address === ip).length, limits.perAddress, "Your network");
-      if (this.hour.add(ip) > limits.opensPerHour) throw new Refusal(429, "That was a lot of rounds from your network. Try again in an hour.", { freeIn: 3600 });
-    }
-    // "the bot" means whichever has the least to do
-    let bot: string | undefined;
-    if (traders.some((t) => bots.some((b) => b.address === t))) {
-      const has = (b: Bot) => [...this.making.values(), ...[...this.rounds.values()].filter((r) => this.live(r))].filter((r) => r.bot === b.address).length;
-      const well = bots.filter((b) => !b.trouble);
-      if (!well.length) throw new Refusal(503, "The bots have trouble with Stellar's testnet. Try again in 3 minutes.", { freeIn: 180 });
-      bot = well.reduce((x, y) => (has(y) < has(x) ? y : x)).address;
-      traders = traders.map((t) => (bots.some((b) => b.address === t) ? bot! : t));
-    }
+    if (!limits) return;
+    const opened = (r: Round) => !!r.state?.sessionId || (!!r.session && !["seats", "opening"].includes(r.session.phase));
+    const taken = [...this.rounds.values()].filter((r) => this.live(r) && opened(r));
+    const full = (mine: Round[], making: number, most: number, whose: string) => {
+      if (mine.length + making < most) return;
+      const freeIn = mine.length ? this.freeIn(mine) : 60;
+      throw new Refusal(429, `${whose} already has ${most} open rounds. Try again ${inWords(freeIn)}.`, { freeIn });
+    };
+    // a round this trader never opened on Stellar does not count, and gives its place back below
+    const making = [...this.making.values()];
+    full(taken.filter((r) => r.by === me), making.filter((r) => r.by === me).length, limits.perTrader, "Your wallet");
+    full([...this.rounds.values()].filter((r) => this.live(r) && r.address === ip && (r.by !== me || opened(r))), making.filter((r) => r.address === ip).length, limits.perAddress, "Your network");
+    if (this.hour.add(ip) > limits.opensPerHour) throw new Refusal(429, "That was a lot of rounds from your network. Try again in an hour.", { freeIn: 3600 });
+  }
+
+  /** Has the sequencer make a round, and remembers it. */
+  private async start(me: string, ip: string, bots: string[], path: string, body: object, where: (answer: unknown) => string) {
     const place = Symbol();
-    this.making.set(place, { address: ip, by: me, bot });
+    this.making.set(place, { address: ip, by: me, bots });
     try {
-      const r = await this.ask("POST", "/markets", JSON.stringify({ traders, stake: String(stake) }));
+      const r = await this.ask("POST", path, JSON.stringify(body));
       if (r.status === 200) {
-        for (const [id, x] of this.rounds) if (x.by === me && !x.state?.sessionId) this.rounds.delete(id);
-        const round: Round = { by: me, address: ip, bot, madeAt: Date.now(), state: null };
+        for (const [id, x] of this.rounds) if (x.by === me && (x.session ? ["seats", "opening"].includes(x.session.phase) : !x.state?.sessionId)) this.rounds.delete(id);
+        const round: Round = { by: me, address: ip, bots, madeAt: Date.now(), path: where(r.body), state: null, session: null };
         this.making.delete(place); // from here on it counts as a round, not twice
-        this.rounds.set((r.body as NewMarket).marketId, round);
+        this.rounds.set(round.path.split("/").at(-1)!, round);
         this.made++;
-        await this.look((r.body as NewMarket).marketId, round).catch(() => undefined);
+        await this.look(round).catch(() => undefined);
       }
       return r;
     } finally {
       this.making.delete(place);
     }
+  }
+
+  /** What an app's players ask for (docs/SDK.md). Whoever asks has signed. */
+  private async session(q: IncomingMessage, path: string, ip: string, app: string, id?: string, what?: string) {
+    const me = this.who(q, path);
+    const said = await text(q);
+    if (id) {
+      const r = this.rounds.get(id);
+      if (!r) throw new Refusal(404, "unknown session");
+      if (this.o.limits && this.minute.add(`${ip} reads`) > this.o.limits.readsPerAddress) throw new Refusal(429, "Too many questions from your network. Try again in a minute.");
+      const done = await this.ask("POST", path, JSON.stringify(what === "seat" ? { player: me } : {}));
+      await this.look(r).catch(() => undefined);
+      return done;
+    }
+    let ask: { opener: string; players: string[]; stake: string; token: string; seconds?: number };
+    try {
+      ask = JSON.parse(said);
+      if (!Array.isArray(ask.players) || ask.players.length > 6) throw 0;
+    } catch {
+      throw new Refusal(400, "a session needs `players`, 2 to 6 of them");
+    }
+    if (ask.opener !== me) throw new Refusal(403, "Only you can open a session in your name.");
+    const wanted = ask.players.filter((p) => p === "bot").length;
+    if (wanted && !PLAYED.includes(app)) throw new Refusal(400, `The bots here don't know how to play ${app}.`);
+    const { limits } = this.o;
+    if (limits) {
+      if (![TESTNET.nativeToken, TESTNET.usdcToken].includes(ask.token)) throw new Refusal(400, "This server takes XLM and USDC only.");
+      if (!(Number(ask.stake) <= Number(limits.stake / 10_000_000n))) throw new Refusal(400, `This server takes ${limits.stake / 10_000_000n} from each player at most.`);
+      if ((ask.seconds ?? 300) > 900) throw new Refusal(400, "A session here lasts 15 minutes at most.");
+    }
+    this.room(me, ip);
+    const bots = this.free(wanted);
+    const left = [...bots];
+    const players = ask.players.map((p) => (p === "bot" ? left.shift()! : p));
+    return this.start(me, ip, bots, path, { ...ask, players }, (r) => `/apps/${app}/sessions/${(r as AppSession).id}`);
   }
 
   private async window(id: string, me: string) {
@@ -371,8 +455,9 @@ export class Gate {
     const ip = this.from(q);
     const { limits, origin } = this.o;
     const mine = this.sockets.get(ip) ?? 0;
-    if (!/^\/markets\/[0-9a-f]{16}\/ws$/.test(q.url ?? "")) return refuse("404 Not Found");
-    if (q.headers.origin !== undefined && !origin(q.headers.origin)) return refuse("403 Forbidden");
+    const url = q.url ?? "";
+    if (!/^\/(markets|apps\/[a-z0-9-]{1,40}\/sessions)\/[0-9a-f]{16}\/ws$/.test(url)) return refuse("404 Not Found");
+    if (q.headers.origin !== undefined && !forEverybody(url) && !origin(q.headers.origin)) return refuse("403 Forbidden");
     if (limits && (mine >= limits.socketsPerAddress || this.open >= limits.sockets)) return refuse("429 Too Many Requests");
     this.open++;
     this.sockets.set(ip, mine + 1);

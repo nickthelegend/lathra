@@ -1,12 +1,12 @@
 /**
- * `pnpm start`: everything one person needs to play a full round on Stellar
+ * `pnpm start`: everything one person needs to play every app on Stellar
  * testnet, with no keys and no account.
  *
  *   1. runs the sequencer as the UNATTESTED practice venue: the binary CI built
  *      from this source, after checking its hash, or one compiled here
  *   2. puts the gate in front of it (apps/house/src/gate.ts): a trader's orders are for them and for you, its operator
  *   3. starts the web app
- *   4. runs the house trader, a labelled bot to trade against
+ *   4. runs three labelled bots to play against: one of them trades, all of them bid
  *
  * Nothing is sent to Stellar until someone opens a round.
  *
@@ -91,12 +91,12 @@ async function main() {
   // the gate has the port people know; the sequencer behind it is for this computer only
   const inside = await freePort(sequencerPort + 1000, 200);
   if (inside === undefined) throw new Error(`Ports ${sequencerPort + 1000} to ${sequencerPort + 1200} are all taken.`);
-  const house = Keypair.random();
+  const keys = [Keypair.random(), Keypair.random(), Keypair.random()];
   const seq = new SequencerClient(`http://127.0.0.1:${inside}`);
-  let player: House | undefined;
+  const bots: House[] = [];
   const gate = new Gate({
     port: inside,
-    bots: [{ address: house.publicKey(), get trouble() { return player?.trouble ?? false; } }],
+    bots: keys.map((k, i) => ({ address: k.publicKey(), get trouble() { return bots[i]?.trouble ?? false; } })),
     // a web app on this computer, on whatever port
     origin: (o) => /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(o),
   });
@@ -129,25 +129,30 @@ async function main() {
   await Promise.all([venue(), web()]);
   if (stopping.signal.aborted) return;
 
-  player = await House.open({
-    kp: house,
-    sequencerUrl: seq.url,
-    markets: gate.markets,
-    signal: stopping.signal,
-    log: (l) => console.log(`  ${l}`),
-    onTx: (label, tx) => console.log(`  ${label}\n    ${txUrl(TESTNET, tx)}`),
-  });
+  for (const [i, kp] of keys.entries()) {
+    bots.push(await House.open({
+      kp,
+      sequencerUrl: seq.url,
+      markets: gate.markets,
+      sessions: gate.sessions,
+      signal: stopping.signal,
+      log: (l) => console.log(`  bot ${i + 1}: ${l}`),
+      onTx: (label, tx) => console.log(`  bot ${i + 1}: ${label}\n    ${txUrl(TESTNET, tx)}`),
+    }));
+  }
   if (stopping.signal.aborted) return;
   console.log(`
-  Lathra is running:  http://localhost:${webPort}/trade
+  Lathra is running:  http://localhost:${webPort}
+  For your own code:  ${sequencerUrl}  (docs/SDK.md)
 
-  UNATTESTED PRACTICE VENUE. Real matching, real testnet USDC, real settlement,
-  but this computer runs the sequencer, so whoever runs it can read the orders.
-  You trade against the house, a bot: ${house.publicKey()}
+  UNATTESTED PRACTICE VENUE. Real rules, real testnet stakes, real settlement,
+  but this computer runs the server, so whoever runs it can read every message.
+  You play against bots:
+${keys.map((k) => `    ${k.publicKey()}`).join("\n")}
 
   Ctrl-C stops everything.
 `);
-  await player.run();
+  await Promise.all(bots.map((b) => b.run()));
 }
 
 main()
