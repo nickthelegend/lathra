@@ -5,6 +5,7 @@ import { Cipher, Curtain, Switch, orderText } from "../components/Veil";
 import { AnimatePresence, Btn, BtnLink, CountUp, EASE, SPRING, motion, useReducedMotion } from "../motion/kit";
 import { NET, RUNS, txUrl } from "../lib/net";
 import { ATTESTED, PRACTICE, recentSessions } from "../lib/sessions";
+import { utc } from "../lib/format";
 import { useAsync } from "../lib/useAsync";
 
 const REFUSED = RUNS.find((r) => r.tx && /^settle .*REFUSED by the attested hub/.test(r.label));
@@ -77,7 +78,7 @@ function Operator() {
       </div>
       <div className="scene-bar">
         <Switch id="oper" label="Venue" value={v} onChange={setV} options={[["practice", "Practice"], ["attested", "Attested"]]} />
-        <span className="c4">{clear ? "Live · Not attested" : "Not live yet"}</span>
+        <span className="c4">{clear ? "Live · Not attested" : "Ran on Dec 23 · Not live now"}</span>
         <BtnLink className="link4" to="/docs/security">Compare</BtnLink>
       </div>
     </section>
@@ -97,7 +98,7 @@ function LastRound() {
       <div className="scene-left">
         <h2>Last round paid</h2>
         <p className="paid-n">{s ? <CountUp value={win} format={money} /> : <span className="skeleton" aria-label="Loading" />}<small>USDC</small></p>
-        {s && <div className="row4"><span className="c4">{q.data!.hub === PRACTICE ? "Practice · Not attested" : "Attested"}</span><BtnLink className="link4" to={`/explorer/session/${s.id}`}>On chain</BtnLink></div>}
+        {s && <div className="row4"><span className="c4">{q.data!.hub === PRACTICE ? "Practice · Not attested" : `Attested · ${utc(s.openedAt).slice(0, 10)}`}</span><BtnLink className="link4" to={`/explorer/session/${s.id}`}>On chain</BtnLink></div>}
       </div>
     </section>
   );

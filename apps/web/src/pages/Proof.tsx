@@ -20,8 +20,8 @@ const CLAIMS: Claim[] = [
   { say: "No margin left? Liquidated", art: "error", chip: ["Not attested", "warn"], tx: run(/^browser: settle .*liquidated/) },
   { say: "Unattested signature? Refused", art: "seen-veil", chip: ["Failed on purpose", "plain"], tx: run(/^settle .*REFUSED by the attested hub/) },
   { say: "Unlisted machine? Refused", art: "verify-bad", chip: ["Failed on purpose", "plain"], tx: run(/^register_enclave REFUSED/) },
-  { say: "Encrypted positions", art: "feat-fhe", chip: ["Not running", "warn"], cost: "In our tests: 54.4 s a batch on an M4", to: "/docs/architecture#the-fhe-rail-experimental" },
-  { say: "Our own enclave", art: "setup", chip: ["Setup required", "warn"], to: "/docs/run#the-attested-venue" },
+  { say: "Encrypted positions", art: "feat-fhe", chip: ["Dec 23", "plain"], cost: "One match on one core: 266 s", to: "/docs/architecture#the-fhe-rail-experimental" },
+  { say: "A round on our secure machine", art: "setup", chip: ["Dec 23, since deleted", "plain"], tx: run(/^attested hub: settle/) },
 ];
 
 export function ProofPage() {

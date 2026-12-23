@@ -26,6 +26,8 @@ const NUMBERED = OLD.filter((h) => h.name === "v2" || h.name === "v1");
 const numbered = (id: bigint) => id < 1_000_000_000n;
 /** What the explorer and the ticket print beside a round's number: the first 8 hex digits of its id. */
 export const sessionHash = (id: bigint) => (numbered(id) ? `#${id}` : id.toString(16).padStart(16, "0").slice(0, 8));
+/** The attested contract pays only on the signature of a key that came with Intel's quote, so a paid round there ran on a secure machine. */
+export const isAttested = (s: Session, hub: HubRef) => hub.kind === "attested" && s.status === "settled";
 export const isSessionId = (s: string) => /^\d{1,20}$/.test(s) && BigInt(s) > 0n && BigInt(s) < 2n ** 64n;
 
 /** Looks for a session on the hubs that could have issued its id. */

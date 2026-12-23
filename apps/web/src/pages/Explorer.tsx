@@ -7,7 +7,8 @@ import { Bytes } from "../components/Bytes";
 import { NET, RETIRED, RUNS, contractUrl, isQuoteHash, readBeacon, readHub, readRetiredHub, txUrl } from "../lib/net";
 import { useAsync } from "../lib/useAsync";
 import { useNow } from "../lib/useNow";
-import { keepRounds, keptRounds, lookUpRound, recentSessions, sessionHash, type Listed } from "../lib/sessions";
+import { machineOf } from "../lib/machines";
+import { isAttested, keepRounds, keptRounds, lookUpRound, recentSessions, sessionHash, type Listed } from "../lib/sessions";
 import { STATE, amount, pot, stateOf } from "../lib/sessionState";
 import { ago, short, tokenName, utc } from "../lib/format";
 import { named, type Kind } from "../lib/runs";
@@ -170,6 +171,7 @@ function RoundRow({ r, to, focus }: { r: Listed; to: string; focus: () => void }
       <span className="rl-tags">
         <span className={`st-${state}`}>{STATE[state]}</span>
         {hub.kind === "practice" && <span className="c4 warn">Not attested</span>}
+        {isAttested(s, hub) && <span className="c4">Attested{machineOf(s.enclave) && ", machine deleted since"}</span>}
         {hub.kind === "retired" && <span className="c4">Old contract</span>}
       </span>
     </>
@@ -201,7 +203,7 @@ function Quotes() {
       {q.data.slice(0, 6).map(({ att, hub }) => (
         <Link key={hub + att.quoteHash} to={`/explorer/attestation/${att.quoteHash}`} className="qt-card">
           <Bytes hex={[att.mrtd, att.rtmr0, att.rtmr1, att.rtmr2, att.rtmr3]} />
-          <span className="row4"><b>{att.quoteHash.slice(0, 6)}</b><span className="end">{utc(att.verifiedAt).slice(0, 10)}</span>{hub !== NET.sessionHub && <span className="c4 warn">Old contract</span>}</span>
+          <span className="row4"><b>{att.quoteHash.slice(0, 6)}</b><span className="end">{utc(att.verifiedAt).slice(0, 10)}</span>{machineOf(att.quoteHash) && <span className="c4">Our machine</span>}{hub !== NET.sessionHub && <span className="c4 warn">Old contract</span>}</span>
         </Link>
       ))}
       <BtnLink className="btn4 hot xl" to="/explorer/verify">Check a quote</BtnLink>
@@ -227,7 +229,7 @@ function Enclaves() {
           {q.data.map((e) => (
             <tr key={e.sessionKey}>
               <td>{short(e.sessionKey, 8, 4)}</td><td>{short(e.pqKeyHash, 8, 4)}</td><td>{short(e.measurement, 8, 4)}</td><td>{utc(e.expiresAt)}</td>
-              <td>{e.revoked ? "Revoked" : e.expiresAt * 1000 < Date.now() ? "Expired" : "Active"}</td>
+              <td>{machineOf(e.sessionKey) ? "Machine deleted" : e.revoked ? "Revoked" : e.expiresAt * 1000 < Date.now() ? "Expired" : "Active"}</td>
             </tr>
           ))}
         </tbody>

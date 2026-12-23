@@ -6,6 +6,7 @@ import { Blank, Unread, Wait } from "../components/Blank";
 import { Bytes } from "../components/Bytes";
 import type { SheetRow } from "../components/Sheet";
 import { NET, RETIRED, contractUrl, isQuoteHash, quoteTx, readHub, readRetiredHub, txUrl } from "../lib/net";
+import { machineOf } from "../lib/machines";
 import { short, utc } from "../lib/format";
 import { useAsync } from "../lib/useAsync";
 import { AnimatePresence, Btn, BtnLink } from "../motion/kit";
@@ -54,6 +55,7 @@ export function AttestationPage() {
         <div className="row4">
           {sample && <span className="c4">Sample</span>}
           {retired && <span className="c4 warn">Old contract</span>}
+          {machineOf(h) && <span className="c4">Our machine on {machineOf(h)!.ran}, since deleted</span>}
           <Btn className="btn4 white xl" onClick={() => setSheet(true)}>On chain</Btn>
         </div>
       </div>

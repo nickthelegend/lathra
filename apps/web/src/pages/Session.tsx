@@ -5,7 +5,8 @@ import type { Session } from "@lathra/sdk";
 import { Blank, Unread, Wait } from "../components/Blank";
 import { Sheet, type SheetRow } from "../components/Sheet";
 import { NET, RUNS, accountUrl, contractUrl, txUrl } from "../lib/net";
-import { ATTESTED, findSession, roundNumber, sessionHash, type HubRef } from "../lib/sessions";
+import { machineOf } from "../lib/machines";
+import { ATTESTED, findSession, isAttested, roundNumber, sessionHash, type HubRef } from "../lib/sessions";
 import { STATE, amount, stateOf } from "../lib/sessionState";
 import { named } from "../lib/runs";
 import { clock, short, tokenName, usd14, utc } from "../lib/format";
@@ -57,6 +58,7 @@ function TicketCard({ s, hub }: { s: Session; hub: HubRef }) {
         <header>
           <h1>{n === null ? <code>{sessionHash(s.id)}</code> : <>Round {n ?? <span className="skeleton" />} <small>{sessionHash(s.id)}</small></>}</h1>
           {hub.kind === "practice" && <span className="ink4 warn">Not attested</span>}
+          {isAttested(s, hub) && <span className="ink4">Attested</span>}
           {hub.kind === "retired" && <span className="ink4">{hub.name}</span>}
         </header>
         <div className={`tkt-pay n${Math.min(4, s.players.length)}`}>
@@ -69,6 +71,7 @@ function TicketCard({ s, hub }: { s: Session; hub: HubRef }) {
           <div><dt>Stake</dt><dd>{amount(s.stake)} {token}</dd></div>
           {s.mark.timestamp > 0n && <div><dt>{s.oracle?.asset ?? "Mark"}</dt><dd>${usd14(s.mark.price)}</dd></div>}
           <div><dt>Date</dt><dd>{utc(s.openedAt).slice(0, 10)}</dd></div>
+          {isAttested(s, hub) && machineOf(s.enclave) && <div><dt>Machine</dt><dd>Since deleted</dd></div>}
         </dl>
       </div>
       <div className="tkt-stub">
