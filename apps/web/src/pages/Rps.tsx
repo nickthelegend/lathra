@@ -1,0 +1,77 @@
+/** /demos/rps: two sealed hands, opened at once. Rock, paper, scissors are also the three waits: open, pay in, seal. */
+import { useEffect, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import { Invite } from "../components/Invite";
+import { HANDS, type Hand } from "../components/Minis";
+import { HandPic, Trust, handOf, shownIn } from "../components/Run";
+import { Switch } from "../components/Veil";
+import { AnimatePresence, Btn, BtnLink, EASE, SPRING, motion } from "../motion/kit";
+import { NET, txUrl } from "../lib/net";
+import { usePlay } from "../lib/play";
+
+const STAKE = 10;
+const BEATS: Record<Hand, Hand> = { rock: "scissors", paper: "rock", scissors: "paper" };
+const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
+
+export function Rps() {
+  const { id } = useParams();
+  const nav = useNavigate();
+  const { p, start, join, again } = usePlay("rps");
+  const [against, setAgainst] = useState<"bot" | "friend">("bot");
+  useEffect(() => { if (p.id && p.id !== id) nav(`/demos/rps/${p.id}`, { replace: true }); }, [p.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const hand = handOf(p), shown = shownIn(p), over = p.end !== null;
+  const guest = !!id && !hand;
+  const other = p.state?.players[1 - p.you];
+  const them = other && !other.bot ? "Your friend" : "The bot";
+  const theirs = over ? shown?.hands[1 - p.you] ?? null : null;
+  const pick = (h: Hand) => void (guest ? join(id, { hand: h }) : start((me) => ({ players: [me, against === "bot" ? "bot" : "free"], stake: STAKE }), { hand: h }));
+  const waits = p.state?.phase === "seats";
+
+  const [big, small] = p.bad ? [p.bad.soft ? "Not connected" : "It stopped", p.bad.why]
+    : !hand ? ["Pick a hand", ""]
+    : over ? result()
+    : waits ? ["Waiting", "Send your friend the link."]
+    : p.now === "deposit" ? ["Paper…", `Paying in ${STAKE} XLM`]
+    : p.now === "send" ? ["Scissors…", "Sealing your hand"]
+    : p.now === "settle" ? ["Shoot!", p.state?.phase === "signed" ? "Paying out" : "Opening both at once"]
+    : ["Rock…", "Opening the table"];
+  function result(): [string, string] {
+    if (p.end!.refunded || !shown) return ["Sent back", "Both stakes returned."];
+    if (shown.winner === null) return [theirs ? `Two ${theirs === "scissors" ? "scissors" : `${theirs}s`}` : "A draw", "Both stakes returned."];
+    const won = shown.winner === p.you;
+    const line = theirs ? `${cap(BEATS[hand!] === theirs ? hand! : theirs)} beats ${BEATS[hand!] === theirs ? theirs : hand!}` : `${them} never played`;
+    return [line, won ? `You win ${2 * STAKE} XLM` : `${them} takes ${2 * STAKE} XLM`];
+  }
+  return (
+    <main className={`rps5 ${over && shown ? (shown.winner === p.you ? "won" : shown.winner === null ? "" : "lost") : ""}`} data-live={hand ? true : undefined}>
+      <div className="rps-say" role="status">
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.h1 key={big} initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, transition: { duration: 0.1 } }} transition={{ duration: 0.3, ease: EASE }}>{big}</motion.h1>
+        </AnimatePresence>
+        {small && <p>{small}</p>}
+      </div>
+      {!hand ? (
+        <div className="rps-pick">{HANDS.map((h) => <button key={h} type="button" onClick={() => pick(h)}><HandPic hand={h} /><b>{cap(h)}</b></button>)}</div>
+      ) : (
+        <div className={`rps-duel ${p.now && !over ? "shaking" : ""}`}>
+          <motion.div initial={{ x: "-70%" }} animate={{ x: 0 }} transition={SPRING}><HandPic hand={hand} /></motion.div>
+          <motion.div initial={{ x: "70%" }} animate={{ x: 0 }} transition={SPRING}><HandPic hand={theirs ?? "veiled"} flip /></motion.div>
+        </div>
+      )}
+      <div className="rps-foot">
+        {p.bad || over ? (
+          <div className="row4 mid">
+            <Btn className="btn4 hot xl" onClick={() => (again(), nav("/demos/rps"))}>{p.bad ? "Back" : "Again"}</Btn>
+            {over && p.end!.txHash ? <a className="btn4 xl" href={txUrl(NET, p.end!.txHash)} target="_blank" rel="noreferrer">The payout</a> : <BtnLink className="btn4 xl" to="/build">See the code</BtnLink>}
+          </div>
+        ) : hand ? waits && <Invite /> : (
+          <>
+            {!guest && <Switch id="rps-against" label="Against" value={against} onChange={setAgainst} options={[["bot", "A bot"], ["friend", "A friend"]]} />}
+            <span className="c4">10 test XLM each</span>
+            <div className="rps-trust"><Trust what="it" /></div>
+          </>
+        )}
+      </div>
+    </main>
+  );
+}

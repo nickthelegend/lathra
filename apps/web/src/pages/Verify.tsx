@@ -1,9 +1,10 @@
 /** /explorer/verify: a TDX quote under the scanner. The SessionHub contract checks it in a simulated call. */
 import { useEffect, useRef, useState } from "react";
-import { LathraError, parseTdxQuote, type Attestation, type TdxQuoteInfo } from "@lathra/sdk";
-import { PARTS, QuotePlate, layout, type Part } from "../components/QuotePlate";
+import { parseTdxQuote } from "@lathra/sdk";
+import { PARTS, QuotePlate, type Part } from "../components/QuotePlate";
 import { AttestationSheet } from "../components/AttestationSheet";
 import { readHub } from "../lib/net";
+import { explain, type Result } from "../lib/quote";
 import { bytesOf, hexOf } from "../lib/format";
 import { AnimatePresence, Btn, EASE, motion } from "../motion/kit";
 
@@ -13,29 +14,6 @@ const QUOTES = {
   sample: { file: "tdx_quote_v4.bin", label: "Intel sample, not our machine", button: "Intel sample" },
 } as const;
 type Which = keyof typeof QUOTES;
-
-type Result = { ok: true; att: Attestation; info: TdxQuoteInfo } | { ok: false; part: Part | null; why: string; raw: string };
-
-/** The contract's answer in four words, and the part of the quote it is about. */
-const WHY: Record<string, [Part, string]> = {
-  QeReportDataMismatch: ["signer", "The signer doesn't match."],
-  QeIdentityMismatch: ["signer", "Not Intel's signer."],
-  QuoteUnknownQeVendor: ["report", "Not made by Intel."],
-  PckChainMalformed: ["certificates", "A certificate is damaged."],
-  PckIssuerMismatch: ["certificates", "The certificates don't chain."],
-  PckIntermediateNotIntelCa: ["certificates", "Not an Intel certificate."],
-  PckLeafNotPck: ["certificates", "Wrong certificate."],
-  PckRootNotIntel: ["certificates", "The root isn't Intel's."],
-  PckCertificateExpired: ["certificates", "A certificate has expired."],
-};
-function explain(e: Error, bytes: Uint8Array, flipped: number | null): Result {
-  const code = e instanceof LathraError ? e.code : "";
-  if (WHY[code]) return { ok: false, part: WHY[code][0], why: WHY[code][1], raw: e.message };
-  // the host's P-256 check traps without naming the signature, so point at the byte that changed
-  if (/crypto/i.test(e.message)) return { ok: false, part: flipped === null ? null : layout(bytes)(flipped), why: "A signature doesn't match.", raw: e.message };
-  if (/^(Quote|quote|not a TDX|unsupported)/.test(code || e.message)) return { ok: false, part: null, why: "Not a TDX quote.", raw: e.message };
-  return { ok: false, part: null, why: "Stellar did not answer.", raw: e.message };
-}
 
 export function VerifyPage() {
   const [bytes, setBytes] = useState<Uint8Array | null>(null);

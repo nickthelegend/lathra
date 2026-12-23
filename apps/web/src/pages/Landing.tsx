@@ -1,119 +1,121 @@
-import { useMemo, useState } from "react";
-import { Keypair } from "@stellar/stellar-sdk";
-import { sealOrder, type PerpOrder, type Side } from "@lathra/sdk";
-import { Cipher, Curtain, Switch, orderText } from "../components/Veil";
-import { AnimatePresence, Btn, BtnLink, CountUp, EASE, SPRING, motion, useReducedMotion } from "../motion/kit";
-import { NET, RUNS, txUrl } from "../lib/net";
-import { ATTESTED, PRACTICE, recentSessions } from "../lib/sessions";
-import { shares, utc } from "../lib/format";
-import { useAsync } from "../lib/useAsync";
-
-const REFUSED = RUNS.find((r) => r.tx && /^settle .*REFUSED by the attested hub/.test(r.label));
-const hex = (n: number) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => b.toString(16).padStart(2, "0")).join("");
-const money = (n: number) => n.toFixed(2);
+/** What Lathra is: private sessions any Stellar app can plug in. The first screen shows one app from both sides of the curtain. */
+import { useEffect, useState } from "react";
+import { DEMOS, START, Theirs, Yours, useSealed, useTurns, type Demo, type Said } from "../components/Minis";
+import { Gets } from "../components/Gets";
+import { Code, Snippet, Table } from "../components/Run";
+import { usePlay } from "../lib/play";
+import { Switch } from "../components/Veil";
+import { AnimatePresence, BtnLink, EASE, TapLink, motion, usePulse, useReducedMotion } from "../motion/kit";
 
 export function Landing() {
   return (
     <main className="land">
       <Hero />
+      <Gets />
+      <Five />
+      <Built />
       <Operator />
-      <LastRound />
-      <Refused />
     </main>
   );
 }
 
-/** Seal a real order in this browser (X25519 + ChaCha20-Poly1305, to a throwaway key) and watch the curtain take it. */
+const ORDER = Object.keys(DEMOS) as Demo[];
+
+/** What you write, what the player sees, and, behind the curtain, what the network gets. Every change is sealed again, for real, in this browser. */
 function Hero() {
-  const [side, setSide] = useState<Side>("long");
-  const [size, setSize] = useState(500);
-  const [ct, setCt] = useState<string | null>(null);
-  const order: PerpOrder = { side, size, kind: "market", leverage: 5 };
-  const seal = () => setCt(sealOrder(hex(32), order, "landing", Keypair.random().publicKey()).ct);
-  const head = ct ? ["The market", "sees this."] : ["Hide your", "order."];
+  const [touched, setTouched] = useState(false);
+  const [app, setApp] = useTurns(touched);
+  const [said, setSaid] = useState<Said>(START);
+  const sealed = useSealed(said[app], app);
+  const cloth = usePulse<HTMLDivElement>(sealed.eph);
+  const take = () => setTouched(true);
   return (
-    <section className={`hero4 ${ct ? "shut" : ""}`}>
-      <div className="hero-core" aria-hidden="true" />
-      <Curtain open={ct ? 0 : 0.3} className="full" />
-      <h1 aria-label={head.join(" ")}>
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.span key={head[0]} initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -24, transition: { duration: 0.18 } }} transition={{ duration: 0.5, ease: EASE, delay: ct ? 0.5 : 0 }}>
-            {head[0]}<br />{head[1]}
-          </motion.span>
-        </AnimatePresence>
-      </h1>
-      <p className="hero-line">Trade XLM with leverage on Stellar. Test money.</p>
-      <div className="hero-act">
-        <AnimatePresence mode="wait" initial={false}>
-          {ct ? (
-            <motion.div key="ct" className="sealed4" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.15 } }}>
-              <Cipher from={orderText(order)} to={ct.slice(0, 128)} ms={1100} />
-              <div className="row4 mid"><BtnLink className="btn4 hot xl" to="/trade">Trade now</BtnLink><Btn className="btn4 xl" onClick={() => setCt(null)}>Again</Btn></div>
-              <span className="c4">Practice venue · Not attested</span>
-            </motion.div>
-          ) : (
-            <motion.div key="slip" className="slip-card" initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.86, filter: "blur(12px)", transition: { duration: 0.3 } }} transition={SPRING}>
-              <Switch id="hero-side" label="Side" className="side" value={side} onChange={setSide} options={[["long", "Long"], ["short", "Short"]]} />
-              <p className="slip-n">{size.toLocaleString("en-US")}<small>XLM</small></p>
-              <input type="range" aria-label="Size in XLM" min={100} max={5000} step={100} value={size} style={{ "--p": `${((size - 100) / 4900) * 100}%` } as React.CSSProperties} onChange={(e) => setSize(Number(e.target.value))} />
-              <Btn className="btn4 hot xl" onClick={seal}>Seal it</Btn>
-            </motion.div>
-          )}
-        </AnimatePresence>
+    <section className="h5" onPointerDown={take} onKeyDown={take}>
+      <h1>Private sessions <br />for any <br className="tight" />Stellar app.</h1>
+      <div className="row4 mid h5-act">
+        <BtnLink className="btn4 hot xl" to="/build">Build with it</BtnLink>
+        <BtnLink className="btn4 xl" to="/demos">Try a demo</BtnLink>
       </div>
+      <div className="h5-stage" data-app={app}>
+        <div className="h5-side src">
+          <h2>You write</h2>
+          <Swap id={app}><Snippet app={app} said={said} /></Swap>
+        </div>
+        <div className="h5-side you">
+          <h2>The player sees</h2>
+          <Swap id={app}><Yours id="hero-side" app={app} said={said} set={(s) => (take(), setSaid(s))} /></Swap>
+        </div>
+        <div className="h5-cloth" ref={cloth} aria-hidden="true" />
+        <div className="h5-side net">
+          <h2>The network sees</h2>
+          <Swap id={app}><Theirs app={app} sealed={sealed} /></Swap>
+        </div>
+      </div>
+      <Switch id="hero-app" label="App" className="h5-apps" value={app} onChange={setApp} options={ORDER.map((d) => [d, <><span className="wide">{DEMOS[d].name}</span><span className="tight">{DEMOS[d].short}</span></>] as const)} />
+    </section>
+  );
+}
+function Swap({ id, children }: { id: string; children: React.ReactNode }) {
+  return (
+    <AnimatePresence mode="wait" initial={false}>
+      <motion.div key={id} className="h5-app" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.12 } }} transition={{ duration: 0.28, ease: EASE }}>{children}</motion.div>
+    </AnimatePresence>
+  );
+}
+
+/** The five calls beside themselves, running. */
+function Five() {
+  const play = usePlay("rps");
+  return (
+    <section className="five5" id="calls">
+      <h2>Now run it.</h2>
+      <div className="five-in">
+        <Code p={play.p} />
+        <Table {...play} />
+      </div>
+      <BtnLink className="btn4 xl" to="/build">Open the whole example</BtnLink>
     </section>
   );
 }
 
-/** Practice and attested, side by side in one place: the same box, clear or sealed. */
+const SHOTS: Record<Demo, [src: string, alt: string]> = {
+  auction: ["/art/shots/auction.webp", "The auction: a lantern on a plinth and one sealed bid"],
+  rps: ["/art/shots/rps.webp", "Rock paper scissors: two chrome hands"],
+  perps: ["/art/shots/trade.webp", "The trading page: a chart, and the order book behind a curtain"],
+};
+/** Three apps on one engine, each as it really looks. */
+export function Built({ head = "Built on Lathra" }: { head?: string }) {
+  return (
+    <section className="built5">
+      <h2>{head}</h2>
+      <div className="built-in">
+        {ORDER.map((d) => (
+          <TapLink key={d} className={`b-${d}`} to={DEMOS[d].to}>
+            <Shot src={SHOTS[d][0]} alt={SHOTS[d][1]} />
+            <b>{DEMOS[d].name}</b>
+          </TapLink>
+        ))}
+      </div>
+    </section>
+  );
+}
+const Shot = ({ src, alt }: { src: string; alt: string }) => <img src={src} alt={alt} width={1440} height={900} loading="lazy" />;
+
+/** Practice and attested in one place: the same box, clear or sealed. Our public server is the clear one. */
 function Operator() {
   const [v, setV] = useState<"practice" | "attested">("practice");
   const reduce = useReducedMotion();
   const clear = v === "practice";
+  useEffect(() => void (new Image().src = "/art/v3/box-sealed.webp"), []);
   return (
     <section className="scene4 oper">
-      <motion.img src="/art/v3/box-clear.webp" alt="A clear glass box: the order slips inside can be read" width={1536} height={1024} loading="lazy" animate={{ opacity: clear ? 1 : 0 }} transition={{ duration: reduce ? 0 : 0.5 }} aria-hidden={!clear} />
+      <motion.img src="/art/v3/box-clear.webp" alt="A clear glass box: the slips inside can be read" width={1536} height={1024} loading="lazy" animate={{ opacity: clear ? 1 : 0 }} transition={{ duration: reduce ? 0 : 0.5 }} aria-hidden={!clear} />
       <motion.img src="/art/v3/box-sealed.webp" alt="The same box, sealed and opaque" width={1536} height={1024} loading="lazy" initial={{ opacity: 0 }} animate={{ opacity: clear ? 0 : 1 }} transition={{ duration: reduce ? 0 : 0.5 }} aria-hidden={clear} />
-      <div className="scene-top">
-        <h2>{clear ? "We could look." : "We can’t look."}</h2>
-      </div>
+      <div className="scene-top"><h2>{clear ? "We could look." : "We can’t look."}</h2></div>
       <div className="scene-bar">
-        <Switch id="oper" label="Venue" value={v} onChange={setV} options={[["practice", "Practice"], ["attested", "Attested"]]} />
-        <span className="c4">{clear ? "Live · Not attested" : "Ran on Dec 23 · Not live now"}</span>
+        <Switch id="oper" label="Server" value={v} onChange={setV} options={[["practice", "Our public server"], ["attested", "A secure machine"]]} />
+        <span className="c4">{clear ? "Live · Not attested" : "Ran Dec 23 · Not live now"}</span>
         <BtnLink className="link4" to="/docs/security">Compare</BtnLink>
-      </div>
-    </section>
-  );
-}
-
-/** The newest round that settled on a live hub, read from the contract. */
-function LastRound() {
-  const q = useAsync(async () => (await recentSessions(40)).find((x) => x.session.status === "settled" && (x.hub === PRACTICE || x.hub === ATTESTED)) ?? null, []);
-  const s = q.data?.session;
-  const paid = useMemo(() => shares(s?.payouts ?? []), [s]);
-  if (q.error || q.data === null) return null;
-  const win = Math.max(0, ...paid);
-  return (
-    <section className="scene4 last">
-      <img src="/art/v3/scene-settle.webp" alt="Two stacks of coins on a chrome counter" width={1536} height={1024} loading="lazy" />
-      <div className="scene-left">
-        <h2>Last round paid</h2>
-        <p className="paid-n">{s ? <CountUp value={win} format={money} /> : <span className="skeleton" aria-label="Loading" />}<small>USDC</small></p>
-        {s && <div className="row4"><span className="c4">{q.data!.hub === PRACTICE ? "Practice · Not attested" : `Attested · ${utc(s.openedAt).slice(0, 10)}`}</span><BtnLink className="link4" to={`/explorer/session/${s.id}`}>On chain</BtnLink></div>}
-      </div>
-    </section>
-  );
-}
-
-/** The attested contract really refused the practice venue's signature: a failed transaction on testnet. */
-function Refused() {
-  if (!REFUSED?.tx) return null;
-  return (
-    <section className="scene4 refused">
-      <img src="/art/v3/scene-refused.webp" alt="A barred vault door with an order slip left outside" width={1536} height={1024} loading="lazy" />
-      <div className="scene-left low">
-        <h2>Wrong machine?<br />Refused.</h2>
-        <a className="link4" href={txUrl(NET, REFUSED.tx)} target="_blank" rel="noreferrer">See the refusal</a>
       </div>
     </section>
   );

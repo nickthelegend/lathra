@@ -5,6 +5,7 @@ import "@fontsource/maple-mono/600.css";
 import "./styles.css";
 import "./veil.css";
 import "./rooms.css";
+import "./infra.css";
 import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
@@ -19,9 +20,13 @@ import { AttestationPage } from "./pages/Attestation";
 import { SessionPage } from "./pages/Session";
 import { Trade } from "./pages/Trade";
 import { Docs } from "./pages/Docs";
+import { Build } from "./pages/Build";
+import { Demos } from "./pages/Demos";
+import { Auction } from "./pages/Auction";
+import { Rps } from "./pages/Rps";
 
 function ScrollTop() {
-  const { pathname } = useLocation();
+  const pathname = room(useLocation().pathname);
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [pathname]);
@@ -39,10 +44,13 @@ function NotFound() {
   );
 }
 
+/** A demo gets its session's id in the address while it runs: the same page, so nothing fades. */
+const room = (path: string) => /^\/demos\/(auction|rps)/.exec(path)?.[0] ?? path;
+
 function Pages() {
   const loc = useLocation();
   return (
-    <RouteFade id={loc.pathname}>
+    <RouteFade id={room(loc.pathname)}>
       <Routes location={loc}>
         <Route path="/" element={<Landing />} />
         <Route path="/explorer" element={<Explorer />} />
@@ -52,12 +60,17 @@ function Pages() {
         <Route path="/explorer/session/:id" element={<SessionPage />} />
         <Route path="/trade" element={<Trade />} />
         <Route path="/trade/:marketId" element={<Trade />} />
+        <Route path="/build" element={<Build />} />
+        <Route path="/demos" element={<Demos />} />
+        <Route path="/demos/auction/:id?" element={<Auction />} />
+        <Route path="/demos/rps/:id?" element={<Rps />} />
+        <Route path="/demos/perps" element={<Navigate to="/trade" replace />} />
         <Route path="/proof" element={<ProofPage />} />
         <Route path="/docs" element={<Docs />} />
         <Route path="/docs/:page" element={<Docs />} />
         <Route path="*" element={<NotFound />} />
       </Routes>
-      {!loc.pathname.startsWith("/trade") && <Footer big={loc.pathname === "/"} />}
+      {!/^\/(trade|demos\/)/.test(loc.pathname) && <Footer big={loc.pathname === "/"} />}
     </RouteFade>
   );
 }
