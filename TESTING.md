@@ -2,7 +2,7 @@
 
 Nothing that touches a chain uses a mock client or a stub RPC: the testnet suites send real transactions to Stellar testnet, and the unit suites use real Intel-signed TDX quotes, real drand rounds and the real Reflector feed.
 
-Without keys, `pnpm verify` runs the SDK, bot and contract tests and checks the live contracts and the README's transactions. `pnpm verify --all` adds the sequencer and the verifier: 175 of the tests below. [How long that takes on a clean machine](#from-a-fresh-clone).
+Without keys, `pnpm verify` runs the SDK, bot and contract tests and checks the live contracts and the README's transactions. `pnpm verify --all` adds the sequencer and the verifier: 177 of the tests below. [How long that takes on a clean machine](#from-a-fresh-clone).
 
 ## Counts (Dec 23 2026)
 

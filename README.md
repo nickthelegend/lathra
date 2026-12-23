@@ -83,11 +83,23 @@ The full comparison of what the operator can see in each venue is in [docs/SECUR
 
 ### The attested venue ran on December 23
 
-We rented one Intel TDX machine from Phala Cloud, the smallest they have, and played on it. The machine made its keys inside and showed Intel's proof. The contract checked that proof in [a transaction](https://stellar.expert/explorer/testnet/tx/459f02ac8bbd92e9a7f14c2a74abf540ce8aa4dff904f07611b33b6308b48199) and took the keys. Two rounds were opened, matched and settled there, the second between [two browsers](https://stellar.expert/explorer/testnet/tx/22ccdf3fbb7c1af2466e2ed4f143920e493e91566a0f65c51f4d29b48a8b6607), and the contract paid everyone.
+<img src="docs/shots/attested-join.webp" align="right" width="230" alt="The join screen on a phone on December 23, connected to the secure machine: Attested, only the machine reads your orders">
 
-The machine costs money while it runs, so we deleted it after 70 minutes and [revoked its key](https://stellar.expert/explorer/testnet/tx/0a4a12ef010506e5596e8cb679af07b9d9a5288ea7d4f654abf2a01443394eba). So **no attested venue runs now**, and the page's rounds are played on the practice server.
+**The machine is deleted, and no attested venue runs now.** The [public page](https://lathra-stellar.vercel.app) runs on an ordinary server and is **not attested**: we can read the orders there.
 
-You can check it without the machine and without us: `pnpm proof` ([what it checks](docs/proof/2026-12-23/README.md)). To run one yourself, follow [docs/PHALA.md](docs/PHALA.md). Without a TDX machine the attested sequencer refuses to start rounds, and nothing here fakes one.
+| | Round 1 | Round 2 |
+|---|---|---|
+| Who played | two throwaway accounts, by script | two browsers, by invite link, at 1440 and 390 px |
+| Machine | Intel TDX, Phala's `tdx.small`: 1 CPU, 2 GB | the same |
+| One match on encrypted accounts | 266 s | about 290 s |
+| From opening to payout | 8.5 min | 9.5 min |
+| Paid out of 200 USDC | [98.80 / 101.20](https://stellar.expert/explorer/testnet/tx/70d42d63420bd58ca558c36e46d90b8c8bfba5c2c35bee1901e2012cb57ec72a) | [100.02 / 99.98](https://stellar.expert/explorer/testnet/tx/22ccdf3fbb7c1af2466e2ed4f143920e493e91566a0f65c51f4d29b48a8b6607) |
+
+The machine made its keys inside and showed Intel's proof. The contract checked that proof in [a transaction](https://stellar.expert/explorer/testnet/tx/459f02ac8bbd92e9a7f14c2a74abf540ce8aa4dff904f07611b33b6308b48199), took the keys, and paid both rounds on their signature. The page checked the proof too before it said "Attested".
+
+A machine costs money while it runs, so we deleted it after 70 minutes and [revoked its key](https://stellar.expert/explorer/testnet/tx/0a4a12ef010506e5596e8cb679af07b9d9a5288ea7d4f654abf2a01443394eba).
+
+You can check all this without the machine and without us: `pnpm proof` ([what it checks](docs/proof/2026-12-23/README.md)). To run one yourself, follow [docs/PHALA.md](docs/PHALA.md). Without a TDX machine the attested sequencer refuses to start rounds, and nothing here fakes one.
 
 ## How it works
 
