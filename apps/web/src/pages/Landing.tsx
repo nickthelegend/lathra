@@ -79,8 +79,8 @@ function Five() {
 }
 
 const SHOTS: Record<Demo, [src: string, alt: string]> = {
-  auction: ["/art/shots/auction.webp", "The auction: a lantern on a plinth and one sealed bid"],
-  rps: ["/art/shots/rps.webp", "Rock paper scissors: two chrome hands"],
+  auction: ["/art/shots/auction.webp", "The auction after the draw: sold for 14.62 XLM, and the losing bids stay behind a curtain"],
+  rps: ["/art/shots/rps.webp", "Rock paper scissors: two chrome hands, paper beats rock"],
   perps: ["/art/shots/trade.webp", "The trading page: a chart, and the order book behind a curtain"],
 };
 /** Three apps on one engine, each as it really looks. */

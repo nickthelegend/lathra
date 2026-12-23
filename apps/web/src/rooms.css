@@ -209,7 +209,7 @@
 .spine4:is(:hover, :focus-visible), .spines4:not(:hover, :focus-within) .spine4:first-child { flex-grow: 1.9; background: linear-gradient(180deg, rgba(246, 238, 247, 0.16), rgba(246, 238, 247, 0.05) 40%, rgba(255, 45, 149, 0.34)); }
 .spine4 img { align-self: center; width: min(220px, 100%); height: auto; }
 /* the longest titles have to fit a card that is not the open one */
-.spine4 b { font-size: clamp(16px, 2.6vw - 8px, 34px); line-height: 1.05; letter-spacing: -0.035em; font-weight: 600; }
+.spine4 b { font-size: clamp(14px, 2.05vw - 4.4px, 27px); line-height: 1.05; letter-spacing: -0.035em; font-weight: 600; }
 
 /* proof: the claims, and the one in the light */
 .pf { display: grid; grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.18fr); gap: 48px; max-width: 1440px; margin: 0 auto; padding: 0 24px 60px; }

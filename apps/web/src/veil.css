@@ -97,8 +97,8 @@
 /* footer */
 .foot4 { overflow: hidden; border-top: 1px solid var(--hair); }
 .foot-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 28px; max-width: 1640px; margin: 0 auto; padding: 14px 20px; }
-.foot-row nav { display: flex; flex-wrap: wrap; gap: 0 24px; }
-.foot-row nav a { display: inline-flex; align-items: center; min-height: 44px; font-size: 16px; color: var(--ink-2); text-decoration: none; }
+.foot-row nav { display: flex; flex-wrap: wrap; gap: 0 18px; }
+.foot-row nav a { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; font-size: 16px; color: var(--ink-2); text-decoration: none; }
 .foot-row nav a:hover { color: var(--ink); }
 .foot-word { height: 0.74em; font-size: 34vw; line-height: 0.82; font-weight: 700; letter-spacing: -0.07em; text-align: center; background: url(/art/v3/veil-panel.webp) center bottom / 30% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; }
 
