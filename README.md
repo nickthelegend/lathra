@@ -108,7 +108,7 @@ Nothing of Lathra existed before the hackathon opened on Dec 14, 2026: no code, 
 | Dec 18 and 19 | [`b503b57`](https://github.com/nickthelegend/lathra/commit/b503b57) to [`6ccf915`](https://github.com/nickthelegend/lathra/commit/6ccf915), 11 commits | Motion, art, the second version of every screen, a first run from a fresh clone |
 | Dec 22 on | [`ab8e3c5`](https://github.com/nickthelegend/lathra/commit/ab8e3c5) to the latest | SessionHub v3 and the practice venue, the bot, `pnpm start`, rounds between two browsers, every screen redrawn, fees at any storage price, the steps for a TDX machine, CI, `pnpm verify` |
 
-**Shared with our other Stellar projects of the same days.** The motion helpers (`apps/web/src/motion/kit.tsx`) started in Daka on Dec 18. The fee bump and the top-up (`packages/sdk/src/fee-bump.ts`, `top-up.ts`) started in Orak on Dec 22. The other way round, the drand client (`packages/sdk/src/beacon.ts`) and a deploy helper (`scripts/lib/tx.sh`) started here on Dec 17 and went to Agon and Juno.
+**Shared with our other Stellar projects of the same days.** The motion helpers (`apps/web/src/motion/kit.tsx`) started in Daka on Dec 18. The fee bump and the top-up (`packages/sdk/src/fee-bump.ts`, `top-up.ts`) started in Orak on Dec 22. The other way round, the drand client (`packages/sdk/src/beacon.ts`) and a deploy helper (`scripts/lib/tx.sh`) started here on Dec 17 and went to Dohyo and Juno.
 
 **From our older projects: nothing.** We also have an FHE engine of our own, Fhish, from before the hackathon. None of its code is in this version. The FHE accounts here use Zama's tfhe-rs directly.
 
