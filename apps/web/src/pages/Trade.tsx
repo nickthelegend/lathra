@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Curtain } from "../components/Veil";
-import { AnimatePresence, Btn, BtnLink, CountUp, EASE, SPRING, motion } from "../motion/kit";
+import { AnimatePresence, Btn, BtnA, BtnLink, CountUp, EASE, SPRING, motion } from "../motion/kit";
 import { NET, accountUrl, txUrl } from "../lib/net";
 import { STAKE, STEPS, isBot, TOO_DEAR, useAttested, useBalances, useBurner, useOpenCost, usePrices, useRefund, useRound, useVenue, type Opening, type Price, type Refund, type Round } from "../lib/round";
 import { ATTESTED, PRACTICE, recentSessions } from "../lib/sessions";
@@ -276,8 +276,10 @@ function Paid({ round, again }: { round: Round; again: () => void }) {
         <p className={`paid-d ${change >= 0 ? "up" : "down"}`}>{signed(change)}</p>
         <div className="row4">
           <Btn className="btn4 hot xl" onClick={again}>Play again</Btn>
-          <BtnLink className="btn4 xl" to={`/explorer/session/${p.sessionId}`}>On chain</BtnLink>
+          {p.tx ? <BtnA className="btn4 white xl" href={txUrl(NET, p.tx)} target="_blank" rel="noreferrer">Paid on Stellar</BtnA>
+            : p.tx === undefined && <Btn className="btn4 xl" disabled>Finding the payment</Btn>}
         </div>
+        <Link className="link4" to={`/explorer/session/${p.sessionId}`}>Your round's ticket</Link>
       </motion.div>
     </section>
   );

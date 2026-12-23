@@ -9,6 +9,7 @@ export * from "./beacon.js";
 export * from "./beacon-chain.js";
 export * from "./hub.js";
 export * from "./rounds.js";
+export * from "./round-txs.js";
 export * from "./sequencer.js";
 export * from "./pq.js";
 export * from "./oracle.js";

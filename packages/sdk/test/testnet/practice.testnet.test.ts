@@ -14,8 +14,11 @@ import {
   SessionHub,
   TESTNET,
   balances,
+  beaconTx,
   buyTestUsdc,
   practiceNet,
+  roundTime,
+  roundTxs,
   type AccountMsg,
   type MarketState,
   type SequencerStatus,
@@ -170,7 +173,16 @@ describe("the unattested practice venue on testnet", () => {
     };
     const settled = await hub.settle(args);
     record(`practice hub: settle session ${id}: hybrid-signed payouts ${s.payouts.map((p) => (Number(p) / 1e7).toFixed(2)).join(" / ")} USDC (UNATTESTED practice venue)`, settled.txHash, null);
-    expect((await hub.getSession(id)).status).toBe("settled");
+    const paid = await hub.getSession(id);
+    expect(paid.status).toBe("settled");
+    // anyone finds the round's transactions again, by the contract's own events
+    const { txs, old } = await roundTxs(TESTNET, TESTNET.practiceHub, paid);
+    expect(old).toBe(false);
+    expect(txs.map((t) => t.what)).toEqual(["opened", "deposit", "deposit", "settled"]);
+    expect(txs[0].txHash).toBe(open.txHash);
+    expect(txs.find((t) => t.player === me)?.txHash).toBe(dep.txHash);
+    expect(txs[3].txHash).toBe(settled.txHash);
+    expect(await beaconTx(TESTNET, m.beaconRound, roundTime(m.beaconRound))).toMatch(/^[0-9a-f]{64}$/);
     const after = Number((await balances(me)).usdc);
     expect(after - before).toBeCloseTo(Number(payouts[0] - STAKE) / 1e7, 5);
     expect(payouts[0]).toBeLessThan(STAKE); // crossed the house's spread twice

@@ -7,7 +7,7 @@ import { Buffer } from "buffer";
 import { useNavigate } from "react-router-dom";
 import { Keypair } from "@stellar/stellar-sdk";
 import {
-  BeaconContract, LathraError, checkAttestationKeys, hexToBytes, PriceFeed, SentError, SequencerClient, SequencerError, SessionHub, balances, buyTestUsdc, friendbot, hasAccount, keypairSigner, onLedger, practiceNet, priceToMicro, reach, roundAt, topUpsUsed,
+  BeaconContract, LathraError, checkAttestationKeys, hexToBytes, PriceFeed, SentError, SequencerClient, SequencerError, SessionHub, balances, buyTestUsdc, friendbot, hasAccount, keypairSigner, onLedger, practiceNet, priceToMicro, reach, roundAt, roundTxs, topUpsUsed,
   type AccountMsg, type Asker, type Balances, type BatchRecord, type LathraNetwork, type MarketSocket, type MarketState, type OrderEnvelope, type PerpOrder,
   type PrivateEvent, type SequencerStatus, type ServerMsg,
 } from "@lathra/sdk";
@@ -148,7 +148,22 @@ export const STEPS = ["Getting test USDC", "Opening on Stellar", "Depositing 100
 
 const NOT_SENT = "No connection. Nothing was sent. Try again.";
 export interface Sent { order: PerpOrder; envelope: OrderEnvelope; at: number }
-export interface Paid { sessionId: string; payouts: number[]; mine: number }
+export interface Paid {
+  sessionId: string;
+  payouts: number[];
+  mine: number;
+  /** the payout's transaction. undefined: still looking for the one somebody else sent. null: not found */
+  tx?: string | null;
+}
+/** Somebody else's browser, or the bot, paid the round out: their transaction, from the contract's own events. */
+async function payoutTx(net: LathraNetwork, round: { id: bigint; openedAt: number }): Promise<string | null> {
+  for (let i = 0; i < 5; i++) {
+    const hit = (await roundTxs(net, net.sessionHub, round).catch(() => null))?.txs.find((t) => t.what === "settled");
+    if (hit) return hit.txHash;
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+  return null;
+}
 /** An open session this browser has money in: kept so it can be refunded if the venue dies. */
 interface Stake {
   marketId: string;
@@ -443,24 +458,28 @@ export function useRound(venue: Venue, ask: () => Promise<SequencerStatus>, kp: 
     const s = settlement!;
     const id = BigInt(s.sessionId);
     const hub = await SessionHub.connect(net, signer);
-    const open = async () => (await hub.getSession(id)).status === "open";
-    if (await open()) {
+    const round = await hub.getSession(id);
+    let tx: string | undefined;
+    if (round.status === "open") {
       const beacon = await BeaconContract.connect(net, signer);
       if (!(await beacon.getRound(s.beaconRound))) await beacon.submit(s.beaconRound);
-      await hub
+      tx = await hub
         .settle({
           id, payouts: s.payouts.map(BigInt), stateRoot: s.stateRoot, nonce: BigInt(s.nonce), deadline: BigInt(s.deadline),
           mark: { price: BigInt(s.mark.price), timestamp: BigInt(s.mark.timestamp) }, signature: s.signature, pqSignature: s.pqSignature,
         })
+        .then((r) => r.txHash)
         .catch(async (e) => {
           // the other trader's browser may have submitted it first
-          if (await open()) throw e;
+          if ((await hub.getSession(id)).status === "open") throw e;
+          return undefined;
         });
     }
     const payouts = s.payouts.map((p) => Number(p) / 1e7);
     forget(s.sessionId);
-    setPaid({ sessionId: s.sessionId, payouts, mine: payouts[state!.traders.indexOf(me)] ?? 0 });
+    setPaid({ sessionId: s.sessionId, payouts, mine: payouts[state!.traders.indexOf(me)] ?? 0, tx });
     void refresh();
+    if (!tx) void payoutTx(net, round).then((found) => setPaid((p) => (p?.sessionId === s.sessionId ? { ...p, tx: found } : p)));
   }, [me, net, refresh, settlement, signer, state]);
   useEffect(() => {
     if (!settlement || unsure || settling.current === settlement.signature) return;

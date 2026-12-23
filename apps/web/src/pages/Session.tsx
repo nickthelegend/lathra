@@ -1,7 +1,7 @@
 /** /explorer/session/:id: one round as a printed ticket. Its orders are blacked out because the ledger never had them. */
 import { useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
-import type { Session } from "@lathra/sdk";
+import { roundTxs, type RoundTx, type Session } from "@lathra/sdk";
 import { Blank, Unread, Wait } from "../components/Blank";
 import { Sheet, type SheetRow } from "../components/Sheet";
 import { NET, RUNS, accountUrl, contractUrl, txUrl } from "../lib/net";
@@ -102,9 +102,22 @@ function OnChain({ s, hub, close }: { s: Session; hub: HubRef; close: () => void
   // numbered ids restart with every deployment, so only runs against the hub that holds this round count
   const until = hub.kind === "retired" ? ATTESTED.deployedAt : "9";
   const re = new RegExp(`(#|session )${s.id}(?![0-9])`);
-  const txs = RUNS.filter((r) => r.tx && r.at >= hub.deployedAt && r.at < until && re.test(r.label)).slice().reverse();
+  const ours = RUNS.filter((r) => r.tx && r.at >= hub.deployedAt && r.at < until && re.test(r.label)).slice().reverse();
+  // the round's own transactions, by the events its contract wrote. Stellar's server lists those for seven days
+  const q = useAsync(() => roundTxs(NET, hub.contract, s), [String(s.id)]);
+  const seen = q.data?.txs ?? [];
+  const label = (t: RoundTx) => (t.what === "deposit" ? `Deposit · ${String.fromCharCode(65 + s.players.indexOf(t.player!))}` : t.what === "opened" ? "Round opened" : "Checkpoint");
+  const over = (what: string) => /settle|refund/.test(what);
+  const txs: [string, string][] = seen.length
+    ? seen.filter((t) => !over(t.what)).map((t) => [label(t), t.txHash])
+    : ours.filter((r) => !over(r.label)).map((r) => [named(r.label).name, r.tx!]);
+  const end = seen.find((t) => over(t.what))?.txHash ?? ours.find((r) => over(r.label) && !r.label.includes("REFUSED"))?.tx;
   const link = (href: string, text: string) => <a href={href} target="_blank" rel="noreferrer">{text}</a>;
   const rows: SheetRow[] = [
+    ...(s.status === "open" ? [] : [
+      [s.status === "settled" ? "Paid on Stellar" : "Refunded on Stellar", end ? link(txUrl(NET, end), short(end, 8, 6)) : q.error ? "Stellar did not answer" : !q.data ? "Looking" : q.data.old ? "Too old to look up. Stellar's server lists 7 days." : "Not found"] as SheetRow,
+      null,
+    ]),
     ["Contract", link(contractUrl(NET, hub.contract), short(hub.contract, 6, 6))],
     ["Round id", String(s.id)],
     ["Opened", utc(s.openedAt)],
@@ -121,7 +134,7 @@ function OnChain({ s, hub, close }: { s: Session; hub: HubRef; close: () => void
     ["Token", link(contractUrl(NET, s.token), `${tokenName(s.token, NET)} · ${short(s.token, 6, 6)}`)],
     ["Oracle", s.oracle ? link(contractUrl(NET, s.oracle.contract), `${s.oracle.asset}/USD${s.oracle.contract === NET.oracle ? " · Reflector" : ""}`) : "None"],
     ...(s.mark.timestamp > 0n ? [["Mark", `$${usd14(s.mark.price)} at ${utc(Number(s.mark.timestamp))}`] as SheetRow] : []),
-    ...(txs.length ? [null, ...txs.map((r): SheetRow => [named(r.label).name, link(txUrl(NET, r.tx!), short(r.tx!, 8, 6))])] : []),
+    ...(txs.length ? [null, ...txs.map(([what, tx]): SheetRow => [what, link(txUrl(NET, tx), short(tx, 8, 6))])] : []),
   ];
   return <Sheet title={sessionHash(s.id)} rows={rows} close={close} />;
 }
