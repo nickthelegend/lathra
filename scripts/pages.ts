@@ -69,11 +69,18 @@ await step("A past round", async (p) => {
 await step("Verify", async (p) => {
   await open("/explorer/verify");
   const say = p.locator(".vf-say p");
-  await p.getByRole("button", { name: "Ask the contract" }).and(p.locator(":not([disabled])")).click();
-  await say.filter({ hasText: /^Real$/ }).waitFor();
-  await p.getByRole("button", { name: "Break one bit" }).click();
-  await say.filter({ hasText: /^Refused$/ }).waitFor();
-  return `Intel's sample quote "Real"; one bit changed "Refused. ${await text(".vf-say span")}"`;
+  const saw: string[] = [];
+  for (const [button, whose] of [[null, "Our machine, Dec 23, since deleted"], ["Intel sample", "Intel sample, not our machine"]] as const) {
+    if (button) await p.getByRole("button", { name: button, exact: true }).click();
+    await p.locator(".vf-key .c4", { hasText: whose }).waitFor();
+    await p.getByRole("button", { name: "Ask the contract" }).and(p.locator(":not([disabled])")).click();
+    await say.filter({ hasText: /^Real$/ }).waitFor();
+    await p.getByRole("button", { name: "Break one bit" }).click();
+    await say.filter({ hasText: /^Refused$/ }).waitFor();
+    saw.push(`"${whose}": Real; one bit changed: Refused. ${await text(".vf-say span")}`);
+    await p.getByRole("button", { name: "Repair it" }).click();
+  }
+  return saw.join(" ");
 });
 await step("Proof", async (p) => {
   await open("/proof");

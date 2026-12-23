@@ -295,6 +295,7 @@
   .vf-key .end { margin-left: 0; }
   .vf-dock { flex-direction: column; align-items: stretch; gap: 16px; }
   .vf-dock .btn4 { flex: 1; padding: 0 14px; }
+  .vf-dock .row4:has(.btn4:nth-child(3)) .btn4.hot { flex-basis: 100%; }
   .vf-say { gap: 6px 14px; min-height: 48px; }
   .vf-say p, .vf-say h1 { font-size: 42px; }
   .vf-say span { font-size: 18px; }

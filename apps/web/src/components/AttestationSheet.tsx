@@ -3,7 +3,7 @@ import { utc } from "../lib/format";
 import { Sheet, type SheetRow } from "./Sheet";
 
 /** Every field the contract returned for a quote, and what it does not check. */
-export function AttestationSheet({ att, error, simulated, sample, hex, extra = [], close }: { att: Attestation | null; error?: string; simulated?: boolean; sample?: boolean; hex?: string; extra?: SheetRow[]; close: () => void }) {
+export function AttestationSheet({ att, error, simulated, whose, hex, extra = [], close }: { att: Attestation | null; error?: string; simulated?: boolean; /** whose machine the quote is from */ whose?: string; hex?: string; extra?: SheetRow[]; close: () => void }) {
   const rows: SheetRow[] = att ? [
     ["Code measurement", att.measurement],
     ["Firmware · MRTD", att.mrtd],
@@ -26,7 +26,7 @@ export function AttestationSheet({ att, error, simulated, sample, hex, extra = [
   return (
     <Sheet title={att ? "Quote" : "Refused"} rows={[...rows, null, ["Checked off chain", "Patch level (TCB), revocation lists, event log"], ...(simulated ? [["This check", "Simulated call, no fee, nothing recorded"] as SheetRow] : []), ...(hex ? [["Bytes", (hex.length / 2).toLocaleString("en-US")] as SheetRow] : [])]} close={close}>
       <p className="row4">
-        {sample && <span className="c4">Sample, not our enclave</span>}
+        {whose && <span className="c4">{whose}</span>}
         <a className="c4" href="/docs/architecture#the-attestation-check-what-runs-on-chain-what-runs-off-chain">What is checked</a>
       </p>
     </Sheet>

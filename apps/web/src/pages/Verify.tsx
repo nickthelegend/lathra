@@ -7,6 +7,13 @@ import { readHub } from "../lib/net";
 import { bytesOf, hexOf } from "../lib/format";
 import { AnimatePresence, Btn, EASE, motion } from "../motion/kit";
 
+/** Two quotes to try. Ours comes first: the machine that ran Lathra on December 23, deleted the same day. */
+const QUOTES = {
+  ours: { file: "our_machine_2026-12-23.bin", label: "Our machine, Dec 23, since deleted", button: "Our machine" },
+  sample: { file: "tdx_quote_v4.bin", label: "Intel sample, not our machine", button: "Intel sample" },
+} as const;
+type Which = keyof typeof QUOTES;
+
 type Result = { ok: true; att: Attestation; info: TdxQuoteInfo } | { ok: false; part: Part | null; why: string; raw: string };
 
 /** The contract's answer in four words, and the part of the quote it is about. */
@@ -32,7 +39,8 @@ function explain(e: Error, bytes: Uint8Array, flipped: number | null): Result {
 
 export function VerifyPage() {
   const [bytes, setBytes] = useState<Uint8Array | null>(null);
-  const [sample, setSample] = useState(true);
+  /** null: the visitor's own quote */
+  const [which, setWhich] = useState<Which | null>("ours");
   const [flipped, setFlipped] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [res, setRes] = useState<Result | null>(null);
@@ -41,11 +49,14 @@ export function VerifyPage() {
   const [sheet, setSheet] = useState(false);
   const run = useRef(0);
 
-  const load = async () => {
-    setBytes(new Uint8Array(await (await fetch("/samples/tdx_quote_v4.bin")).arrayBuffer()));
-    setSample(true); setFlipped(null); setRes(null); setOwn(false);
+  const load = async (w: Which) => {
+    const id = ++run.current; // an answer about the quote before is not wanted any more
+    const b = new Uint8Array(await (await fetch(`/samples/${QUOTES[w].file}`)).arrayBuffer());
+    if (id !== run.current) return;
+    setBytes(b); setWhich(w); setFlipped(null); setRes(null); setOwn(false); setBusy(false); setSheet(false);
   };
-  useEffect(() => void load(), []);
+  useEffect(() => void load("ours"), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const other: Which = which === "ours" ? "sample" : "ours";
 
   async function check(b: Uint8Array, flip: number | null = null) {
     const id = ++run.current;
@@ -70,12 +81,12 @@ export function VerifyPage() {
     void check(b, at);
   }
   function take(b: Uint8Array) {
-    setBytes(b); setSample(false); setFlipped(null); setOwn(false);
+    setBytes(b); setWhich(null); setFlipped(null); setOwn(false);
     void check(b);
   }
   const intact = flipped === null;
   const loose = res?.ok && !intact; // the byte sits where no signature looks
-  const say = own ? (badHex ? "That is not hex" : "Your quote") : busy ? "Checking" : !res ? "Is this machine real?" : res.ok ? (loose ? "Still passes" : "Real") : res.why === "Stellar did not answer." ? "No answer" : "Refused";
+  const say = own ? (badHex ? "That is not hex" : "Your quote") : busy ? "Checking" : !res ? (which === "ours" ? "Was this machine real?" : "Is this machine real?") : res.ok ? (loose ? "Still passes" : "Real") : res.why === "Stellar did not answer." ? "No answer" : "Refused";
 
   return (
     <main className="vf" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) void f.arrayBuffer().then((b) => take(new Uint8Array(b))); }}>
@@ -86,7 +97,7 @@ export function VerifyPage() {
       </div>
       <div className="vf-key" aria-hidden={own}>
         {!own && (Object.entries(PARTS) as [Part, string][]).map(([k, label]) => <span key={k} className={`k-${k}`}>{label}</span>)}
-        {sample && !own && <span className="c4 end">Intel sample</span>}
+        {which && !own && <span className="c4 end">{QUOTES[which].label}</span>}
       </div>
       <div className="vf-dock">
         <AnimatePresence mode="wait" initial={false}>
@@ -104,14 +115,14 @@ export function VerifyPage() {
               {res && !res.ok && intact && <Btn className="btn4 hot xl" onClick={() => void check(bytes!)}>Try again</Btn>}
               {res && !intact && <Btn className="btn4 hot xl" onClick={() => flip(flipped)}>Repair it</Btn>}
               {res && <Btn className="btn4 xl" onClick={() => setSheet(true)}>Details</Btn>}
+              {intact && <Btn className="btn4 xl" disabled={busy} onClick={() => void load(other)}>{QUOTES[other].button}</Btn>}
               {!res && <Btn className="btn4 xl" disabled={busy} onClick={() => setOwn(true)}>Use your own</Btn>}
-              {res && !sample && <Btn className="btn4 xl" onClick={() => void load()}>Intel sample</Btn>}
             </>
           )}
         </div>
       </div>
       <AnimatePresence>
-        {sheet && res && <AttestationSheet key="s" att={res.ok ? res.att : null} error={res.ok ? undefined : res.raw} simulated sample={sample} hex={bytes ? hexOf(bytes) : undefined} close={() => setSheet(false)} />}
+        {sheet && res && <AttestationSheet key="s" att={res.ok ? res.att : null} error={res.ok ? undefined : res.raw} simulated whose={which ? QUOTES[which].label : undefined} hex={bytes ? hexOf(bytes) : undefined} close={() => setSheet(false)} />}
       </AnimatePresence>
     </main>
   );

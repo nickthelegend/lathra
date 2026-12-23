@@ -36,3 +36,10 @@ it("no claim uses a transaction from before the live contracts were deployed", (
 it("no transaction is used for two claims", () => {
   expect(new Set(CLAIMS.map((c) => c.tx)).size).toBe(CLAIMS.length);
 });
+
+it("the Verify page's two quotes are the machine's own and Intel's sample, byte for byte", () => {
+  const file = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url)).toString("hex");
+  const { quote } = JSON.parse(read("docs/proof/2026-12-23/attestation.json")) as { quote: string };
+  expect(file("apps/web/public/samples/our_machine_2026-12-23.bin")).toBe(quote.replace(/^0x/, ""));
+  expect(file("apps/web/public/samples/tdx_quote_v4.bin")).toBe(file("fixtures/dcap/tdx_quote"));
+});

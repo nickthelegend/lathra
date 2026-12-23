@@ -34,6 +34,7 @@ export function AttestationPage() {
   if (!q.data) return <main className="atp"><Blank art="att-none" title="This quote is not on chain."><BtnLink className="btn4 hot xl" to="/explorer/verify">Check a quote</BtnLink></Blank></main>;
   const { att, allowed, retired } = q.data;
   const tx = quoteTx(h);
+  const ran = machineOf(h);
   const sample = !!tx?.label.includes("SAMPLE");
   const link = (href: string, text: string) => <a href={href} target="_blank" rel="noreferrer">{text}</a>;
   const extra: SheetRow[] = [
@@ -55,11 +56,11 @@ export function AttestationPage() {
         <div className="row4">
           {sample && <span className="c4">Sample</span>}
           {retired && <span className="c4 warn">Old contract</span>}
-          {machineOf(h) && <span className="c4">Our machine on {machineOf(h)!.ran}, since deleted</span>}
+          {ran && <span className="c4">Our machine, {ran.ran}, since deleted</span>}
           <Btn className="btn4 white xl" onClick={() => setSheet(true)}>On chain</Btn>
         </div>
       </div>
-      <AnimatePresence>{sheet && <AttestationSheet key="s" att={att} sample={sample} extra={extra} close={() => setSheet(false)} />}</AnimatePresence>
+      <AnimatePresence>{sheet && <AttestationSheet key="s" att={att} whose={ran ? `Our machine, ${ran.ran}, since deleted` : sample ? "Intel sample, not our machine" : undefined} extra={extra} close={() => setSheet(false)} />}</AnimatePresence>
     </main>
   );
 }

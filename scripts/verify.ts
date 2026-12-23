@@ -12,7 +12,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 import { Address, TransactionBuilder, rpc } from "@stellar/stellar-sdk";
-import { BeaconContract, PriceFeed, SessionHub, TESTNET, fetchRound, formatPrice, practiceNet } from "../packages/sdk/src/index.js";
+import { BeaconContract, PriceFeed, SessionHub, TESTNET, fetchRound, formatPrice, hexToBytes, practiceNet } from "../packages/sdk/src/index.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const all = process.argv.includes("--all");
@@ -95,21 +95,26 @@ await check("each hub says what it is", async () => {
   must(a === "attested" && p === "practice", `they say "${a}" and "${p}"`);
   return `"${a}" and "${p}"`;
 });
-const quote = new Uint8Array(readFileSync(`${ROOT}fixtures/dcap/tdx_quote`));
-await check("the attested hub accepts Intel's sample quote (not our machine)", async () => `measurement ${(await attested.checkAttestation(quote)).measurement.slice(0, 8)}…`);
-await check("and refuses the same quote with one bit changed", async () => {
-  const forged = quote.slice();
-  forged[48 + 136]! ^= 1; // the first byte of the measurement MRTD
-  const passed = await attested.checkAttestation(forged).then(
-    () => true,
-    (e: Error) => {
-      if (!/crypto/i.test(e.message)) throw e;
-      return false;
-    },
-  );
-  must(!passed, "it was accepted");
-  return "the quote's signature no longer matches";
-});
+const ours = (JSON.parse(readFileSync(`${ROOT}docs/proof/2026-12-23/attestation.json`, "utf8")) as { quote: string }).quote;
+for (const [whose, quote] of [
+  ["our own machine's quote of December 23 (deleted since)", hexToBytes(ours)],
+  ["Intel's sample quote (not our machine)", new Uint8Array(readFileSync(`${ROOT}fixtures/dcap/tdx_quote`))],
+] as const) {
+  await check(`the attested hub accepts ${whose}`, async () => `measurement ${(await attested.checkAttestation(quote)).measurement.slice(0, 8)}…`);
+  await check("and refuses it with one bit changed", async () => {
+    const forged = quote.slice();
+    forged[48 + 136]! ^= 1; // the first byte of the measurement MRTD
+    const passed = await attested.checkAttestation(forged).then(
+      () => true,
+      (e: Error) => {
+        if (!/crypto/i.test(e.message)) throw e;
+        return false;
+      },
+    );
+    must(!passed, "it was accepted");
+    return "the quote's signature no longer matches";
+  });
+}
 await check("the beacon checks drand's newest round", async () => {
   const beacon = await BeaconContract.connect(TESTNET);
   const [now, other] = await Promise.all([fetchRound("latest"), fetchRound(1000)]);
