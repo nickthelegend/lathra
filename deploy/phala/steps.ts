@@ -182,9 +182,9 @@ async function price(): Promise<{ type: Price; hour: number; disk: number }> {
 
 // ------------------------------------------------------------ the image
 
-/** Names the source the image is built from: git's own hashes of exactly the files the Dockerfile copies. */
+/** Names the source the image is built from: git's own hashes of the files the Dockerfile copies, and of the two that say how it is built. */
 function sourceTag(): string {
-  const files = ["crates/Cargo.toml", "crates/Cargo.lock", "crates/.cargo", "crates/sequencer", "crates/verifier", "fixtures/drand", "deploy/phala/Dockerfile"];
+  const files = ["crates/Cargo.toml", "crates/Cargo.lock", "crates/.cargo", "crates/sequencer", "crates/verifier", "fixtures/drand", "deploy/phala/Dockerfile", "deploy/phala/build.sh"];
   const r = run("git", ["rev-parse", ...files.map((f) => `HEAD:${f}`)]);
   if (!r.ok) stop(`git could not name the source: ${r.err.trim()}`);
   return `src-${sha256Hex(r.out).slice(0, 16)}`;
@@ -353,7 +353,7 @@ async function check() {
 
 async function image() {
   const source = sourceTag();
-  say(`Builds the program in GitHub Actions and stores it at ${IMAGE}.\nCosts no money. Takes about 15 minutes, and about 30 of the GitHub account's free minutes the first time (15 after that).\n`);
+  say(`Builds the program in GitHub Actions, on two machines, and stores it at ${IMAGE}.\nTakes about 20 minutes. Free for a public repository. A private one uses about 45 of the account's minutes the first time, and 30 after that.\n`);
   if (state.image?.source === source) {
     ok(`already built from this source: ${state.image.ref}`);
     return imageNext(state.image.ref);
@@ -378,10 +378,12 @@ async function image() {
   mkdirSync(DIR, { recursive: true });
   const got = run("gh", ["run", "download", id, "--repo", REPO, "--name", "image", "--dir", `${DIR}/image-${id}`]);
   if (!got.ok) stop(`The image was built, but its name could not be downloaded: ${got.err.trim()}`);
-  const built = JSON.parse(readFileSync(`${DIR}/image-${id}/image.json`, "utf8")) as { ref: string; source: string };
+  const built = JSON.parse(readFileSync(`${DIR}/image-${id}/image.json`, "utf8")) as { ref: string; source: string; sameTwice: boolean };
   if (built.source !== source) stop(`GitHub built source ${built.source}, not ${source}.`);
-  remember({ image: built });
+  remember({ image: { ref: built.ref, source: built.source } });
   ok(built.ref);
+  if (built.sameTwice) ok("two of GitHub's machines built it, each on its own, and got this same digest");
+  else note("GitHub's two machines got different digests from the same source, so nobody can check the image by building it again");
   await imageNext(built.ref);
 }
 async function imageNext(ref: string) {

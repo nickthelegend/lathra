@@ -76,12 +76,15 @@ The XLM is Stellar's test money. It is free and the script gets it by itself. If
 scripts/phala.sh image
 ```
 
-GitHub builds the program and stores it at `ghcr.io/nickthelegend/lathra-sequencer`. It takes about 15 minutes. It costs no money, but uses the GitHub account's free build minutes: about 30 the first time, because GitHub also prepares the checker for step 4, and 15 after that.
+GitHub builds the program on two of its machines, each on its own, and stores it at `ghcr.io/nickthelegend/lathra-sequencer`. It takes about 20 minutes. For a public repository that is free. A private one uses the GitHub account's build minutes: about 45 the first time, because GitHub also prepares the checker for step 4, and 30 after that.
 
 ```text
   building: https://github.com/nickthelegend/lathra/actions/runs/…
   ok      ghcr.io/nickthelegend/lathra-sequencer@sha256:…
+  ok      two of GitHub's machines built it, each on its own, and got this same digest
 ```
+
+The digest is the image's fingerprint. If the last line says the two digests differ, the image still works, but nobody can check it by building it again.
 
 **The first time there is one thing to do by hand.** GitHub makes a new image private, so Phala can't fetch it. The script prints the address of its settings page. Open it, choose **Change visibility**, then **Public**. The image holds only the compiled program and no key. Prefer to keep it private? See [below](#if-the-image-stays-private).
 
@@ -222,7 +225,7 @@ A green word on our own page proves nothing, so step 4 follows a chain in which 
 
 1. **Intel signed the quote.** The hub on Stellar checks this itself, against Intel's root key, which is written into the contract. Nobody can change it, us included.
 2. **The quote names our keys.** It carries a fingerprint of the two keys that sign results and of the key your orders are locked to. A key made anywhere else doesn't match.
-3. **The machine started our program.** The quote's last register (RTMR3) adds up only if the machine was given exactly our compose file, and that file names the image by its digest.
+3. **The machine started our program.** The quote's last register (RTMR3) adds up only if the machine was given exactly our compose file, and that file names the image by its digest. The quote doesn't say which source the image was built from. That is in the log of GitHub's build, which names the commit and the digest. `deploy/phala/build.sh image.tar` builds it again and prints the digest, for anyone who wants to compare. It is made to give the same digest everywhere; step 2 shows whether it did on two machines.
 4. **The system under it is the real one.** dstack's own verifier, run by GitHub and not by us, recomputes the operating system's measurements and compares them with the quote.
 5. **The hub took it.** `/explorer?tab=attestations` in the app shows the machine, its measurement and the transaction.
 
@@ -383,6 +386,7 @@ GitHub ran all of this on 22 December 2026 ([the run](https://github.com/nickthe
 **Not shown yet:**
 
 - that GitHub stores the image at ghcr.io. We stored it in a registry of our own instead, because nothing is published yet;
+- the image in its present form. Since the rehearsal it takes its list of certificate authorities from the pinned build image instead of Debian's newest package, and every file in it has a fixed date. The program in it is the same. It has not been built yet, on one machine or on two;
 - two parts of the script that the rehearsal doesn't reach: `deploy` refusing to change a machine's size, tried only against a stand-in for Phala's program, and `attest` showing you a script Phala added, where only the part that finds the script has a test;
 - that Phala's program starts, stops and deletes it the way its documentation says. We checked its answers against its published code, not against an account;
 - that a real quote names *our* compose file. The simulator describes dstack's sample app;
