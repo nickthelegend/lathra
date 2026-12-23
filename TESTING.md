@@ -18,9 +18,9 @@ Without keys, `pnpm verify` runs the SDK, bot and contract tests and checks the 
 | Checks before a machine is registered | `pnpm exec vitest run deploy/phala` | 7 | CI and M4 |
 | The ports `pnpm start` takes | `pnpm test` | 5 | CI and M4 |
 | The whole of `pnpm start` next to other apps on its ports | `pnpm test:start` | 4 | M4, and CI by hand. Real sequencer, nothing sent to Stellar |
-| The gate in front of the practice sequencer | `pnpm test:start` | 12 | M4, and CI by hand. Real sequencer, nothing sent to Stellar |
+| The gate in front of the practice sequencer | `pnpm test:start` | 13 | M4, and CI by hand. Real sequencer, nothing sent to Stellar |
 | SDK on Stellar testnet | `pnpm test:testnet`, with `pnpm start` running | 21 | M4, about 560 s, one file after another: 20 of them on Dec 23, the one that needs the deployer's key on Dec 22 |
-| **Total** | | **224** | **all pass** |
+| **Total** | | **225** | **all pass** |
 
 CI is [this workflow](https://github.com/nickthelegend/lathra/actions/workflows/ci.yml): it runs on every push to `main`, and all of it when started by hand. The M4 numbers come from a fresh clone.
 

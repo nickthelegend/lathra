@@ -343,6 +343,7 @@ export class Gate {
       if (r.status === 200) {
         for (const [id, x] of this.rounds) if (x.by === me && !x.state?.sessionId) this.rounds.delete(id);
         const round: Round = { by: me, address: ip, bot, madeAt: Date.now(), state: null };
+        this.making.delete(place); // from here on it counts as a round, not twice
         this.rounds.set((r.body as NewMarket).marketId, round);
         this.made++;
         await this.look((r.body as NewMarket).marketId, round).catch(() => undefined);

@@ -125,6 +125,17 @@ describe("the gate", { timeout: 30_000 }, () => {
     expect(all.filter((r) => r.status === "fulfilled")).toHaveLength(2);
   });
 
+  it("counts a round once while it is being opened", async () => {
+    await openGate();
+    let [most, open] = [0, true];
+    const watch = () => void ((most = Math.max(most, gate.playing)), open && setImmediate(watch));
+    watch();
+    const p = person();
+    await venue.createMarket([p.address, bots[0].address], STAKE, p);
+    open = false;
+    expect(most).toBe(1);
+  });
+
   it("limits one network, and one wallet that starts again takes no second place", async () => {
     await openGate({ perAddress: 3 });
     const ann = person();
