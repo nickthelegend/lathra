@@ -325,6 +325,7 @@ export class Session {
     const set = this.handlers[event] as Set<Events[E]>;
     set.add(handler);
     if (event === "message") for (const m of this.early.splice(0)) this.tell("message", ...m);
+    if (event === "result" && this.raw.result) (handler as Events["result"])(this.raw.result);
     return () => void set.delete(handler);
   }
   private tell<E extends keyof Events>(event: E, ...args: Parameters<Events[E]>) {

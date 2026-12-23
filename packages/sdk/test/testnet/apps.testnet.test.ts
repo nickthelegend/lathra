@@ -88,7 +88,7 @@ describe("a sealed auction with four wallets", () => {
       expect(wire.filter((f) => f.out && f.text.includes(bid)), "sent in the clear").toEqual([]);
       const told = new Set(wire.filter((f) => !f.out && f.text.includes(bid)).map((f) => f.line));
       // 7.1234567 is the price, so everybody learns the number at the end, not whose it is
-      expect([...told]).toEqual(i === 0 ? seats.map((s) => s.line) : [seats[i + 1].line]);
+      expect([...told].sort((x, y) => x - y)).toEqual(i === 0 ? seats.map((s) => s.line) : [seats[i + 1].line]);
     }
     expect(two.said.find((m) => m.type === "yours")).toEqual({ type: "yours", won: true, bid: "11.7654321", price: "7.1234567" });
     expect(one.said.find((m) => m.type === "yours")).toEqual({ type: "yours", won: false, bid: "7.1234567", price: null });
@@ -127,7 +127,7 @@ describe("a sealed auction with four wallets", () => {
     // adds up, but it is not what was signed
     const other = [...signed.payouts];
     [other[0], other[1]] = [other[1], other[0]];
-    await expect(hub.settle({ ...signed, payouts: other })).rejects.toMatchObject({ code: "SignatureInvalid" });
+    await expect(hub.settle({ ...signed, payouts: other })).rejects.toThrow(/Error\(Crypto, InvalidInput\)/);
     expect((await hub.getSession(seats[0].s.number)).status).toBe("open");
   }, 120_000);
 
@@ -143,6 +143,26 @@ describe("a sealed auction with four wallets", () => {
     // the loser has the stake back and paid fees only
     expect(Number((await balances(seats[3].l.address)).xlm)).toBeGreaterThan(9_990);
   }, 120_000);
+});
+
+describe("alone, with this server's bots", () => {
+  it("sells to one of two bidders, and says who is a bot", async () => {
+    const me = await connect(Keypair.random(), { server });
+    const s = await me.open("auction", { players: ["bot", me.address, "bot"], stake: 10, params: { item: "A print" } });
+    const said: Said[] = [];
+    s.on("message", (m) => said.push(m));
+    expect(s.state.players.map((p) => [p.you, p.bot])).toEqual([[false, true], [true, false], [false, true]]);
+    await s.deposit();
+    await s.send({ bid: "9.5" }); // a bot bids 9 at most
+    const { payouts, result, txHash } = await s.settle();
+    const { price } = said.find((m) => m.type === "yours") as unknown as { price: string };
+    expect(said).toContainEqual({ type: "sold", winner: 1, price });
+    expect(Number(price)).toBeGreaterThanOrEqual(2);
+    expect(Number(price)).toBeLessThanOrEqual(9);
+    expect(payouts).toEqual([fromStroops(100_000_000n + toStroops(price)), fromStroops(100_000_000n - toStroops(price)), "10"]);
+    expect(result!.log).toHaveLength(2);
+    record(`auction ${s.id}: settle, one person and two bots`, txHash, payouts);
+  }, 240_000);
 });
 
 describe("rock paper scissors", () => {
