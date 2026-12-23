@@ -404,5 +404,5 @@
 /* the narrowest phones: both labels of a secure round beside its number */
 @media (max-width: 380px) {
   .rl-tags:has(.gone) { column-gap: 4px; }
-  .rl-tags:has(.gone) .c4 { padding: 0 8px; }
+  .rl-tags:has(.gone) .c4 { padding: 0 6px; }
 }

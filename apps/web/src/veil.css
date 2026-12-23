@@ -350,7 +350,8 @@
   .book4 { height: 196px; }
   .bk-seen li { min-height: 27px; }
   .ch4 header { padding-top: 8px; }
-  .plot4 { min-height: 70px; margin-top: 6px; }
+  /* with a position and Peek open there are about 45 px left: the line gets flatter, it isn't cut */
+  .plot4 { min-height: 36px; margin-top: 6px; }
 }
 @media (max-width: 385px) {
   .unattested { gap: 7px; padding: 6px 10px; font-size: 14px; white-space: nowrap; }
