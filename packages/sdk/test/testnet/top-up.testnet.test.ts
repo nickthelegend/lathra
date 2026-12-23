@@ -19,10 +19,10 @@ it("opens a session from a wallet that holds too little for it", async () => {
     beaconRound: BigInt(roundAt(Date.now() / 1000) + 40), seedCommitment: "00".repeat(32), timeoutSecs: 900,
   };
   const cost = await (await SessionHub.connect(TESTNET)).openCost(TESTNET.readAccount, { ...terms, players: [TESTNET.readAccount, me] });
-  // leave it half of what the step costs
+  // leave it half of what the step costs, on top of the 1 XLM every account has to keep
   const keep = Number(cost) / 2e7;
   const away = new TransactionBuilder(await horizon.loadAccount(me), { fee: "100", networkPassphrase: TESTNET.passphrase })
-    .addOperation(Operation.payment({ destination: TESTNET.readAccount, asset: Asset.native(), amount: (10_000 - keep - 1.1).toFixed(7) }))
+    .addOperation(Operation.payment({ destination: TESTNET.readAccount, asset: Asset.native(), amount: (10_000 - keep - 1).toFixed(7) }))
     .setTimeout(60).build();
   away.sign(kp);
   await horizon.submitTransaction(away);
@@ -40,6 +40,6 @@ it("opens a session from a wallet that holds too little for it", async () => {
   const paid = Number(((await (await fetch(`${HORIZON}/transactions/${txHash}`)).json()) as { fee_charged: string }).fee_charged) / 1e7;
   expect(paid).toBeGreaterThan(keep);
   expect(Number((await balances(me)).xlm)).toBeGreaterThan(keep + Number(EACH) / 1e7 - paid);
-  record(`top-up: a wallet with ${keep.toFixed(0)} XLM needs more to open a session, so a throwaway friendbot account merges into it`, merge.transaction_hash, { from: merge.account });
+  record(`top-up: a wallet with ${keep.toFixed(2)} XLM needs more to open a session, so a throwaway friendbot account merges into it`, merge.transaction_hash, { from: merge.account });
   record(`top-up: open_session ${id}, which that wallet could not have paid`, txHash, { charged: paid });
 });
