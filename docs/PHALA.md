@@ -342,22 +342,22 @@ Our script never opens the file; it hands the path to Phala's program, which enc
 | How | The matcher runs inside the locked machine | The matcher works on encrypted numbers. Three guards hold the key in parts; two must agree to open anything | The matcher in one locked machine, each guard in its own, with three different owners |
 | Who could read your order | Someone who breaks Intel's chip | Two dishonest guards together | Someone who breaks the chip **and** two guards |
 | Who you trust | Intel, and Phala to run its machines properly | Two of three guards | Neither alone |
-| Speed | About two minutes a match in the rehearsal, and a minute's pause between two. Plain numbers inside would be much faster; not measured | Goal: 20 seconds for two traders. Not measured on this page | Like B |
-| Can a judge run it at home? | No | Yes, free | No |
+| Speed | About two minutes a match in the rehearsal, and a minute's pause between two. Plain numbers inside would be much faster; not measured | Slow too, because the numbers stay encrypted. Not measured here | Like B |
+| Can a judge run it at home? | No | It would need no special machine | No |
 | Machines | one tdx.large: $0.235 an hour, $5.63 a day, $169 for 30 days | none on your own computer; three ordinary servers for three real owners | one tdx.large and three tdx.small: $0.42 an hour, $10 a day, $300 for 30 days, if a guard fits the smallest machine (not measured) |
-| State | Ready to deploy; rehearsed | Not in this version; being built | Not built |
+| State | Ready to deploy; rehearsed | Not in this version | Not built |
 
 **Today's image already keeps accounts encrypted inside the locked machine. That is not C.** The key sits in the same machine, so whoever breaks the machine has both. It adds no privacy and makes every match slower. For A, plain numbers inside the machine would be better, because they are much faster to match. The program does not allow that yet.
 
 **Recommendation.**
 
-1. **For the contest: B for everyone to play, and A for one day beside it.** B needs no account and no money, and anyone can try it. A costs under a dollar, and turns "the contract can check a secure machine" into a round that really did. Run steps 1 to 7, save the transactions, then delete the machine. Leaving it on for the judges costs $39 a week, or $10 on the smallest machine, and needs a restart and two steps every 7 days.
+1. **For the contest: the practice venue for everyone to play, and A for one day beside it.** The practice venue needs no account and no money, but whoever runs it can read the orders. A costs under a dollar, and turns "the contract can check a secure machine" into a round that really did. Run steps 1 to 7, save the transactions, then delete the machine. Leaving it on for the judges costs $39 a week, or $10 on the smallest machine, and needs a restart and two steps every 7 days.
 2. **For a product: C.** A trusts one chip maker, B trusts that two of three people don't talk to each other. Together one failure reveals nothing. The hub on testnet should be able to take it as it is: the matcher's quote would carry the guards' joint signing key. Nobody has built or tested that.
 3. Don't build C before the contest ends. It needs three owners more than it needs code.
 
 ## What the rehearsal proves
 
-GitHub ran all of this on 22 December 2026 ([the run](https://github.com/nickthelegend/lathra/actions/runs/51123935311), which needs access to the repo): the image that ships, dstack's own simulator in place of the machine, and a private Stellar network for the parts the real hub must refuse.
+GitHub ran all of this on 22 December 2026 ([the run](https://github.com/nickthelegend/lathra/actions/runs/51123935311)): the image that ships, dstack's own simulator in place of the machine, and a private Stellar network for the parts the real hub must refuse.
 
 **Shown, with nothing pretended:**
 

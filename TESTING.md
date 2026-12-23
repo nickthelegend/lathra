@@ -8,24 +8,23 @@ Without keys, `pnpm verify` runs the SDK, bot and contract tests and checks the 
 
 | Suite | Command | Tests | Where it ran |
 |---|---|---:|---|
-| Beacon contract | `cd contracts && cargo test --release -p lathra-beacon` | 13 | CI, Dec 22 (1) |
-| SessionHub, attested build | `cd contracts && cargo test --release -p lathra-session-hub` | 41 | CI, Dec 22 (1) |
-| SessionHub, practice build | `cd contracts && cargo test --release -p lathra-session-hub --features practice` | 5 | CI, Dec 22 (1) |
-| Sequencer, practice build (plain accounts) | `cd crates && cargo test -p lathra-sequencer --no-default-features --features practice` | 42 | CI, Dec 22 (1) |
-| Off-chain verifier (dcap-qvl) | `cd crates && cargo test -p lathra-verifier` | 13 | CI, Dec 22 (1) |
-| SDK unit | `pnpm --filter @lathra/sdk test` | 56 | Apple M4 (2) |
-| House quotes | `pnpm --filter @lathra/house test` | 5 | M4 (2) |
-| Checks before a machine is registered | `pnpm exec vitest run deploy/phala` | 7 | M4 (2) |
-| The ports `pnpm start` takes | `pnpm test` | 5 | M4 (2) |
-| The whole of `pnpm start` next to other apps on its ports | `pnpm test:start` | 4 | M4 (2). Real sequencer, nothing sent to Stellar |
-| The gate in front of the practice sequencer | `pnpm test:start` | 12 | M4 (2). Real sequencer, nothing sent to Stellar |
-| SDK on Stellar testnet | `pnpm test:testnet`, with `pnpm start` running | 21 | M4: 20 of them (2), about 560 s, one file after another. The one that needs the deployer's key on Dec 22, 12:19 UTC |
+| Beacon contract | `cd contracts && cargo test --release -p lathra-beacon` | 13 | CI |
+| SessionHub, attested build | `cd contracts && cargo test --release -p lathra-session-hub` | 41 | CI |
+| SessionHub, practice build | `cd contracts && cargo test --release -p lathra-session-hub --features practice` | 5 | CI |
+| Sequencer, practice build (plain accounts) | `cd crates && cargo test -p lathra-sequencer --no-default-features --features practice` | 42 | CI |
+| Off-chain verifier (dcap-qvl) | `cd crates && cargo test -p lathra-verifier` | 13 | CI |
+| SDK unit | `pnpm --filter @lathra/sdk test` | 56 | CI and an Apple M4 |
+| House quotes | `pnpm --filter @lathra/house test` | 5 | CI and M4 |
+| Checks before a machine is registered | `pnpm exec vitest run deploy/phala` | 7 | CI and M4 |
+| The ports `pnpm start` takes | `pnpm test` | 5 | CI and M4 |
+| The whole of `pnpm start` next to other apps on its ports | `pnpm test:start` | 4 | M4, and CI by hand. Real sequencer, nothing sent to Stellar |
+| The gate in front of the practice sequencer | `pnpm test:start` | 12 | M4, and CI by hand. Real sequencer, nothing sent to Stellar |
+| SDK on Stellar testnet | `pnpm test:testnet`, with `pnpm start` running | 21 | M4, about 560 s, one file after another: 20 of them on Dec 23, the one that needs the deployer's key on Dec 22 |
 | **Total** | | **224** | **all pass** |
 
-(1) [CI's run](https://github.com/nickthelegend/lathra/actions/runs/51148653375) of commit `1718d44`. The Rust code is the same today: git gives `crates/`, `contracts/` and `fixtures/` the same hashes at both commits (`git rev-parse HEAD:crates HEAD:contracts HEAD:fixtures`).
-(2) On Dec 23, on the commit that is on `main`, in a fresh clone. GitHub Actions started no jobs that day, because the repository was private and its account had no build minutes left, so CI has not run on this commit.
+CI is [this workflow](https://github.com/nickthelegend/lathra/actions/workflows/ci.yml): it runs on every push to `main`, and all of it when started by hand. The M4 numbers come from a fresh clone.
 
-Two more suites are started by hand in GitHub Actions ("Run workflow"):
+Two more suites are started by hand in the same workflow ("Run workflow"):
 - **FHE build**: the attested sequencer as it ships, with tfhe-rs accounts. 37 tests passed on Dec 22, three of them on real FHE ciphertexts (318 s). They repeat the engine and key tests above, so they are not added to the total.
 - **Container**: builds `docker compose` on a clean Linux machine, waits for "Lathra is running" and plays one real round on testnet against it. Passed on Dec 22; the round itself took 66 s.
 

@@ -71,9 +71,28 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
-      - name: Unit tests (SDK and house)
+      - name: Unit tests (SDK, house, ports)
         run: pnpm test
+      - name: The checks of a machine's boot record
+        run: |
+          pnpm exec tsc -p deploy/phala/tsconfig.json
+          pnpm exec vitest run deploy/phala
       - run: pnpm build
+
+  start:
+    name: pnpm start next to other apps, and the gate
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test:start
 
   fhe:
     name: FHE build (default features)

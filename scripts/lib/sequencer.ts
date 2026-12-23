@@ -36,7 +36,7 @@ export function sourceHash(root = ROOT): string {
 
 export const releaseTag = (source: string) => `sequencer-practice-${source.slice(0, 12)}`;
 
-/** The release asset, over plain HTTPS, or through `gh` for people the repo is shared with while it is private. */
+/** The release asset, over plain HTTPS, or through `gh` in a private copy of the repo. */
 async function download(tag: string, asset: string, dir: string): Promise<Uint8Array | null> {
   const res = await fetch(`https://github.com/${REPO}/releases/download/${tag}/${asset}`).catch(() => null);
   if (res?.ok) return new Uint8Array(await res.arrayBuffer());
