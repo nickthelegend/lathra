@@ -250,6 +250,8 @@ Dec 23, `scripts/strangers.ts` in headless Chrome, each person in a browser of t
 - **One left with an open position** and never came back. After the round's time the bot posted the result, and both sides were paid.
 - **One left before paying in.** The round never started, and after its timeout the bot took its 100 USDC back.
 - **The sequencer was frozen** (local only). `/health` said so 3 s later, and after a minute the server ended itself to be started again.
+- **A phone was locked for 100 s in the middle of a round** (local only; the page was held in the debugger while the clock went on). It found its round again at once and was paid.
+- **No network for a minute and a half** (local only). The page said "Connection lost. Trying again.", gave the round up after 94 s, took it back when the network was there again, and was paid.
 - **The server was stopped in the middle of a round** (local only). The page tried again for 90 s, said "Your round stopped. Refund in 14:12", and after the timeout returned the 100 USDC.
 - **A venue with one place:** the second visitor read "All bots are busy. Free within 13:02".
 

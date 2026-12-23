@@ -86,7 +86,7 @@ GitHub builds the program on two of its machines, each on its own, and stores it
 
 The digest is the image's fingerprint. If the last line says the two digests differ, the image still works, but nobody can check it by building it again.
 
-**The first time there is one thing to do by hand.** GitHub makes a new image private, so Phala can't fetch it. The script prints the address of its settings page. Open it, choose **Change visibility**, then **Public**. The image holds only the compiled program and no key. Prefer to keep it private? See [below](#if-the-image-stays-private).
+**Phala has to be able to fetch it.** Built from a public repository, the image is public at once. GitHub makes it private when the repository is private. The script then prints the address of its settings page: open it, choose **Change visibility**, then **Public**. The image holds the compiled program on a plain Debian, and no key. Prefer to keep it private? See [below](#if-the-image-stays-private).
 
 ### 3. Start the machine
 
@@ -383,10 +383,17 @@ GitHub ran all of this on 22 December 2026 ([the run](https://github.com/nickthe
 
 `check` ran on the project's own computer the same day: it found everything except the account and the image.
 
+**The image.** On 23 December two of GitHub's machines built it, each on its own, and got the same digest ([the run](https://github.com/nickthelegend/lathra/actions/runs/51260461027)). It is stored where Phala fetches it, and anybody can pull it without an account:
+
+```text
+ghcr.io/nickthelegend/lathra-sequencer@sha256:5850107635615465aaf823869470713747c9abb38ea80e70bda77cdf3b71b82d
+```
+
+Since the rehearsal it takes its list of certificate authorities from the pinned build image instead of Debian's newest package, and every file in it has a fixed date. The program's source is the same.
+
 **Not shown yet:**
 
-- that GitHub stores the image at ghcr.io. We stored it in a registry of our own instead, because nothing is published yet;
-- the image in its present form. Since the rehearsal it takes its list of certificate authorities from the pinned build image instead of Debian's newest package, and every file in it has a fixed date. The program in it is the same. It has not been built yet, on one machine or on two;
+- the image in its present form on the simulator or on a machine. The rehearsal ran the one before it;
 - two parts of the script that the rehearsal doesn't reach: `deploy` refusing to change a machine's size, tried only against a stand-in for Phala's program, and `attest` showing you a script Phala added, where only the part that finds the script has a test;
 - that Phala's program starts, stops and deletes it the way its documentation says. We checked its answers against its published code, not against an account;
 - that a real quote names *our* compose file. The simulator describes dstack's sample app;
