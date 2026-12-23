@@ -6,7 +6,12 @@ Two to six players put in the same stake. What they send is sealed in their brow
 the app is over, the machine signs who gets what, twice, once with a post-quantum key, and one Stellar transaction pays everybody.
 
 **Lathra's public server is not attested.** Whoever runs it can read what the players send. Other players, the network and Stellar cannot.
-The same program runs in an Intel TDX machine, whose proof Stellar checks: [PHALA.md](PHALA.md).
+Only a secure machine hides them from who runs it. On December 23 this program ran in one and Stellar checked its proof (commit
+[`ec37a2b`](https://github.com/nickthelegend/lathra/tree/ec37a2b)); the version with apps has not run in one yet. [How to rent one](PHALA.md).
+
+```sh
+npm install @stellar/stellar-sdk https://github.com/nickthelegend/lathra/releases/download/v0.2.0/lathra-sdk-0.2.0.tgz
+```
 
 ```ts
 import { connect } from "@lathra/sdk";
@@ -127,7 +132,7 @@ the app's reason when it has not, for example `one bid each`. Called before the 
 | `"message"` | the app's own JSON, always with a `type` | the app tells you something. After a lost line you get everything it told you once more, `replay: true` as the second argument |
 | `"state"` | `State` | the phase, a seat or a deposit changed |
 | `"tx"` | `Tx` | this client sent a transaction and it is on the ledger |
-| `"result"` | `Result` | the machine signed the result |
+| `"result"` | `Result` | the machine signed the result. Also at once, when it is there already |
 | `"error"` | `Error` | the line was lost (it comes back by itself), or the session failed |
 
 ```ts
@@ -184,7 +189,7 @@ const s = await lathra.open("auction", {
 | `{ type: "unsold" }` | everybody, at the end | no bid reached the reserve |
 | `{ type: "yours", won: true, bid: "7.5", price: "7" }` | each bidder, at the end | `won: false`, `price: null` when you lost |
 
-It ends when every bidder has sent something, or when the time is over. The winner gets the stake minus the price, the seller the stake plus the
+With one bidder and no reserve the price is 0, so set a reserve. The session ends when every bidder has sent something, or when the time is over. The winner gets the stake minus the price, the seller the stake plus the
 price, everybody else the stake. Two equal highest bids: drand's number picks the winner, who then pays that bid. The other bids are never told
 to anybody, not even after the end. What everybody can see: who won and the price, which is somebody's bid, not whose.
 
@@ -233,8 +238,25 @@ const { key, secret } = sealingKeys();                                          
 | `POST /apps/:app/sessions/:id/settlement` | signs the result again, for the session's current number on Stellar |
 | `GET /apps/:app/sessions/:id/ws` | the players' line: a signed challenge first, then sealed messages |
 
-On Lathra's own servers every `POST` is signed by the player who asks, and a page on any address may use these routes. The public server
-takes XLM and USDC, at most 100 from each player, and sessions of at most 15 minutes.
+### Limits
+
+A page on any address may use these routes, `/status` and `/attestation`. On `pnpm start` and on the public server every `POST` is signed by the
+player who asks; the SDK does that. A server you start with `cargo run` has no limits and asks for no signature on a `POST`.
+
+The public server, https://lathra-api.201-18-198-162.sslip.io, is there to try things. It is not attested, it runs only our three apps, and it
+starts anew about once a day. It takes:
+
+| | At most |
+|---|---|
+| Stake | 100 XLM or 100 USDC from each player, no other token |
+| Players, bots | 2 to 6 players, up to 4 of them bots |
+| Time | 15 minutes for messages |
+| Sessions at the same time | 12 in all, 2 for a wallet, 5 for a network address |
+| New sessions | 20 an hour for a network address |
+| Lines | 12 for a network address |
+
+What is over a limit is refused with a sentence you can show and, where waiting helps, `freeIn` in seconds. Money that is already in a session
+is never affected: it is paid out or given back by the contract.
 
 # The parts underneath
 

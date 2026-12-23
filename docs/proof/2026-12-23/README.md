@@ -1,6 +1,6 @@
 # Our secure machine of 23 December 2026
 
-On that day Lathra's matching program ran for the first time on a real secure machine: Intel TDX, rented from Phala Cloud. The machine was deleted 70 minutes after its start, its keys went with it, and the contract [refuses them since](https://stellar.expert/explorer/testnet/tx/0a4a12ef010506e5596e8cb679af07b9d9a5288ea7d4f654abf2a01443394eba). This folder keeps what it said about itself, so anyone can still check it.
+On that day Lathra ran for the first time on a real secure machine: Intel TDX, rented from Phala Cloud. It was the program of commit [`ec37a2b`](https://github.com/nickthelegend/lathra/tree/ec37a2b), which did one thing: private perps. The engine for apps, the auction and rock paper scissors came later and have never run in a secure machine. The machine was deleted 70 minutes after its start, its keys went with it, and the contract [refuses them since](https://stellar.expert/explorer/testnet/tx/0a4a12ef010506e5596e8cb679af07b9d9a5288ea7d4f654abf2a01443394eba). This folder keeps what it said about itself, so anyone can still check it.
 
 ```bash
 pnpm install
@@ -24,7 +24,7 @@ That needs neither the machine nor us. It reads the files here and asks Stellar:
 |---|---|---|
 | Who played | two throwaway accounts, by script | two browsers, by invite link, at 1440 and 390 px |
 | Machine | Intel TDX, Phala's `tdx.small`: 1 CPU, 2 GB | the same |
-| One match, with the accounts kept as encrypted numbers | 266 s | about 290 s |
+| One match ([why so slow](../../ARCHITECTURE.md#the-attested-build)) | 266 s | about 290 s |
 | From opening to payout | 8.5 min | 9.5 min |
 | Paid out of 200 USDC | [98.80 / 101.20](https://stellar.expert/explorer/testnet/tx/70d42d63420bd58ca558c36e46d90b8c8bfba5c2c35bee1901e2012cb57ec72a) | [100.02 / 99.98](https://stellar.expert/explorer/testnet/tx/22ccdf3fbb7c1af2466e2ed4f143920e493e91566a0f65c51f4d29b48a8b6607) |
 

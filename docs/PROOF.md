@@ -1,10 +1,25 @@
 # Proof, in full
 
-Every row is a real transaction on Stellar testnet. Those marked as failed were sent to fail. `pnpm verify` looks each of them up. The six that matter most are also in the [README](../README.md#proof).
+Every row is a real transaction on Stellar testnet. Those marked as failed were sent to fail. `pnpm verify` looks each of them up. Those that matter most are also in the [README](../README.md#proof).
+
+## Two apps on the engine, December 23
+
+Played by wallets the test made, with the SDK's five calls ([`apps.testnet.test.ts`](../packages/sdk/test/testnet/apps.testnet.test.ts)). The server was not attested.
+
+| Claim | Transaction | Code |
+|---|---|---|
+| A sealed auction with four wallets, 20 XLM each. The highest of three bids won and paid the second highest, 7.1234567. The seller, the losers and the winner were paid in one transaction: 27.1234567 / 20 / 12.8765433 / 20 (session 1359578652800331661) | open [`325b7480…f742`](https://stellar.expert/explorer/testnet/tx/325b7480d0fc9d5aac952c9fb288d3a864c38e11654698ed7c92d27c469df742), deposits [`7d3a4d9e…d309`](https://stellar.expert/explorer/testnet/tx/7d3a4d9ea00333e3b1765086ff029b4f6eac5d98db6153db1b4654f557505309) [`29b32ad6…53d8`](https://stellar.expert/explorer/testnet/tx/29b32ad605e6fe28282482a6f3a32f94eb68ed6239b559c71621ba2d33f853d8) [`5b24cf80…bd57`](https://stellar.expert/explorer/testnet/tx/5b24cf802609cf411b249d753cf4bbb920ed5aa14785860e301e59b8838dbd57) [`6141741c…c546`](https://stellar.expert/explorer/testnet/tx/6141741c55b4c1cf2fec41d48d7884547dc0647f03a41474a3a1235fc4e6c546), settle [`82855d32…91e1`](https://stellar.expert/explorer/testnet/tx/82855d32a304f569d6bd4234f7c052aa0fc1dcde9d18914f22f19959373c91e1) | [`auction.rs`](../crates/sequencer/src/apps/auction.rs) |
+| Its signed result with one stroop more for the seller: `BadPayouts` | [`cde73e16…9c06`](https://stellar.expert/explorer/testnet/tx/cde73e167351b869167e0eb3350a540f745bcd6ed4580c5eb28001acd0ae9c06) (failed) | [`settle`](../contracts/session-hub/src/lib.rs#L1001) |
+| Its signed result without the ML-DSA-65 signature: `PqSignatureMissing` | [`61cafdf6…3130`](https://stellar.expert/explorer/testnet/tx/61cafdf6eb54789d57509b2b59a7c9baaf0b49901d27831b2fcb73d87d773130) (failed) | [`settle`](../contracts/session-hub/src/lib.rs#L1001) |
+| One person bids against a bot, and a bot sells: 16.8 / 3.2 / 10 XLM, one minute from the first call to the payout | [`289d97fd…f081`](https://stellar.expert/explorer/testnet/tx/289d97fd14f58f7a7b43dbfc6b09851134d6ede4b41bc626553bda7507b3f081) | [`plays.ts`](../apps/house/src/plays.ts) |
+| Rock paper scissors for 10 XLM each: paper beats rock, 0 / 20 | [`5ecf1a47…f741`](https://stellar.expert/explorer/testnet/tx/5ecf1a471e9a50eab879c064677a6f7b63ab81891cadbbaa9bdff1494eaff741) | [`rps.rs`](../crates/sequencer/src/apps/rps.rs) |
+| The other player never paid in: after the timeout the stake came back | [`97cd6ea7…aa92`](https://stellar.expert/explorer/testnet/tx/97cd6ea79f4ec8f0e5f7339e6eec670ef20f0b03090cc847cd6717857f28aa92) | [`refund`](../contracts/session-hub/src/lib.rs#L1079) |
+
+What is not a transaction: the same test reads every frame of all four players' lines and the server's public answers. The highest and the lowest bid are only on their own bidder's line, and nothing left a wallet in the clear. Somebody else's signature does not open a player's line.
 
 ## The secure machine, December 23
 
-The machine is deleted, so no attested venue runs now. What it left behind is in [docs/proof/2026-12-23](proof/2026-12-23/README.md), and `pnpm proof` checks it.
+It ran commit [`ec37a2b`](https://github.com/nickthelegend/lathra/tree/ec37a2b): private perps only, before the engine for apps existed. The version with apps has not run in one yet. The machine is deleted, so no attested venue runs now. What it left behind is in [docs/proof/2026-12-23](proof/2026-12-23/README.md), and `pnpm proof` checks it.
 
 | Claim | Transaction | Code |
 |---|---|---|
@@ -20,7 +35,7 @@ The machine is deleted, so no attested venue runs now. What it left behind is in
 | **The attested contract refuses the practice venue's kind of key**: a valid settlement, signed by a key without attestation, fails with `UnknownEnclave` | [`8cf4d9e6…f670`](https://stellar.expert/explorer/testnet/tx/8cf4d9e646d0733ba1083aaa20c5083879c09e74a217f49cd1a76a9e36a1f670) (failed) | [`lib.rs:714`](../contracts/session-hub/src/lib.rs#L714) |
 | A genuine Intel quote of some other program cannot register (`MeasurementNotAllowed`) | [`d8c408d8…4c0a`](https://stellar.expert/explorer/testnet/tx/d8c408d8940d6606e0869ef848910358910df36979481bbe229df86b72c04c0a) (failed) | [`lib.rs:1262`](../contracts/session-hub/src/lib.rs#L1262) |
 
-## Rounds on the practice venue (not attested)
+## Private perps on the practice venue (not attested)
 
 | Claim | Transaction | Code |
 |---|---|---|
