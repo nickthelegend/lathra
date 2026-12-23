@@ -49,7 +49,7 @@ export function Auction() {
     : !live ? "One lantern. Sealed bids."
     : waitsForFriend ? "Waiting for your friend"
     : p.now === "open" ? "Opening the auction"
-    : p.now === "deposit" ? "Paying in 20 XLM"
+    : p.now === "deposit" ? p.state?.players[p.you]?.paid ? "The others are paying in" : "Paying in 20 XLM"
     : p.now === "send" ? "Sealing your bid"
     : p.state?.phase === "drawing" ? "All bids are in"
     : p.state?.phase === "signed" ? "Paying everybody" : "The others are bidding";
@@ -98,13 +98,13 @@ function Bids({ p, a, over }: { p: Play; a: ReturnType<typeof read>; over: boole
     <motion.ul className="bids" initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={SPRING}>
       {players.map((x, seat) => {
         if (seat === 0) return null;
-        const name = x.you ? "You" : x.bot ? (bots > 1 ? `Bot ${++n}` : "Bot") : x.address ? "Your friend" : "Free seat";
+        const name = x.you ? "You" : x.bot ? (bots > 1 ? `Bot ${++n}` : "Bot") : x.address ? "Friend" : "Free seat";
         const shut = x.you ? p.sealed !== null : a.sealed.has(seat) || x.done;
         const top = over && a.sold?.winner === seat;
         return (
           <li key={seat} className={`${x.you ? "you" : ""} ${shut ? "shut" : ""} ${top ? "top" : ""}`}>
             <span>{name}{top && <b>Won</b>}</span>
-            {x.you ? <strong>{a.bid}<small>XLM</small></strong> : <><i aria-label={shut ? "A sealed bid" : "No bid yet"} />{over && shut && <em>Never opened</em>}</>}
+            {x.you ? <strong>{a.bid}<small>XLM</small></strong> : <><i aria-label={shut ? "A sealed bid" : "No bid yet"} />{over && shut && <em>Never shown</em>}</>}
             {x.you && p.sealed && <Boil hex={p.sealed.ct.slice(0, 60)} ms={900} />}
           </li>
         );

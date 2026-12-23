@@ -65,7 +65,11 @@ export function usePlay(app: string) {
         s.on("tx", (t) => up((q) => ({ txs: [...q.txs, t] })));
         s.on("message", (m, replay) => up((q) => ({ heard: replay && q.heard.some((h) => JSON.stringify(h) === JSON.stringify(m)) ? q.heard : [...q.heard, m] })));
       });
-      await step("deposit", () => s.deposit(), (d) => d.txs);
+      await step("deposit", async () => {
+        const d = await s.deposit();
+        await running(s);
+        return d;
+      }, (d) => d.txs);
       if (message && !sent) {
         await step("send", async () => {
           const r = await s.send(message);
@@ -92,6 +96,16 @@ export function usePlay(app: string) {
   }, [app, run]);
   return { p, start, join, again };
 }
+/** Everybody has paid in and the app runs. `send` would wait for this too, and its time would be Stellar's and not the message's. */
+const running = (s: Session) => new Promise<void>((ok) => {
+  const off = s.on("state", look);
+  function look(x: State) {
+    if (["seats", "opening", "deposits"].includes(x.phase)) return;
+    off();
+    ok();
+  }
+  look(s.state);
+});
 class Left extends Error {}
 
 /** "0.4 s": measured here, never promised. */

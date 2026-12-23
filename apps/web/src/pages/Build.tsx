@@ -74,9 +74,9 @@ function Lanes({ p }: { p: Play }) {
   if (p.end) rows.push({ call: "settle", you: `${p.end.you} XLM back`, all: tx("settled", "refunded") });
   return (
     <section className="lanes">
-      <header><span /><h2>You see</h2><h2>The network sees</h2></header>
+      <header><h2>You see</h2><h2>The network sees</h2></header>
       {rows.length === 0 ? <p>{handOf(p) && !p.bad ? "Running" : "Pick a hand above."}</p> : rows.map((r) => (
-        <Reveal key={r.call} className="lane"><b>{r.call}</b><code>{r.you}</code><div>{r.all}</div></Reveal>
+        <Reveal key={r.call} className="lane"><p><b>{r.call}</b><code>{r.you}</code></p><div>{r.all}</div></Reveal>
       ))}
     </section>
   );

@@ -30,7 +30,7 @@ export function Rps() {
     : !hand ? ["Pick a hand", ""]
     : over ? result()
     : waits ? ["Waiting", "Send your friend the link."]
-    : p.now === "deposit" ? ["Paper…", `Paying in ${STAKE} XLM`]
+    : p.now === "deposit" ? ["Paper…", p.state?.players[p.you]?.paid ? `${them} is paying in` : `Paying in ${STAKE} XLM`]
     : p.now === "send" ? ["Scissors…", "Sealing your hand"]
     : p.state?.phase === "drawing" ? ["Wait for it…", <Drand key="d" at={p.state.randomAt} />]
     : p.now === "settle" ? p.state?.phase === "signed" ? ["Shoot!", "Paying out"] : ["Scissors…", `${them} is choosing`]
