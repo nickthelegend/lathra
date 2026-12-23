@@ -4,7 +4,7 @@ use lathra_sequencer::{
     app::To,
     apps::{auction::Auction, rps::Rps},
     json,
-    session::adds_up,
+    session::{adds_up, log_root},
     text, App, Apps, Say, Value,
 };
 
@@ -164,4 +164,11 @@ fn a_server_runs_the_apps_it_is_given() {
     let own = Apps::new().with::<Rps>("mine");
     assert!(own.open("mine", &Value::Null, 2, T).is_ok());
     assert_eq!(own.open("rps", &Value::Null, 2, T).err().unwrap(), "this server has no app called rps");
+}
+
+/// packages/sdk/test/unit/lathra.test.ts has the same two.
+#[test]
+fn the_log_hashes_to_one_number() {
+    assert_eq!(hex::encode(log_root(255, &[])), "b26fcaa629778b9dd4a569a6f56fab19c97debb4b4300b1c25426d72ad0bb53b");
+    assert_eq!(hex::encode(log_root(255, &[[1; 32], [2; 32]])), "9a04618d70ee71a23e673d7464b2b33a0226387c4c82dda405872aafcf1fff03");
 }

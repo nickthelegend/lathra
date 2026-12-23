@@ -2,7 +2,7 @@
 //! and sealed orders (cross-checked with @lathra/sdk's sealOrder).
 use lathra_sequencer::{
     digest,
-    keys::{order_aad, seal_order, EnclaveKeys, PQ_CONTEXT},
+    keys::{message_aad, order_aad, seal, seal_order, EnclaveKeys, MESSAGE_INFO, PQ_CONTEXT},
     perps::{Kind, Order, Side},
 };
 use ml_dsa::{EncodedSignature, EncodedVerifyingKey, MlDsa65, Signature, VerifyingKey};
@@ -87,4 +87,26 @@ fn sealed_order_matches_the_sdk_vector() {
     );
     let o: Order = serde_json::from_slice(&k.open_order(&env, &order_aad("m1", TRADER)).unwrap()).unwrap();
     assert_eq!(o, order());
+}
+
+/// packages/sdk/test/unit/lathra.test.ts seals the same message with the same keys.
+#[test]
+fn a_sealed_message_matches_the_sdk_and_opens_only_where_it_belongs() {
+    let k = keys();
+    let mut pt = br#"{"bid":"7.5"}"#.to_vec();
+    pt.resize(256, b' ');
+    let session = "00000000000000ff";
+    let env = seal(&k.order_public, &pt, MESSAGE_INFO, &message_aad(session, TRADER), [4; 32], [5; 12]);
+    assert_eq!(hex::encode(env.hash()), "90cc5f66a2112b4d58f17024c42d432ab858f6c504e6d1595de1dd9ee9deab43");
+    let v: serde_json::Value = serde_json::from_slice(&k.open_message(&env, session, TRADER).unwrap()).unwrap();
+    assert_eq!(v["bid"], "7.5", "the spaces behind it are JSON too");
+    assert!(k.open_message(&env, "00000000000000fe", TRADER).is_err());
+    assert!(k.open_message(&env, session, "GCYGV3SRNF7IZKG572QR3LQXXZJVMBJJLTBJ4NHXYFO3VUOQB5XPWM2Z").is_err());
+    assert!(k.open_order(&env, &message_aad(session, TRADER)).is_err(), "a message is not an order");
+}
+
+/// `session_id_for` of the practice hub on testnet gives the same number.
+#[test]
+fn a_session_has_the_number_the_contract_will_give_it() {
+    assert_eq!(format!("{:016x}", digest::session_id(TRADER, &[1; 32]).unwrap()), "94a94c5ee2a833bc");
 }
