@@ -8,6 +8,7 @@
  * their deposits back after the timeout.
  */
 import { readFileSync } from "node:fs";
+import { isDeepStrictEqual } from "node:util";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import { Horizon } from "@stellar/stellar-sdk";
@@ -19,6 +20,9 @@ import {
   fetchRound,
   hybridKeygen,
   newSalt,
+  practiceNet,
+  readRound,
+  readRounds,
   roundTime,
   settleDigest,
   signHybrid,
@@ -31,6 +35,9 @@ const xlm = async (a: string) => {
   const acc = await horizon.loadAccount(a);
   return Number(acc.balances.find((b) => b.asset_type === "native")!.balance);
 };
+
+/** The hub of Dec 17: it numbered its sessions and keeps no list of them. */
+const V2 = "CDX2GDVRSAHUEGG5XHD5IKSEVFMILJOYNZ32PCO7FJQ5BPDN6S5UZBIF";
 
 describe("attestation on testnet", () => {
   it("the deployed verifier accepts a real Intel-signed TDX quote (simulation)", async () => {
@@ -98,6 +105,24 @@ describe("session ids on testnet", () => {
     opened.forEach((o, i) => record(`open_session ${i + 1} of 4 sent at the same moment: id known before sending (caller-salted)`, o.txHash, String(o.result)));
     const recent = (await hubs[0].listSessions(48)).map((s) => s.id);
     for (const id of expected) expect(recent).toContain(id);
+  });
+
+  it("reads the same rounds straight from the ledger as the contracts list themselves", async () => {
+    const nets = [TESTNET, practiceNet(TESTNET), { ...TESTNET, sessionHub: V2 }];
+    const [asked, read] = await Promise.all([
+      Promise.all(nets.map(async (net) => { const hub = await SessionHub.connect(net); return { count: await hub.sessionCount(), sessions: await hub.listSessions(30) }; })),
+      readRounds(TESTNET, nets.map((n) => n.sessionHub), 30),
+    ]);
+    // somebody may open or settle one between the two answers, so only what both hold is compared, and that must be nearly all
+    read.forEach((r, i) => {
+      const same = r.sessions.filter((s) => asked[i].sessions.some((a) => isDeepStrictEqual(a, s)));
+      expect(r.sessions).toHaveLength(Math.min(30, r.count));
+      expect(same.length).toBeGreaterThanOrEqual(r.sessions.length - 3);
+      expect(Math.abs(r.count - asked[i].count)).toBeLessThanOrEqual(3);
+    });
+    const { contract, sessions: [newest] } = read[1];
+    expect(await readRound(TESTNET, nets.map((n) => n.sessionHub), newest.id)).toMatchObject({ contract, session: { id: newest.id, players: newest.players } });
+    expect(await readRound(TESTNET, nets.map((n) => n.sessionHub), 123n)).toBeNull();
   });
 });
 

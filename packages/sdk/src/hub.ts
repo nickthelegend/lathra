@@ -137,7 +137,8 @@ function toStatus(v: unknown): SessionStatus {
   throw new Error(`unknown session status ${String(n)}`);
 }
 
-function toSession(r: Raw): Session {
+/** A stored session as its fields. An enum with values comes as `{ tag, values }` from the contract's interface, and as a list without it. */
+export function toSession(r: Raw): Session {
   return {
     id: big(r.id),
     creator: String(r.creator),
@@ -160,7 +161,7 @@ function toSession(r: Raw): Session {
 }
 
 function toOracle(v: unknown): OracleRef | null {
-  const u = v as { tag: string; values?: unknown[] };
+  const u = (Array.isArray(v) ? { tag: String(v[0]), values: v.slice(1) } : v) as { tag: string; values?: unknown[] };
   if (!u || u.tag === "None") return null;
   const o = (u.values?.[0] ?? {}) as Raw;
   return { contract: String(o.contract), asset: String(o.asset) };

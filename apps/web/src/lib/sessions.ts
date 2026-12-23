@@ -1,5 +1,5 @@
 /** Sessions across every SessionHub this app knows: the attested one, the practice one, and retired versions. */
-import { practiceNet, SessionHub, type Session } from "@lathra/sdk";
+import { numberRounds, practiceNet, readRound, readRounds, SessionHub, type Session } from "@lathra/sdk";
 import { NET, RETIRED, deployment, readHub, readRetiredHub, type RetiredHub } from "./net";
 
 export type HubKind = "attested" | "practice" | "retired";
@@ -32,7 +32,11 @@ export const isSessionId = (s: string) => /^\d{1,20}$/.test(s) && BigInt(s) > 0n
 export async function findSession(id: string): Promise<{ session: Session; hub: HubRef } | null> {
   if (!isSessionId(id)) return null;
   const n = BigInt(id);
-  for (const hub of numbered(n) ? NUMBERED : [ATTESTED, PRACTICE, ...OLD.filter((h) => !NUMBERED.includes(h))]) {
+  const hubs = numbered(n) ? NUMBERED : [ATTESTED, PRACTICE, ...OLD.filter((h) => !NUMBERED.includes(h))];
+  const hit = await readRound(NET, hubs.map((h) => h.contract), n);
+  if (hit) return { session: hit.session, hub: hubs.find((h) => h.contract === hit.contract)! };
+  // not among the live entries: ask every contract before saying that there is no such round
+  for (const hub of hubs) {
     try {
       return { session: await (await hub.connect()).getSession(n), hub };
     } catch (e) {
@@ -45,32 +49,48 @@ export async function findSession(id: string): Promise<{ session: Session; hub: 
 /** The hubs whose rounds the explorer lists. */
 const LISTED = [ATTESTED, PRACTICE, NUMBERED[0]];
 
-export interface Listed { session: Session; hub: HubRef; /** 1 for the first round these hubs ever opened */ n: number }
+export interface Listed { session: Session; hub: HubRef; /** 1 for the first round these hubs ever opened, null when that is not known */ n: number | null }
 
 /** The newest sessions of the live hubs and of v2, newest first, each with its number in the order they opened. */
 export async function recentSessions(limit = 20): Promise<Listed[]> {
-  const [total, lists] = await Promise.all([countSessions(), Promise.all(LISTED.map(async (hub) => (await (await hub.connect()).listSessions(limit)).map((session) => ({ session, hub }))))]);
-  return lists.flat().sort((a, b) => b.session.openedAt - a.session.openedAt).slice(0, limit).map((x, i) => ({ ...x, n: total - i }));
+  const read = await readRounds(NET, LISTED.map((h) => h.contract), limit);
+  const all = numberRounds(read.map((r, i) => ({ ...r, since: Date.parse(LISTED[i].deployedAt) / 1000 })));
+  return all.slice(0, limit).map((x) => ({ ...x, hub: LISTED.find((h) => h.contract === x.contract)! }));
+}
+
+/** Rounds this browser has read before. Only finished ones: nothing about them can change any more, their number neither. */
+const KEPT = "lathra.rounds.1";
+export function keepRounds(l: Listed[]) {
+  const done = l.filter((x) => x.session.status !== "open" && x.n).map(({ session, hub, n }) => ({ session, contract: hub.contract, n }));
+  try {
+    localStorage.setItem(KEPT, JSON.stringify(done, (_, v) => (typeof v === "bigint" ? { int: String(v) } : v)));
+  } catch { /* no room in this browser: the next visit reads them again */ }
+}
+export function keptRounds(): Listed[] {
+  try {
+    const l = JSON.parse(localStorage.getItem(KEPT) ?? "[]", (_, v) => (typeof v?.int === "string" ? BigInt(v.int) : v)) as { session: Session; contract: string; n: number }[];
+    return l.flatMap(({ session, contract, n }) => LISTED.filter((h) => h.contract === contract).map((hub) => ({ session, hub, n })));
+  } catch {
+    return [];
+  }
 }
 
 let numbers: Promise<Map<string, number>> | null = null;
-/** The number of one round, or null when its hub is not one the explorer lists. Numbers never change, so they are read once. */
+/** The number of one round, or null when it is not known: its hub is not one the explorer lists, or remembers only newer rounds. Numbers never change, so they are read once. */
 export async function roundNumber(id: bigint, contract: string): Promise<number | null> {
-  const read = () => recentSessions(Infinity).then((l) => new Map(l.map((x) => [`${x.hub.contract}${x.session.id}`, x.n])));
+  const read = () => recentSessions(Infinity).then((l) => new Map(l.flatMap((x) => (x.n ? [[`${x.hub.contract}${x.session.id}`, x.n] as const] : []))));
   const key = `${contract}${id}`;
   if (!(await numbers?.catch(() => null))?.has(key)) numbers = read();
   return (await numbers!).get(key) ?? null;
 }
 
-/** Finds a round by what the explorer shows of it: "69", "Round 69", or the start of its hash. A full session id works too. */
-export async function lookUpRound(text: string): Promise<string | null> {
+/** Finds a round by what the explorer shows of it: "69", "Round 69", or the start of its hash. A full session id works too. "old": there is one with that number, but its hub no longer lists it. */
+export async function lookUpRound(text: string): Promise<string | "old" | null> {
   const s = text.trim().toLowerCase().replace(/^round\s*/, "").replace(/^(#|0x)/, "");
   if (!/^[0-9a-f]{1,20}$/.test(s)) return null;
-  const hit = (await recentSessions(Infinity)).find((x) => String(x.n) === s || (s.length >= 6 && x.session.id.toString(16).padStart(16, "0").startsWith(s)));
-  return hit ? String(hit.session.id) : isSessionId(s) && (await findSession(s)) ? s : null;
-}
-
-/** How many sessions those hubs hold. */
-export async function countSessions(): Promise<number> {
-  return (await Promise.all(LISTED.map(async (hub) => (await hub.connect()).sessionCount()))).reduce((a, b) => a + b, 0);
+  const all = await recentSessions(Infinity);
+  const hit = all.find((x) => String(x.n) === s || (s.length >= 6 && x.session.id.toString(16).padStart(16, "0").startsWith(s)));
+  if (hit) return String(hit.session.id);
+  if (/^\d+$/.test(s) && Number(s) > 0 && Number(s) < (all[0]?.n ?? 0)) return "old";
+  return isSessionId(s) && (await findSession(s)) ? s : null;
 }

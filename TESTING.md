@@ -13,14 +13,14 @@ Without keys, `pnpm verify` runs the SDK, bot and contract tests and checks the 
 | SessionHub, practice build | `cd contracts && cargo test --release -p lathra-session-hub --features practice` | 5 | CI |
 | Sequencer, practice build (plain accounts) | `cd crates && cargo test -p lathra-sequencer --no-default-features --features practice` | 42 | CI |
 | Off-chain verifier (dcap-qvl) | `cd crates && cargo test -p lathra-verifier` | 13 | CI |
-| SDK unit | `pnpm --filter @lathra/sdk test` | 56 | CI and an Apple M4 |
+| SDK unit | `pnpm --filter @lathra/sdk test` | 58 | CI and an Apple M4 |
 | House quotes | `pnpm --filter @lathra/house test` | 5 | CI and M4 |
 | Checks before a machine is registered | `pnpm exec vitest run deploy/phala` | 7 | CI and M4 |
 | The ports `pnpm start` takes | `pnpm test` | 5 | CI and M4 |
 | The whole of `pnpm start` next to other apps on its ports | `pnpm test:start` | 4 | M4, and CI by hand. Real sequencer, nothing sent to Stellar |
 | The gate in front of the practice sequencer | `pnpm test:start` | 13 | M4, and CI by hand. Real sequencer, nothing sent to Stellar |
-| SDK on Stellar testnet | `pnpm test:testnet`, with `pnpm start` running | 22 | M4, about 630 s, one file after another: 21 of them on Dec 23, the one that needs the deployer's key on Dec 22 |
-| **Total** | | **226** | **all pass** |
+| SDK on Stellar testnet | `pnpm test:testnet`, with `pnpm start` running | 23 | M4, about 630 s, one file after another: 22 of them on Dec 23, the one that needs the deployer's key on Dec 22 |
+| **Total** | | **229** | **all pass** |
 
 CI is [this workflow](https://github.com/nickthelegend/lathra/actions/workflows/ci.yml): it runs on every push to `main`, and all of it when started by hand. The M4 numbers come from a fresh clone.
 
@@ -92,6 +92,7 @@ SDK on testnet (21), every transaction recorded in `deployments/testnet-runs.jso
   - the report_data check is reached with the sample measurement allowlisted briefly, then removed;
   - open, deposit, beacon round, and refund after the timeout. What each player is missing afterwards is exactly the fees Horizon lists for them;
   - four sessions opened at the same moment all succeed;
+  - the rounds read straight from the ledger, as the Explorer does, are the same as the contracts list themselves;
   - **the attested hub refuses a valid settlement signed by a key without attestation** (`UnknownEnclave`) and a genuine quote of another program (`MeasurementNotAllowed`): both are real failed transactions.
 - practice venue:
   - a fresh venue's key is registered by whoever opens the first round, and only once;

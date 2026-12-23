@@ -7,7 +7,7 @@ import { Bytes } from "../components/Bytes";
 import { NET, RETIRED, RUNS, contractUrl, isQuoteHash, readBeacon, readHub, readRetiredHub, txUrl } from "../lib/net";
 import { useAsync } from "../lib/useAsync";
 import { useNow } from "../lib/useNow";
-import { countSessions, lookUpRound, recentSessions, sessionHash, type Listed } from "../lib/sessions";
+import { keepRounds, keptRounds, lookUpRound, recentSessions, sessionHash, type Listed } from "../lib/sessions";
 import { STATE, amount, pot, stateOf } from "../lib/sessionState";
 import { ago, short, tokenName, utc } from "../lib/format";
 import { named, type Kind } from "../lib/runs";
@@ -26,11 +26,17 @@ export function Explorer() {
   const [sp, setSp] = useSearchParams();
   const tab = (TABS.find(([k]) => k === sp.get("tab"))?.[0] ?? "sessions") as TabId;
   const group = useGroupId("ex-tab");
-  const counts = useAsync(async (): Promise<Partial<Record<TabId, number>>> => {
-    const hub = await readHub();
-    const [rounds, atts, encl] = await Promise.all([countSessions(), loadQuotes(), hub.listEnclaves()]);
-    return { sessions: rounds, attestations: atts.length, enclaves: encl.length, txs: RUNS.length };
-  });
+  const rounds = useRounds(tab === "sessions");
+  // the rounds come first: the other counts need a good twenty requests, and Stellar answers a few at a time
+  const now = rounds.live || !!rounds.failed || tab !== "sessions";
+  const [go, setGo] = useState(now);
+  useEffect(() => { if (now) setGo(true); }, [now]);
+  const rest = useAsync(async (): Promise<Partial<Record<TabId, number>>> => {
+    if (!go) return {};
+    const [atts, encl] = await Promise.all([loadQuotes(), readHub().then((h) => h.listEnclaves())]);
+    return { attestations: atts.length, enclaves: encl.length };
+  }, [go]);
+  const counts: Partial<Record<TabId, number>> = { ...rest.data, txs: RUNS.length, sessions: rounds.live ? (rounds.rows![0]?.n ?? 0) : undefined };
   const tabs = useRef<HTMLDivElement>(null);
   // on a phone the tabs scroll sideways; keep the open one in sight
   useEffect(() => { tabs.current?.querySelector(".on")?.scrollIntoView({ block: "nearest", inline: "center" }); }, [tab]);
@@ -43,14 +49,14 @@ export function Explorer() {
             <button key={k} role="tab" aria-selected={k === tab} className={k === tab ? "on" : ""} onClick={() => setSp(k === "sessions" ? {} : { tab: k }, { replace: true })}>
               {k === tab && <Indicator group={group} />}
               <span>{label}</span>
-              {counts.data?.[k] !== undefined && <small>{counts.data[k]}</small>}
+              {counts[k] !== undefined && <small>{counts[k]}</small>}
             </button>
           ))}
         </div>
         <Search />
       </div>
       <div role="tabpanel" className="ex-stage" data-tab={tab}>
-        {tab === "sessions" && <Rounds />}
+        {tab === "sessions" && <Rounds {...rounds} />}
         {tab === "attestations" && <Quotes />}
         {tab === "enclaves" && <Enclaves />}
         {tab === "beacon" && <Beacon />}
@@ -73,7 +79,8 @@ function Search() {
     setBusy(true);
     try {
       const id = await lookUpRound(v);
-      if (id) nav(`/explorer/session/${id}`);
+      if (id === "old") setBad("Too old for a number. Use its id.");
+      else if (id) nav(`/explorer/session/${id}`);
       else setBad("No such round or quote.");
     } catch {
       setBad("Stellar did not answer. Try again.");
@@ -93,24 +100,42 @@ function Search() {
 /** Rounds on one screen; the button shows the rest. */
 const FIRST = 6;
 
-function Rounds() {
+interface RoundList {
+  /** undefined until there is a real one to show */
+  rows?: Listed[];
+  /** read from Stellar on this visit; before that, `rows` are the finished ones this browser kept */
+  live: boolean;
+  failed?: Error;
+  reload: () => void;
+}
+
+function useRounds(shown: boolean): RoundList {
+  const [got, setGot] = useState(() => { const kept = keptRounds(); return { rows: kept.length ? kept : undefined, live: false }; });
+  const { error, reload } = useAsync(async () => {
+    const rows = await recentSessions(40);
+    keepRounds(rows);
+    setGot({ rows, live: true });
+  });
+  useEffect(() => {
+    if (!shown) return;
+    const id = setInterval(() => document.visibilityState === "visible" && reload(), 15_000);
+    return () => clearInterval(id);
+  }, [reload, shown]);
+  return { ...got, failed: error, reload };
+}
+
+function Rounds({ rows: list, live, failed, reload }: RoundList) {
   const nav = useNavigate();
   const [pick, setPick] = useState<string | null>(null);
   const [all, setAll] = useState(false);
-  const q = useAsync(() => recentSessions(40));
-  const { reload } = q;
-  useEffect(() => {
-    const id = setInterval(() => document.visibilityState === "visible" && reload(), 15_000);
-    return () => clearInterval(id);
-  }, [reload]);
-  if (q.error && !q.data) return <Unread error={q.error} retry={reload} />;
-  if (!q.data) return <Wait />;
-  if (!q.data.length) return <Blank art="session-missing" title="No round yet."><BtnLink className="btn4 hot xl" to="/trade">Start one</BtnLink></Blank>;
-  const rows = all ? q.data : q.data.slice(0, FIRST);
+  if (!list) return failed ? <Unread error={failed} retry={reload} /> : <Wait />;
+  if (!list.length) return <Blank art="session-missing" title="No round yet."><BtnLink className="btn4 hot xl" to="/trade">Start one</BtnLink></Blank>;
+  const rows = all ? list : list.slice(0, FIRST);
   const at = rows.some((r) => String(r.session.id) === pick) ? pick : String(rows[0].session.id);
   return (
     <div className="rl">
-      <ol aria-label="Rounds, newest first">
+      {failed && <p className="rl-old" role="alert">Stellar did not answer.<button type="button" className="link4" onClick={reload}>Try again</button></p>}
+      <ol aria-label="Rounds, newest first" aria-busy={!live}>
         {rows.map((r, i) => {
           const id = String(r.session.id);
           const to = `/explorer/session/${id}`;
@@ -124,7 +149,7 @@ function Rounds() {
           );
         })}
       </ol>
-      {!all && q.data.length > FIRST && <button type="button" className="btn4" onClick={() => setAll(true)}>Show {q.data.length}</button>}
+      {!all && list.length > FIRST && <button type="button" className="btn4" onClick={() => setAll(true)}>Show {list.length}</button>}
     </div>
   );
 }
