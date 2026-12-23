@@ -1,6 +1,6 @@
 # Lathra: Stellar Hacks: Full Orbit submission (draft)
 
-> Draft for Nick. Rewrite it in your own words before you submit. Deadline Dec 29 2026 20:00 UTC on DoraHacks. Only work from Dec 14–29 is scored; Lathra's first commit is Dec 17.
+> Draft. Rewrite it in your own words before you submit. Deadline Dec 29 2026 20:00 UTC on DoraHacks. Only work from Dec 14–29 is scored; Lathra's first commit is Dec 17.
 
 ## Project name
 

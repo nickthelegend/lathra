@@ -145,7 +145,7 @@ transparent 1024x1024 PNG cutout: a small black-glass rack holding three chrome-
 
 ## v2 round (Dec 19): `v2/`, generated with ChatGPT in Chrome
 
-Nick's note on Dec 19: "Lathra not good ui. Generate more assets using chatgpt and improve every screen, make it premium." The v2 art keeps the pink-chrome identity but moves it from glossy toy-like neon to engineered hardware: objects read like industrial-design renders of real devices (Lithic-style dark card hero, Hyperliquid-grade terminal around them), lit from inside rather than outlined in neon.
+The v2 art keeps the pink-chrome identity but moves it from glossy toy-like neon to engineered hardware: objects read like industrial-design renders of real devices (Lithic-style dark card hero, Hyperliquid-grade terminal around them), lit from inside rather than outlined in neon.
 
 - **Style:** premium 3D product render. Obsidian smoked glass and satin dark chrome, precise industrial-design objects with softly rounded bevels, lit from within by electric pink (light-pipe edges, a glowing core), a faint ultraviolet bounce, low-key studio light from the upper left, three-quarter view from about 30 degrees above. No faces, no cartoon proportions.
 - **Palette:** pink `#ff2d95` (light source), hot highlight `#ff5cb8`, ultraviolet bounce `#7a2cff`, obsidian `#07060a` / `#100d14`, satin chrome `#c9bccf`. No cyan or teal (kept apart from Agon), no titanium + ember (Pasu), no copper (Orak), no XORR purple, no clay.
@@ -164,7 +164,7 @@ Scene line, appended to every landscape prompt:
 
 ### v2 files
 
-Every image was generated in one ChatGPT chat in Chrome (one image per message, downloaded as a blob, PNG originals kept outside the repo in `grokbot/assets-gen/lathra-v2/`). Each prompt is `Create an image: <subject> <style line>`, with the scene line for `hero`, `og` and `docs-banner`. The subjects, as sent:
+Every image was generated in one ChatGPT chat in Chrome (one image per message, downloaded as a blob, PNG originals kept outside the repo). Each prompt is `Create an image: <subject> <style line>`, with the scene line for `hero`, `og` and `docs-banner`. The subjects, as sent:
 
 | File | Size | Used for | Subject |
 |---|---|---|---|

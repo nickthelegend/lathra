@@ -45,7 +45,7 @@ A simple original abstract veiled-lantern glyph centered on black. Shape a singl
 
 # Redo round (2026-12-17): component art
 
-Generated with Codex (`gpt-6.2-astra`, built-in image tool) via `assets-codex.sh`; sources in `grokbot/assets-gen/lathra-ui/`. Alpha below 28 zeroed, trimmed, re-padded, then `cwebp -q 82`. Shared style line:
+Generated with Codex (`gpt-6.2-astra`, built-in image tool) via `assets-codex.sh`; sources kept outside the repo. Alpha below 28 zeroed, trimmed, re-padded, then `cwebp -q 82`. Shared style line:
 
 > Glossy black glass and mirror-polished chrome, rounded bevels, crisp controlled studio reflections, electric hot-pink #ff2d95 neon inlays and edge light with a soft magenta-to-violet (#ff5cb8 to #7a2cff) glow fade, key light from the upper left, three-quarter view from about 30 degrees above, one isolated object centred with clear margins. Square cutouts are 1024x1024 PNG on genuine transparent alpha; no backdrop, ground plane, cast shadow or checkerboard. Original artwork, no text or letters, no logos, no real brands, no real people.
 
@@ -87,7 +87,7 @@ top-down view of three thin concentric pink light rings with small glowing beads
 
 ## kit/*
 
-Not generated here: compressed copies of the approved 2D kit (`grokbot/assets-gen/kit/lathra/`): pattern tile, bg-fade, x-banner, icons (server, clock, link, lock, shield, chip), the lantern sticker and two avatars. The avatars are illustration only and are labelled as such where used.
+Not generated here: compressed copies of the approved 2D kit: pattern tile, bg-fade, x-banner, icons (server, clock, link, lock, shield, chip), the lantern sticker and two avatars. The avatars are illustration only and are labelled as such where used.
 
 # More round (2026-12-18): `more/`
 
