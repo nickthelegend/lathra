@@ -135,3 +135,21 @@ jobs:
         run: pnpm --filter @lathra/sdk exec vitest run test/testnet/practice.testnet.test.ts --testTimeout 300000
       - if: always()
         run: docker compose logs --tail 60
+
+  guide:
+    name: docs/BUILD.md, followed from an empty folder
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.94.0
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test:guide --local

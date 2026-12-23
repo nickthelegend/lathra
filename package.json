@@ -19,6 +19,7 @@
     "proof": "tsx scripts/check-proof.ts",
     "fixtures:drand": "tsx scripts/fetch-drand-fixtures.ts",
     "test:pages": "tsx scripts/pages.ts",
+    "test:guide": "tsx scripts/guide.ts",
     "relayer": "tsx scripts/beacon-relayer.ts",
     "extend:storage": "tsx scripts/extend-storage.ts"
   },
