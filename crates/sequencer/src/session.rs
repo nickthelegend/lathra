@@ -154,11 +154,6 @@ impl Cell {
     pub fn seed_commitment(&self) -> String {
         hex::encode(digest::sha256(&[&self.seed]))
     }
-    /// sha256 over the log, from the front: r0 = H(domain, session), r(i+1) = H(r(i), log(i)).
-    fn log_root(&self) -> [u8; 32] {
-        let first = digest::sha256(&[b"lathra/log/v1", &self.number.unwrap_or(0).to_be_bytes()]);
-        self.log.iter().fold(first, |r, h| digest::sha256(&[&r, h]))
-    }
 
     pub fn send(&self, seat: usize, msg: &Value) {
         let text = msg.to_string();
@@ -471,6 +466,12 @@ pub fn final_randomness(seed: &[u8; 32], drand: &[u8; 32]) -> [u8; 32] {
     digest::sha256(&[seed, drand])
 }
 
+/// What a session commits to on Stellar: r0 = H(domain, session), r(i+1) = H(r(i), log(i)).
+pub fn log_root(session: u64, log: &[[u8; 32]]) -> [u8; 32] {
+    let first = digest::sha256(&[b"lathra/log/v1", &session.to_be_bytes()]);
+    log.iter().fold(first, |r, h| digest::sha256(&[&r, h]))
+}
+
 /// The contract refuses anything else, so nothing else is ever signed.
 pub fn adds_up(payouts: &[i128], players: usize, stake: i128) -> Result<(), String> {
     let pot = stake * players as i128;
@@ -501,7 +502,7 @@ async fn number_of(s: &AppState, cell: &Arc<Mutex<Cell>>, round: u64) {
 }
 
 fn root(c: &Cell) -> [u8; 32] {
-    c.app.state_root().unwrap_or_else(|| c.log_root())
+    c.app.state_root().unwrap_or_else(|| log_root(c.number.unwrap(), &c.log))
 }
 
 /// Every batch of a market yields a checkpoint anybody may post, at the chain's next nonce.
