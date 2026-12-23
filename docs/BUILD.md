@@ -121,6 +121,8 @@ That was a real settlement: a contract on Stellar held both stakes, checked your
 ## What you did not have to write
 
 - **Seats and stakes.** The contract holds the money. If the program goes away, everybody gets their stake back when the time is over.
+- **Waiting for Stellar.** Its nodes learn of a new session up to a second apart, so `deposit` asks again before it gives up. For a session that
+  doesn't exist you hear `UnknownSession` after about 8 seconds.
 - **Sealing.** `send` encrypts in the player's own browser, for this session and this player only.
 - **Who may see what.** Only what your `Say` names goes out, and only to whom it names.
 - **Luck.** `finish` gets 32 random bytes that no player knew before the end: a secret committed on Stellar at the start, hashed with a drand
@@ -133,6 +135,7 @@ That was a real settlement: a contract on Stellar held both stakes, checked your
   [SDK.md](SDK.md).
 - **More to read:** [the sealed auction](../crates/sequencer/src/apps/auction.rs), 80 lines with the comments, has private answers, a
   draw between equal bids, and params.
-- **On a secure machine:** the same program without `--unattested-dev`, in an Intel TDX machine whose proof Stellar checks: [PHALA.md](PHALA.md).
-  Until then, tell your players that whoever runs the server can read what they send.
+- **On a secure machine:** the same rules in the other build, the one without `--no-default-features --features practice`, in an Intel TDX
+  machine whose proof Stellar checks: [PHALA.md](PHALA.md). Nobody has run a version with apps in one yet. Until yours does, tell your players
+  that whoever runs the server can read what they send.
 - **What is protected from whom:** [SECURITY.md](SECURITY.md).

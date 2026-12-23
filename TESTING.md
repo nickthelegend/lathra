@@ -44,6 +44,8 @@ Three more suites are started by hand in the same workflow ("Run workflow"):
 
 On the public server, played from outside with throwaway wallets on Dec 23: [an auction with two bots](https://stellar.expert/explorer/testnet/tx/e0028afa6b13afebeb0adbd822d20f2c30ee828cdc1b8031e941fe89398c068e) and [a game of rock paper scissors](https://stellar.expert/explorer/testnet/tx/d1afaf60266d5bae208bb5b19f07bfbb60a21076908b565806e3b23b40ac23cb), both paid. That server is not attested.
 
+The trading page, in Chrome from another network against the same server: 5 of 5 whole rounds. They were played after a fix for a rare race, in which the server's node had not seen a new session yet. Five good rounds don't prove such a fix. The test does ("counts a cash-out once…"): a session that isn't there yet is asked for again for about 8 seconds, a wrong one is refused at once.
+
 `cd contracts && stellar contract build && cargo test --release --test costs -- --ignored --nocapture` runs 2 more tests that only print costs.
 
 ### What the important ones prove

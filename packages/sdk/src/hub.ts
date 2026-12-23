@@ -424,7 +424,10 @@ export class SessionHub {
     return this.h.cost("open_session", openArgs(creator, a));
   }
   /** The signer is the player. */
-  /** Works right after the session was opened, too: a node that is a ledger behind says "unknown session" for a moment, and is asked again. */
+  /**
+   * Works right after the session was opened, too: a node that is a ledger behind says "unknown session" for a moment, and only then it is
+   * asked again. An id that doesn't exist looks the same from here, so that `UnknownSession` comes after about 8 seconds.
+   */
   async deposit(id: bigint, player: string): Promise<Sent<void>> {
     for (let i = 1; ; i++) {
       try {
