@@ -6,6 +6,11 @@ on:
   pull_request:
   # started by hand: the FHE build is slow, and the container job plays a round on testnet
   workflow_dispatch:
+    inputs:
+      released:
+        description: Follow docs/BUILD.md with the released SDK and engine, not with this checkout
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -152,4 +157,4 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm test:guide --local
+      - run: pnpm test:guide ${{ inputs.released && ' ' || '--local' }}

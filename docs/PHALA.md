@@ -2,7 +2,7 @@
 
 This page takes you from nothing to a private round on Stellar testnet, on a machine whose owner can't look inside. You don't write any code. You run one script, one step at a time.
 
-**Where things stand:** no machine is running. On 23 December 2026 we ran every step on a real one, played on it and deleted it: [what that showed](#what-the-real-machine-added).
+**Where things stand:** no machine is running. On 23 December 2026 we ran every step on a real one, played on it and deleted it. That was the program of commit [`ec37a2b`](https://github.com/nickthelegend/lathra/tree/ec37a2b), with private perps only; **the version with apps has not run in one yet**: [what that showed](#what-the-real-machine-added).
 
 | | |
 |---|---|
@@ -432,7 +432,7 @@ GitHub ran all of this on 22 December 2026 ([the run](https://github.com/nickthe
 | What | Result |
 |---|---|
 | Steps `attest`, `allow`, `register`, `round`, `status` and `refund`. `allow` and `register` also twice; `register` and `refund` also too early | They work, say it is already done, or name what is missing |
-| A whole round on encrypted accounts | Opened, matched, signed twice, paid out |
+| A whole round | Opened, matched, signed twice, paid out |
 | What registering stores | 7,836 bytes the first time. The second registration cost half as much |
 | A machine nobody allowed; someone else's key with our quote; an expired certificate | Refused: `MeasurementNotAllowed`, `ReportDataMismatch`, `PckCertificateExpired` |
 | The machine restarts in the middle of a round | New keys. The old round can't be settled; after its time both traders get their full deposit back |

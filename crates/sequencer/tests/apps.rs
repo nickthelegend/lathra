@@ -4,7 +4,8 @@ use lathra_sequencer::{
     app::To,
     apps::{auction::Auction, rps::Rps},
     json,
-    session::{adds_up, log_root},
+    keys::{seal, EnclaveKeys, MESSAGE_INFO},
+    session::{adds_up, log_root, Cell, Phase, Terms},
     text, App, Apps, Say, Value,
 };
 
@@ -164,6 +165,53 @@ fn a_server_runs_the_apps_it_is_given() {
     let own = Apps::new().with::<Rps>("mine");
     assert!(own.open("mine", &Value::Null, 2, T).is_ok());
     assert_eq!(own.open("rps", &Value::Null, 2, T).err().unwrap(), "this server has no app called rps");
+}
+
+/// What the session itself does around an app: who is told, what counts, what comes again.
+#[test]
+fn a_message_counts_once_and_each_player_is_told_only_their_own() {
+    let game = Auction::open(&json!({ "item": "A lamp" }), 3, 10 * T).unwrap();
+    let players = ["seller", "ann", "bob"].map(|p| Some(p.to_string())).to_vec();
+    let mut c = Cell::new(
+        Terms {
+            id: "00000000000000ff".into(), market: false, name: "auction".into(), params: json!({ "item": "A lamp" }), opener: 0, players,
+            stake: 10 * T, token: "T".into(), timeout_secs: 420, settle_window: 120,
+        },
+        Box::new(game),
+    );
+    let mut lines: Vec<_> = (0..3)
+        .map(|seat| {
+            let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+            c.sockets[seat].push(tx);
+            rx
+        })
+        .collect();
+    let mut heard = |seat: usize| std::iter::from_fn(|| lines[seat].try_recv().ok()).collect::<Vec<_>>().concat();
+    let key = EnclaveKeys::from_seeds([1; 32], [2; 32], [3; 32]).order_public;
+    let sealed = |n: u8| seal(&key, b"{}", MESSAGE_INFO, b"", [n; 32], [n; 12]);
+
+    let bid = json!({ "bid": "7.5" });
+    assert!(c.message(1, &sealed(4), &bid).unwrap_err().contains("the stakes are not in"));
+    c.phase = Phase::Running;
+    let hash = c.message(1, &sealed(4), &bid).unwrap();
+    assert_eq!(hash, sealed(4).hash());
+    assert_eq!(c.message(1, &sealed(4), &bid), Ok(hash), "the same message again, as after a broken line");
+    assert_eq!(c.message(1, &sealed(5), &bid), Err("one bid each".into()), "a new one is a second bid");
+    assert_eq!(c.log, [hash], "only what the app took is in the log");
+    assert!(heard(1).contains("7.5"));
+    for other in [0, 2] {
+        let text = heard(other);
+        assert!(text.contains("bidder") && !text.contains("7.5"), "{text}");
+    }
+    // who comes back hears it again, marked as such, and still nothing of the others
+    c.welcome(1);
+    let again = heard(1);
+    assert!(again.contains("7.5") && again.contains("\"replay\":true"));
+    c.welcome(2);
+    assert!(!heard(2).contains("7.5"));
+
+    c.message(2, &sealed(6), &json!({ "pass": true })).unwrap();
+    assert_eq!(c.message(2, &sealed(7), &json!({ "bid": "1" })), Err("it is over".into()));
 }
 
 /// packages/sdk/test/unit/lathra.test.ts has the same two.

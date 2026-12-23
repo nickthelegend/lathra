@@ -2,9 +2,9 @@
  * `pnpm verify`: what anybody can check without keys. Nothing is sent to Stellar.
  *
  *   1. the live contracts on testnet, and every transaction in the README's proof table and docs/PROOF.md
- *   2. the unit tests of the SDK and the bot
+ *   2. the unit tests of the SDK and the bots
  *   3. the contract tests, for both builds of the SessionHub. These need Rust
- *   4. with --all: the tests of the matching engine and of the off-chain quote checker. These need Rust too
+ *   4. with --all: the tests of the engine with its three apps, and of the off-chain quote checker. These need Rust too
  */
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -130,15 +130,17 @@ await check("Reflector gives the price", async () => {
   return `1 XLM = $${formatPrice(p.price, decimals)}, ${Math.round((Date.now() / 1000 - Number(p.timestamp)) / 60)} min old`;
 });
 for (const [hub, what, id, paid] of [
-  [attested, "our secure machine's round", "15296474574864388843", "98.80 / 101.20"],
-  [practice, "the liquidation, round", "15896274022484011017", "162.23 / 37.77"],
+  [practice, "the sealed auction with four wallets, session", "1359578652800331661", "27.12 / 20.00 / 12.88 / 20.00 XLM"],
+  [practice, "rock paper scissors, session", "11922466275576065527", "0.00 / 20.00 XLM"],
+  [practice, "private perps with a liquidation, session", "15896274022484011017", "162.23 / 37.77 USDC"],
+  [attested, "private perps on our secure machine, session", "15296474574864388843", "98.80 / 101.20 USDC"],
 ] as const) {
   await check(`${what} ${id}`, async () => {
     const s = await hub.getSession(BigInt(id));
-    const got = s.payouts.map((x) => (Number(x) / 1e7).toFixed(2)).join(" / ");
+    const got = `${s.payouts.map((x) => (Number(x) / 1e7).toFixed(2)).join(" / ")} ${s.token === TESTNET.nativeToken ? "XLM" : "USDC"}`;
     must(s.status === "settled" && got === paid, `it is ${s.status}, ${got}`);
     must(s.payouts.reduce((a, b) => a + b, 0n) === s.stake * BigInt(s.players.length), "the payouts are not the pot");
-    return `settled, paid ${got} USDC`;
+    return `settled, paid ${got}`;
   });
 }
 const LIVE = [d.sessionHub.contract, d.practiceHub.contract, d.beacon.contract];
@@ -177,8 +179,8 @@ const live = machines?.filter((m) => !m.revoked && m.expiresAt > Date.now() / 10
 if (machines) console.log(`  note  ${live ? `the attested hub accepts ${live} machine(s) now` : "the attested hub accepts no machine now, so the attested venue is not running. `pnpm proof` checks the one that ran"}`);
 
 // ------------------------------------------------------------ 2. unit tests
-title(2, "Unit tests of the SDK and the bot");
-for (const [name, cwd, only] of [["SDK", "packages/sdk", ["test/unit"]], ["bot", "apps/house", []]] as const) {
+title(2, "Unit tests of the SDK and the bots");
+for (const [name, cwd, only] of [["SDK", "packages/sdk", ["test/unit"]], ["bots", "apps/house", []]] as const) {
   const r = await quietly(process.execPath, [`${ROOT}node_modules/vitest/vitest.mjs`, "run", ...only], cwd);
   const n = r.out.match(/Tests\s+(\d+) passed/)?.[1];
   if (r.ok && n) good(`${name}: ${n} tests passed (${r.seconds} s)`);
@@ -191,7 +193,7 @@ if (rust) {
   await cargo("the beacon and the attested hub", ["--release"], "contracts");
   await cargo("the practice hub", ["--release", "-p", "lathra-session-hub", "--features", "practice"], "contracts");
   if (all) {
-    title(4, "The matching engine and the off-chain quote checker. The first time, Rust compiles for a few minutes");
+    title(4, "The engine with its three apps, and the off-chain quote checker. The first time, Rust compiles for a few minutes");
     await cargo("both", ["-p", "lathra-sequencer", "-p", "lathra-verifier", "--no-default-features", "--features", "lathra-sequencer/practice"], "crates");
   }
 } else {

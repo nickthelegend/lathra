@@ -2,11 +2,12 @@
 
 Nothing that touches a chain uses a mock client or a stub RPC: the testnet suites send real transactions to Stellar testnet, and the unit suites use real Intel-signed TDX quotes, real drand rounds and the real Reflector feed.
 
-Without keys, `pnpm verify` runs the SDK, bot and contract tests and checks the live contracts and the transactions in the README and in [docs/PROOF.md](docs/PROOF.md). `pnpm verify --all` adds the sequencer and the verifier: 180 of the tests below. [How long that takes on a clean machine](#from-a-fresh-clone).
+Without keys, `pnpm verify` runs the SDK, bot and contract tests and checks the live contracts and the transactions in the README and in [docs/PROOF.md](docs/PROOF.md). `pnpm verify --all` adds the engine with its apps and the verifier: 204 of the tests below. [How long that takes on a clean machine](#from-a-fresh-clone).
 
 ```bash
-pnpm verify               # everything that needs no keys, but not the matching engine
-pnpm verify --all         # the matching engine and the quote checker too
+pnpm verify               # everything that needs no keys, but not the engine
+pnpm verify --all         # the engine, its apps and the quote checker too
+pnpm test:guide           # docs/BUILD.md, word for word, from an empty folder: your own app, and one game on testnet
 pnpm test:start           # the whole start next to other apps that hold its ports, and the gate; sends nothing
 pnpm test:pages --round   # the main pages in Chrome, and a real round; needs `pnpm start` in another terminal
 pnpm test:testnet         # real testnet transactions; needs `pnpm start` too, and the deployer's key for one test
@@ -21,23 +22,24 @@ The testnet suite's admin steps sign with the stellar CLI identity named in `LAT
 | Beacon contract | `cd contracts && cargo test --release -p lathra-beacon` | 13 | CI |
 | SessionHub, attested build | `cd contracts && cargo test --release -p lathra-session-hub` | 41 | CI |
 | SessionHub, practice build | `cd contracts && cargo test --release -p lathra-session-hub --features practice` | 5 | CI |
-| Sequencer, practice build (plain accounts) | `cd crates && cargo test -p lathra-sequencer --no-default-features --features practice` | 43 | CI |
+| The engine and its apps, practice build | `cd crates && cargo test -p lathra-sequencer --no-default-features --features practice` | 60 | CI |
 | Off-chain verifier (dcap-qvl) | `cd crates && cargo test -p lathra-verifier` | 13 | CI |
-| SDK unit | `pnpm --filter @lathra/sdk test` | 60 | CI and an Apple M4 |
-| House quotes | `pnpm --filter @lathra/house test` | 5 | CI and M4 |
+| SDK unit | `pnpm --filter @lathra/sdk test` | 65 | CI and an Apple M4 |
+| What the bots send | `pnpm --filter @lathra/house test` | 7 | CI and M4 |
 | Checks before a machine is registered | `pnpm exec vitest run deploy/phala` | 10 | CI and M4 |
 | The ports `pnpm start` takes | `pnpm test` | 5 | CI and M4 |
 | How long the page waits for a silent server | `pnpm test` | 3 | CI and M4 |
 | What the page says: orders that arrived, a round's result and its reason, the proofs | `pnpm test` | 12 | CI and M4 |
 | The whole of `pnpm start` next to other apps on its ports | `pnpm test:start` | 4 | M4, and CI by hand. Real sequencer, nothing sent to Stellar |
-| The gate in front of the practice sequencer | `pnpm test:start` | 13 | M4, and CI by hand. Real sequencer, nothing sent to Stellar |
-| SDK on Stellar testnet | `pnpm test:testnet`, with `pnpm start` running | 23 | M4, about 630 s, one file after another: 22 of them on Dec 23, the one that needs the deployer's key on Dec 22 |
-| **Total** | | **250** | **all pass** |
+| The gate in front of the server | `pnpm test:start` | 14 | M4, and CI by hand. Real sequencer, nothing sent to Stellar |
+| SDK on Stellar testnet | `pnpm test:testnet`, with `pnpm start` running | 30 | M4, one file after another: 29 of them on Dec 23, the one that needs the deployer's key on Dec 22 |
+| **Total** | | **282** | **all pass** |
 
 CI is [this workflow](https://github.com/nickthelegend/lathra/actions/workflows/ci.yml): it runs on every push to `main`, and all of it when started by hand. The M4 numbers come from a fresh clone.
 
-Two more suites are started by hand in the same workflow ("Run workflow"):
-- **FHE build**: the attested sequencer as it ships, with tfhe-rs accounts. 37 tests passed on Dec 22, three of them on real FHE ciphertexts (318 s). They repeat the engine and key tests above, so they are not added to the total.
+Three more suites are started by hand in the same workflow ("Run workflow"):
+- **The attested build**: the program as it would go into a secure machine, whose private perps keep their accounts encrypted in memory (tfhe-rs). 52 tests passed on Dec 23. Three of them trade on such accounts; the rest repeat the tests above, so they are not added to the total.
+- **The guide**: follows `docs/BUILD.md` from an empty folder on a clean Linux machine. On Dec 23 that took under 4 minutes, compiling included, and played [one real game](https://stellar.expert/explorer/testnet/tx/9473f1c6fd3d8c3397e742a6f72dd2e3466c89fd3c105e4e5ffeb14000e3290d).
 - **Container**: builds `docker compose` on a clean Linux machine, waits for "Lathra is running" and plays one real round on testnet against it. Passed on Dec 22; the round itself took 66 s.
 
 `cd contracts && stellar contract build && cargo test --release --test costs -- --ignored --nocapture` runs 2 more tests that only print costs.
@@ -60,42 +62,50 @@ SessionHub (41 + 5):
 - **Practice build:** it says it is the practice venue, a practice key needs both halves of the pair, cannot be re-pointed at another key and expires after a day, and a practice session settles through the same checks as an attested one.
 - Settle, refund, nonce, deadline, replay across sessions, payouts that do not sum, revoked and expired enclaves, and admin-only allowlisting are all tested.
 
-The gate (13), which stands between the page and the practice sequencer:
+The gate (14), which stands in front of the server:
 - a round, its operator window and the list of a trader's rounds are given only to that trader, who signs the question; a signature for one address, trader or time does not open another;
 - in the operator's window the other person's orders stay covered;
-- a page from another site is refused;
+- the trading page's routes answer that page only; a session's routes answer a page on any address;
+- a session is opened by who signs for it, gets different bots, and is held to the limits on stake, token and time; a free seat goes to who signs for it;
 - every limit answers with its reason, and a full venue also says when a place is free;
 - a round nobody pays into gives its place up;
 - before the server is replaced it takes no new rounds, and lets the open ones end;
 - its health answer asks the sequencer, so a quiet hour does not look like a broken server, and it says what is wrong.
 
-Sequencer (43 in the practice build):
+The engine (60 in the practice build):
+- `apps.rs` (12, and the example in `app.rs`):
+  - the auction: the highest bid pays the second highest, the reserve holds, a draw is decided by the randomness, and nobody is told a bid that isn't theirs;
+  - rock paper scissors: every pair of hands, who never plays loses, a hand is not told before both are in;
+  - a result that doesn't add up to the pot is never signed;
+  - each player gets only their own messages, a message sent twice counts once, and who comes back hears their own again;
+  - the log and the randomness are what the SDK computes too.
 - `perps.rs` (9): the matching engine.
   - Market orders clear at the oracle mark; limits clear at one uniform price nearest the mark.
   - The oversubscribed side is rationed in drand order.
   - Payouts are zero-sum and clamp a negative account.
-  - In the FHE build, three tests run on real tfhe-rs ciphertexts:
-    - encrypted accounts follow fills and pay PnL;
+  - In the attested build three of these run on its encrypted accounts:
+    - accounts follow fills and pay PnL;
     - margin rejects an over-leveraged order by one decrypted bit;
     - a crash liquidates the long and deleverages the short.
-- `keys_orders.rs` (5):
+- `keys_orders.rs` (7):
   - the ML-DSA-65 key equals `@noble/post-quantum`'s for the same seed;
   - hybrid signatures verify with both keys;
   - report_data binds all three keys;
   - a sealed order opens only for its own market and trader;
-  - a sealed order from the SDK opens byte for byte in Rust.
+  - a sealed order and a sealed message from the SDK open byte for byte in Rust;
+  - a session gets the number the contract will give it.
 - `digest_drand_tee.rs` (10):
   - settle and checkpoint digests and the binding match the SDK vectors;
   - real quicknet rounds verify;
   - no dstack socket means Setup required;
   - the dstack simulator is refused.
-- `practice.rs`: every status says the venue is unattested, there is no attestation to show, its registration is signed by its own key for the practice hub, the operator can read orders, and it will not start against the attested hub. An order leaves the waiting list when it fills, expires or is cancelled.
+- `practice.rs` (8): seats, terms and bad terms over the real routes; every status says the venue is unattested, there is no attestation to show, its registration is signed by its own key for the practice hub, the operator can read orders, and it will not start against the attested hub. An order leaves the waiting list when it fills, expires or is cancelled.
 - `server_gate.rs`: without a TDX quote, `/status` explains Setup required and every market and attestation route answers 503.
 - `tee_quote.rs` (10): the quote comes from the machine's guest agent, over its newer interface or the older one; a quote over other data, a machine without TDX and a chain that does not end at Intel's root are refused; this build has no switch for rehearsals.
 
 Verifier (13): Intel's samples pass the TCB and CRL checks or fail for the named reason, and the program's hash is read from a machine's event log only if the log adds up to the signed register.
 
-SDK on testnet (23), every transaction recorded in `deployments/testnet-runs.jsonl`:
+SDK on testnet (30), every transaction recorded in `deployments/testnet-runs.jsonl`:
 - beacon:
   - live quicknet rounds are submitted and verified on chain by pairing;
   - commit to a future round, then reveal.
@@ -117,6 +127,11 @@ SDK on testnet (23), every transaction recorded in `deployments/testnet-runs.jso
 - PQ and oracle:
   - **ML-DSA-65 + ed25519 verified in a real transaction**;
   - **`verify_mark` matched Reflector on chain**.
+- the apps (7), with the five calls and wallets made for the test:
+  - **a sealed auction with four wallets, from the open seats to one payout**;
+  - **nobody can read another player's bid**: every frame of all four lines and the public answers are searched for it, and a stranger's signature doesn't open a player's line;
+  - **the contract refuses that auction's result with one stroop too much and without the ML-DSA-65 signature**: both are real failed transactions;
+  - one person against two bots; a game of rock paper scissors; a stake given back when the other player never pays in.
 - Perps margin: two traders buy testnet USDC on the DEX, open a Reflector-oracle session, deposit 5 USDC each and are refunded after the timeout.
 
 ## On-chain costs
@@ -193,27 +208,6 @@ One real top-up, sent by `top-up.testnet.test.ts`: a wallet with 137 XLM got 9,9
 
 The page was also walked in a browser with every simulated fee raised to 4,000 XLM per KB: "Network fee 32,741 XLM", two top-ups in 22 seconds, and a real round that opened and traded.
 
-## FHE timings (EXPERIMENTAL rail)
-
-The command is `cargo run --release -p lathra-sequencer --bin fhe-bench --manifest-path crates/Cargo.toml`. It ran on an Apple M4 with 10 threads, using tfhe-rs 1.8.2 `FheInt64` with default parameters.
-
-| Operation | Time |
-|---|---:|
-| keygen (client + server key) | 979 ms |
-| open an account (encrypt 3 × FheInt64) | 6.7 ms |
-| apply a fill (2 scalar adds) | 1,598 ms |
-| apply funding (scalar mul + sub) | 2,399 ms |
-| equity at mark (scalar mul, add, sub) | 3,534 ms |
-| margin check for an order (add, abs, 3 scalar mul, ge) | 10,139 ms |
-| liquidation check (abs, 3 scalar mul, lt) | 9,048 ms |
-| decrypt a trader's own account (3 × FheInt64) | 0.07 ms |
-| one 2-trader batch end to end (2 margin checks, 4 fills, 2 funding, 2 liquidation checks, digests) | 54,405 ms |
-| ciphertext size, FheInt64 (bincode) | 526,872 bytes |
-| ciphertext size, FheBool | 16,480 bytes |
-| one account (3 × FheInt64) | 1,580,616 bytes |
-
-A 2-trader batch takes 54 s, which is why `LATHRA_BATCH_SECS` defaults to 60. A TDX VM with fewer cores will be slower. This rail is defence in depth, not a performance claim (see [SECURITY.md](docs/SECURITY.md)). These are benchmark and test numbers: the practice venue does not use FHE. On a real TDX machine with one core, a match of two orders took 266 to 290 s ([below](#on-a-real-secure-machine)).
-
 ## From a fresh clone
 
 [A workflow](.github/workflows/fresh-clone.yml) does what somebody new does: it clones Lathra on a clean Linux machine that has only Node 22, git and Chrome, and follows the README. Nothing is cached. [Its run of Dec 22, 19:05 UTC](https://github.com/nickthelegend/lathra/actions/runs/51144052214). The repository was private then, so that machine also had `gh` to download the sequencer:
@@ -257,7 +251,7 @@ With `LATHRA_BUILD=source` (measured earlier that day, at `cecea1e`) the start t
 
 Dec 22, scripted headless Chrome against `pnpm start`, new wallets each time, 0 console errors:
 - one person against the house: about 70 s from the first click to paid, at 1440 and at 390 px;
-- two separate browsers (1440 and 390 px) against each other: invited by link, matched with each other, settled in session 5060408499205126515 ([transactions](docs/PROOF.md#rounds-on-the-practice-venue-not-attested));
+- two separate browsers (1440 and 390 px) against each other: invited by link, matched with each other, settled in session 5060408499205126515 ([transactions](docs/PROOF.md#private-perps-on-the-practice-venue-not-attested));
 - a refund: a round was opened and paid into, the venue was stopped, and after the 15-minute timeout **Refund** returned the stakes (session 14921553780728342279). Another expired round was refunded by an account that was not in it (session 11462127946428981954);
 - a liquidation against the live Reflector price: one browser offered XLM 6.5% above the oracle price, the other bought it at 10x, and the engine liquidated the buyer in the same batch (session 15896274022484011017, settled 162.23 / 37.77 USDC; again with the buyer on a 390 px phone screen, session 17620418248870817534, 162.18 / 37.82 USDC). The oracle did not move and was not touched: the buyer overpaid on purpose. A liquidation caused by a real price move is covered by the unit tests only;
 - Verify a quote: Intel's sample accepted; the same quote with one signed byte changed refused.
@@ -280,19 +274,20 @@ Dec 23, `scripts/strangers.ts` in headless Chrome, each person in a browser of t
 
 ## On a real secure machine
 
-On December 23 the attested build ran on a rented Intel TDX machine (Phala's `tdx.small`: 1 CPU, 2 GB). Everything below is on testnet, and `pnpm proof` checks it without the machine.
+On December 23 the attested build of commit [`ec37a2b`](https://github.com/nickthelegend/lathra/tree/ec37a2b), private perps only, ran on a rented Intel TDX machine (Phala's `tdx.small`: 1 CPU, 2 GB). Everything below is on testnet, and `pnpm proof` checks it without the machine.
 
 | Step | Result |
 |---|---|
-| The program makes its keys and is ready | 4.0 s for the FHE keys |
+| The program makes its keys and is ready | 4.0 s |
 | `attest`: hub, Intel's lists, dstack's verifier, our compose file | Every check passed |
 | `register_enclave` with the machine's own quote | [`459f02ac…8199`](https://stellar.expert/explorer/testnet/tx/459f02ac8bbd92e9a7f14c2a74abf540ce8aa4dff904f07611b33b6308b48199) |
-| One match of two orders on encrypted accounts | **266 s** in the first round, about 290 s in the second (seen from the browser). An M4 needs 54 s |
+| One match of two orders ([why so slow](docs/ARCHITECTURE.md#the-attested-build)) | **266 s** in the first round, about 290 s in the second (seen from the browser). An M4 needs 54 s |
 | A whole round, from opening to payout | 8 min 55 s, [settled](https://stellar.expert/explorer/testnet/tx/70d42d63420bd58ca558c36e46d90b8c8bfba5c2c35bee1901e2012cb57ec72a): 98.80 and 101.20 USDC out of 200 |
 | Two browsers play each other on it, 1440 and 390 px wide | [Settled](https://stellar.expert/explorer/testnet/tx/22ccdf3fbb7c1af2466e2ed4f143920e493e91566a0f65c51f4d29b48a8b6607): 100.02 and 99.98 USDC. The page called the venue attested only after it had checked the quote itself |
 | `revoke_enclave`, after the machine was deleted | [`0a4a12ef…4eba`](https://stellar.expert/explorer/testnet/tx/0a4a12ef010506e5596e8cb679af07b9d9a5288ea7d4f654abf2a01443394eba); both rounds stay settled |
 
 ## Not tested
 
+- **The version with apps in a secure machine.** The auction and rock paper scissors have only run on servers without attestation.
 - **A stop and a start of the machine.** Whether its measurement stays the same is not known.
 - **More than two traders on the machine**, and a round that outlives its seven-day registration.
