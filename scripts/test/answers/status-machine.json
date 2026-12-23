@@ -1,0 +1,28 @@
+{
+    "accounts": {
+        "keygenMs": 4018,
+        "scheme": "TFHE (tfhe-rs, default parameters), FheInt64 accounts"
+    },
+    "beacon": "CD76ADCVDLHKQ32EJERZLY6HXPOAPPYTQ24KOF2AH7LFLMIAHJMLFE3G",
+    "enclaveKey": "0e90cb6a943e7cc76c374c49b3a37c07c0d7b417960924051166645b03a2786c",
+    "hub": "CDM23UVUHDT3QQIV4JEENKIFXEEOXIS7RATFW3Q7HZ4QB6FWTSVVPQ2P",
+    "market": {
+        "batchSecs": 60,
+        "maintenanceMargin": "1/20",
+        "maxLeverage": 10,
+        "symbol": "XLM-PERP"
+    },
+    "measurement": "4a5d76f15eb5f40ac1579913cd369da9e53b9cf0b1bce9131d616548fbd69072",
+    "network": "Test SDF Network ; September 2015",
+    "oracle": {
+        "asset": "XLM",
+        "contract": "CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63"
+    },
+    "orderKey": "e5efabbc5466885fb0ae1b28fc06f3008a14787ac4746e1b2737e7f7de895e6d",
+    "pqKeyHash": "e0c47d5d203ce4f77793b41485ea5755bbc248299ab09dc99cea23f0f0fce3c4",
+    "quoteHash": "db33ebc4904ea0cf6118ad932c3a8412d40adf7223899a64431551ba8e2e3be8",
+    "ready": true,
+    "registered": true,
+    "token": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+    "venue": "attested"
+}

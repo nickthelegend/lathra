@@ -1,0 +1,36 @@
+{
+    "accounts": {
+        "keygenMs": 0,
+        "scheme": "none: accounts are plain numbers in this process"
+    },
+    "beacon": "CD76ADCVDLHKQ32EJERZLY6HXPOAPPYTQ24KOF2AH7LFLMIAHJMLFE3G",
+    "busy": null,
+    "commit": "aec88a5ea5f3",
+    "enclaveKey": "0acd8849d8b50e1d215a4aa33f968d6712ee0d05aac6575f48d5382be0077c71",
+    "house": "GBAMQAKNYQWN5PDVW2EFOORNKWRAK4HW3LZVMFLFFJ6EWPO3DKSK5QQX",
+    "houses": [
+        "GBAMQAKNYQWN5PDVW2EFOORNKWRAK4HW3LZVMFLFFJ6EWPO3DKSK5QQX",
+        "GBXYBKNLQWX4GUVXZPY27P77I74PR5A47TLQHT63UO4I6WVCKJZFGFBQ",
+        "GDSLTG6B4ZQOKRBGY23BTMSU5OJQ3R3KTIFZ3JIMW554OAKM6WCQOSXX",
+        "GAJW2SUNWDUV7UF5CRO4EYAXVYYN4SY3ECFQ3ETWO6RDRP3THGPZ756U"
+    ],
+    "hub": "CAVM2KO2QAR3K5WEQD6N37XHMTLAJ6TRQEEIIRBFMTQP3IVFWFUEGR3O",
+    "market": {
+        "batchSecs": 6,
+        "maintenanceMargin": "1/20",
+        "maxLeverage": 10,
+        "symbol": "XLM-PERP"
+    },
+    "network": "Test SDF Network ; September 2015",
+    "oracle": {
+        "asset": "XLM",
+        "contract": "CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63"
+    },
+    "orderKey": "fa8d3fe1d8b68829e15006bd2b7c3460a8c59009e45d560e7c6f4628124b306f",
+    "pqKeyHash": "143b82ddcd556077e133de39f48ace471e305871645b5257c11ad12c4b8b2afc",
+    "ready": true,
+    "registered": true,
+    "token": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+    "venue": "practice",
+    "warning": "Unattested practice venue: the operator could see your orders."
+}

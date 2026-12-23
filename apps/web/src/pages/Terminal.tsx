@@ -4,6 +4,7 @@ import { MAX_LEVERAGE, liquidationPrice, type BatchRecord, type OperatorView, ty
 import { Cipher, Curtain, Switch, orderText } from "../components/Veil";
 import { AnimatePresence, Btn, SPRING, motion, useReducedMotion } from "../motion/kit";
 import { STAKE, isBot, type Price, type Round } from "../lib/round";
+import { waits } from "../lib/waits";
 import { ago, clock, money, px, short, signed } from "../lib/format";
 import { useNow } from "../lib/useNow";
 
@@ -145,7 +146,7 @@ function Book({ round, status }: { round: Round; status: SequencerStatus }) {
   return (
     <section className={`book4 ${peek ? "peeking" : ""}`} aria-label="Order book, hidden">
       <header>
-        {!peek ? <Countdown at={round.batch?.at ?? (status.accounts ? round.since : null)} secs={status.market.batchSecs} slow={!!status.accounts} />
+        {!peek ? <Countdown at={round.batch?.at ?? (waits(status).slow ? round.since : null)} secs={status.market.batchSecs} slow={waits(status).slow} />
           : practice ? <Switch id="peek" label="Who is looking" value={peek} onChange={setPeek} options={[["operator", "Operator"], ["network", "Network"]]} />
           : <b>Network</b>}
         <button type="button" className="btn4 sm" onClick={() => setPeek(peek ? null : practice ? "operator" : "network")}>{peek ? "Hide" : "Peek"}</button>

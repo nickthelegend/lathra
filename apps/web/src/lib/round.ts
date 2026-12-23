@@ -13,6 +13,7 @@ import {
 } from "@lathra/sdk";
 import { NET, SEQUENCER_URL } from "./net";
 import { useAsync } from "./useAsync";
+import { waits } from "./waits";
 
 export const seq = new SequencerClient(SEQUENCER_URL);
 /** Margin each trader puts into a round: 100 USDC. */
@@ -61,13 +62,8 @@ export type Venue =
   | { kind: "setup" }
   /** no answer from `since` to `asked`, the last try, in ms */
   | { kind: "offline"; since: number; asked: number };
-/** A server that does not answer for this long is not coming back for this round. */
-const GIVE_UP_MS = 90_000;
 /** Tries follow each other within 28 s. After a longer gap this device slept: nobody was asked meanwhile, so the count starts again. */
 const SLEPT_MS = 30_000;
-/** On encrypted accounts one match takes minutes (266 s on one core of a secure machine), and the venue may answer nothing meanwhile. */
-const MATCH_MS = 540_000;
-const patience = (status: SequencerStatus | null) => (status?.accounts ? MATCH_MS : 0);
 /** The venue, asked again now and then: it may be full for a while, or start anew with other keys. Once it was there it stays: a round goes on through a bad minute. */
 export function useVenue(): { venue: Venue; ask: () => Promise<SequencerStatus> } {
   const [venue, setVenue] = useState<Venue>({ kind: "loading" });
@@ -361,7 +357,7 @@ export function useRound(venue: Venue, ask: () => Promise<SequencerStatus>, kp: 
       const now = Date.now();
       silent = { since: silent && now - silent.asked < SLEPT_MS ? silent.since : now, asked: now };
       // it goes on asking: a round that was given up comes back when the venue does
-      if (now - silent.since > GIVE_UP_MS + patience(status)) setGone(marketId);
+      if (now - silent.since > waits(status).giveUpMs) setGone(marketId);
       if (++tries > 1) setAway(true);
       clearTimeout(timer);
       timer = setTimeout(find, Math.min(8000, 1000 * tries));
@@ -410,7 +406,7 @@ export function useRound(venue: Venue, ask: () => Promise<SequencerStatus>, kp: 
     };
     find();
     // every match is told; a line that says nothing for longer is dead, even if the browser has not noticed
-    const quiet = status.market.batchSecs * 1000 + 15_000 + patience(status);
+    const quiet = waits(status).quietMs;
     const watch = setInterval(() => trading && !silent && Date.now() - lastHeard > quiet && wake(), 5000);
     document.addEventListener("visibilitychange", wake);
     window.addEventListener("online", wake);
@@ -462,7 +458,7 @@ export function useRound(venue: Venue, ask: () => Promise<SequencerStatus>, kp: 
   const phase: Phase = unsure ? "unsure"
     : !marketId
     ? step === null ? "idle" : "starting"
-    : gone === marketId || venue.kind === "setup" || (venue.kind === "offline" && venue.asked - venue.since > GIVE_UP_MS) || state?.phase === "closed" || state?.phase === "halted" ? "lost"
+    : gone === marketId || venue.kind === "setup" || (venue.kind === "offline" && venue.asked - venue.since > waits(null).giveUpMs) || state?.phase === "closed" || state?.phase === "halted" ? "lost"
     : paid ? "paid"
     : !state ? "waiting"
     : state.phase === "settling" || state.phase === "settlement-signed" || voted || state.settleVotes[mine] ? "closing"
