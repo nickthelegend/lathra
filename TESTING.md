@@ -39,7 +39,7 @@ CI is [this workflow](https://github.com/nickthelegend/lathra/actions/workflows/
 
 Three more suites are started by hand in the same workflow ("Run workflow"):
 - **The attested build**: the program as it would go into a secure machine, whose private perps keep their accounts encrypted in memory (tfhe-rs). 52 tests passed on Dec 23. Three of them trade on such accounts; the rest repeat the tests above, so they are not added to the total.
-- **The guide**: follows `docs/BUILD.md` from an empty folder on a clean Linux machine. On Dec 23, with the files of release v0.2.0, that took under 4 minutes, compiling included, and played [one real game](https://stellar.expert/explorer/testnet/tx/2c6abf38b39875136fbcda6ee7134f7a43e012296aca527a26433fea57937835).
+- **The guide**: follows `docs/BUILD.md` from an empty folder on a clean Linux machine. On Dec 23, with the files of release v0.2.1, that took 112 seconds, compiling included, and played [one real game](https://stellar.expert/explorer/testnet/tx/9f5be46ef168f912580c7ebeaff947c86d7c3914e9b4eb20b7384efd84ce7d9e).
 - **Container**: builds `docker compose` on a clean Linux machine, waits for "Lathra is running" and plays one real round on testnet against it. Passed on Dec 23; the round itself took 64 s.
 
 On the public server, played from outside with throwaway wallets on Dec 23: [an auction with two bots](https://stellar.expert/explorer/testnet/tx/e0028afa6b13afebeb0adbd822d20f2c30ee828cdc1b8031e941fe89398c068e) and [a game of rock paper scissors](https://stellar.expert/explorer/testnet/tx/d1afaf60266d5bae208bb5b19f07bfbb60a21076908b565806e3b23b40ac23cb), both paid. That server is not attested.
