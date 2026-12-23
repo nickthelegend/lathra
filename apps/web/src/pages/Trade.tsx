@@ -92,7 +92,7 @@ export function Trade() {
           )}
           {phase === "join" && <Front key="join"><p className="say">A trader is waiting.</p><Btn className="btn4 hot xl" onClick={round.join} disabled={status?.venue === "attested" && !proof.ok}>Join with 100 USDC</Btn></Front>}
           {phase === "closing" && (
-            <Front key="closing" after={0.45}>
+            <Front key="closing" after={0.65}>
               <p className="say" role="status">{round.topping ? TOPPING : round.state?.settlement ? "Paying out on Stellar" : round.state?.phase === "trading" && !allVoted(round) ? (round.unanswered && round.state.tradingEndsAt ? <Ends at={round.state.tradingEndsAt} /> : "Waiting for the other trader") : "Closing the round"}</p>
               {round.error && round.state?.settlement && <Btn className="btn4 hot" onClick={round.retryPay}>Try again</Btn>}
             </Front>
