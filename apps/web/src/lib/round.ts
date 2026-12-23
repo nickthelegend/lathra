@@ -7,7 +7,7 @@ import { Buffer } from "buffer";
 import { useNavigate } from "react-router-dom";
 import { Keypair } from "@stellar/stellar-sdk";
 import {
-  BeaconContract, LathraError, PriceFeed, SentError, SequencerClient, SequencerError, SessionHub, balances, buyTestUsdc, friendbot, keypairSigner, onLedger, practiceNet, priceToMicro, reach, roundAt, topUpsUsed,
+  BeaconContract, LathraError, PriceFeed, SentError, SequencerClient, SequencerError, SessionHub, balances, buyTestUsdc, friendbot, hasAccount, keypairSigner, onLedger, practiceNet, priceToMicro, reach, roundAt, topUpsUsed,
   type AccountMsg, type Asker, type Balances, type BatchRecord, type LathraNetwork, type MarketSocket, type MarketState, type OrderEnvelope, type PerpOrder,
   type PrivateEvent, type SequencerStatus, type ServerMsg,
 } from "@lathra/sdk";
@@ -39,6 +39,9 @@ const asker = (kp: Keypair): Asker => ({ address: kp.publicKey(), sign: (m) => B
 
 /** Set once this burner has an account on the ledger; before that there is nothing to look up. */
 const FUNDED = "lathra.funded";
+/** When friendbot was asked for this burner, in ms: a page that is reloaded meanwhile waits for that money and does not ask twice. */
+const ASKED = "lathra.asked";
+const FRIENDBOT_MS = 15_000;
 export function useBalances(address: string) {
   const [bal, setBal] = useState<Balances | null>(null);
   const refresh = useCallback(async () => {
@@ -249,7 +252,15 @@ export function useRound(venue: Venue, ask: () => Promise<SequencerStatus>, kp: 
   /** Friendbot XLM, then a real swap to test USDC, only as far as needed. */
   const fund = useCallback(async () => {
     if (localStorage.getItem(FUNDED) !== me) {
-      await friendbot(NET, me);
+      while (!(await hasAccount(NET, me).catch(() => false))) {
+        if (Date.now() - Number(localStorage.getItem(ASKED)) < FRIENDBOT_MS) {
+          await new Promise((r) => setTimeout(r, 1000));
+          continue;
+        }
+        localStorage.setItem(ASKED, String(Date.now()));
+        await friendbot(NET, me).catch((e) => (localStorage.removeItem(ASKED), Promise.reject(e)));
+        break;
+      }
       localStorage.setItem(FUNDED, me);
     }
     let bal = await refresh();

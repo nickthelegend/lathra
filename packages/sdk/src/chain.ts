@@ -367,6 +367,15 @@ export async function onLedger(net: LathraNetwork, hash: string): Promise<boolea
   return (await new rpc.Server(net.rpcUrl).getTransaction(hash)).status !== rpc.Api.GetTransactionStatus.NOT_FOUND;
 }
 
+/** Is this account on the ledger, and does Horizon know it too? Asked so that "no" is an ordinary answer and not an HTTP error. */
+export async function hasAccount(net: LathraNetwork, address: string, horizonUrl = HORIZON_TESTNET): Promise<boolean> {
+  const key = xdr.LedgerKey.account(new xdr.LedgerKeyAccount({ accountId: Keypair.fromPublicKey(address).xdrAccountId() }));
+  const { entries } = await throttled(() => new rpc.Server(net.rpcUrl).getLedgerEntries(key));
+  if (!entries.length) return false;
+  const { history_latest_ledger } = (await (await fetch(horizonUrl)).json()) as { history_latest_ledger: number };
+  return history_latest_ledger >= (entries[0].lastModifiedLedgerSeq ?? 0);
+}
+
 /** Funds a testnet account with friendbot (retries on network errors). */
 export async function friendbot(net: LathraNetwork, address: string): Promise<void> {
   if (!net.friendbot) throw new Error(`${net.name} has no friendbot`);
