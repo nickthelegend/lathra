@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Invite } from "../components/Invite";
 import { HANDS, type Hand } from "../components/Minis";
-import { HandPic, Trust, handOf, shownIn } from "../components/Run";
+import { HandPic, Trail, Trust, handOf, shownIn } from "../components/Run";
 import { Switch } from "../components/Veil";
 import { AnimatePresence, Btn, BtnLink, EASE, SPRING, motion } from "../motion/kit";
 import { NET, txUrl } from "../lib/net";
@@ -64,7 +64,7 @@ export function Rps() {
             <Btn className="btn4 hot xl" onClick={() => (again(), nav("/demos/rps"))}>{p.bad ? "Back" : "Again"}</Btn>
             {over && p.end!.txHash ? <a className="btn4 xl" href={txUrl(NET, p.end!.txHash)} target="_blank" rel="noreferrer">The payout</a> : <BtnLink className="btn4 xl" to="/build">See the code</BtnLink>}
           </div>
-        ) : hand ? waits && <Invite /> : (
+        ) : hand ? (waits ? <Invite /> : <Trail p={p} />) : (
           <>
             {!guest && <Switch id="rps-against" label="Against" value={against} onChange={setAgainst} options={[["bot", "A bot"], ["friend", "A friend"]]} />}
             <span className="c4">10 test XLM each</span>

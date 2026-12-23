@@ -13,7 +13,7 @@
 .h5-act { position: relative; z-index: 3; margin-top: clamp(16px, 2.8svh, 28px); }
 .h5-stage { --cl: calc(var(--c) * 0.273); position: relative; align-self: center; display: grid; grid-template-columns: minmax(0, 1.36fr) minmax(0, 1fr) calc(var(--cl) - 68px) minmax(0, 1fr); width: min(1320px, 100% - 48px); }
 .h5-side { display: flex; flex-direction: column; gap: 14px; height: var(--sh); min-width: 0; padding: 20px 26px 24px; border-radius: 30px; background: rgba(21, 13, 28, 0.975); box-shadow: var(--rim); text-align: left; }
-.h5-side.src { margin-right: 16px; background: #09060d; }
+.h5-side.src { overflow: hidden; margin-right: 16px; background: #09060d; }
 .h5-side.you { padding-right: 60px; }
 .h5-side.net { padding-left: 60px; background: #0d0812; }
 .h5-side h2 { margin: 0; font-size: 20px; line-height: 1.2; letter-spacing: -0.015em; font-weight: 500; color: var(--ink-2); }
@@ -77,7 +77,7 @@
 .g-seal .get-obj { display: flex; flex-direction: column; gap: 16px; }
 .get-in { width: 100%; min-height: 68px; padding: 0 22px; border: 0; border-radius: 20px; background: var(--ink); color: #150b1c; font-size: 26px; font-weight: 600; letter-spacing: -0.02em; }
 .get-bytes { position: relative; flex: 1; min-height: 0; overflow: hidden; }
-.get-bytes .hx { font-size: 16.5px; line-height: 1.5; transition: opacity 240ms var(--ease), filter 240ms var(--ease); }
+.get-bytes .hx { max-height: 100%; -webkit-mask: linear-gradient(#000 calc(100% - 44px), #0000); mask: linear-gradient(#000 calc(100% - 44px), #0000); font-size: 16.5px; line-height: 1.5; transition: opacity 240ms var(--ease), filter 240ms var(--ease); }
 .get-bytes .hx.off { opacity: 0.12; }
 .get-bytes p { position: absolute; inset: 0; display: grid; place-content: center; margin: 0; text-align: center; font-size: clamp(38px, 3.6vw, 56px); line-height: 1; letter-spacing: -0.045em; font-weight: 600; overflow-wrap: anywhere; }
 .g-tee .qp4 { position: absolute; inset: 0; }
@@ -127,13 +127,14 @@
 /* ---------------------------------------------------------------- built on Lathra */
 .built5 { padding-bottom: clamp(80px, 13svh, 150px); }
 .built-in { display: grid; grid-template: 340px 340px / minmax(0, 1.42fr) minmax(0, 1fr); gap: 16px; }
-.built-in a { position: relative; overflow: hidden; border-radius: 34px; background: #130b19; text-decoration: none; }
-.built-in a::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(rgba(11, 6, 16, 0) 52%, rgba(11, 6, 16, 0.92)); box-shadow: inset 0 0 0 1px rgba(246, 238, 247, 0.08); }
-.built-in img { width: 100%; height: 100%; object-fit: cover; transition: transform 700ms var(--ease); }
-.built-in a:hover img { transform: scale(1.03); }
-.built-in b { position: absolute; left: 28px; bottom: 22px; z-index: 1; font-size: 32px; line-height: 1.05; letter-spacing: -0.035em; font-weight: 600; }
+.built-in a { position: relative; display: grid; grid-template-rows: minmax(0, 1fr) auto; overflow: hidden; border-radius: 34px; background: #130b19; text-decoration: none; }
+.built-in a::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(246, 238, 247, 0.08); transition: box-shadow 200ms var(--ease); }
+.built-in a:hover::after { box-shadow: inset 0 0 0 2px var(--accent); }
+.built-in img { width: 100%; height: 100%; min-height: 0; object-fit: cover; object-position: 50% 0; }
+.built-in b { padding: 17px 28px 20px; font-size: 27px; line-height: 1.1; letter-spacing: -0.035em; font-weight: 600; }
 .built-in .b-auction { grid-row: 1 / 3; }
-.built-in .b-auction b { font-size: 52px; }
+.built-in .b-auction img { object-position: 50% 60%; }
+.built-in .b-auction b { padding: 22px 32px 26px; font-size: 38px; }
 
 .build5 { padding: 16px max(16px, calc(50vw - 780px)) 60px; }
 .build5 .five-in { height: calc(100svh - var(--nav) - 118px); min-height: 640px; }
@@ -178,7 +179,8 @@
   .h5-apps button { padding: 0 8px; }
   .h5-stage { order: 2; display: flex; flex-direction: column; gap: 0; width: calc(100% - 32px); margin-top: 12px; }
   .h5-side { height: auto; gap: 10px; padding: 14px 18px 16px; border-radius: 26px; }
-  .h5-side.src { margin-bottom: 12px; min-height: 316px; }
+  .h5-side.src { margin-bottom: 12px; min-height: 300px; }
+  .snip { align-self: start; }
   .h5-side.you { height: 268px; padding: 14px 18px 38px; }
   .h5-side.net { height: 236px; padding: 34px 18px 16px; }
   .snip { margin: 0 -18px; }
@@ -226,8 +228,8 @@
   .t-net { padding: 16px 18px 20px; }
   .built5 { padding-bottom: 84px; }
   .built-in { display: grid; grid-template: none; gap: 12px; }
-  .built-in a, .built-in .b-auction { grid-row: auto; height: 250px; border-radius: 28px; }
-  .built-in b, .built-in .b-auction b { left: 20px; bottom: 16px; font-size: 28px; }
+  .built-in a, .built-in .b-auction { grid-row: auto; height: 290px; border-radius: 28px; }
+  .built-in b, .built-in .b-auction b { padding: 13px 20px 16px; font-size: 23px; }
   .build5 { padding: 0 12px 40px; }
   .build5 .five-in { height: auto; }
   .build5 .table5 { min-height: 480px; }
@@ -248,7 +250,7 @@
 
 /* ---------------------------------------------------------------- the auction: the lantern in the middle, words left, your bid right, everybody's bids below */
 .auc { position: relative; isolation: isolate; height: calc(100svh - var(--nav)); min-height: 660px; overflow: hidden; background: #0b0610; }
-.auc-bg { position: absolute; z-index: -1; left: 50%; top: 0; width: auto; max-width: none; height: 100%; translate: -50% 0; transition: transform 1.2s var(--ease); transform-origin: 50% 60%; }
+.auc-bg { -webkit-mask: linear-gradient(90deg, #0000, #000 14%, #000 86%, #0000); mask: linear-gradient(90deg, #0000, #000 14%, #000 86%, #0000); position: absolute; z-index: -1; left: 50%; top: 0; width: auto; max-width: none; height: 100%; translate: -50% 0; transition: transform 1.2s var(--ease); transform-origin: 50% 60%; }
 .auc[data-live] .auc-bg { transform: translateY(-9%) scale(0.86); }
 .auc.won .auc-bg { transform: translateY(-9%) scale(0.94); }
 .auc-l { position: absolute; left: max(32px, calc(50vw - 660px)); top: 44%; translate: 0 -50%; width: min(420px, 31vw); display: grid; gap: 20px; justify-items: start; }
@@ -269,9 +271,13 @@
 .bids li { position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: 10px; height: 178px; padding: 16px 20px; overflow: hidden; border-radius: 26px; background: rgba(21, 13, 28, 0.94); box-shadow: var(--rim); }
 .bids li > span { position: relative; z-index: 1; display: flex; align-items: center; gap: 10px; font-size: 19px; }
 .bids li > span b { padding: 2px 12px; border-radius: 999px; background: var(--long); color: #02140a; font-size: 15px; }
+.bids li > span em { font-style: normal; font-size: 16px; color: var(--ink-2); }
+.trail { display: flex; flex-wrap: wrap; gap: 0 20px; min-height: 44px; margin: 0; padding: 0; list-style: none; }
+.trail a { position: relative; display: inline-flex; align-items: center; min-height: 44px; padding-left: 26px; font-size: 17px; color: var(--ink-2); text-underline-offset: 5px; }
+.trail a::before { content: ""; position: absolute; left: 3px; top: 50%; width: 12px; height: 6px; margin-top: -6px; border: solid var(--long); border-width: 0 0 2.5px 2.5px; rotate: -45deg; }
 .bids strong { font-size: 58px; line-height: 1; letter-spacing: -0.05em; font-weight: 600; font-variant-numeric: tabular-nums; }
 .bids strong small { margin-left: 8px; font-size: 18px; letter-spacing: 0; color: var(--ink-2); }
-.bids .hx { overflow: hidden; height: 21px; font-size: 14px; line-height: 21px; white-space: nowrap; }
+.bids .hx { -webkit-mask: linear-gradient(90deg, #000 70%, #0000); mask: linear-gradient(90deg, #000 70%, #0000); overflow: hidden; height: 21px; font-size: 14px; line-height: 21px; white-space: nowrap; }
 /* their bid: an empty place first, then the cloth comes down over it and stays */
 .bids li > i { position: absolute; inset: 56px 14px 14px; border-radius: 16px; background: rgba(246, 238, 247, 0.05); overflow: hidden; }
 .bids li > i::after { content: ""; position: absolute; inset: 0; background: url(/art/v3/veil-panel.webp) 0 90% / 300px auto; transform: translateY(-101%); transition: transform 620ms var(--ease); }
@@ -292,7 +298,7 @@
 .rps-pick img { position: absolute; inset: 0 0 34px; width: 100%; height: calc(100% - 34px); object-fit: contain; object-position: 0 50%; }
 .rps-pick b { position: absolute; left: 0; right: 0; bottom: 18px; font-size: 24px; letter-spacing: -0.02em; font-weight: 600; }
 .rps-duel { display: grid; grid-template-columns: 1fr 1fr; align-items: center; }
-.rps-duel img { width: 104%; max-width: none; height: auto; }
+.rps-duel img { margin-inline: -3%; width: 107%; max-width: none; height: auto; }
 .rps-duel > :last-child { justify-self: end; }
 .rps-duel.shaking img { animation: shake5 0.86s ease-in-out infinite; }
 .rps-duel.shaking img.flip { animation-name: shake5f; }
@@ -321,8 +327,14 @@
   .bids { position: static; gap: 8px; }
   .bids li { height: 128px; padding: 12px 12px; border-radius: 20px; }
   .bids li > span { gap: 6px; font-size: 15px; }
+  .bids li > span em { display: none; }
+  .trail { justify-content: center; }
   .bids li > span b { padding: 0 8px; font-size: 13px; }
-  .bids strong { font-size: 34px; }
+  .bids li > span em { font-style: normal; font-size: 16px; color: var(--ink-2); }
+.trail { display: flex; flex-wrap: wrap; gap: 0 20px; min-height: 44px; margin: 0; padding: 0; list-style: none; }
+.trail a { position: relative; display: inline-flex; align-items: center; min-height: 44px; padding-left: 26px; font-size: 17px; color: var(--ink-2); text-underline-offset: 5px; }
+.trail a::before { content: ""; position: absolute; left: 3px; top: 50%; width: 12px; height: 6px; margin-top: -6px; border: solid var(--long); border-width: 0 0 2.5px 2.5px; rotate: -45deg; }
+.bids strong { font-size: 34px; }
   .bids strong small { margin-left: 4px; font-size: 14px; }
   .bids li > i { inset: 42px 8px 8px; border-radius: 12px; }
   .bids li > i::after { background-size: 170px auto; }
@@ -344,3 +356,5 @@
   .rps-duel.shaking img { animation: none; }
 }
 .rps-foot .sw button { padding: 0 22px; white-space: nowrap; }
+.scene-bar .sw button { white-space: nowrap; }
+@media (max-width: 860px) { .scene-bar .sw button { padding: 0 16px; } }

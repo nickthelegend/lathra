@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Invite } from "../components/Invite";
 import { Boil } from "../components/Minis";
-import { Trust } from "../components/Run";
+import { Trail, Trust } from "../components/Run";
 import { Switch } from "../components/Veil";
 import { AnimatePresence, Btn, BtnLink, EASE, SPRING, motion } from "../motion/kit";
 import { NET, txUrl } from "../lib/net";
@@ -62,8 +62,9 @@ export function Auction() {
           <motion.h1 key={say} role="status" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.12 } }} transition={{ duration: 0.36, ease: EASE }}>{say}</motion.h1>
         </AnimatePresence>
         {!live && <p>Highest bid wins and pays the second highest.</p>}
-        {over && a.sold && <p className="auc-price">{a.sold.price}<small>XLM</small></p>}
+        {over && a.sold && <><p className="auc-price">{a.sold.price}<small>XLM</small></p><p>The second highest bid.</p></>}
         {over && p.end!.txHash && <a className="link4" href={txUrl(NET, p.end!.txHash)} target="_blank" rel="noreferrer">One payment for everybody</a>}
+        {live && !over && !p.bad && !waitsForFriend && <Trail p={p} />}
         {waitsForFriend && <Invite />}
         {p.bad && <p>{p.bad.why}</p>}
       </div>
@@ -102,7 +103,7 @@ function Bids({ p, a, over }: { p: Play; a: ReturnType<typeof read>; over: boole
         const top = over && a.sold?.winner === seat;
         return (
           <li key={seat} className={`${x.you ? "you" : ""} ${shut ? "shut" : ""} ${top ? "top" : ""}`}>
-            <span>{name}{top && <b>Won</b>}</span>
+            <span>{name}{top ? <b>Won</b> : over && !x.you && shut && <em>Never shown</em>}</span>
             {x.you ? <strong>{a.bid}<small>XLM</small></strong> : <i aria-label={shut ? "A sealed bid" : "No bid yet"} />}
             {x.you && p.sealed && <Boil hex={p.sealed.ct.slice(0, 60)} ms={900} />}
           </li>

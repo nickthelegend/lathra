@@ -19,10 +19,12 @@ export interface Play {
   you: number;
   state: State | null;
   heard: Message[];
+  /** every transaction of this browser, as it is confirmed */
+  txs: Tx[];
   end: Settled | null;
   bad: { why: string; soft: boolean } | null;
 }
-const FRESH: Play = { now: null, done: {}, mine: null, sealed: null, id: null, you: 0, state: null, heard: [], end: null, bad: null };
+const FRESH: Play = { now: null, done: {}, mine: null, sealed: null, id: null, you: 0, state: null, heard: [], txs: [], end: null, bad: null };
 /** The session this tab is in, so that a reload comes back to it. */
 const kept = (app: string) => `lathra.play.${app}`;
 
@@ -60,6 +62,7 @@ export function usePlay(app: string) {
       sessionStorage.setItem(kept(app), JSON.stringify({ id: s.id, message, sent }));
       await step("on", async () => {
         s.on("state", (state) => up({ state }));
+        s.on("tx", (t) => up((q) => ({ txs: [...q.txs, t] })));
         s.on("message", (m, replay) => up((q) => ({ heard: replay && q.heard.some((h) => JSON.stringify(h) === JSON.stringify(m)) ? q.heard : [...q.heard, m] })));
       });
       await step("deposit", () => s.deposit(), (d) => d.txs);

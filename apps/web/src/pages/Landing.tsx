@@ -114,7 +114,7 @@ function Operator() {
       <div className="scene-top"><h2>{clear ? "We could look." : "We can’t look."}</h2></div>
       <div className="scene-bar">
         <Switch id="oper" label="Server" value={v} onChange={setV} options={[["practice", "Our public server"], ["attested", "A secure machine"]]} />
-        <span className="c4">{clear ? "Live · Not attested" : "Ran Dec 23 · Not live now"}</span>
+        <span className="c4">{clear ? "Live · Not attested" : "Dec 23, perps only"}</span>
         <BtnLink className="link4" to="/docs/security">Compare</BtnLink>
       </div>
     </section>

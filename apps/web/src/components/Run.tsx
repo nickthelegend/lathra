@@ -4,7 +4,7 @@ import { AnimatePresence, Btn, EASE, SPRING, motion } from "../motion/kit";
 import { NET, OWN_SERVER, txUrl } from "../lib/net";
 import { short } from "../lib/format";
 import { secs, type Call, type Play, type usePlay } from "../lib/play";
-import type { Terms } from "../lib/lathra";
+import type { Terms, Tx } from "../lib/lathra";
 
 type Shown = { hands: (Hand | null)[]; winner: number | null };
 export const handOf = (p: Play) => (p.mine as { hand: Hand } | null)?.hand ?? null;
@@ -80,6 +80,16 @@ export function Code({ p }: { p: Play }) {
 const DOING: Record<Call, string> = { open: "Opening", on: "Listening", deposit: "Paying in", send: "Sealing", settle: "Waiting for the result" };
 
 export const HandPic = ({ hand, flip = false }: { hand: Hand | "veiled"; flip?: boolean }) => <img className={flip ? "flip" : ""} src={`/art/v5/hand-${hand}.webp`} width={1200} height={800} alt={hand === "veiled" ? "A covered hand" : `A chrome hand: ${hand}`} />;
+
+const DID: Partial<Record<Tx["what"], string>> = { key: "Key registered", opened: "Session opened", deposit: "Paid in", random: "Luck drawn", settled: "Paid out", refunded: "Sent back" };
+/** The transactions this browser sent, each as it is confirmed. */
+export const Trail = ({ p }: { p: Play }) => (
+  <ul className="trail">
+    <AnimatePresence initial={false}>
+      {p.txs.map((t) => <motion.li key={t.txHash} initial={{ opacity: 0, x: -14 }} animate={{ opacity: 1, x: 0 }} transition={SPRING}><a href={txUrl(NET, t.txHash)} target="_blank" rel="noreferrer">{DID[t.what]}</a></motion.li>)}
+    </AnimatePresence>
+  </ul>
+);
 
 /** Beside the code: the player's screen above, and under it what the network got of the same moment. */
 export function Table({ p, start, again, net = true }: ReturnType<typeof usePlay> & { net?: boolean }) {
