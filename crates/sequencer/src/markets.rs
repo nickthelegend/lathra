@@ -155,7 +155,7 @@ async fn bind_session(State(s): State<Arc<AppState>>, Path(id): Path<String>, Js
         (Err(r), _) | (_, Err(r)) => return r,
     };
     let hub = digest::contract_id_bytes(&s.cfg.hub).unwrap();
-    let chain = match s.rpc.get_session(&hub, req.session_id).await {
+    let chain = match s.rpc.new_session(&hub, req.session_id).await {
         Ok(c) => c,
         Err(x) => return err(StatusCode::BAD_GATEWAY, format!("could not read session {}: {x}", req.session_id)),
     };

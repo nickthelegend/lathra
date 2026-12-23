@@ -198,6 +198,14 @@ describe("the unattested practice venue on testnet", () => {
       return { address: kp.publicKey(), sign: (msg: string) => Buffer.from(kp.sign(Buffer.from(msg))).toString("hex"), signer, hub: await SessionHub.connect(practiceNet(TESTNET), signer) };
     };
     const [ann, bob] = await Promise.all([trader(), trader()]);
+    // Two nodes of the RPC can be a ledger apart: the server and a deposit both ask again for a session that isn't there yet, then give up.
+    const never = await seq.createMarket([bob.address, ann.address], STAKE, bob);
+    const asked = Date.now();
+    await Promise.all([
+      expect(seq.bindSession(never.marketId, 1n)).rejects.toMatchObject({ status: 502 }),
+      expect(ann.hub.deposit(1n, ann.address)).rejects.toMatchObject({ code: "UnknownSession" }),
+    ]);
+    expect(Date.now() - asked).toBeGreaterThan(8_000);
     const m = await seq.createMarket([ann.address, bob.address], STAKE, ann);
     const { result: id } = await ann.hub.openSession(ann.address, {
       enclave: m.enclaveKey, token: m.token, players: m.traders, stake: STAKE, beaconRound: BigInt(m.beaconRound),
