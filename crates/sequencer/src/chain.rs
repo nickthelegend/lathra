@@ -2,12 +2,17 @@
 //! checks the on-chain session (players, deposits, enclave key, seed
 //! commitment, drand round) before it deals. It never sends transactions:
 //! players submit open, deposit and settle themselves.
+use std::time::{Duration, Instant};
+
 use anyhow::{anyhow, bail, Context, Result};
 use stellar_xdr::{
     ContractId, Hash, HostFunction, InvokeContractArgs, InvokeHostFunctionOp, Limits, Memo, MuxedAccount, Operation,
     OperationBody, Preconditions, PublicKey, ReadXdr, ScAddress, ScSymbol, ScVal, SequenceNumber, Transaction,
     TransactionEnvelope, TransactionExt, TransactionV1Envelope, Uint256, VecM, WriteXdr,
 };
+
+/// `UnknownSession` of the SessionHub, as a simulation says it.
+const UNKNOWN_SESSION: &str = "Error(Contract, #28)";
 
 pub struct Rpc {
     http: reqwest::Client,
@@ -131,7 +136,7 @@ impl Rpc {
             .http
             .post(&self.url)
             .json(&body)
-            .timeout(std::time::Duration::from_secs(15))
+            .timeout(Duration::from_secs(15))
             .send()
             .await
             .context("Soroban RPC unreachable")?
@@ -156,6 +161,20 @@ impl Rpc {
         match self.simulate(hub, "venue", vec![]).await? {
             ScVal::Symbol(s) => Ok(s.to_utf8_string_lossy()),
             other => bail!("unexpected venue value {other:?}"),
+        }
+    }
+
+    /// A session that was opened a moment ago. The nodes behind one RPC address learn of a new ledger up to a second apart, and whoever
+    /// opened the session may have talked to a faster one. So "unknown session" is asked again, for less time than the gate waits.
+    pub async fn new_session(&self, hub: &[u8; 32], id: u64) -> Result<OnChainSession> {
+        let since = Instant::now();
+        loop {
+            match self.get_session(hub, id).await {
+                Err(x) if x.to_string().contains(UNKNOWN_SESSION) && since.elapsed() < Duration::from_secs(8) => {
+                    tokio::time::sleep(Duration::from_secs(1)).await
+                }
+                answer => return answer,
+            }
         }
     }
 

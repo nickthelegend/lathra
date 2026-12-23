@@ -4,7 +4,7 @@ import { Buffer } from "buffer";
 import { xdr } from "@stellar/stellar-sdk";
 import { ContractHandle, type Refused, type Sent, type Signer } from "./chain.js";
 import { NO_MARK, type PricePoint } from "./digest.js";
-import { HUB_ERRORS } from "./errors.js";
+import { HUB_ERRORS, type LathraError } from "./errors.js";
 import type { LathraNetwork } from "./networks.js";
 import { parseTdxQuote } from "./quote.js";
 
@@ -424,8 +424,17 @@ export class SessionHub {
     return this.h.cost("open_session", openArgs(creator, a));
   }
   /** The signer is the player. */
-  deposit(id: bigint, player: string): Promise<Sent<void>> {
-    return this.h.write<void>("deposit", { id, player });
+  /** Works right after the session was opened, too: a node that is a ledger behind says "unknown session" for a moment, and is asked again. */
+  async deposit(id: bigint, player: string): Promise<Sent<void>> {
+    for (let i = 1; ; i++) {
+      try {
+        return await this.h.write<void>("deposit", { id, player });
+      } catch (e) {
+        // refused in the simulation: nothing was sent
+        if ((e as LathraError).code !== "UnknownSession" || i === 6) throw e;
+        await new Promise((r) => setTimeout(r, 1500));
+      }
+    }
   }
   checkpoint(a: {
     id: bigint;
