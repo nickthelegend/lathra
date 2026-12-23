@@ -6,7 +6,7 @@
  *   lee         leaves in the middle, with an open position
  *   fay, gil    play each other by invite link; neither can read the other's order
  *
- *   BASE=http://localhost:5180 pnpm tsx scripts/strangers.ts [names...]     needs Google Chrome
+ *   BASE=http://localhost:5180 pnpm tsx scripts/strangers.ts [ann bob rita lee fay]     needs Google Chrome
  *
  * SHOTS (a folder for screenshots), CHROME (path of another Chrome), PAGE (a folder with a built page: it is shown at BASE without
  * being there, to try a public server before its page is public: deploy/practice/page.sh --check)
@@ -187,6 +187,11 @@ const people: Record<string, () => Promise<unknown>> = {
 };
 
 const who = asked.length ? asked : Object.keys(people);
+const unknown = who.filter((n) => !Object.hasOwn(people, n));
+if (unknown.length) {
+  console.error(`Nobody here is called ${unknown.join(" or ")}. There are: ${Object.keys(people).join(" ")} (gil comes with fay)`);
+  process.exit(2);
+}
 const results = await Promise.allSettled(who.map((n) => people[n]()));
 let bad = 0;
 results.forEach((r, i) => {
