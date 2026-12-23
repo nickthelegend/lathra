@@ -302,7 +302,7 @@ Start the app against the machine. Use the address from step 3:
 VITE_SEQUENCER_URL=https://…-8790.….phala.network pnpm --filter @lathra/web dev
 ```
 
-- The yellow line "Not attested. The operator can see your orders" is gone from the trade page.
+- The yellow "Not attested" is gone from the trade page.
 - **Peek** shows only what the network sees. There is no operator's view to show.
 - There is no bot to play against. The bot belongs to the practice venue. Choose **Play a friend** and use a second browser.
 - Orders wait longer. The machine pauses a minute between matches, and a match itself took four and a half minutes on the smallest one. The practice venue pauses 6 seconds.

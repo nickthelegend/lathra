@@ -42,6 +42,7 @@ function Hero() {
           </motion.span>
         </AnimatePresence>
       </h1>
+      <p className="hero-line">Trade XLM with leverage on Stellar. Test money.</p>
       <div className="hero-act">
         <AnimatePresence mode="wait" initial={false}>
           {ct ? (
@@ -111,7 +112,7 @@ function Refused() {
     <section className="scene4 refused">
       <img src="/art/v3/scene-refused.webp" alt="A barred vault door with an order slip left outside" width={1536} height={1024} loading="lazy" />
       <div className="scene-left low">
-        <h2>Wrong enclave?<br />Refused.</h2>
+        <h2>Wrong machine?<br />Refused.</h2>
         <a className="link4" href={txUrl(NET, REFUSED.tx)} target="_blank" rel="noreferrer">See the refusal</a>
       </div>
     </section>

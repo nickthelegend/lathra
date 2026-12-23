@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Curtain } from "../components/Veil";
 import { AnimatePresence, Btn, BtnA, BtnLink, CountUp, EASE, SPRING, motion } from "../motion/kit";
-import { NET, accountUrl, txUrl } from "../lib/net";
+import { NET, OWN_SERVER, accountUrl, txUrl } from "../lib/net";
 import { STAKE, STEPS, isBot, TOO_DEAR, useAttested, useBalances, useBurner, useOpenCost, usePrices, useRefund, useRound, useVenue, type Opening, type Price, type Refund, type Round } from "../lib/round";
 import { ATTESTED, PRACTICE, recentSessions } from "../lib/sessions";
 import { clock, money, px, short, signed } from "../lib/format";
@@ -45,9 +45,9 @@ export function Trade() {
         : phase === "paid" ? <Paid round={round} again={() => nav("/trade")} />
         : null}
       <Curtain open={open} className="full" />
-      {status?.venue === "practice" && <p className="unattested"><b>Not attested</b> The operator can see your orders.</p>}
-      {status?.venue === "attested" && (proof.ok ? <p className="unattested ok"><b>Attested</b> Only the machine reads your orders.</p>
-        : <p className="unattested" role="status">{proof.bad ? <><b>Not attested</b> This machine's proof does not hold.</> : "Checking the machine's proof"}</p>)}
+      {status?.venue === "practice" && <p className="unattested"><b>Not attested</b> <span>Other traders can't see your order. {OWN_SERVER ? "You" : "We"}, who run this server, can.</span></p>}
+      {status?.venue === "attested" && (proof.ok ? <p className="unattested ok"><b>Attested</b> <span>Only the machine reads your orders.</span></p>
+        : <p className="unattested" role="status">{proof.bad ? <><b>Not attested</b> <span>This machine's proof does not hold.</span></> : "Checking the machine's proof"}</p>)}
 
       <div className="tr-front" data-phase={phase}>
         {phase === "idle" && !refund && !opening.cost?.over && <PriceLine prices={prices} />}

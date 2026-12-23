@@ -7,6 +7,8 @@ export { contractUrl, txUrl, accountUrl, deployment };
 
 /** Sequencer base URL (the TEE side). Set VITE_SEQUENCER_URL at build time. */
 export const SEQUENCER_URL: string = import.meta.env.VITE_SEQUENCER_URL ?? "http://localhost:8790";
+/** The sequencer is on the visitor's own computer (`pnpm start`): then they are its operator, not we. */
+export const OWN_SERVER = ["localhost", "127.0.0.1", "[::1]"].includes(new URL(SEQUENCER_URL).hostname);
 
 let hub: Promise<SessionHub> | null = null;
 let beacon: Promise<BeaconContract> | null = null;
