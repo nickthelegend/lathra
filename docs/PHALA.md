@@ -6,9 +6,9 @@ This page takes you from nothing to a private round on Stellar testnet, on a mac
 
 | | |
 |---|---|
-| Time | about 45 minutes, half of it waiting |
-| Money | about $0.25 for one hour. Put $5 on the account |
-| If you forget to stop it | $5.63 a day |
+| Time | about 45 minutes, half of it waiting. The machine runs for 15 to 25 of them |
+| Money | about 3 cents on the smallest machine, which is enough. Put $5 on the account |
+| If you forget to stop it | $1.46 a day, and [nothing at Phala may stop it](#the-brake) |
 | Who can do it | the person whose computer holds the hub's admin key |
 
 ## Words used here
@@ -33,7 +33,7 @@ This page takes you from nothing to a private round on Stellar testnet, on a mac
    npm install --global phala@1.3.1
    ```
 
-3. **A Phala account.** Sign up at [cloud.phala.com/register](https://cloud.phala.com/register). Add money on the Billing page; the smallest amount is $1, and $5 is plenty. If you add a card, Phala charges $1 to check it and gives it back. Phala's rules: [billing](https://cloud.phala.com/about/billing).
+3. **A Phala account.** Sign up at [cloud.phala.com/register](https://cloud.phala.com/register). Add money on the Billing page; the smallest amount is $1, and $5 is plenty. If you add a card, Phala charges $1 to check it and gives it back. Phala's rules: [billing](https://cloud.phala.com/about/billing). Look at whether the page calls your account **prepaid** or **post-paid**: [the brake](#the-brake) says why.
 
 4. **The key.** Run this and follow it. It opens your browser.
 
@@ -49,6 +49,12 @@ Every step says what it will do and what it costs before it does it. Steps that 
 
 Long codes are shortened here. Yours will differ.
 
+Choose the smallest machine first. This holds for the window you type it in:
+
+```bash
+export LATHRA_PHALA_TYPE=tdx.small
+```
+
 ### 1. Check
 
 ```bash
@@ -62,8 +68,8 @@ Free, and changes nothing. The first time, only the image should be missing:
   ok      this computer has the hub's admin key ("lathra-deployer")
   ok      GitHub can build the image
   ok      Phala's program is signed in
-  ok      tdx.large (4 vCPU, 8 GB) with 20 GB of disk costs $0.235 an hour, $5.63 a day; stopped, $0.067 a day
-  ok      testnet's storage price is within reach: allow costs about 0.1164 XLM and register about 3.6 XLM, in free test money
+  ok      tdx.small (1 vCPU, 2 GB) with 20 GB of disk costs $0.061 an hour, $1.46 a day; stopped, $0.067 a day
+  ok      testnet's storage price is within reach: allow costs about 0.0331 XLM and register about 1.0 XLM, in free test money
   MISSING the image
           scripts/phala.sh image
 ```
@@ -90,7 +96,7 @@ The digest is the image's fingerprint. If the last line says the two digests dif
 
 ### 3. Start the machine
 
-**This starts costing money:** $0.235 an hour.
+**This starts costing money:** $0.061 an hour. Start [the brake](#the-brake) in a second window first.
 
 ```bash
 scripts/phala.sh deploy
@@ -108,6 +114,8 @@ Next: scripts/phala.sh attest
 ```
 
 By now the program has made its keys, asked the machine for a quote, and had the hub check it. If the hub had refused, the program would take no rounds, and this step would say why.
+
+Phala's program waits 5 minutes for a new machine. If it gives up then, **the machine still exists and costs money**. Run the step again: it finds the machine and goes on.
 
 ### 4. Check its proof
 
@@ -191,15 +199,40 @@ Deletes the machine and its disk. After that it costs nothing. Nothing on it is 
 
 There is also `scripts/phala.sh stop`. It keeps the disk, and **a stopped machine still costs about $0.07 a day**. Use it only for a break of a day or two.
 
+Make sure that nothing is left:
+
+```bash
+phala cvms list
+```
+
 To see at any time what runs and what it costs:
 
 ```bash
 scripts/phala.sh status
 ```
 
+## The brake
+
+**Phala may not stop a machine when your money is used up.** Its [billing page](https://cloud.phala.com/about/billing) says:
+
+- **Prepaid:** the machines stop when the balance is empty.
+- **Post-paid:** the balance is used first, and what comes after it you owe. The machine runs on, and your card is charged when the debt reaches a limit that Phala sets.
+
+So start this in a second window, in the project's folder, before step 3. It deletes the machine after two hours, and tries again until Phala says it is gone. If you were done earlier, it finds no machine and ends.
+
+```bash
+caffeinate -is zsh -c 'end=$(( $(date +%s) + 7200 )); while [ $(date +%s) -lt $end ]; do sleep 30; done; until scripts/phala.sh delete --yes; do sleep 60; done'
+```
+
+`caffeinate` is part of macOS and keeps the Mac from falling asleep by itself. It can't help against a closed lid or an empty battery: then the machine runs on, and the brake deletes it when the Mac wakes. Is the Mac gone for longer? Delete the machine from any browser at [cloud.phala.com/dashboard](https://cloud.phala.com/dashboard). On the smallest machine a night of ten hours costs $0.61, and $4 are used up after 65 hours.
+
+To keep the machine on purpose, end the brake with Ctrl-C and write down the day on which you will delete it.
+
+**What was spent:** count the hours, and read the balance on the Billing page of Phala's website. `phala api /auth/me -q .credits` names a balance too, but it can say 0 when the key from `phala login` isn't allowed to read it.
+
 ## Which machine
 
-The script rents a `tdx.large` (4 vCPU, 8 GB). Matching on encrypted accounts is the only heavy work. We measured two matches per size, on GitHub's computers and not on Phala's:
+Take the smallest, `tdx.small`: 1 vCPU and 2 GB. Matching on encrypted accounts is the only heavy work. We measured two matches per size, on GitHub's computers and not on Phala's:
 
 | Cores | One match, two traders | Phala machine of that size | An hour, disk included |
 |---:|---|---|---|
@@ -207,15 +240,22 @@ The script rents a `tdx.large` (4 vCPU, 8 GB). Matching on encrypted accounts is
 | 2 | 99 and 132 seconds | `tdx.medium` | $0.119 |
 | 4 | not measured; step 7 prints it | `tdx.large` | $0.235 |
 
-The second core helped little, so the smallest machine may well be enough. Nobody has measured four cores.
+**Is one core fast enough?** In the rehearsal, one core and 2 GB went from starting the program to a paid round in 323 seconds. That was with a pause of 15 seconds between matches; the real setup pauses 60. These are the limits it has to keep:
 
-Memory is no limit. A whole round used 0.24 GB at most, and the smallest machine has 2 GB. With only 128 MB the program is stopped while it makes its keys, and nothing answers.
+| Limit | Allowed | One core needs |
+|---|---|---|
+| Keys made and the first answer | 10 minutes | about 4 seconds |
+| Start of trading | 420 seconds | about 130, waiting for the public random number |
+| Both orders filled | 1,500 seconds | about 203; about 406 if they miss the first match |
+| A quiet connection through Phala's gateway | 600 seconds, by the source of dstack 0.6.7 | about 203 |
+| The signed result after both cashed out | 600 seconds | at most 35 |
+| The whole round on chain | 60 minutes | about 8 |
 
-For a day, take the large one: the difference is cents. To leave a machine running for weeks, try a smaller one:
+The gateway's limit is the tightest: a match could take 540 seconds, 3.8 times the longest we measured.
 
-```bash
-LATHRA_PHALA_TYPE=tdx.medium scripts/phala.sh deploy
-```
+Memory is no limit. A whole round used 0.24 GB at most. With only 128 MB the program is stopped while it makes its keys, and nothing answers.
+
+Without `LATHRA_PHALA_TYPE` the script rents a `tdx.large`.
 
 To change the size of a machine that exists, delete it first. The size is part of the measurement, so `attest` and `allow` come again.
 
@@ -299,7 +339,7 @@ If the price climbs past the limit **while the machine runs**:
    scripts/phala.sh check
    ```
 
-3. Falling? Wait, and run `register` again. It costs $0.235 an hour. Not falling? Stop paying, and come back another day. A new machine needs `attest` and `allow` again:
+3. Falling? Wait, and run `register` again. The machine costs $0.061 an hour meanwhile. Not falling? Stop paying, and come back another day. A new machine needs `attest` and `allow` again:
 
    ```bash
    scripts/phala.sh delete
@@ -344,14 +384,14 @@ Our script never opens the file; it hands the path to Phala's program, which enc
 | Who you trust | Intel, and Phala to run its machines properly | Two of three guards | Neither alone |
 | Speed | About two minutes a match in the rehearsal, and a minute's pause between two. Plain numbers inside would be much faster; not measured | Slow too, because the numbers stay encrypted. Not measured here | Like B |
 | Can a judge run it at home? | No | It would need no special machine | No |
-| Machines | one tdx.large: $0.235 an hour, $5.63 a day, $169 for 30 days | none on your own computer; three ordinary servers for three real owners | one tdx.large and three tdx.small: $0.42 an hour, $10 a day, $300 for 30 days, if a guard fits the smallest machine (not measured) |
+| Machines | one tdx.small: $0.061 an hour, $1.46 a day, $44 for 30 days | none on your own computer; three ordinary servers for three real owners | one tdx.large and three tdx.small: $0.42 an hour, $10 a day, $300 for 30 days, if a guard fits the smallest machine (not measured) |
 | State | Ready to deploy; rehearsed | Not in this version | Not built |
 
 **Today's image already keeps accounts encrypted inside the locked machine. That is not C.** The key sits in the same machine, so whoever breaks the machine has both. It adds no privacy and makes every match slower. For A, plain numbers inside the machine would be better, because they are much faster to match. The program does not allow that yet.
 
 **Recommendation.**
 
-1. **For the contest: the practice venue for everyone to play, and A for one day beside it.** The practice venue needs no account and no money, but whoever runs it can read the orders. A costs under a dollar, and turns "the contract can check a secure machine" into a round that really did. Run steps 1 to 7, save the transactions, then delete the machine. Leaving it on for the judges costs $39 a week, or $10 on the smallest machine, and needs a restart and two steps every 7 days.
+1. **For the contest: the practice venue for everyone to play, and A for one day beside it.** The practice venue needs no account and no money, but whoever runs it can read the orders. A costs a few cents, and turns "the contract can check a secure machine" into a round that really did. Run steps 1 to 7, save the transactions, then delete the machine. Leaving it on for the judges costs $10 a week and needs a restart and two steps every 7 days.
 2. **For a product: C.** A trusts one chip maker, B trusts that two of three people don't talk to each other. Together one failure reveals nothing. The hub on testnet should be able to take it as it is: the matcher's quote would carry the guards' joint signing key. Nobody has built or tested that.
 3. Don't build C before the contest ends. It needs three owners more than it needs code.
 
