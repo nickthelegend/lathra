@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-  # started by hand: the FHE build is slow, and the container job plays a round on testnet
+  # started by hand: the attested build is slow, and the container job plays a round on testnet
   workflow_dispatch:
     inputs:
       released:
@@ -100,7 +100,7 @@ jobs:
       - run: pnpm test:start
 
   fhe:
-    name: FHE build (default features)
+    name: The attested build
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 120
@@ -115,7 +115,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
           key: fhe-${{ runner.os }}-${{ hashFiles('crates/Cargo.lock') }}
-      - name: The attested sequencer as it ships, with tfhe-rs accounts
+      - name: The attested sequencer as it ships
         run: cargo test --release --locked -p lathra-sequencer
         working-directory: crates
 
