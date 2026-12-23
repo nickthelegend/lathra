@@ -30,14 +30,16 @@ function nameCells(table: string) {
   });
 }
 
-/** Repo-relative .md links become in-app links; h2s get ids for the on-page TOC. */
-function render(md: string) {
+const REPO = "https://github.com/nickthelegend/lathra/blob/main/";
+/** Links between the docs open here, any other file of the repo on GitHub; h2s get ids for the on-page TOC. */
+function render(md: string, from: string) {
   const toc: { id: string; text: string }[] = [];
   let html = marked.parse(md, { async: false }) as string;
   html = html
-    .replace(/href="([^"]*?)([A-Z_]+\.md)(#[^"]*)?"/g, (all, _dir, file: string, hash = "") => {
-      const p = PAGES.find((x) => x.file === file);
-      return p ? `href="/docs/${p.slug}${hash}"` : all;
+    .replace(/(href|src)="(?!https?:|#|\/)([^"#]+)(#[^"]*)?"/g, (_all, at: string, path: string, hash = "") => {
+      const url = new URL(path, REPO + from);
+      const p = PAGES.find((x) => url.href === `${REPO}${x.file === "TESTING.md" ? "" : "docs/"}${x.file}`);
+      return p ? `href="/docs/${p.slug}${hash}"` : `${at}="${url}${hash}"`;
     })
     .replace(/<a href="http/g, '<a target="_blank" rel="noreferrer" href="http')
     .replace(/<h2>([\s\S]*?)<\/h2>/g, (_all, inner: string) => {
@@ -116,7 +118,7 @@ export function Docs() {
   const { page } = useParams();
   const idx = PAGES.findIndex((x) => x.slug === page);
   const p = PAGES[idx];
-  const doc = useMemo(() => (p ? render(p.md) : { html: "", toc: [] }), [p]);
+  const doc = useMemo(() => (p ? render(p.md, p.file === "TESTING.md" ? p.file : `docs/${p.file}`) : { html: "", toc: [] }), [p]);
   const ids = useMemo(() => doc.toc.map((t) => t.id), [doc]);
   const active = useActiveHeading(ids);
   if (!page) return <DocsIndex />;

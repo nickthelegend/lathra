@@ -22,6 +22,17 @@ The operator is whoever runs the sequencer. There are two venues, on two separat
 
 On https://lathra-stellar.vercel.app we are the operator. Play the practice venue with test money and an operator you trust. It exists so the matching, the settlement and the contract can be tried for real without a TDX machine.
 
+## What stays public
+
+An order is hidden. The money around it is not.
+
+- **On Stellar, for good:** which accounts were in a round, that each paid in 100 test USDC, what each was paid, and the oracle's price at the end.
+- **From the sequencer, while it runs:** the price and size of each match, without names.
+
+From a payout and those prices a careful reader can work out much of what a trader did, **after** the round is over.
+
+**In a round of two, the other side knows your trade as soon as it is filled.** Every match has two sides. If there are only two traders, whatever you bought is what the other sold, at the same price. The bot is no exception. The curtain then only hides an order until it is matched. More traders in a round hide more: the contract allows up to six.
+
 ## Who is trusted for what
 
 | Party | Trusted for | Not trusted for |
@@ -44,7 +55,7 @@ On https://lathra-stellar.vercel.app we are the operator. Play the practice venu
 - A registered key expires after 7 days and can be revoked by the admin.
 - **The attested contract has no way in without a quote.**
   - The practice venue is a different contract, built from the same source with the `practice` feature. Its `register_practice_key` does not exist in the attested build, and the attested build's `register_enclave` does not exist in the practice one.
-  - A practice key that signs a valid settlement for the attested hub is refused with `UnknownEnclave`. That is a test and a real failed transaction (README, proof table).
+  - A practice key that signs a valid settlement for the attested hub is refused with `UnknownEnclave`. That is a test and a real failed transaction ([transactions](PROOF.md#what-the-contracts-refuse)).
   - The sequencer opens the practice venue only when it is built with the `practice` feature **and** started with `--unattested-dev`. The TDX image is built without the feature. Without the flag, it refuses to start sessions without a dstack quote, and it refuses the dstack simulator.
 - **Session ids cannot collide or be raced.** An id is the first 8 bytes of `sha256("lathra/session-id/v3" ‖ creator ‖ salt)`, so the caller knows it before sending, and nobody else can claim it: the creator signs. Shared lists have a constant size, so sessions opened in the same ledger do not outgrow each other's resource limits. Four opens sent at the same moment all succeed on testnet.
 - **Hybrid post-quantum signatures.** `settle` and `checkpoint` need an ed25519 signature **and** an ML-DSA-65 signature (FIPS 204, context `lathra/v2`) over the same digest, by the registered pair. No PQ signature: `PqSignatureMissing`. A PQ signature by another key, over another digest or with another context: the host's `ml_dsa_65_verify` fails the call. Tests cover each case.
@@ -74,7 +85,7 @@ On https://lathra-stellar.vercel.app we are the operator. Play the practice venu
 
 ## The FHE rail (EXPERIMENTAL): threat model
 
-**Nothing that runs today uses it.** Only the attested build has it, and that ran on a rented TDX machine on December 23. The practice venue keeps accounts as plain numbers. Matching on orders that stay encrypted, with a key that no single party holds, is **not in this version**.
+**Nothing that runs today uses it.** Only the attested build has it, and that ran on a rented TDX machine on December 23. The practice venue keeps accounts as plain numbers.
 
 What it is: inside the sequencer, every trader's position, cost basis and cash are tfhe-rs `FheInt64` ciphertexts. Fills, funding, margin checks and liquidation checks run on ciphertexts; only yes/no answers, and each trader's own account (for that trader), are decrypted. The FHE secret key is generated inside the enclave and never leaves it.
 

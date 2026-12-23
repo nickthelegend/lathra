@@ -2,6 +2,14 @@
 
 These notes come from public docs, repos and on-chain reads in December 2026; see the links. Where something is not known, this page says so.
 
+## Who needs a hidden order
+
+Somebody whose position is large enough to be worth trading against: a market maker, or a company that hedges the XLM it holds with leverage.
+
+This is not a theory. On March 16, 2025 a trader on Hyperliquid, where every position is public, held a bitcoin short of about $450 million at 40x. Another trader saw it and called on X for others to join in and push the price until it was liquidated. Bitcoin rose from $83,183 to more than $84,690 within about an hour, and the holder paid in $5 million more to stay in ([crypto.news, March 17, 2025](https://crypto.news/a-whale-is-being-hunted-down-for-short-positioning-over-5400-btc-with-40x-leverage/)). That hunt failed: the position was closed two days later with a profit ([The Block, March 19, 2025](https://www.theblock.co/news/markets/2025-03-19-infamous-hyperliquid-leverage-trader-closes-520-million-short-btc-position-netting-9-4-million-profit-346979)). But it was possible only because everyone could see the position.
+
+Lathra is far from that size. It is one market on testnet, with test money.
+
 ## The headline difference
 
 Two existing designs run a private matching engine or validator inside Intel TDX, and **both verify the attestation in the client**:
@@ -40,6 +48,16 @@ MagicBlock is far more general: any Solana program can delegate accounts and run
 | Maturity | hackathon; **attested rounds ran on December 23; only the unattested practice venue runs now** | production | live (we read its testnet config API on Dec 17) | prototype |
 
 Renegade is the stronger privacy design: no hardware trust at all, every match proven. Lathra trades that for hardware trust, which buys leverage, funding and liquidations at batch speed, and keeps one cheap on-chain settle per market. Zenex is the live perps venue on Stellar, public by design; Lathra's point is the same instrument with orders and positions kept private until settle.
+
+## Others on Soroban, read on December 23, 2026
+
+| | What it is | What it does better than Lathra | What is public there |
+|---|---|---|---|
+| [Noether](https://docs.noether.exchange) ([$86.2K from the Stellar Community Fund](https://communityfund.stellar.org/project/noether-vsn)) | A perpetual futures exchange on testnet, [six contracts](https://docs.noether.exchange/protocol/architecture) | Nearly everything a trader does all day. 14 markets against our one, stop-loss and take-profit, partial liquidation, and a pool that takes the other side, so nobody waits for an opponent. Matching runs in the contracts, so there is no operator to trust with it. An API and two SDKs | Orders and positions: "every position, order, liquidation and settlement is executed by Soroban smart contracts" |
+| Stellars Finance ([$119.3K from the Stellar Community Fund](https://communityfund.stellar.org/project/rec4eS6MWD77p3qgo), [code](https://github.com/stellarsfinance/stellars-finance)) | Perpetuals on assets that don't exist on Stellar, such as BTC | More markets by design, and a liquidity pool as the other side. Its contracts are split by job, which is easier to review than our one large hub | Its page describes no way to hide an order. We could not try it: its site's address did not exist that day, and the code was last changed in January |
+| [tenderbox](https://github.com/TheBenMeadows/tenderbox) | Sealed-bid, single-price auctions for tokenized assets | **No operator can read a bid, because there is none.** A bid is a commitment in the contract until its owner reveals it. It is built for one named customer: an issuer who sells a bill or a fund share to approved investors | Each bid once it is revealed, and before that the deposit, which "shows an upper bound on the bid's cost" |
+
+tenderbox hides better than our practice venue does, with less to trust. What it doesn't do is trade: it sells something once. Lathra keeps positions open over many matches, with leverage and liquidations, and pays for that with an operator, or with a secure machine.
 
 ## Randomness
 

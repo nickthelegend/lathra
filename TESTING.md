@@ -2,7 +2,17 @@
 
 Nothing that touches a chain uses a mock client or a stub RPC: the testnet suites send real transactions to Stellar testnet, and the unit suites use real Intel-signed TDX quotes, real drand rounds and the real Reflector feed.
 
-Without keys, `pnpm verify` runs the SDK, bot and contract tests and checks the live contracts and the README's transactions. `pnpm verify --all` adds the sequencer and the verifier: 177 of the tests below. [How long that takes on a clean machine](#from-a-fresh-clone).
+Without keys, `pnpm verify` runs the SDK, bot and contract tests and checks the live contracts and the transactions in the README and in [docs/PROOF.md](docs/PROOF.md). `pnpm verify --all` adds the sequencer and the verifier: 180 of the tests below. [How long that takes on a clean machine](#from-a-fresh-clone).
+
+```bash
+pnpm verify               # everything that needs no keys, but not the matching engine
+pnpm verify --all         # the matching engine and the quote checker too
+pnpm test:start           # the whole start next to other apps that hold its ports, and the gate; sends nothing
+pnpm test:pages --round   # the main pages in Chrome, and a real round; needs `pnpm start` in another terminal
+pnpm test:testnet         # real testnet transactions; needs `pnpm start` too, and the deployer's key for one test
+```
+
+The testnet suite's admin steps sign with the stellar CLI identity named in `LATHRA_ADMIN` (default `lathra-deployer`). Its key lives in the stellar CLI's config, never in this repository.
 
 ## Counts (Dec 23 2026)
 
@@ -11,17 +21,18 @@ Without keys, `pnpm verify` runs the SDK, bot and contract tests and checks the 
 | Beacon contract | `cd contracts && cargo test --release -p lathra-beacon` | 13 | CI |
 | SessionHub, attested build | `cd contracts && cargo test --release -p lathra-session-hub` | 41 | CI |
 | SessionHub, practice build | `cd contracts && cargo test --release -p lathra-session-hub --features practice` | 5 | CI |
-| Sequencer, practice build (plain accounts) | `cd crates && cargo test -p lathra-sequencer --no-default-features --features practice` | 42 | CI |
+| Sequencer, practice build (plain accounts) | `cd crates && cargo test -p lathra-sequencer --no-default-features --features practice` | 43 | CI |
 | Off-chain verifier (dcap-qvl) | `cd crates && cargo test -p lathra-verifier` | 13 | CI |
-| SDK unit | `pnpm --filter @lathra/sdk test` | 58 | CI and an Apple M4 |
+| SDK unit | `pnpm --filter @lathra/sdk test` | 60 | CI and an Apple M4 |
 | House quotes | `pnpm --filter @lathra/house test` | 5 | CI and M4 |
 | Checks before a machine is registered | `pnpm exec vitest run deploy/phala` | 10 | CI and M4 |
 | The ports `pnpm start` takes | `pnpm test` | 5 | CI and M4 |
 | How long the page waits for a silent server | `pnpm test` | 3 | CI and M4 |
+| What the page says: orders that arrived, a round's result and its reason, the proofs | `pnpm test` | 12 | CI and M4 |
 | The whole of `pnpm start` next to other apps on its ports | `pnpm test:start` | 4 | M4, and CI by hand. Real sequencer, nothing sent to Stellar |
 | The gate in front of the practice sequencer | `pnpm test:start` | 13 | M4, and CI by hand. Real sequencer, nothing sent to Stellar |
 | SDK on Stellar testnet | `pnpm test:testnet`, with `pnpm start` running | 23 | M4, about 630 s, one file after another: 22 of them on Dec 23, the one that needs the deployer's key on Dec 22 |
-| **Total** | | **235** | **all pass** |
+| **Total** | | **250** | **all pass** |
 
 CI is [this workflow](https://github.com/nickthelegend/lathra/actions/workflows/ci.yml): it runs on every push to `main`, and all of it when started by hand. The M4 numbers come from a fresh clone.
 
@@ -49,7 +60,7 @@ SessionHub (41 + 5):
 - **Practice build:** it says it is the practice venue, a practice key needs both halves of the pair, cannot be re-pointed at another key and expires after a day, and a practice session settles through the same checks as an attested one.
 - Settle, refund, nonce, deadline, replay across sessions, payouts that do not sum, revoked and expired enclaves, and admin-only allowlisting are all tested.
 
-The gate (12), which stands between the page and the practice sequencer:
+The gate (13), which stands between the page and the practice sequencer:
 - a round, its operator window and the list of a trader's rounds are given only to that trader, who signs the question; a signature for one address, trader or time does not open another;
 - in the operator's window the other person's orders stay covered;
 - a page from another site is refused;
@@ -58,7 +69,7 @@ The gate (12), which stands between the page and the practice sequencer:
 - before the server is replaced it takes no new rounds, and lets the open ones end;
 - its health answer asks the sequencer, so a quiet hour does not look like a broken server, and it says what is wrong.
 
-Sequencer (42 in the practice build):
+Sequencer (43 in the practice build):
 - `perps.rs` (9): the matching engine.
   - Market orders clear at the oracle mark; limits clear at one uniform price nearest the mark.
   - The oversubscribed side is rationed in drand order.
@@ -78,13 +89,13 @@ Sequencer (42 in the practice build):
   - real quicknet rounds verify;
   - no dstack socket means Setup required;
   - the dstack simulator is refused.
-- `practice.rs`: every status says the venue is unattested, there is no attestation to show, its registration is signed by its own key for the practice hub, the operator can read orders, and it will not start against the attested hub.
+- `practice.rs`: every status says the venue is unattested, there is no attestation to show, its registration is signed by its own key for the practice hub, the operator can read orders, and it will not start against the attested hub. An order leaves the waiting list when it fills, expires or is cancelled.
 - `server_gate.rs`: without a TDX quote, `/status` explains Setup required and every market and attestation route answers 503.
 - `tee_quote.rs` (10): the quote comes from the machine's guest agent, over its newer interface or the older one; a quote over other data, a machine without TDX and a chain that does not end at Intel's root are refused; this build has no switch for rehearsals.
 
 Verifier (13): Intel's samples pass the TCB and CRL checks or fail for the named reason, and the program's hash is read from a machine's event log only if the log adds up to the signed register.
 
-SDK on testnet (21), every transaction recorded in `deployments/testnet-runs.jsonl`:
+SDK on testnet (23), every transaction recorded in `deployments/testnet-runs.jsonl`:
 - beacon:
   - live quicknet rounds are submitted and verified on chain by pairing;
   - commit to a future round, then reveal.
@@ -100,6 +111,8 @@ SDK on testnet (21), every transaction recorded in `deployments/testnet-runs.jso
   - a fee too big for a plain transaction goes inside a fee bump, and what was not used comes back;
   - a wallet that cannot pay the fee sends nothing;
   - a whole round against the house, from open to settle, on the practice hub;
+  - the orders that wait: one that filled is no longer among them;
+  - the round's transactions, found again by the contract's own events;
   - a cash-out said three times on two lines: the sequencer counts it once, and the round goes on until the other trader says it too.
 - PQ and oracle:
   - **ML-DSA-65 + ed25519 verified in a real transaction**;
@@ -120,6 +133,10 @@ The WASM probe uses the deployed v2 SessionHub WASM: 42,295 bytes, sha256 `2bb77
 | `check_hybrid_signature` (ed25519 + ML-DSA-65, whole call) | 3,848,844 | 1,311,757 B | WASM probe |
 | same, rejected for a missing PQ signature | 548,970 | | WASM probe |
 | `check_hybrid_signature` | 4,274,648 declared, fee 14,623 stroops | | testnet tx `8bcfcb7d77f0b12c16d97c290c82754d40521921b14a4e8ccf181f050e938ecf` |
+| `check_hybrid_signature`, on the live hub | 4,309,283 declared, fee 14,633 stroops | | testnet tx `9b7ec3759083dcaef0f9e5c468f288574d434da6b93b206ceba1218304a4b7e4` |
+| `register_enclave`, our own machine's quote, on the live hub | 21,962,244 declared (5.5% of 400M), fee 9,104,728 stroops | | testnet tx `459f02ac8bbd92e9a7f14c2a74abf540ce8aa4dff904f07611b33b6308b48199` |
+| `settle`, that machine's round | 6,739,220 declared, fee 68,904 stroops | | testnet tx `70d42d63420bd58ca558c36e46d90b8c8bfba5c2c35bee1901e2012cb57ec72a` |
+| `verify_mark`, on the live hub | 1,625,289 declared, fee 2,529 stroops | | testnet tx `dfb7e1627de4dea6300b59cbc67b73d2d9f48830fffe0f24bdd072b8bf0e8434` |
 | `verify_mark` (cross-contract read of Reflector) | 1,585,576 declared, fee 2,517 stroops | | testnet tx `3eb952d6b338d153e92c2b74b8a6c53f4d8cc40a0d147e7bda9e163a320eee90` |
 
 ## Storage rent on testnet, Dec 22 2026
@@ -240,7 +257,7 @@ With `LATHRA_BUILD=source` (measured earlier that day, at `cecea1e`) the start t
 
 Dec 22, scripted headless Chrome against `pnpm start`, new wallets each time, 0 console errors:
 - one person against the house: about 70 s from the first click to paid, at 1440 and at 390 px;
-- two separate browsers (1440 and 390 px) against each other: invited by link, matched with each other, settled in session 5060408499205126515 (README, proof table);
+- two separate browsers (1440 and 390 px) against each other: invited by link, matched with each other, settled in session 5060408499205126515 ([transactions](docs/PROOF.md#rounds-on-the-practice-venue-not-attested));
 - a refund: a round was opened and paid into, the venue was stopped, and after the 15-minute timeout **Refund** returned the stakes (session 14921553780728342279). Another expired round was refunded by an account that was not in it (session 11462127946428981954);
 - a liquidation against the live Reflector price: one browser offered XLM 6.5% above the oracle price, the other bought it at 10x, and the engine liquidated the buyer in the same batch (session 15896274022484011017, settled 162.23 / 37.77 USDC; again with the buyer on a 390 px phone screen, session 17620418248870817534, 162.18 / 37.82 USDC). The oracle did not move and was not touched: the buyer overpaid on purpose. A liquidation caused by a real price move is covered by the unit tests only;
 - Verify a quote: Intel's sample accepted; the same quote with one signed byte changed refused.

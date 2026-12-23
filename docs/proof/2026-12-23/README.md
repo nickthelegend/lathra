@@ -18,6 +18,20 @@ That needs neither the machine nor us. It reads the files here and asks Stellar:
 | Intel signed the quote, and the contract took the machine's key because of it | [the transaction](https://stellar.expert/explorer/testnet/tx/459f02ac8bbd92e9a7f14c2a74abf540ce8aa4dff904f07611b33b6308b48199) |
 | The rounds were settled with that key | [the contract](https://stellar.expert/explorer/testnet/contract/CDM23UVUHDT3QQIV4JEENKIFXEEOXIS7RATFW3Q7HZ4QB6FWTSVVPQ2P) |
 
+## What it did
+
+| | Round 1 | Round 2 |
+|---|---|---|
+| Who played | two throwaway accounts, by script | two browsers, by invite link, at 1440 and 390 px |
+| Machine | Intel TDX, Phala's `tdx.small`: 1 CPU, 2 GB | the same |
+| One match, with the accounts kept as encrypted numbers | 266 s | about 290 s |
+| From opening to payout | 8.5 min | 9.5 min |
+| Paid out of 200 USDC | [98.80 / 101.20](https://stellar.expert/explorer/testnet/tx/70d42d63420bd58ca558c36e46d90b8c8bfba5c2c35bee1901e2012cb57ec72a) | [100.02 / 99.98](https://stellar.expert/explorer/testnet/tx/22ccdf3fbb7c1af2466e2ed4f143920e493e91566a0f65c51f4d29b48a8b6607) |
+
+The page checked the machine's proof before it said "Attested":
+
+<img src="../../shots/attested-join.webp" width="230" alt="The join screen on a phone on December 23, connected to the secure machine: Attested, only the machine reads your orders">
+
 What each step printed that day, with its time and transaction, is in `steps.txt`.
 
 ## Two more checks
@@ -42,4 +56,4 @@ deploy/phala/os-check.sh ci/dstack docs/proof/2026-12-23/dstack-evidence.json "$
 
 - That a secure machine runs now. None does: the page's rounds are played on our practice server, which is **not attested**.
 - That the chip has no flaw. You trust Intel for that.
-- Which source the image was built from. [PHALA.md](../../PHALA.md#how-to-know-it-really-worked) says how to compare that.
+- Which source the image was built from. GitHub [built it](https://github.com/nickthelegend/lathra/actions/runs/51260461027) that day. The matching engine in `crates/` stayed the same up to commit [`a420105`](https://github.com/nickthelegend/lathra/tree/a420105); later changes to it were never on that machine. [PHALA.md](../../PHALA.md#how-to-know-it-really-worked) says how to build it again and compare.

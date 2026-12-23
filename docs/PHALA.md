@@ -396,25 +396,20 @@ export LATHRA_REGISTRY_ENV=/path/to/that/file
 
 Our script never opens the file; it hands the path to Phala's program, which encrypts it for the machine ([Phala's page](https://docs.phala.com/phala-cloud/cvm/create-with-private-docker-image.md)). The machine then also runs Phala's own start script, which logs in to the registry, and is sent the registry's name and key. Step 4 knows the login by its name, but not that script: it shows it to you and stops. Read it, and add its SHA-256 as the table above says. A public image is simpler and leaves less to trust.
 
-## Three ways to keep an order private
+## What a secure machine protects, and what it costs
 
-| | A. Secure machine | B. Encryption only | C. Both |
-|---|---|---|---|
-| How | The matcher runs inside the locked machine | The matcher works on encrypted numbers. Three guards hold the key in parts; two must agree to open anything | The matcher in one locked machine, each guard in its own, with three different owners |
-| Who could read your order | Someone who breaks Intel's chip | Two dishonest guards together | Someone who breaks the chip **and** two guards |
-| Who you trust | Intel, and Phala to run its machines properly | Two of three guards | Neither alone |
-| Speed | Four and a half minutes a match on the smallest machine, and a minute's pause between two. Plain numbers inside would be much faster; not measured | Slow too, because the numbers stay encrypted. Not measured here | Like B |
-| Can a judge run it at home? | No | It would need no special machine | No |
-| Machines | one tdx.small: $0.061 an hour, $1.46 a day, $44 for 30 days | none on your own computer; three ordinary servers for three real owners | one tdx.large and three tdx.small: $0.42 an hour, $10 a day, $300 for 30 days, if a guard fits the smallest machine (not measured) |
-| State | Ran on 23 December 2026, deleted since | Not in this version | Not built |
+| | |
+|---|---|
+| How | The matcher runs inside the locked machine |
+| Who could read your order | Someone who breaks Intel's chip |
+| Who you trust | Intel, and Phala to run its machines properly |
+| Speed | Four and a half minutes a match on the smallest machine, and a minute's pause between two |
+| Money | One tdx.small: $0.061 an hour, $1.46 a day, $44 for 30 days |
+| State | Ran on 23 December 2026, deleted since |
 
-**Today's image already keeps accounts encrypted inside the locked machine. That is not C.** The key sits in the same machine, so whoever breaks the machine has both. It adds no privacy and makes every match slower. For A, plain numbers inside the machine would be better, because they are much faster to match. The program does not allow that yet.
+**The accounts inside are kept as encrypted numbers, and that adds no privacy.** Their key sits in the same machine, so whoever breaks the machine has both. It makes every match slower. Plain numbers inside the machine would be much faster, but the program does not allow that yet.
 
-**Recommendation.**
-
-1. **For the contest: the practice venue for everyone to play, and one real round on A.** The practice venue needs no account and no money, but whoever runs it can read the orders. A cost a few cents, and turned "the contract can check a secure machine" into a round that really did. Leaving it on for the judges costs $10 a week and needs a restart and two steps every 7 days.
-2. **For a product: C.** A trusts one chip maker, B trusts that two of three people don't talk to each other. Together one failure reveals nothing. The hub on testnet should be able to take it as it is: the matcher's quote would carry the guards' joint signing key. Nobody has built or tested that.
-3. Don't build C before the contest ends. It needs three owners more than it needs code.
+Leaving a machine on costs $10 a week, and needs a restart and two steps every 7 days. That is why the public page runs the practice venue.
 
 ## What the rehearsal proves
 

@@ -12,7 +12,9 @@ You need [Node 22+](https://nodejs.org) and pnpm 10 (`npm install -g pnpm@10`). 
 
 The sequencer is a binary that GitHub Actions built from this source. `pnpm start` hashes your copy of the source and the binary, and compares both with `scripts/lib/prebuilt.json`. If either differs, or your computer is not an Apple silicon Mac or x64 Linux, it compiles the sequencer with [Rust](https://rustup.rs) 1.94+ instead. That takes a few minutes.
 
-To always compile it yourself: `LATHRA_BUILD=source pnpm start`. With Docker: `docker compose up --build`.
+To always compile it yourself: `LATHRA_BUILD=source pnpm start`. With Docker: `docker compose up --build`. We have not tried Windows.
+
+[A clean Linux machine on GitHub](../.github/workflows/fresh-clone.yml) follows the README, plays a round in Chrome and times each step: [the times](../TESTING.md#from-a-fresh-clone).
 
 ## Check it
 
@@ -20,7 +22,7 @@ To always compile it yourself: `LATHRA_BUILD=source pnpm start`. With Docker: `d
 pnpm verify
 ```
 
-It asks the live contracts on testnet, looks up every transaction in the README's proof table, and runs the unit tests of the SDK and the bot and the contract tests. It sends nothing. The contract tests need Rust; without it, the rest runs and the command says what it left out. `pnpm verify --all` adds the matching engine and the quote checker.
+It asks the live contracts on testnet, looks up every transaction in the README and in the [longer list](PROOF.md), and runs the unit tests of the SDK and the bot and the contract tests. It sends nothing. The contract tests need Rust; without it, the rest runs and the command says what it left out. `pnpm verify --all` adds the matching engine and the quote checker.
 
 With `pnpm start` in another terminal, `pnpm test:pages` opens the main pages in Chrome. `pnpm test:pages --round` also plays a real round.
 

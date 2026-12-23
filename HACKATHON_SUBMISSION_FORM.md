@@ -46,13 +46,13 @@ Every one is on the contracts that are live now. More, with the code behind each
 
 ## How it is tested
 
-245 tests pass, 23 of them on Stellar testnet. `pnpm verify` asks the live contracts and looks up every transaction in the README and in `docs/PROOF.md`. It needs no key.
+250 tests pass, 23 of them on Stellar testnet. `pnpm verify` asks the live contracts and looks up every transaction in the README and in `docs/PROOF.md`. It needs no key.
 
 ## Who it is for, and who else is there
 
-For traders whose size is worth trading against, and for builders who need a private round that pays out on chain (`@lathra/sdk`).
+For somebody whose position is large enough to be worth trading against: a market maker, or a company that hedges the XLM it holds. In March 2025 a trader on Hyperliquid, where positions are public, called on others to push the price until a $450 million position was liquidated ([crypto.news](https://crypto.news/a-whale-is-being-hunted-down-for-short-positioning-over-5400-btc-with-40x-leverage/)). It failed, and it was only possible because everyone could see the position.
 
-[docs/COMPARISON.md](docs/COMPARISON.md) says what each of the others does better.
+On Stellar, Zenex and Noether have public leverage trading; Noether has 14 markets, we have one. tenderbox hides bids without any operator, for one-time auctions. SDF's prototype matches spot orders on secure hardware, and the user's own program checks it. In Lathra the contract checks it. `docs/COMPARISON.md` says what each does better.
 
 ## Team
 
