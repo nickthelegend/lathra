@@ -9,7 +9,7 @@
  */
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
 
@@ -42,10 +42,7 @@ async function download(tag: string, asset: string, dir: string): Promise<Uint8A
   if (res?.ok) return new Uint8Array(await res.arrayBuffer());
   const gh = spawnSync("gh", ["release", "download", tag, "--repo", REPO, "--pattern", asset, "--dir", dir, "--clobber"], { stdio: "ignore" });
   if (gh.status !== 0) return null;
-  const file = `${dir}/${asset}`;
-  const bytes = readFileSync(file);
-  rmSync(file);
-  return bytes;
+  return readFileSync(`${dir}/${asset}`);
 }
 
 /** Why it has to be compiled here. */
@@ -64,15 +61,20 @@ async function prebuilt(): Promise<string | null> {
   if (existsSync(bin) && sha256(readFileSync(bin)) === want) return bin;
   mkdirSync(dir, { recursive: true });
   const tag = releaseTag(pinned.source);
-  const gz = await download(tag, `${NAME}-${platform}.gz`, dir);
-  if (!gz) return without(`the ready-made sequencer (release ${tag} of github.com/${REPO}) could not be downloaded`);
-  const bytes = gunzipSync(gz);
-  if (sha256(bytes) !== want) {
-    throw new Error(`The downloaded sequencer does not match the sha256 pinned in scripts/lib/prebuilt.json, so it was not run. LATHRA_BUILD=source compiles it instead.`);
+  const own = mkdtempSync(`${dir}/part-`); // somebody else may be downloading it at the same moment
+  try {
+    const gz = await download(tag, `${NAME}-${platform}.gz`, own);
+    if (!gz) return without(`the ready-made sequencer (release ${tag} of github.com/${REPO}) could not be downloaded`);
+    const bytes = gunzipSync(gz);
+    if (sha256(bytes) !== want) {
+      throw new Error(`The downloaded sequencer does not match the sha256 pinned in scripts/lib/prebuilt.json, so it was not run. LATHRA_BUILD=source compiles it instead.`);
+    }
+    writeFileSync(`${own}/${NAME}`, bytes);
+    chmodSync(`${own}/${NAME}`, 0o755);
+    renameSync(`${own}/${NAME}`, bin);
+  } finally {
+    rmSync(own, { recursive: true, force: true });
   }
-  writeFileSync(`${bin}.part`, bytes);
-  chmodSync(`${bin}.part`, 0o755);
-  renameSync(`${bin}.part`, bin);
   console.log(`Sequencer: built by CI from this source (release ${tag}), sha256 checked.`);
   return bin;
 }
