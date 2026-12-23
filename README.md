@@ -153,7 +153,7 @@ pnpm test:pages --round   # the main pages in Chrome, and a real round; needs `p
 pnpm test:testnet         # real testnet transactions; needs `pnpm start` too, and the deployer's key for one test
 ```
 
-222 tests pass. Counts, commands for the Rust suites, on-chain costs and FHE timings: [TESTING.md](TESTING.md). CI runs the contracts in both builds, the sequencer, the SDK and the web build on every push.
+223 tests pass. Counts, commands for the Rust suites, on-chain costs and FHE timings: [TESTING.md](TESTING.md). CI runs the contracts in both builds, the sequencer, the SDK and the web build on every push.
 
 The testnet suite's admin steps sign with the stellar CLI identity named in `LATHRA_ADMIN` (default `lathra-deployer`). Its key lives in the stellar CLI's config, never in this repo.
 

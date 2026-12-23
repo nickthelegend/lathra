@@ -4,22 +4,26 @@ Nothing that touches a chain uses a mock client or a stub RPC: the testnet suite
 
 Without keys, `pnpm verify` runs the SDK, bot and contract tests and checks the live contracts and the README's transactions. `pnpm verify --all` adds the sequencer and the verifier: 175 of the tests below. [How long that takes on a clean machine](#from-a-fresh-clone).
 
-## Counts (Dec 22 2026)
+## Counts (Dec 23 2026)
 
 | Suite | Command | Tests | Where it ran |
 |---|---|---:|---|
-| Beacon contract | `cd contracts && cargo test --release -p lathra-beacon` | 13 | CI and an Apple M4 |
-| SessionHub, attested build | `cd contracts && cargo test --release -p lathra-session-hub` | 41 | CI and M4 |
-| SessionHub, practice build | `cd contracts && cargo test --release -p lathra-session-hub --features practice` | 5 | CI and M4 |
-| Sequencer, practice build (plain accounts) | `cd crates && cargo test -p lathra-sequencer --no-default-features --features practice` | 42 | CI |
-| Off-chain verifier (dcap-qvl) | `cd crates && cargo test -p lathra-verifier` | 13 | CI |
-| SDK unit | `pnpm --filter @lathra/sdk test` | 56 | CI and M4 |
-| House quotes | `pnpm --filter @lathra/house test` | 5 | CI and M4 |
-| Checks before a machine is registered | `pnpm exec vitest run deploy/phala` | 7 | CI and M4 |
-| The ports `pnpm start` takes | `pnpm test` | 5 | M4 |
-| The whole of `pnpm start` next to other apps on its ports | `pnpm test:start` | 4 | M4, 17 s. Real sequencer, nothing sent to Stellar |
-| SDK on Stellar testnet | `pnpm test:testnet`, with `pnpm start` running | 21 | M4, about 560 s, one file after another. 20 of them again at 19:15 UTC; the one that needs the deployer's key at 12:19 UTC |
-| **Total** | | **212** | **all pass** |
+| Beacon contract | `cd contracts && cargo test --release -p lathra-beacon` | 13 | CI, Dec 22 (1) |
+| SessionHub, attested build | `cd contracts && cargo test --release -p lathra-session-hub` | 41 | CI, Dec 22 (1) |
+| SessionHub, practice build | `cd contracts && cargo test --release -p lathra-session-hub --features practice` | 5 | CI, Dec 22 (1) |
+| Sequencer, practice build (plain accounts) | `cd crates && cargo test -p lathra-sequencer --no-default-features --features practice` | 42 | CI, Dec 22 (1) |
+| Off-chain verifier (dcap-qvl) | `cd crates && cargo test -p lathra-verifier` | 13 | CI, Dec 22 (1) |
+| SDK unit | `pnpm --filter @lathra/sdk test` | 56 | Apple M4 (2) |
+| House quotes | `pnpm --filter @lathra/house test` | 5 | M4 (2) |
+| Checks before a machine is registered | `pnpm exec vitest run deploy/phala` | 7 | M4 (2) |
+| The ports `pnpm start` takes | `pnpm test` | 5 | M4 (2) |
+| The whole of `pnpm start` next to other apps on its ports | `pnpm test:start` | 4 | M4 (2). Real sequencer, nothing sent to Stellar |
+| The gate in front of the practice sequencer | `pnpm test:start` | 11 | M4 (2). Real sequencer, nothing sent to Stellar |
+| SDK on Stellar testnet | `pnpm test:testnet`, with `pnpm start` running | 21 | M4: 20 of them (2), about 560 s, one file after another. The one that needs the deployer's key on Dec 22, 12:19 UTC |
+| **Total** | | **223** | **all pass** |
+
+(1) [CI's run](https://github.com/nickthelegend/lathra/actions/runs/51148653375) of commit `1718d44`. The Rust code is the same today: git gives `crates/`, `contracts/` and `fixtures/` the same hashes at both commits (`git rev-parse HEAD:crates HEAD:contracts HEAD:fixtures`).
+(2) On Dec 23, on the commit that is on `main`, in a fresh clone. GitHub Actions started no jobs that day, because the repository was private and its account had no build minutes left, so CI has not run on this commit.
 
 Two more suites are started by hand in GitHub Actions ("Run workflow"):
 - **FHE build**: the attested sequencer as it ships, with tfhe-rs accounts. 37 tests passed on Dec 22, three of them on real FHE ciphertexts (318 s). They repeat the engine and key tests above, so they are not added to the total.
@@ -44,6 +48,14 @@ SessionHub (41 + 5):
 - **Session ids:** the caller's salt fixes the id before sending, the same salt cannot be used twice, another creator cannot take the id, and opening a session never changes the size of shared storage (that is what lets several opens land in one ledger).
 - **Practice build:** it says it is the practice venue, a practice key needs both halves of the pair, cannot be re-pointed at another key and expires after a day, and a practice session settles through the same checks as an attested one.
 - Settle, refund, nonce, deadline, replay across sessions, payouts that do not sum, revoked and expired enclaves, and admin-only allowlisting are all tested.
+
+The gate (11), which stands between the page and the practice sequencer:
+- a round, its operator window and the list of a trader's rounds are given only to that trader, who signs the question; a signature for one address, trader or time does not open another;
+- in the operator's window the other person's orders stay covered;
+- a page from another site is refused;
+- every limit answers with its reason, and a full venue also says when a place is free;
+- a round nobody pays into gives its place up;
+- before the server is replaced it takes no new rounds, and lets the open ones end.
 
 Sequencer (42 in the practice build):
 - `perps.rs` (9): the matching engine.
@@ -229,6 +241,15 @@ Dec 22, scripted headless Chrome against `pnpm start`, new wallets each time, 0 
 - a refund: a round was opened and paid into, the venue was stopped, and after the 15-minute timeout **Refund** returned the stakes (session 14921553780728342279). Another expired round was refunded by an account that was not in it (session 11462127946428981954);
 - a liquidation against the live Reflector price: one browser offered XLM 6.5% above the oracle price, the other bought it at 10x, and the engine liquidated the buyer in the same batch (session 15896274022484011017, settled 162.23 / 37.77 USDC; again with the buyer on a 390 px phone screen, session 17620418248870817534, 162.18 / 37.82 USDC). The oracle did not move and was not touched: the buyer overpaid on purpose. A liquidation caused by a real price move is covered by the unit tests only;
 - Verify a quote: Intel's sample accepted; the same quote with one signed byte changed refused.
+
+### Several people at once
+
+Dec 23, `scripts/strangers.ts` in headless Chrome, each person in a browser of their own with a new wallet: against `pnpm start`, and against the public server.
+- **At the same time, on the public server:** one at 1440 px and one at 390 px each played a round against a bot, one reloaded the page in every phase (12 times in one round), and two played each other by invite link. All five were paid, 70 to 95 s after opening the page.
+- **Peek between friends:** the other person's orders read "Operator only".
+- **One left with an open position** and never came back. After the round's time the bot posted the result, and both sides were paid.
+- **The server was stopped in the middle of a round** (local only). The page tried again for 90 s, said "Your round stopped. Refund in 14:12", and after the timeout returned the 100 USDC.
+- **A venue with one place:** the second visitor read "All bots are busy. Free within 13:02".
 
 ## Not tested, because it cannot run yet
 
