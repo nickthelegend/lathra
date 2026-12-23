@@ -342,6 +342,10 @@
   .friend input { width: 100%; }
 }
 @media (max-width: 860px) and (max-height: 740px) {
+  /* 390x664 is a phone with its browser's bars: the whole page fits, and the book keeps its five rows */
+  .tr { min-height: 600px; }
+  .book4.peeking { height: 252px; }
+  .peeking .bk-seen li { min-height: 38px; }
   .book4 { height: 196px; }
   .bk-seen li { min-height: 27px; }
   .ch4 header { padding-top: 8px; }
