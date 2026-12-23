@@ -253,6 +253,9 @@
   .rl-veil { grid-area: veil; }
   .rl-pay { grid-area: pay; }
   .rl-tags { grid-area: tags; justify-content: flex-end; font-size: 15px; }
+  /* no room for three: the payouts below already say that it is settled */
+  .rl-tags:has(.gone) { column-gap: 8px; }
+  .rl-tags:has(.gone) > :first-child { display: none; }
   .rl-name b { font-size: 23px; }
   .rl li.on .rl-name { gap: 6px; }
   .rl li.on .rl-name b { font-size: 44px; }
@@ -311,7 +314,7 @@
   .tkt-line { font-size: 16px; gap: 8px; }
   .tkt-orders small { display: none; }
   .tkt-orders .bar4 { width: 110px; }
-  .tkt dl { justify-content: space-between; gap: 12px; }
+  .tkt dl { flex-wrap: wrap; justify-content: space-between; gap: 12px; }
   .tkt dd { font-size: 16px; }
   .tkt-code { width: 120px; height: 120px; }
   .stamp { place-self: center; padding: 6px 14px 8px; font-size: 24px; }

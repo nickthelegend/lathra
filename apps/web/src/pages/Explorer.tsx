@@ -171,7 +171,8 @@ function RoundRow({ r, to, focus }: { r: Listed; to: string; focus: () => void }
       <span className="rl-tags">
         <span className={`st-${state}`}>{STATE[state]}</span>
         {hub.kind === "practice" && <span className="c4 warn">Not attested</span>}
-        {isAttested(s, hub) && <span className="c4">Attested{machineOf(s.enclave) && ", machine deleted since"}</span>}
+        {isAttested(s, hub) && <span className="c4">Attested</span>}
+        {isAttested(s, hub) && machineOf(s.enclave) && <span className="c4 gone">Machine deleted</span>}
         {hub.kind === "retired" && <span className="c4">Old contract</span>}
       </span>
     </>
