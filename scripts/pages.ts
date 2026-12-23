@@ -144,7 +144,7 @@ await step("Rock paper scissors", async (p) => {
 const SOLD = { id: "447b444ee54f7e63", price: "14.46" };
 await step("An auction the server has forgotten", async () => {
   const p = await stranger(`/demos/auction/${SOLD.id}`);
-  await p.getByRole("heading", { name: "Sold", exact: true }).waitFor();
+  await p.locator("main h1", { hasText: /^Sold$/ }).waitFor();
   await p.locator(".auc-price", { hasText: SOLD.price }).waitFor();
   const link = await p.locator("main").getByRole("link", { name: /payout/ }).getAttribute("href");
   await p.getByRole("button", { name: "Another one" }).waitFor();
@@ -247,7 +247,7 @@ if (process.argv.includes("--apps")) {
       if (!other || !href) throw new Error(`there was no ${name}`);
       if (meanwhile !== "Already running Another one") throw new Error(`while it ran, the page said "${meanwhile}"`);
       // nobody touches the page: it sees the end by itself
-      await other.getByRole("heading", { name: theirs }).waitFor();
+      await other.locator("main h1", { hasText: theirs }).waitFor();
       await there(other, "after the end");
       if (await other.locator(`${FORMS}, .bids`).count()) throw new Error("the page offers to play, or shows who bid");
       await picture(other, `${name}-stranger-after`);

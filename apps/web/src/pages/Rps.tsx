@@ -43,7 +43,7 @@ export function Rps() {
     : p.now === "settle" ? p.state?.phase === "signed" ? ["Shoot!", "Paying out"] : ["Scissors…", `${them} is choosing`]
     : ["Rock…", "Opening the table"];
   function result(): [string, string] {
-    if (p.end!.refunded) return ["Sent back", "Both stakes returned."];
+    if (p.end!.refunded) return ["Sent back", "Every stake went back."];
     if (winner === null) return [theirs ? `Two ${theirs === "scissors" ? "scissors" : `${theirs}s`}` : "A draw", "Both stakes returned."];
     const won = winner === p.you;
     const all = `${p.end!.payouts[winner]} XLM`;
