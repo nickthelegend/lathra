@@ -74,7 +74,7 @@ Every row is a real Stellar testnet transaction. Failed ones are failures on pur
 | Matching on orders that stay encrypted, so that nobody can open them | **Not in this version** |
 | The attested venue | **Ran on December 23, not running now.** See [below](#the-attested-venue-ran-on-december-23) |
 | The TDX quote check | **Real**, run on Intel's sample quote and on [our own machine's](docs/proof/2026-12-23/README.md) |
-| Accounts as encrypted numbers (FHE) | **Used on December 23, nowhere today.** Only the attested build has it. One match took 266 seconds on one core. The practice venue keeps plain numbers |
+| Accounts as encrypted numbers (FHE) | **Used on December 23, nowhere today.** Only the attested build has it. One match took 266 to 290 seconds on one core. The practice venue keeps plain numbers |
 | Your opponent when you play alone | **A bot**, labelled in the app. It deposits real test USDC and can lose |
 | Session numbers | Random 64-bit ids since v3. Older contracts counted 1, 2, 3 |
 | Audit | None |
@@ -83,9 +83,9 @@ The full comparison of what the operator can see in each venue is in [docs/SECUR
 
 ### The attested venue ran on December 23
 
-We rented one Intel TDX machine from Phala Cloud, the smallest they have, and played on it. The machine made its keys inside and showed Intel's proof. The contract checked that proof in [a transaction](https://stellar.expert/explorer/testnet/tx/459f02ac8bbd92e9a7f14c2a74abf540ce8aa4dff904f07611b33b6308b48199) and took the keys. Two traders then opened, matched and settled a round, and the contract [paid both](https://stellar.expert/explorer/testnet/tx/70d42d63420bd58ca558c36e46d90b8c8bfba5c2c35bee1901e2012cb57ec72a).
+We rented one Intel TDX machine from Phala Cloud, the smallest they have, and played on it. The machine made its keys inside and showed Intel's proof. The contract checked that proof in [a transaction](https://stellar.expert/explorer/testnet/tx/459f02ac8bbd92e9a7f14c2a74abf540ce8aa4dff904f07611b33b6308b48199) and took the keys. Two rounds were opened, matched and settled there, the second between [two browsers](https://stellar.expert/explorer/testnet/tx/22ccdf3fbb7c1af2466e2ed4f143920e493e91566a0f65c51f4d29b48a8b6607), and the contract paid everyone.
 
-The machine is deleted and its key is revoked, because it costs money while it runs. So **no attested venue runs now**, and the page's rounds are played on the practice server.
+The machine costs money while it runs, so we deleted it after 70 minutes and [revoked its key](https://stellar.expert/explorer/testnet/tx/0a4a12ef010506e5596e8cb679af07b9d9a5288ea7d4f654abf2a01443394eba). So **no attested venue runs now**, and the page's rounds are played on the practice server.
 
 You can check it without the machine and without us: `pnpm proof` ([what it checks](docs/proof/2026-12-23/README.md)). To run one yourself, follow [docs/PHALA.md](docs/PHALA.md). Without a TDX machine the attested sequencer refuses to start rounds, and nothing here fakes one.
 

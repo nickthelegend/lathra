@@ -200,11 +200,19 @@ Deletes the machine and its disk. After that it costs nothing. Nothing on it is 
 
 There is also `scripts/phala.sh stop`. It keeps the disk, and **a stopped machine still costs about $0.07 a day**. Use it only for a break of a day or two.
 
-Make sure that nothing is left:
+It takes about half a minute until Phala's list is empty, and the step waits for that. Make sure that nothing is left:
 
 ```bash
 phala cvms list
 ```
+
+The hub would go on accepting the machine's key until its seven days are over. That is harmless, because the key is gone with the machine, but the explorer would call it "Active". The admin can end it at once, for next to nothing; `…` is the key from step 3:
+
+```bash
+stellar contract invoke --id CDM23UVUHDT3QQIV4JEENKIFXEEOXIS7RATFW3Q7HZ4QB6FWTSVVPQ2P --source lathra-deployer --network testnet -- revoke_enclave --session_key …
+```
+
+Finished rounds stay settled. A round that is still open can't be settled after this: its deposits go back when its time is over.
 
 To see at any time what runs and what it costs:
 
@@ -233,7 +241,7 @@ To keep the machine on purpose, end the brake with Ctrl-C and write down the day
 
 ## Which machine
 
-Take the smallest, `tdx.small`: 1 vCPU and 2 GB. Matching on encrypted accounts is the only heavy work. On Phala's smallest machine **one match of two orders took 266 seconds** (one match, on 23 December 2026). Before, we had measured two matches per size on GitHub's computers. Phala's core was about twice as slow:
+Take the smallest, `tdx.small`: 1 vCPU and 2 GB. Matching on encrypted accounts is the only heavy work. On Phala's smallest machine **one match of two orders took 266 seconds, and in a second round about 290** (on 23 December 2026). Before, we had measured two matches per size on GitHub's computers. Phala's core was about twice as slow:
 
 | Cores | One match, two traders, at GitHub | Phala machine of that size | An hour, disk included |
 |---:|---|---|---|
@@ -248,13 +256,13 @@ Take the smallest, `tdx.small`: 1 vCPU and 2 GB. Matching on encrypted accounts 
 | Keys made and the first answer | 10 minutes | about 4 seconds |
 | Start of trading | 420 seconds | 119, waiting for the public random number |
 | Both orders filled | 1,500 seconds | 311; about 650 if they had missed the first match |
-| A quiet connection through Phala's gateway | 600 seconds, by the source of dstack 0.6.7 | about 326: the pause of 60, then the match |
+| A quiet connection through Phala's gateway | 600 seconds, by the source of dstack 0.6.7 | about 350: the pause of 60, then the match |
 | The signed result after both cashed out | 600 seconds | 63, payout included |
 | The whole round on chain | 60 minutes | 8.5 |
 
-The gateway's limit is the tightest: a match could take 540 seconds, twice what we measured. With a third trader on one core it could get close, so take a bigger machine for that.
+The gateway's limit is the tightest: a match could take 540 seconds, not quite twice what we measured. With a third trader on one core it could get close, so take a bigger machine for that.
 
-While it matches, a one-core machine answers nothing else. The app knows that: it says "Matching, a few minutes" and waits.
+While it matches, a one-core machine answers nothing else. The app knows that: it says that a match "Takes a few minutes", counts the time and waits.
 
 Memory is no limit. A whole round used 0.24 GB at most. With only 128 MB the program is stopped while it makes its keys, and nothing answers.
 
@@ -449,9 +457,11 @@ Since the rehearsal it takes its list of certificate authorities from the pinned
 On 23 December 2026 we ran steps 3 to 8 on a real `tdx.small`. [Its proof](proof/2026-12-23/README.md) is kept, and `pnpm proof` checks it without the machine.
 
 - The image in its present form runs on a real machine, and a real quote names *our* compose file.
-- The hub on testnet accepted the quote of our own machine and paid a round on its signature.
+- The hub on testnet accepted the quote of our own machine and paid two rounds on its signature: one from step 7, and one between two browsers.
 - Phala adds a script nobody had told us about. `attest` stopped to show it, and we read it before going on.
-- `register` really cost 0.9 test XLM, and one match took 266 seconds.
+- `register` really cost 0.9 test XLM, and one match took 266 seconds, the other about 290.
+- The page as it was took a match for a broken connection and could not say what it waits for. It can now.
+- `delete` said that the machine was still there, because Phala needs half a minute. It waits for that now.
 
 **Not shown yet:**
 

@@ -359,3 +359,9 @@
 {"at":"2026-12-23T09:42:03.000Z","label":"attested hub: deposit into session 15296474574864388843: 100 USDC","tx":"c0073ba7f79060401550c1f0a4b474cf3bc5c7535f2192a496a607fa80868cfb","result":null}
 {"at":"2026-12-23T09:43:58.000Z","label":"beacon.submit: the random number of session 15296474574864388843","tx":"abb4643d32d06361c9d1854f98f7dedcd4218fcde945f854d871f2091d48412c","result":null}
 {"at":"2026-12-23T09:50:18.000Z","label":"attested hub: settle session 15296474574864388843: payouts 98.80 / 101.20 USDC, signed inside the secure machine","tx":"70d42d63420bd58ca558c36e46d90b8c8bfba5c2c35bee1901e2012cb57ec72a","result":null}
+{"at":"2026-12-23T10:29:53.000Z","label":"attested hub: open_session 15266399002666368438","tx":"5155092c22747f6448b8c464ac9c0fdfebbed6dff6bfd7677810c695c531d333","result":"15266399002666368438"}
+{"at":"2026-12-23T10:30:03.000Z","label":"attested hub: deposit into session 15266399002666368438: 100 USDC","tx":"b4079da40deeea1ce6f255e40009b1889008f53ceb763d479ecf8debc20a7830","result":null}
+{"at":"2026-12-23T10:30:28.000Z","label":"attested hub: deposit into session 15266399002666368438: 100 USDC","tx":"f6665078c609e118e02a9f8e3226e9698a3d042c64cdc48bc98ae4cf634a10f2","result":null}
+{"at":"2026-12-23T10:39:18.000Z","label":"beacon.submit: the random number of session 15266399002666368438","tx":"d993b601a81c45dbef33f597d1652a3eae31dbd47b0723732737d49db03069c7","result":null}
+{"at":"2026-12-23T10:39:23.000Z","label":"attested hub: settle session 15266399002666368438: payouts 100.02 / 99.98 USDC, two browsers, signed inside the secure machine","tx":"22ccdf3fbb7c1af2466e2ed4f143920e493e91566a0f65c51f4d29b48a8b6607","result":null}
+{"at":"2026-12-23T10:40:43.000Z","label":"revoke_enclave 0e90cb6a…2786c: the secure machine is deleted, so its key is refused from now on","tx":"0a4a12ef010506e5596e8cb679af07b9d9a5288ea7d4f654abf2a01443394eba","result":null}

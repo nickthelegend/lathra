@@ -162,5 +162,5 @@ This is **beacon randomness, not a VRF**:
 - The margin check (`|position + Δ| · mark ≤ equity · leverage`) and the liquidation check (`equity < |position| · mark / 20`) run on ciphertexts; only the yes/no answer is decrypted.
 - A trader's own account is decrypted only for their authenticated socket, and at settle for the payouts.
 - The sha256 of every account ciphertext goes into the state root, which the enclave signs at each checkpoint and at settle.
-- It is slow: a 2-trader batch takes about 54 s on an Apple M4 and took 266 s on the rented machine's one core (TESTING.md). Batches start 60 s after the one before has ended.
+- It is slow: a 2-trader batch takes about 54 s on an Apple M4 and 266 to 290 s on the rented machine's one core (TESTING.md). Batches start 60 s after the one before has ended.
 - Timings are in [TESTING.md](../TESTING.md); the threat model is in [SECURITY.md](SECURITY.md).

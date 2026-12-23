@@ -3,7 +3,7 @@ import type { SequencerStatus } from "@lathra/sdk";
 
 /** A server that does not answer for this long is not coming back for this round. */
 const GIVE_UP_MS = 90_000;
-/** On encrypted accounts one match takes minutes (266 s on one core of a secure machine), and the venue may answer nothing meanwhile. */
+/** On encrypted accounts one match takes minutes (266 and about 290 s on one core of a secure machine), and the venue may answer nothing meanwhile. */
 const MATCH_MS = 540_000;
 
 /** `quietMs`: a line that says nothing for longer is dead. `giveUpMs`: the round is lost. `slow`: a match takes minutes. */

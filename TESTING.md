@@ -195,7 +195,7 @@ The command is `cargo run --release -p lathra-sequencer --bin fhe-bench --manife
 | ciphertext size, FheBool | 16,480 bytes |
 | one account (3 × FheInt64) | 1,580,616 bytes |
 
-A 2-trader batch takes 54 s, which is why `LATHRA_BATCH_SECS` defaults to 60. A TDX VM with fewer cores will be slower. This rail is defence in depth, not a performance claim (see [SECURITY.md](docs/SECURITY.md)). These are benchmark and test numbers: the practice venue does not use FHE. On a real TDX machine with one core, a match of two orders took 266 s ([below](#on-a-real-secure-machine)).
+A 2-trader batch takes 54 s, which is why `LATHRA_BATCH_SECS` defaults to 60. A TDX VM with fewer cores will be slower. This rail is defence in depth, not a performance claim (see [SECURITY.md](docs/SECURITY.md)). These are benchmark and test numbers: the practice venue does not use FHE. On a real TDX machine with one core, a match of two orders took 266 to 290 s ([below](#on-a-real-secure-machine)).
 
 ## From a fresh clone
 
@@ -270,8 +270,10 @@ On December 23 the attested build ran on a rented Intel TDX machine (Phala's `td
 | The program makes its keys and is ready | 4.0 s for the FHE keys |
 | `attest`: hub, Intel's lists, dstack's verifier, our compose file | Every check passed |
 | `register_enclave` with the machine's own quote | [`459f02ac…8199`](https://stellar.expert/explorer/testnet/tx/459f02ac8bbd92e9a7f14c2a74abf540ce8aa4dff904f07611b33b6308b48199) |
-| One match of two orders on encrypted accounts | **266 s**. An M4 needs 54 s |
+| One match of two orders on encrypted accounts | **266 s** in the first round, about 290 s in the second (seen from the browser). An M4 needs 54 s |
 | A whole round, from opening to payout | 8 min 55 s, [settled](https://stellar.expert/explorer/testnet/tx/70d42d63420bd58ca558c36e46d90b8c8bfba5c2c35bee1901e2012cb57ec72a): 98.80 and 101.20 USDC out of 200 |
+| Two browsers play each other on it, 1440 and 390 px wide | [Settled](https://stellar.expert/explorer/testnet/tx/22ccdf3fbb7c1af2466e2ed4f143920e493e91566a0f65c51f4d29b48a8b6607): 100.02 and 99.98 USDC. The page called the venue attested only after it had checked the quote itself |
+| `revoke_enclave`, after the machine was deleted | [`0a4a12ef…4eba`](https://stellar.expert/explorer/testnet/tx/0a4a12ef010506e5596e8cb679af07b9d9a5288ea7d4f654abf2a01443394eba); both rounds stay settled |
 
 ## Not tested
 

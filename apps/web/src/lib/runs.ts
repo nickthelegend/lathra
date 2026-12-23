@@ -11,6 +11,7 @@ const NAMES: [RegExp, Kind, string][] = [
   [/beacon\.reveal/, "beacon", "Number revealed"],
   [/beacon\.submit/, "beacon", "Random number"],
   [/register_enclave/, "quote", "Machine registered"],
+  [/revoke_enclave/, "quote", "Machine revoked"],
   [/verify_quote/, "quote", "Quote check"],
   [/check_hybrid/, "quote", "Signature check"],
   [/disallow/, "quote", "Machine removed"],

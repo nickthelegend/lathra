@@ -11,10 +11,10 @@ describe("how long the page waits", () => {
     expect(answer("practice").accounts!.scheme).toMatch(/^none:/);
     expect(waits(answer("practice"))).toEqual({ slow: false, quietMs: 21_000, giveUpMs: 90_000 });
   });
-  it("for our secure machine: one match on encrypted accounts took 266 s", () => {
+  it("for our secure machine: one match on encrypted accounts took up to 290 s", () => {
     const w = waits(answer("machine"));
     expect(w).toEqual({ slow: true, quietMs: 615_000, giveUpMs: 630_000 });
-    expect(w.quietMs).toBeGreaterThan((60 + 266) * 1000);
+    expect(w.quietMs).toBeGreaterThan((60 + 290) * 1000);
   });
   it("before a venue answered, and for one that says nothing about its accounts", () => {
     expect(waits(null)).toMatchObject({ slow: false, giveUpMs: 90_000 });

@@ -48,7 +48,7 @@ console.log("\nFrom Stellar");
 const hub = await SessionHub.connect(TESTNET);
 const [recorded, enclave, ...rounds] = await Promise.all([hub.getAttestation(att.quoteHash), hub.getEnclave(att.sessionKey), ...about.rounds.map((id) => hub.getSession(BigInt(id)))]);
 check("the contract verified this quote: Intel signed it", () => !!recorded && recorded.measurement === q.measurement && new Date(recorded.verifiedAt * 1000).toISOString());
-check("the contract took the machine's key because of this quote", () => !!enclave?.attested && enclave.quoteHash === att.quoteHash);
+check("the contract took the machine's key because of this quote", () => !!enclave?.attested && enclave.quoteHash === att.quoteHash && (enclave.revoked ? "and refuses it by now, because the machine is deleted" : true));
 about.rounds.forEach((id, i) => check(`round ${id} was settled with that key`, () => rounds[i].status === "settled" && rounds[i].enclave === att.sessionKey && `paid ${rounds[i].payouts.map((p) => (Number(p) / 1e7).toFixed(2)).join(" and ")} USDC`));
 console.log(bad ? `\n${bad} did not hold.` : "\nEverything holds. The machine is not needed for any of this.");
 process.exit(bad ? 1 : 0);
