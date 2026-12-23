@@ -45,7 +45,7 @@ Every one is on the contracts that are live now. More, with the code behind each
 
 ## How it is tested
 
-282 tests pass, 30 of them on Stellar testnet. One of those searches everything the server said to four players for somebody else's bid. `pnpm verify` asks the live contracts and looks up every transaction in the README and in `docs/PROOF.md`. It needs no key.
+283 tests pass, 30 of them on Stellar testnet. One of those searches everything the server said to four players for somebody else's bid. `pnpm verify` asks the live contracts and looks up every transaction in the README and in `docs/PROOF.md`. It needs no key.
 
 ## Who it is for, and who else is there
 
@@ -61,5 +61,5 @@ Nick: product, design and engineering.
 
 - Repo: https://github.com/nickthelegend/lathra
 - Web app: https://lathra-stellar.vercel.app
-- SDK: https://github.com/nickthelegend/lathra/releases/tag/v0.2.0
+- SDK: https://github.com/nickthelegend/lathra/releases/tag/v0.2.1
 - Video: none

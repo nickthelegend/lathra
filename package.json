@@ -12,7 +12,7 @@
     "verify": "node scripts/run.mjs verify",
     "build": "pnpm --filter @lathra/sdk run build && pnpm --filter @lathra/web run build",
     "typecheck": "pnpm -r run typecheck",
-    "test": "pnpm --filter @lathra/sdk run test && pnpm --filter @lathra/house run test && vitest run scripts/test/port.test.ts scripts/test/waits.test.ts scripts/test/arrivals.test.ts scripts/test/claims.test.ts scripts/test/result.test.ts",
+    "test": "pnpm --filter @lathra/sdk run test && pnpm --filter @lathra/house run test && vitest run scripts/test/port.test.ts scripts/test/waits.test.ts scripts/test/arrivals.test.ts scripts/test/claims.test.ts scripts/test/result.test.ts scripts/test/version.test.ts",
     "test:start": "vitest run scripts/test/start.test.ts scripts/test/gate.test.ts",
     "test:testnet": "pnpm --filter @lathra/sdk run test:testnet",
     "test:contracts": "cd contracts && cargo test --release",
