@@ -10,6 +10,12 @@ pub use crate::fhe::{Account, FheEngine as Engine};
 #[cfg(not(feature = "fhe"))]
 pub use crate::plain::{Account, PlainEngine as Engine};
 
+/// This process's keys for the accounts, made once.
+pub fn shared() -> std::sync::Arc<Engine> {
+    static KEYS: std::sync::OnceLock<std::sync::Arc<Engine>> = std::sync::OnceLock::new();
+    KEYS.get_or_init(|| std::sync::Arc::new(Engine::generate())).clone()
+}
+
 /// What a trader may see of their own account.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub struct AccountView {

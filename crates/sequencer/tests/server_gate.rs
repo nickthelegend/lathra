@@ -68,6 +68,9 @@ async fn markets_and_attestation_are_refused() {
     assert_eq!(s, 503);
     let (s, _) = call("POST", "/markets/abc/settlement", "").await;
     assert_eq!(s, 503);
+    let session = r#"{"opener":"GA2GRZXGXXQJBMD7TENHF2OXRJ5ZOIHZ7KZRR26ODKREYZIQM6FDONAS","salt":"00","players":["free"],"stake":"1","token":"C"}"#;
+    let (s, v) = call("POST", "/apps/rps/sessions", session).await;
+    assert_eq!((s, &v["setupRequired"]), (503, &true.into()), "no app runs without a TEE either");
     let (s, _) = call("GET", "/markets/abc/ws", "").await;
     assert!(s == 503 || s == 400, "no socket without a TEE (got {s})");
 }

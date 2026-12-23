@@ -24,12 +24,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use crate::{
-    accounts::Engine,
+    accounts::shared,
     chain::Rpc,
     digest::{self, Ctx},
     keys::{EnclaveKeys, OrderEnvelope},
     perps::{Market, Order},
-    server::{err, now, public_state, AppState, Config, Enclave, Proof, Readiness, Timing},
+    markets::public_state,
+    server::{err, now, AppState, Config, Enclave, Proof, Readiness, Timing},
+    session::Cell,
 };
 
 pub const FLAG: &str = "--unattested-dev";
@@ -69,6 +71,14 @@ impl SeenOrder {
     }
 }
 
+/// Notes an order the app has just taken, for the operator's window.
+pub(crate) fn saw(e: &Enclave, c: &mut Cell, trader: usize, terms: Value, envelope: &OrderEnvelope) {
+    if let (Proof::Practice(_), Ok(terms), Some(p)) = (&e.proof, serde_json::from_value(terms), c.app.as_perps()) {
+        let seen = SeenOrder::new(p.last_order, trader, terms, envelope);
+        c.waiting.push(seen);
+    }
+}
+
 /// Keeps the orders that still wait in the book. Filled, expired, refused and cancelled ones leave the list.
 pub fn still_waiting(seen: &mut Vec<SeenOrder>, m: &Market) {
     seen.retain_mut(|o| match m.resting.iter().find(|r| r.id == o.order) {
@@ -93,7 +103,7 @@ pub fn enclave(cfg: &Config, house: Option<String>) -> anyhow::Result<Enclave> {
         "signature": hex::encode(sig.ed),
         "pqSignature": hex::encode(&sig.pq),
     });
-    Ok(Enclave { keys, proof: Proof::Practice(Practice { registration, house }), accounts: Arc::new(Engine::generate()) })
+    Ok(Enclave { keys, proof: Proof::Practice(Practice { registration, house }), accounts: shared() })
 }
 
 /// Refuses to start next to a real enclave's contract: the hub must say it is the practice one.
@@ -130,13 +140,14 @@ async fn markets_of(State(s): State<Arc<AppState>>, Query(q): Query<Trader>) -> 
         .cells()
         .iter()
         .map(|c| c.lock().unwrap())
-        .filter(|c| c.traders.contains(&q.trader))
+        .filter(|c| c.market && c.seat_of(&q.trader).is_some())
         .map(|c| public_state(&c))
         .collect();
     Json(json!({ "markets": list }))
 }
 
-/// Everything the operator of an unattested sequencer can read, on purpose: the orders that wait, and every account.
+/// Everything the operator of an unattested sequencer can read of a market, on purpose: the orders that wait, and every account.
+/// No other app has such a window.
 async fn operator_view(State(s): State<Arc<AppState>>, Path(id): Path<String>) -> Response {
     let cell = match s.market(&id) {
         Ok(c) => c,
@@ -147,17 +158,17 @@ async fn operator_view(State(s): State<Arc<AppState>>, Path(id): Path<String>) -
     };
     let mut guard = cell.lock().unwrap();
     let c = &mut *guard;
-    let accounts: Vec<_> = match c.engine.as_ref() {
+    let accounts: Vec<_> = match c.app.as_perps().and_then(|p| p.market()) {
         Some(m) => {
-            still_waiting(&mut c.seen, m);
-            (0..c.traders.len()).map(|t| m.view(&e.accounts, t)).collect()
+            still_waiting(&mut c.waiting, m);
+            (0..c.players.len()).map(|t| m.view(&e.accounts, t)).collect()
         }
         None => Vec::new(),
     };
     Json(json!({
         "warning": WARNING,
-        "traders": c.traders,
-        "orders": c.seen,
+        "traders": c.players,
+        "orders": c.waiting,
         "accounts": accounts,
     }))
     .into_response()

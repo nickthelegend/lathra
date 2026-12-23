@@ -1,0 +1,167 @@
+//! The apps, driven through the three functions every app has.
+use lathra_sequencer::{
+    amount,
+    app::To,
+    apps::{auction::Auction, rps::Rps},
+    json,
+    session::adds_up,
+    text, App, Apps, Say, Value,
+};
+
+const T: i128 = 10_000_000; // one token
+const LUCK: [u8; 32] = [0; 32];
+
+fn auction(players: usize, reserve: Option<&str>) -> Auction {
+    Auction::open(&json!({ "item": "a lamp", "reserve": reserve }), players, 20 * T).unwrap()
+}
+fn told(say: &Say, seat: usize) -> Vec<Value> {
+    say.messages.iter().filter(|(to, _)| *to == To::All || *to == To::One(seat)).map(|(_, m)| m.clone()).collect()
+}
+
+#[test]
+fn amounts_are_exact() {
+    for (s, v) in [("7.5", 75_000_000), ("0.0000001", 1), ("20", 200_000_000), ("0", 0)] {
+        assert_eq!(amount(&json!(s)), Ok(v));
+        assert_eq!(text(v), s);
+    }
+    assert_eq!(amount(&json!(7.5)), Ok(75_000_000), "a number works too");
+    for bad in ["", "-1", "1e3", "1.", ".5", "1.00000001", "1,5", "NaN", "9999999999999"] {
+        assert!(amount(&json!(bad)).is_err(), "{bad}");
+    }
+    assert!(amount(&json!(null)).is_err() && amount(&json!(1e21)).is_err());
+}
+
+#[test]
+fn the_highest_bid_wins_and_pays_the_second_highest() {
+    let mut a = auction(4, Some("2"));
+    a.on_message(1, &json!({ "bid": "7.5" })).unwrap();
+    a.on_message(2, &json!({ "bid": "11" })).unwrap();
+    let last = a.on_message(3, &json!({ "bid": "3" })).unwrap();
+    assert!(last.over, "over when every bidder has sent something");
+    let (pay, say) = a.finish(LUCK);
+    assert_eq!(pay, [275_000_000, 20 * T, 125_000_000, 20 * T]);
+    adds_up(&pay, 4, 20 * T).unwrap();
+    assert_eq!(told(&say, 0), [json!({ "type": "sold", "winner": 2, "price": "7.5" })]);
+    assert_eq!(told(&say, 2)[1], json!({ "type": "yours", "won": true, "bid": "11", "price": "7.5" }));
+    assert_eq!(told(&say, 3)[1], json!({ "type": "yours", "won": false, "bid": "3", "price": null }));
+}
+
+/// What the page and SECURITY.md promise: nobody hears a bid that is not theirs, neither while the auction runs nor after it.
+#[test]
+fn nobody_is_told_another_bid() {
+    let bids = ["7.1234567", "11.7654321", "3.1415926", "5.5555555"];
+    let mut a = auction(5, None);
+    let mut heard: Vec<Vec<Value>> = vec![vec![]; 5];
+    let mut hear = |say: &Say| (0..5).for_each(|seat| heard[seat].extend(told(say, seat)));
+    for (i, b) in bids.iter().enumerate() {
+        hear(&a.on_message(i + 1, &json!({ "bid": b })).unwrap());
+    }
+    hear(&a.finish(LUCK).1);
+    for (seat, heard) in heard.iter().enumerate() {
+        let all = json!(heard).to_string();
+        for (i, b) in bids.iter().enumerate() {
+            let price = *b == "7.1234567"; // the second highest: everybody learns the number, not whose it is
+            assert_eq!(all.contains(b), price || seat == i + 1, "seat {seat}, bid {b}");
+        }
+    }
+}
+
+#[test]
+fn a_pass_looks_like_a_bid_to_everybody_else() {
+    let hear = |msg: Value| {
+        let mut a = auction(3, None);
+        told(&a.on_message(1, &msg).unwrap(), 2)
+    };
+    assert_eq!(hear(json!({ "pass": true })), hear(json!({ "bid": "4" })));
+}
+
+#[test]
+fn the_reserve_and_a_single_bidder() {
+    let run = |reserve, bids: &[(usize, &str)]| {
+        let mut a = auction(3, reserve);
+        for (seat, bid) in bids {
+            a.on_message(*seat, &json!({ "bid": bid })).unwrap();
+        }
+        let (pay, say) = a.finish(LUCK);
+        adds_up(&pay, 3, 20 * T).unwrap();
+        (pay[0] - 20 * T, say.messages[0].1["type"].as_str().unwrap().to_string())
+    };
+    assert_eq!(run(Some("5"), &[(1, "4"), (2, "4.9999999")]), (0, "unsold".into()));
+    assert_eq!(run(Some("5"), &[(1, "4"), (2, "9")]), (5 * T, "sold".into()), "the reserve, not the 4 below it");
+    assert_eq!(run(None, &[(1, "9")]), (0, "sold".into()), "nobody else, no reserve: nothing to pay");
+    assert_eq!(run(None, &[]), (0, "unsold".into()));
+}
+
+#[test]
+fn equal_highest_bids_are_drawn() {
+    let winners: std::collections::BTreeSet<usize> = (0..16u8)
+        .map(|n| {
+            let mut a = auction(4, None);
+            for (seat, bid) in [(1, "6"), (2, "9"), (3, "9")] {
+                a.on_message(seat, &json!({ "bid": bid })).unwrap();
+            }
+            let mut r = [0; 32];
+            r[7] = n;
+            let (pay, _) = a.finish(r);
+            assert_eq!(pay[0], 29 * T, "both bid 9, so 9 is the price");
+            (1..4).find(|&s| pay[s] == 11 * T).unwrap()
+        })
+        .collect();
+    assert_eq!(winners.into_iter().collect::<Vec<_>>(), [2, 3]);
+}
+
+#[test]
+fn what_an_auction_refuses() {
+    let mut a = auction(3, None);
+    assert!(a.on_message(0, &json!({ "bid": "1" })).unwrap_err().contains("you sell here"));
+    for bad in [json!({ "bid": "20.0000001" }), json!({ "bid": "0" }), json!({ "bid": "-1" }), json!({ "peek": 2 }), json!(5), json!({ "bid": [1] })] {
+        assert!(a.on_message(1, &bad).is_err(), "{bad}");
+    }
+    a.on_message(1, &json!({ "bid": "20" })).unwrap();
+    assert_eq!(a.on_message(1, &json!({ "bid": "1" })).unwrap_err(), "one bid each");
+    let open = |p: Value| Auction::open(&p, 3, 20 * T);
+    assert!(open(json!({})).is_err() && open(json!({ "item": " " })).is_err());
+    assert!(open(json!({ "item": "x", "reserve": "21" })).is_err());
+    assert!(open(Value::Null).is_err());
+}
+
+#[test]
+fn rock_paper_scissors() {
+    let play = |hands: [Option<&str>; 2]| {
+        let mut g = Rps::open(&Value::Null, 2, T).unwrap();
+        for (seat, hand) in hands.iter().enumerate() {
+            if let Some(h) = hand {
+                let say = g.on_message(seat, &json!({ "hand": h })).unwrap();
+                assert!(!json!(told(&say, 1 - seat)).to_string().contains(h), "the other one hears that it was played, not what");
+            }
+        }
+        let (pay, _) = g.finish(LUCK);
+        adds_up(&pay, 2, T).unwrap();
+        pay[0] / T
+    };
+    let (r, p, s) = (Some("rock"), Some("paper"), Some("scissors"));
+    assert_eq!([play([r, s]), play([s, p]), play([p, r])], [2, 2, 2]);
+    assert_eq!([play([s, r]), play([p, s]), play([r, p])], [0, 0, 0]);
+    assert_eq!([play([r, r]), play([None, None]), play([r, None]), play([None, r])], [1, 1, 2, 0]);
+    let mut g = Rps::open(&Value::Null, 2, T).unwrap();
+    assert!(g.on_message(0, &json!({ "hand": "well" })).is_err());
+    g.on_message(0, &json!({ "hand": "rock" })).unwrap();
+    assert!(g.on_message(0, &json!({ "hand": "paper" })).is_err(), "one hand each");
+    assert!(Rps::open(&Value::Null, 3, T).is_err());
+}
+
+#[test]
+fn payouts_that_do_not_add_up_are_never_signed() {
+    adds_up(&[3, 1], 2, 2).unwrap();
+    for bad in [&[2, 1][..], &[3, 2], &[5, -1], &[4], &[2, 1, 1], &[]] {
+        assert!(adds_up(bad, 2, 2).is_err(), "{bad:?}");
+    }
+}
+
+#[test]
+fn a_server_runs_the_apps_it_is_given() {
+    assert_eq!(Apps::lathra().names(), ["auction", "perps", "rps"]);
+    let own = Apps::new().with::<Rps>("mine");
+    assert!(own.open("mine", &Value::Null, 2, T).is_ok());
+    assert_eq!(own.open("rps", &Value::Null, 2, T).err().unwrap(), "this server has no app called rps");
+}

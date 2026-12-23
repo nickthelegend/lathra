@@ -17,8 +17,10 @@ use crate::digest;
 
 /// FIPS 204 context string of every Lathra ML-DSA-65 signature.
 pub const PQ_CONTEXT: &[u8] = b"lathra/v2";
-/// HKDF info string of the order envelope.
+/// HKDF info string of an order for the trading page's markets.
 pub const ORDER_INFO: &[u8] = b"lathra/order/v1";
+/// HKDF info string of a message to an app's session.
+pub const MESSAGE_INFO: &[u8] = b"lathra/message/v1";
 
 pub struct EnclaveKeys {
     ed: SigningKey,
@@ -82,12 +84,22 @@ impl EnclaveKeys {
     /// Opens an order envelope sealed to the order key. `aad` binds it to one
     /// market and one trader, so a sealed order cannot be replayed elsewhere.
     pub fn open_order(&self, env: &OrderEnvelope, aad: &[u8]) -> anyhow::Result<Vec<u8>> {
+        self.open(env, ORDER_INFO, aad)
+    }
+
+    /// Opens a player's message to a session. It only opens for the session and the player it was sealed for.
+    pub fn open_message(&self, env: &OrderEnvelope, session: &str, player: &str) -> anyhow::Result<Vec<u8>> {
+        self.open(env, MESSAGE_INFO, &message_aad(session, player))
+            .map_err(|_| anyhow::anyhow!("this message does not open: it was sealed for another key, session or player, or changed on the way"))
+    }
+
+    fn open(&self, env: &OrderEnvelope, info: &[u8], aad: &[u8]) -> anyhow::Result<Vec<u8>> {
         let eph = XPublic::from(env.eph);
         let shared = self.order.diffie_hellman(&eph);
         if !shared.was_contributory() {
             anyhow::bail!("order envelope uses a low-order ephemeral key");
         }
-        let key = envelope_key(shared.as_bytes(), &env.eph, &self.order_public);
+        let key = envelope_key(shared.as_bytes(), &env.eph, &self.order_public, info);
         let cipher = ChaCha20Poly1305::new(&key.into());
         cipher
             .decrypt(Nonce::from_slice(&env.nonce), Payload { msg: &env.ct, aad })
@@ -95,20 +107,25 @@ impl EnclaveKeys {
     }
 }
 
-/// HKDF-SHA256(ikm = X25519 shared secret, salt = eph || enclave order key, info = "lathra/order/v1").
-pub fn envelope_key(shared: &[u8; 32], eph: &[u8; 32], order_key: &[u8; 32]) -> [u8; 32] {
+/// HKDF-SHA256(ikm = X25519 shared secret, salt = eph || enclave order key, info).
+pub fn envelope_key(shared: &[u8; 32], eph: &[u8; 32], order_key: &[u8; 32], info: &[u8]) -> [u8; 32] {
     let mut salt = [0u8; 64];
     salt[..32].copy_from_slice(eph);
     salt[32..].copy_from_slice(order_key);
     let hk = Hkdf::<Sha256>::new(Some(&salt), shared);
     let mut out = [0u8; 32];
-    hk.expand(ORDER_INFO, &mut out).expect("32 bytes is a valid HKDF length");
+    hk.expand(info, &mut out).expect("32 bytes is a valid HKDF length");
     out
 }
 
 /// The additional data an order envelope is bound to.
 pub fn order_aad(market_id: &str, trader: &str) -> Vec<u8> {
     format!("lathra/order/v1:{market_id}:{trader}").into_bytes()
+}
+
+/// The additional data a message is bound to.
+pub fn message_aad(session: &str, player: &str) -> Vec<u8> {
+    format!("lathra/message/v1:{session}:{player}").into_bytes()
 }
 
 #[derive(Debug, Clone, serde::Deserialize, serde::Serialize)]
@@ -121,12 +138,23 @@ pub struct OrderEnvelope {
     pub ct: Vec<u8>,
 }
 
+impl OrderEnvelope {
+    /// Names the sealed message in a session's log.
+    pub fn hash(&self) -> [u8; 32] {
+        digest::sha256(&[&self.eph, &self.nonce, &self.ct])
+    }
+}
+
 /// Seals an order like the SDK does (tests and tools; traders seal in the browser).
 pub fn seal_order(order_key: &[u8; 32], plaintext: &[u8], aad: &[u8], eph_seed: [u8; 32], nonce: [u8; 12]) -> OrderEnvelope {
+    seal(order_key, plaintext, ORDER_INFO, aad, eph_seed, nonce)
+}
+
+pub fn seal(order_key: &[u8; 32], plaintext: &[u8], info: &[u8], aad: &[u8], eph_seed: [u8; 32], nonce: [u8; 12]) -> OrderEnvelope {
     let eph = StaticSecret::from(eph_seed);
     let eph_pub = XPublic::from(&eph).to_bytes();
     let shared = eph.diffie_hellman(&XPublic::from(*order_key));
-    let key = envelope_key(shared.as_bytes(), &eph_pub, order_key);
+    let key = envelope_key(shared.as_bytes(), &eph_pub, order_key, info);
     let ct = ChaCha20Poly1305::new(&key.into())
         .encrypt(Nonce::from_slice(&nonce), Payload { msg: plaintext, aad })
         .expect("encrypts");

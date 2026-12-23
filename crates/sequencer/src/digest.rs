@@ -96,6 +96,15 @@ pub fn settle_digest(
     sha256(&[&b])
 }
 
+/// The number SessionHub gives a session, from its opener and their salt (`session_id` in contracts/session-hub/src/lib.rs).
+pub fn session_id(opener: &str, salt: &[u8; 32]) -> anyhow::Result<u64> {
+    use stellar_xdr::{AccountId, Limits, PublicKey, ScAddress, ScVal, Uint256, WriteXdr};
+    let key = crate::chain::player_key(opener)?;
+    let address = ScVal::Address(ScAddress::Account(AccountId(PublicKey::PublicKeyTypeEd25519(Uint256(key))))).to_xdr(Limits::none())?;
+    let h = sha256(&[b"lathra/session-id/v3", &address, salt]);
+    Ok(u64::from_be_bytes(h[..8].try_into().unwrap()))
+}
+
 /// What a practice key pair signs to register on the practice hub
 /// (`practice_digest` in contracts/session-hub/src/lib.rs).
 #[cfg(feature = "practice")]

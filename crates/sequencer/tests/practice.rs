@@ -102,6 +102,71 @@ async fn a_market_lists_for_its_traders_and_shows_the_operators_window() {
     assert_eq!(call(&app, "GET", "/practice/operator/nope", "").await.0, 404);
 }
 
+const SALT: &str = "0101010101010101010101010101010101010101010101010101010101010101";
+const XLM: &str = "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC";
+
+fn terms(players: Value, more: Value) -> String {
+    let mut t = serde_json::json!({ "opener": A, "salt": SALT, "players": players, "stake": "7.5", "token": XLM });
+    t.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+    t.to_string()
+}
+
+#[tokio::test]
+async fn a_session_fills_its_seats_before_it_has_terms() {
+    let app = app();
+    let (_, v) = call(&app, "GET", "/apps", "").await;
+    assert_eq!(v["apps"], serde_json::json!(["auction", "perps", "rps"]));
+    let (s, v) = call(&app, "POST", "/apps/rps/sessions", &terms(serde_json::json!([A, "free"]), serde_json::json!({}))).await;
+    assert_eq!(s, 200, "{v}");
+    let id = v["id"].as_str().unwrap().to_string();
+    assert_eq!(id.len(), 16);
+    assert_eq!((&v["phase"], &v["stake"], &v["players"][1]), (&"seats".into(), &"7.5".into(), &Value::Null));
+    assert_eq!(v["beaconRound"], Value::Null);
+    let at = |what: &str| format!("/apps/rps/sessions/{id}{what}");
+    assert_eq!(call(&app, "POST", &at("/terms"), "").await.0, 409, "no terms while a seat is free");
+    assert_eq!(call(&app, "POST", "/apps/rps/sessions", &terms(serde_json::json!([A, "free"]), serde_json::json!({}))).await.0, 409, "a salt works once");
+
+    let seat = format!(r#"{{"player":"{B}"}}"#);
+    let (s, v) = call(&app, "POST", &at("/seat"), &seat).await;
+    assert_eq!((s, &v["phase"], &v["players"][1]), (200, &"opening".into(), &B.into()));
+    assert_eq!(call(&app, "POST", &at("/seat"), &seat).await.0, 200, "your own seat, again");
+    let c = r#"{"player":"GBHP5KSF7KDCGHX7MPMXQ5XFLN7AMMGACVLD4HXTVTGECO34N5HLZXRS"}"#;
+    assert_eq!(call(&app, "POST", &at("/seat"), c).await.0, 409);
+
+    let (_, one) = call(&app, "POST", &at("/terms"), "").await;
+    let (_, two) = call(&app, "POST", &at("/terms"), "").await;
+    assert!(one["beaconRound"].as_u64().unwrap() > 1000);
+    assert_eq!(one["beaconRound"], two["beaconRound"], "asked again, the same number");
+    assert_eq!(call(&app, "GET", &format!("/apps/auction/sessions/{id}"), "").await.0, 404, "it is a session of rps");
+    assert_eq!(call(&app, "GET", &format!("/markets/{id}"), "").await.0, 404);
+    assert_eq!(call(&app, "GET", &format!("/practice/operator/{id}"), "").await.0, 404, "no window into an app");
+    assert_eq!(call(&app, "POST", &at("/settlement"), "").await.0, 409);
+}
+
+#[tokio::test]
+async fn a_session_with_bad_terms_is_refused() {
+    let app = app();
+    let two = serde_json::json!([A, B]);
+    let none = serde_json::json!({});
+    for (what, name, body) in [
+        ("one player", "rps", terms(serde_json::json!([A]), none.clone())),
+        ("twice the same", "rps", terms(serde_json::json!([A, A]), none.clone())),
+        ("the opener does not play", "rps", terms(serde_json::json!([B, "free"]), none.clone())),
+        ("no account", "rps", terms(serde_json::json!([A, "bot"]), none.clone())),
+        ("no stake", "rps", terms(two.clone(), serde_json::json!({ "stake": "0" }))),
+        ("no token", "rps", terms(two.clone(), serde_json::json!({ "token": "XLM" }))),
+        ("too long", "rps", terms(two.clone(), serde_json::json!({ "seconds": 3601 }))),
+        ("a short salt", "rps", terms(two.clone(), serde_json::json!({ "salt": "00" }))),
+        ("the app says no", "auction", terms(two.clone(), none.clone())),
+        ("too many params", "auction", terms(two.clone(), serde_json::json!({ "params": { "item": "x", "y": "y".repeat(2000) } }))),
+    ] {
+        let (s, v) = call(&app, "POST", &format!("/apps/{name}/sessions"), &body).await;
+        assert_eq!(s, 400, "{what}: {v}");
+        assert!(v["error"].is_string(), "{what}: {v}");
+    }
+    assert_eq!(call(&app, "POST", "/apps/chess/sessions", &terms(two, none)).await.0, 404);
+}
+
 /// The operator's window lists what waits for the next match, and nothing that is over.
 #[test]
 fn an_order_leaves_the_waiting_list_when_it_is_over() {
