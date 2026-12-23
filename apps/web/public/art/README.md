@@ -7,7 +7,7 @@ PROMPTS.md. Pngquant-compressed. Shown by `src/components/Art.tsx`; `manifest.js
 |---|---|---|---|
 | `mark-512.png` | 512 x 512 | veiled lantern | logo mark, favicon |
 
-The first set's other images (`hero.webp`, `enclave-chip.png`, `pq-seal.png`, `beacon-orb.png`, `fhe.png`, `order-ticket.png`, `perps.png`, `attest.png`, `empty.png`, `og.jpg`, `og.webp`) were removed on Dec 19: the v2 screens (`v2/`) replaced them and nothing loaded them any more. Their prompts stay in PROMPTS.md.
+The first set's other images (`hero.webp`, `enclave-chip.png`, `pq-seal.png`, `beacon-orb.png`, `order-ticket.png`, `perps.png`, `attest.png`, `empty.png`, `og.jpg`, `og.webp`) were removed on Dec 19: the v2 screens (`v2/`) replaced them and nothing loaded them any more. Their prompts stay in PROMPTS.md.
 
 Since v2 the screens load only `v2/*`, `mark-512.png` and `ui/divider-trace.webp`; the `ui/`, `more/` and `kit/` sets below are the earlier rounds' record.
 

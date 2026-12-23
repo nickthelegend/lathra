@@ -46,7 +46,7 @@ export const orderText = (o: Pick<PerpOrder, "side" | "size">) => `${o.side === 
 
 /** Pill switch with a sliding white thumb. */
 export function Switch<T extends string>({ label, value, onChange, options, id, className = "" }: {
-  label: string; value: T; onChange: (v: T) => void; options: readonly (readonly [T, string])[]; id: string; className?: string;
+  label: string; value: T; onChange: (v: T) => void; options: readonly (readonly [T, ReactNode])[]; id: string; className?: string;
 }) {
   return (
     <div className={`sw ${className}`} role="radiogroup" aria-label={label}>

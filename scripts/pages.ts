@@ -3,7 +3,8 @@
  *
  *   pnpm start          in one terminal
  *   pnpm test:pages     in another; needs Google Chrome. Reads only: nothing is sent to Stellar
- *   pnpm test:pages --round     also plays a real round against the bot: start, order, peek, cash out
+ *   pnpm test:pages --round     also plays a real round of perps against the bot: start, order, peek, cash out
+ *   pnpm test:pages --apps      also bids in a real auction and plays a real hand of rock paper scissors, against bots
  *
  * BASE (default http://localhost:5180), SHOTS (a folder for screenshots), CHROME (path of another Chrome)
  */
@@ -45,7 +46,49 @@ const open = (path: string) => page.goto(BASE + path, { waitUntil: "domcontentlo
 await step("Home", async (p) => {
   await open("/");
   await p.locator("h1").first().waitFor();
-  return text("h1");
+  const bid = p.getByRole("slider", { name: "Your bid in XLM" }), sealed = p.locator(".h5-side.net .line");
+  const before = await sealed.innerText();
+  await bid.fill("7.5");
+  await p.locator(".snip .lit", { hasText: 'bid: "7.5"' }).waitFor();
+  await p.waitForFunction((was) => document.querySelector(".h5-side.net .line")?.textContent !== was, before);
+  return `${await text("h1")} A bid of 7.5 is in the code and the network gets other bytes`;
+});
+await step("What an app gets", async (p) => {
+  const saw: string[] = [];
+  // each of the four does its thing, then refuses the broken version of it
+  for (const [cell, good, bad] of [["g-seal", "Open it", "Another key"], ["g-tee", "Ask the contract", "Break one bit"], ["g-sig", "Ask the contract", "Leave one out"], ["g-rand", "Draw 1 to 100", "Cheat"]] as const) {
+    const at = p.locator(`.${cell}`);
+    await at.getByRole("button", { name: good }).click();
+    await p.locator(`.${cell}.ok`).waitFor();
+    await at.getByRole("button", { name: bad }).and(p.locator(":not([disabled])")).click();
+    await p.locator(`.${cell}.no`).waitFor();
+    saw.push(`${bad}: ${await text(`.${cell} .get-say`)}`);
+  }
+  return saw.join("; ");
+});
+await step("Build", async (p) => {
+  await open("/build");
+  await p.locator(".code5", { hasText: "settle" }).waitFor();
+  const install = await text(".b5-bar code");
+  await p.locator(".b5-top").getByText("Your rules", { exact: true }).click();
+  await p.locator(".rust", { hasText: "impl App for Hands" }).waitFor();
+  return `"${install}", and three functions of rules`;
+});
+await step("Demos", async (p) => {
+  await open("/demos");
+  const links = p.locator(".built-in a");
+  await links.first().waitFor();
+  return (await links.allInnerTexts()).join(", ");
+});
+await step("Auction", async (p) => {
+  await open("/demos/auction");
+  await p.getByRole("button", { name: "Seal my bid" }).waitFor();
+  return `${await text("h1")} "${await text(".auc-trust")}"`;
+});
+await step("Rock paper scissors", async (p) => {
+  await open("/demos/rps");
+  await p.locator(".rps-pick button").nth(2).waitFor();
+  return `${await text("h1")}. "${await text(".rps-trust")}"`;
 });
 await step("Trade", async (p) => {
   await open("/trade");
@@ -93,6 +136,22 @@ await step("Docs", async (p) => {
   await p.locator("h1").first().waitFor();
   return text("h1");
 });
+
+if (process.argv.includes("--apps")) {
+  const paid = (p: Page) => p.locator('a[href*="/tx/"]', { hasText: "1 payout" });
+  await step("A real auction", async (p) => {
+    await open("/demos/auction");
+    await p.getByRole("button", { name: "Seal my bid" }).click();
+    await paid(p).waitFor({ timeout: 180_000 });
+    return `${await text("h1")}, ${await text(".auc-price")}; ${await text(".auc-l .link4")}, ${await paid(p).getAttribute("href")}`;
+  });
+  await step("A real hand", async (p) => {
+    await open("/demos/rps");
+    await p.locator(".rps-pick button").first().click();
+    await paid(p).waitFor({ timeout: 180_000 });
+    return `${await text("h1")}: ${await text(".rps-say p")}, ${await paid(p).getAttribute("href")}`;
+  });
+}
 
 if (process.argv.includes("--round")) {
   await step("Start a round", async (p) => {

@@ -13,7 +13,6 @@ export const V2 = {
   "feat-tee": "An obsidian enclave chip whose core glows pink through a lattice window",
   "feat-pq": "A chrome seal disc with a lattice of holes lit pink from inside",
   "feat-beacon": "A glass orb holding a scatter of pink points of light",
-  "feat-fhe": "A sealed glass cube holding a glowing pink lattice cube",
   "feat-oracle": "A glass prism passing one straight pink beam",
   "feat-settle": "A chrome press joining two halves of a pink seal",
   "feat-deposit": "A chrome coin sliding into a glowing obsidian vault",
