@@ -192,7 +192,7 @@ function useWaiting(round: Round, practice: boolean): Waiting[] {
   const mine = (t: number) => Number(t === round.mine);
   const all: Waiting[] = practice
     ? (seen?.orders ?? []).map((o) => ({ id: o.order, trader: o.trader, address: seen!.traders[o.trader], terms: o.terms }))
-    : (round.account?.openOrders ?? []).map((o) => ({ id: o.id, trader: o.trader, address: "", terms: o.order }));
+    : [...(round.account?.openOrders ?? []).map((o) => ({ id: o.id, trader: o.trader, address: "", terms: o.order })), ...round.taken.map((terms, i) => ({ id: -1 - i, trader: round.mine, address: "", terms }))];
   return all.reverse().sort((x, y) => mine(y.trader) - mine(x.trader));
 }
 
@@ -220,7 +220,7 @@ function Network({ round }: { round: Round }) {
 function Countdown({ at, secs, slow }: { at: number | null; secs: number; slow: boolean }) {
   const now = useNow(250);
   const past = at ? (now - at) / 1000 - secs : 0;
-  if (slow && past > 0) return <p className="count4"><small>Matching, a few minutes</small><b>{clock(past)}</b></p>;
+  if (slow && past > 0) return <p className="count4 slow"><small>Matching</small><b>{clock(past)}</b><i>Takes a few minutes</i></p>;
   const left = at ? Math.max(0, Math.ceil(-past)) : null;
   return <p className="count4"><small>Next match</small><b>{left ?? "…"}</b></p>;
 }

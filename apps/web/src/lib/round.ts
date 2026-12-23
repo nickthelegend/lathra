@@ -243,6 +243,8 @@ export function useRound(venue: Venue, ask: () => Promise<SequencerStatus>, kp: 
   const isTrading = state?.phase === "trading";
   useEffect(() => setSince(isTrading ? Date.now() : null), [isTrading]);
   const [sent, setSent] = useState<Sent | null>(null);
+  /** this browser's orders the venue has taken for the next match */
+  const [taken, setTaken] = useState<PerpOrder[]>([]);
   /** the round the server no longer knows: it stays gone when a new server shows up */
   const [gone, setGone] = useState<string>();
   /** the venue cannot be reached at the moment */
@@ -344,7 +346,7 @@ export function useRound(venue: Venue, ask: () => Promise<SequencerStatus>, kp: 
 
   // the market's socket: orders out as ciphertext, this trader's account and every batch in
   useEffect(() => {
-    setState(null); setAccount(null); setEvents([]); setBatch(null); setSent(null); setAway(false); setVoted(false); setPaid(null);
+    setState(null); setAccount(null); setEvents([]); setBatch(null); setSent(null); setTaken([]); setAway(false); setVoted(false); setPaid(null);
     if (!marketId || !status?.orderKey) return;
     leaving.current = false;
     flying.current = [];
@@ -399,14 +401,17 @@ export function useRound(venue: Venue, ask: () => Promise<SequencerStatus>, kp: 
           if (flying.current.length) void arrived(flying.current.splice(0));
         }
         if ("state" in m) (tries = 0), (trading = m.state.phase === "trading"), setAway(false), setState(m.state);
-        else if (m.type === "batch") setBatch({ record: m.batch, at: Date.now() }), setState((s) => s && { ...s, batches: [m.batch, ...s.batches].slice(0, 50) });
+        else if (m.type === "batch") setBatch({ record: m.batch, at: Date.now() }), setTaken([]), setState((s) => s && { ...s, batches: [m.batch, ...s.batches].slice(0, 50) });
         else if (m.type === "account") {
           setAccount(m);
           const news = again ? m.events.slice(told) : m.events;
           again = false;
           told += news.length;
           if (news.length) setEvents((e) => [...[...news].reverse(), ...e].slice(0, 100)), setError(missed(news));
-        } else if (m.type === "accepted") flying.current.shift();
+        } else if (m.type === "accepted") {
+          const o = flying.current.shift();
+          if (o) setTaken((t) => [...t, o.order]);
+        }
         else if (m.type === "error" && m.message !== "connection to the sequencer closed") flying.current.shift(), setError(m.message);
         else if (m.type === "error") later();
       });
@@ -493,7 +498,7 @@ export function useRound(venue: Venue, ask: () => Promise<SequencerStatus>, kp: 
   }, [asked, marketId, me]);
 
   return {
-    phase, step, topping, error, unsure, away: away || (!!marketId && venue.kind === "offline"), state, account, events, batch, since, sent, paid, mine, unanswered,
+    phase, step, topping, error, unsure, away: away || (!!marketId && venue.kind === "offline"), state, account, events, batch, since, sent, taken, paid, mine, unanswered,
     clearError: () => setError(null),
     /** what the operator reads in this round, as far as it is ours or the bot's */
     window: () => seq.operatorView(marketId!, asker(kp)),
