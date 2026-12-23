@@ -738,6 +738,8 @@ async function deleteMachine() {
   await beforeEnding();
   await agree("Delete it for good?");
   phala(["cvms", "delete", NAME, "--yes"]);
+  // Phala lists a machine as "deleting" for half a minute
+  for (const end = Date.now() + 180_000; machine() && Date.now() < end; ) await sleep(5000);
   if (machine()) stop(`Phala still lists "${NAME}". Look at https://cloud.phala.com/dashboard before you stop thinking about the bill.`);
   remember({ url: undefined, attested: undefined });
   ok("deleted");
