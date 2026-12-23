@@ -5,9 +5,12 @@ use std::sync::Arc;
 use axum::{body::Body, http::Request, Router};
 use ed25519_dalek::{Verifier, VerifyingKey};
 use lathra_sequencer::{
+    accounts::Engine,
     chain::Rpc,
-    digest::{contract_id_bytes, network_id, practice_digest, Ctx},
-    practice::{check_venue, enclave, TIMING, WARNING},
+    digest::{contract_id_bytes, network_id, practice_digest, Ctx, Mark},
+    keys::OrderEnvelope,
+    perps::{Kind, Market, Order, Side},
+    practice::{check_venue, enclave, still_waiting, SeenOrder, TIMING, WARNING},
     server::{router, AppState, Config, Readiness},
 };
 use serde_json::Value;
@@ -97,6 +100,46 @@ async fn a_market_lists_for_its_traders_and_shows_the_operators_window() {
     assert_eq!(o["warning"], WARNING);
     assert_eq!(o["orders"].as_array().unwrap().len(), 0);
     assert_eq!(call(&app, "GET", "/practice/operator/nope", "").await.0, 404);
+}
+
+/// The operator's window lists what waits for the next match, and nothing that is over.
+#[test]
+fn an_order_leaves_the_waiting_list_when_it_is_over() {
+    const MARK: i64 = 119_114;
+    let fhe = Engine::generate();
+    fhe.activate();
+    let mut m = Market::new(&fhe, "m".into(), 1, vec![A.into(), B.into()], 1_000_000_000);
+    let mut seen = Vec::new();
+    let send = |m: &mut Market, seen: &mut Vec<SeenOrder>, trader, side, size, limit: Option<i64>| {
+        let order = Order { side, kind: if limit.is_some() { Kind::Limit } else { Kind::Market }, size, limit, leverage: 10 };
+        let id = m.submit(trader, order.clone()).unwrap();
+        seen.push(SeenOrder::new(id, trader, order, &OrderEnvelope { eph: [0; 32], nonce: [0; 12], ct: vec![] }));
+        id
+    };
+    let waits = |m: &Market, seen: &mut Vec<SeenOrder>| {
+        still_waiting(seen, m);
+        seen.iter().map(|o| (o.order, o.remaining)).collect::<Vec<_>>()
+    };
+    let mark = |micro: i64| Mark { price: micro as i128 * 100_000_000, timestamp: 1_797_510_000 };
+
+    let ask = send(&mut m, &mut seen, 1, Side::Short, 500, Some(MARK));
+    let far = send(&mut m, &mut seen, 1, Side::Short, 100, Some(MARK + 9_000));
+    let buy = send(&mut m, &mut seen, 0, Side::Long, 300, None);
+    assert_eq!(waits(&m, &mut seen), [(ask, 500), (far, 100), (buy, 300)], "all of them wait for the first match");
+
+    m.run_batch(&fhe, mark(MARK), MARK, 1, [1; 32]);
+    assert_eq!(waits(&m, &mut seen), [(ask, 200), (far, 100)], "filled: gone. Filled in part: the rest still waits");
+
+    let sell = send(&mut m, &mut seen, 0, Side::Short, 50, None);
+    assert!(m.cancel(1, ask));
+    assert_eq!(waits(&m, &mut seen), [(far, 100), (sell, 50)], "cancelled: gone at once");
+
+    m.run_batch(&fhe, mark(MARK), MARK, 2, [2; 32]);
+    assert_eq!(waits(&m, &mut seen), [(far, 100)], "a market order nobody took expires");
+
+    let huge = send(&mut m, &mut seen, 0, Side::Long, 50_000, None);
+    m.run_batch(&fhe, mark(MARK), MARK, 3, [3; 32]);
+    assert!(!waits(&m, &mut seen).iter().any(|(id, _)| *id == huge), "an order the margin cannot carry is refused");
 }
 
 #[test]

@@ -120,7 +120,7 @@ pub(crate) struct Cell {
     /// traders who asked to stop trading and settle now
     settle_votes: Vec<bool>,
     wake: Arc<Notify>,
-    /// decrypted orders, kept only by the practice venue to show what its operator sees
+    /// decrypted orders waiting for a match, kept only by the practice venue to show what its operator sees
     #[cfg(feature = "practice")]
     pub(crate) seen: Vec<crate::practice::SeenOrder>,
     sockets: Vec<Vec<UnboundedSender<String>>>,

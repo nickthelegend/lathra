@@ -28,7 +28,7 @@ use crate::{
     chain::Rpc,
     digest::{self, Ctx},
     keys::{EnclaveKeys, OrderEnvelope},
-    perps::Order,
+    perps::{Market, Order},
     server::{err, now, public_state, AppState, Config, Enclave, Proof, Readiness, Timing},
 };
 
@@ -58,13 +58,26 @@ pub struct SeenOrder {
     pub trader: usize,
     pub at: u64,
     pub terms: Order,
+    /// whole XLM still waiting for a match
+    pub remaining: u32,
     pub envelope: OrderEnvelope,
 }
 
 impl SeenOrder {
     pub fn new(order: u64, trader: usize, terms: Order, envelope: &OrderEnvelope) -> Self {
-        SeenOrder { order, trader, at: now(), terms, envelope: envelope.clone() }
+        SeenOrder { order, trader, at: now(), remaining: terms.size, terms, envelope: envelope.clone() }
     }
+}
+
+/// Keeps the orders that still wait in the book. Filled, expired, refused and cancelled ones leave the list.
+pub fn still_waiting(seen: &mut Vec<SeenOrder>, m: &Market) {
+    seen.retain_mut(|o| match m.resting.iter().find(|r| r.id == o.order) {
+        Some(r) => {
+            o.remaining = r.remaining;
+            true
+        }
+        None => false,
+    });
 }
 
 /// Builds the practice venue's keys and its registration proof for `hub`.
@@ -123,7 +136,7 @@ async fn markets_of(State(s): State<Arc<AppState>>, Query(q): Query<Trader>) -> 
     Json(json!({ "markets": list }))
 }
 
-/// Everything the operator of an unattested sequencer can read, on purpose.
+/// Everything the operator of an unattested sequencer can read, on purpose: the orders that wait, and every account.
 async fn operator_view(State(s): State<Arc<AppState>>, Path(id): Path<String>) -> Response {
     let cell = match s.market(&id) {
         Ok(c) => c,
@@ -132,9 +145,13 @@ async fn operator_view(State(s): State<Arc<AppState>>, Path(id): Path<String>) -
     let Readiness::Ready(e) = &s.readiness else {
         return err(StatusCode::SERVICE_UNAVAILABLE, "not running");
     };
-    let c = cell.lock().unwrap();
+    let mut guard = cell.lock().unwrap();
+    let c = &mut *guard;
     let accounts: Vec<_> = match c.engine.as_ref() {
-        Some(m) => (0..c.traders.len()).map(|t| m.view(&e.accounts, t)).collect(),
+        Some(m) => {
+            still_waiting(&mut c.seen, m);
+            (0..c.traders.len()).map(|t| m.view(&e.accounts, t)).collect()
+        }
         None => Vec::new(),
     };
     Json(json!({
