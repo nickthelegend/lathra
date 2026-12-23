@@ -375,13 +375,14 @@
   .rps5 { min-height: calc(100svh - var(--nav)); }
   .rps-say { min-height: 128px; }
   .rps-say h1 { font-size: 15.4vw; }
+  .rps5[data-live] .rps-say h1 { font-size: 13vw; }
   .rps-say p { margin-top: 8px; font-size: 19px; }
   .rps-pick { grid-template-columns: minmax(0, 1fr); gap: 10px; align-items: stretch; padding: 0 16px; }
   .rps-pick button { height: auto; min-height: 112px; border-radius: 26px; }
   .rps-pick img { inset: auto auto auto 0; top: 50%; translate: 0 -53%; width: 70%; height: auto; }
   .rps-pick b { left: 70%; right: 0; bottom: 50%; translate: 0 50%; font-size: 20px; }
   .rps-duel { grid-template-columns: 1fr; gap: 6px; align-content: center; }
-  .rps-duel > div { width: 86%; }
+  .rps-duel > div { width: min(80%, calc((100svh - 352px) * 0.75)); }
   .rps-foot { gap: 10px; padding: 14px 16px 20px; }
   .rps-trust .t-why { flex: 1; font-size: 14px; }
 }
@@ -397,4 +398,13 @@
   .t-pick button { height: 190px; }
   .counts { gap: 6px 22px; }
   .counts dd { font-size: 44px; }
+}
+@media (max-width: 860px) {
+  .t-foot .t-why { flex: 1 1 150px; font-size: 14.5px; }
+}
+@media (max-width: 380px) {
+  .b5-top { gap: 8px; padding-inline: 10px; }
+  .b5-top .sw button { padding: 0 10px; }
+  .b5-top .copy5 { padding: 0 11px; }
+  .build5 .code5 code { font-size: 12.6px; }
 }

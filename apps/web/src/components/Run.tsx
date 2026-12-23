@@ -82,7 +82,7 @@ const DOING: Record<Call, string> = { open: "Opening", on: "Listening", deposit:
 
 export const HandPic = ({ hand, flip = false }: { hand: Hand | "veiled"; flip?: boolean }) => <img className={flip ? "flip" : ""} src={`/art/v5/hand-${hand}.webp`} width={1200} height={800} alt={hand === "veiled" ? "A covered hand" : `A chrome hand: ${hand}`} />;
 
-const DID: Partial<Record<Tx["what"], string>> = { key: "Key registered", opened: "Session opened", deposit: "Paid in", random: "Luck drawn", settled: "Paid out", refunded: "Sent back" };
+const DID: Partial<Record<Tx["what"], string>> = { key: "Key registered", opened: "Session opened", deposit: "Paid in", random: "Draw checked", settled: "Paid out", refunded: "Sent back" };
 /** The transactions this browser sent, each as it is confirmed. */
 export const Trail = ({ p }: { p: Play }) => (
   <ul className="trail">

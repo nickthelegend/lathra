@@ -61,7 +61,7 @@ export function Auction() {
           <motion.h1 key={say} role="status" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.12 } }} transition={{ duration: 0.36, ease: EASE }}>{say}</motion.h1>
         </AnimatePresence>
         {!live && <p>Highest bid wins and pays the second highest.</p>}
-        {over && a.sold && <><p className="auc-price">{a.sold.price}<small>XLM</small></p><p>The second highest bid.</p></>}
+        {over && a.sold && <><p className="auc-price">{a.sold.price}<small>XLM</small></p><p>{Number(a.sold.price) > 0 ? "The second highest bid." : "Nobody else bid."}</p></>}
         {over && p.end!.txHash && <CountLink p={p} className="link4" />}
         {live && !over && !p.bad && p.state?.phase === "drawing" && <p><Drand at={p.state.randomAt} /></p>}
         {live && !over && !p.bad && !waitsForFriend && <Trail p={p} />}
