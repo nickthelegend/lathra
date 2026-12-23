@@ -95,7 +95,7 @@ export function useVenue(): { venue: Venue; ask: () => Promise<SequencerStatus> 
 export function useAttested(status: SequencerStatus | null): { ok: boolean; bad: boolean } {
   const { venue, enclaveKey, orderKey } = status ?? {};
   const q = useAsync(async () => {
-    if (venue !== "attested" || !enclaveKey) return false;
+    if (venue !== "attested" || !enclaveKey) return null; // nothing to check yet
     const [att, hub] = await Promise.all([seq.attestation(), SessionHub.connect(NET)]);
     const e = await hub.getEnclave(enclaveKey);
     const quote = Buffer.from(await crypto.subtle.digest("SHA-256", hexToBytes(att.quote) as BufferSource)).toString("hex");
@@ -103,7 +103,14 @@ export function useAttested(status: SequencerStatus | null): { ok: boolean; bad:
     return !!e?.attested && !e.revoked && e.expiresAt > Date.now() / 1000 && e.quoteHash === quote
       && att.sessionKey === enclaveKey && att.orderKey === orderKey && keys.enclaveBound && keys.orderKeyBound;
   }, [venue, enclaveKey, orderKey]);
-  return { ok: q.data === true, bad: venue === "attested" && (q.data === false || !!q.error) && !q.loading };
+  // in the middle of a match a small machine answers nothing for minutes: that is no broken proof, so it is asked again
+  const { error, reload } = q;
+  useEffect(() => {
+    if (!error) return;
+    const t = setTimeout(reload, 5000);
+    return () => clearTimeout(t);
+  }, [error, reload]);
+  return { ok: q.data === true, bad: venue === "attested" && q.data === false && !q.loading };
 }
 
 export const isBot = (status: SequencerStatus | null, address: string) => !!status && (status.houses ?? [status.house]).includes(address);
