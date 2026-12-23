@@ -401,3 +401,8 @@
   .prose td:first-child { font-size: 18px; font-weight: 600; color: var(--ink); }
   .prose td code { white-space: normal; overflow-wrap: anywhere; }
 }
+/* the narrowest phones: both labels of a secure round beside its number */
+@media (max-width: 380px) {
+  .rl-tags:has(.gone) { column-gap: 4px; }
+  .rl-tags:has(.gone) .c4 { padding: 0 8px; }
+}
