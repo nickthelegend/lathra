@@ -47,13 +47,9 @@ Whoever runs the sequencer can read the orders. On your computer that is you. On
 
 ## The attested venue
 
-It is not running yet. The contract, the image and the deploy script are ready in this repo. What is missing is an Intel TDX machine to run them on:
+It is not running now. On December 23, 2026 it ran on a rented Intel TDX machine, which is deleted since. [What it did, and how to check it](https://github.com/nickthelegend/lathra/blob/main/docs/proof/2026-12-23/README.md).
 
-- a Phala Cloud account with credit for one TDX machine (our script rents 4 CPUs and 8 GB)
-- its key in `PHALA_CLOUD_API_KEY`
-- a container registry for the image
-
-With those, the machine makes its own quote and `register_enclave` puts its key on chain. Until then the app says "Setup required", and only the practice venue trades. [Security](SECURITY.md) lists what the contract checks in a quote.
+To run it yourself you need a Phala Cloud account with $5 and the key of a hub's admin. The smallest machine is enough and costs $0.061 an hour. `scripts/phala.sh` does the steps, and [the guide](https://github.com/nickthelegend/lathra/blob/main/docs/PHALA.md) explains each one: the machine makes its own quote, and `register_enclave` puts its key on chain. [Security](SECURITY.md) lists what the contract checks in a quote.
 
 ## Settings
 

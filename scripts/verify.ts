@@ -150,7 +150,8 @@ await check("the README's proof table", async () => {
   return `all ${rows.length} transactions are on the ledger, and the ${rows.filter((r) => r.fails).length} marked as failed did fail`;
 });
 const machines = await attested.listEnclaves().catch(() => null);
-if (machines) console.log(`  note  ${machines.length ? `the attested hub knows ${machines.length} machine(s)` : "no machine is registered on the attested hub, so the attested venue is not running"}`);
+const live = machines?.filter((m) => !m.revoked && m.expiresAt > Date.now() / 1000).length;
+if (machines) console.log(`  note  ${live ? `the attested hub accepts ${live} machine(s) now` : "the attested hub accepts no machine now, so the attested venue is not running. `pnpm proof` checks the one that ran"}`);
 
 // ------------------------------------------------------------ 2. unit tests
 title(2, "Unit tests of the SDK and the bot");

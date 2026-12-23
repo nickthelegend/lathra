@@ -21,7 +21,7 @@ On a public perps venue everyone sees your size and your liquidation price. Lath
 
 There are two venues on two contracts:
 - **Practice, live today:** `pnpm start`, no keys, a full round on testnet in about a minute. It is **not attested**, and the app says so on every trading screen: whoever runs it can read the orders.
-- **Attested:** keys enter only with an Intel TDX quote that the contract verifies. It is deployed, and it waits for a TDX machine.
+- **Attested:** keys enter only with an Intel TDX quote that the contract verifies. It ran on a rented TDX machine on December 23 and settled a round. The machine is deleted since, so it is not running now.
 
 **Not in this version:** matching on orders that stay encrypted. Today the sequencer opens each order to match it. The attested build also keeps accounts under FHE (tfhe-rs, experimental); nothing that runs today uses that.
 
@@ -40,11 +40,12 @@ There are two venues on two contracts:
 - An ed25519 + ML-DSA-65 hybrid signature is verified on chain: tx `9b7ec375…b7e4`.
 - SessionHub matched Reflector's price: tx `dfb7e162…8434`.
 - Intel's sample TDX quote is verified on chain, labelled as a sample: tx `7b5712b3…8cd7`.
-- 212 tests pass, 21 of them on Stellar testnet. CI is green. A second workflow clones the repo on a clean machine, follows the README, plays a round in Chrome and runs `pnpm verify`.
+- Our own TDX machine registered with its quote and settled a round on December 23: tx `459f02ac…8199` and `70d42d63…c72a`. `pnpm proof` checks it; the machine is deleted.
+- 235 tests pass, 23 of them on Stellar testnet. CI is green. A second workflow clones the repo on a clean machine, follows the README, plays a round in Chrome and runs `pnpm verify`.
 
-## Blocked (stated plainly in the app and the README)
+## What does not run now (stated plainly in the app and the README)
 
-Our own enclave's registration, and a settlement signed by it, need a Phala Cloud account, an API key and one TDX CVM. Without them the attested sequencer refuses to start sessions. Nothing fakes an enclave.
+No attested venue runs today. A TDX machine costs money every hour, so we rented one, played on it, kept its proof in `docs/proof/2026-12-23` and deleted it. Without such a machine the attested sequencer refuses to start rounds. Nothing fakes an enclave.
 
 ## Target users
 

@@ -2,11 +2,11 @@
 
 This page takes you from nothing to a private round on Stellar testnet, on a machine whose owner can't look inside. You don't write any code. You run one script, one step at a time.
 
-**Where things stand:** no machine is running. On 22 December 2026 we rehearsed everything that doesn't need the machine itself or a Phala account: [what that shows, and what it doesn't](#what-the-rehearsal-proves).
+**Where things stand:** no machine is running. On 23 December 2026 we ran every step on a real one, played on it and deleted it: [what that showed](#what-the-real-machine-added).
 
 | | |
 |---|---|
-| Time | about 45 minutes, half of it waiting. The machine runs for 15 to 25 of them |
+| Time | about 45 minutes, half of it waiting. The machine runs for about 25 of them |
 | Money | about 3 cents on the smallest machine, which is enough. Put $5 on the account |
 | If you forget to stop it | $1.46 a day, and [nothing at Phala may stop it](#the-brake) |
 | Who can do it | the person whose computer holds the hub's admin key |
@@ -160,7 +160,7 @@ scripts/phala.sh register
 
 Sends the quote to the hub in a real transaction. The hub checks Intel's signatures itself and accepts the machine's keys for 7 days.
 
-This is the dearest step: **about 3.6 test XLM at 18:46 UTC on 22 December**. At 17:28 UTC the same day it was about 2,900: see [when testnet is too dear](#when-testnet-is-too-dear). Nearly all of it is rent for the 8 KB the hub stores for 60 days. A test account starts with 10,000. If the step costs more, the script gets more by itself, up to about 50,000 XLM. It costs no real money.
+This is the dearest step: **0.9 test XLM on 23 December**. At 17:28 UTC the day before it would have been about 2,900: see [when testnet is too dear](#when-testnet-is-too-dear). Nearly all of it is rent for the 8 KB the hub stores for 60 days. A test account starts with 10,000. If the step costs more, the script gets more by itself, up to about 50,000 XLM. It costs no real money.
 
 ```text
 Costs about 3.6 XLM of testnet money, paid by a throwaway account made for this.
@@ -174,7 +174,7 @@ Costs about 3.6 XLM of testnet money, paid by a throwaway account made for this.
 scripts/phala.sh round
 ```
 
-Two throwaway accounts open a round, deposit 100 test USDC each, trade against each other and get paid. It takes 5 to 10 minutes. The first two are a wait for the round's public random number; the rest is matching on encrypted accounts.
+Two throwaway accounts open a round, deposit 100 test USDC each, trade against each other and get paid. It took us 9 minutes on the smallest machine, and can take 15. The first two are a wait for the round's public random number; the rest is matching on encrypted accounts.
 
 ```text
   ok      round … is open: https://stellar.expert/…
@@ -233,26 +233,28 @@ To keep the machine on purpose, end the brake with Ctrl-C and write down the day
 
 ## Which machine
 
-Take the smallest, `tdx.small`: 1 vCPU and 2 GB. Matching on encrypted accounts is the only heavy work. We measured two matches per size, on GitHub's computers and not on Phala's:
+Take the smallest, `tdx.small`: 1 vCPU and 2 GB. Matching on encrypted accounts is the only heavy work. On Phala's smallest machine **one match of two orders took 266 seconds** (one match, on 23 December 2026). Before, we had measured two matches per size on GitHub's computers. Phala's core was about twice as slow:
 
-| Cores | One match, two traders | Phala machine of that size | An hour, disk included |
+| Cores | One match, two traders, at GitHub | Phala machine of that size | An hour, disk included |
 |---:|---|---|---|
 | 1 | 114 and 143 seconds | `tdx.small` | $0.061 |
 | 2 | 99 and 132 seconds | `tdx.medium` | $0.119 |
 | 4 | not measured; step 7 prints it | `tdx.large` | $0.235 |
 
-**Is one core fast enough?** In the rehearsal, one core and 2 GB went from starting the program to a paid round in 323 seconds. That was with a pause of 15 seconds between matches; the real setup pauses 60. These are the limits it has to keep:
+**Is one core fast enough?** Yes. These are the limits a round has to keep, and what the real machine needed:
 
-| Limit | Allowed | One core needs |
+| Limit | Allowed | Our machine needed |
 |---|---|---|
 | Keys made and the first answer | 10 minutes | about 4 seconds |
-| Start of trading | 420 seconds | about 130, waiting for the public random number |
-| Both orders filled | 1,500 seconds | about 203; about 406 if they miss the first match |
-| A quiet connection through Phala's gateway | 600 seconds, by the source of dstack 0.6.7 | about 203 |
-| The signed result after both cashed out | 600 seconds | at most 35 |
-| The whole round on chain | 60 minutes | about 8 |
+| Start of trading | 420 seconds | 119, waiting for the public random number |
+| Both orders filled | 1,500 seconds | 311; about 650 if they had missed the first match |
+| A quiet connection through Phala's gateway | 600 seconds, by the source of dstack 0.6.7 | about 326: the pause of 60, then the match |
+| The signed result after both cashed out | 600 seconds | 63, payout included |
+| The whole round on chain | 60 minutes | 8.5 |
 
-The gateway's limit is the tightest: a match could take 540 seconds, 3.8 times the longest we measured.
+The gateway's limit is the tightest: a match could take 540 seconds, twice what we measured. With a third trader on one core it could get close, so take a bigger machine for that.
+
+While it matches, a one-core machine answers nothing else. The app knows that: it says "Matching, a few minutes" and waits.
 
 Memory is no limit. A whole round used 0.24 GB at most. With only 128 MB the program is stopped while it makes its keys, and nothing answers.
 
@@ -295,10 +297,10 @@ VITE_SEQUENCER_URL=https://…-8790.….phala.network pnpm --filter @lathra/web 
 - The yellow line "Not attested. The operator can see your orders" is gone from the trade page.
 - **Peek** shows only what the network sees. There is no operator's view to show.
 - There is no bot to play against. The bot belongs to the practice venue. Choose **Play a friend** and use a second browser.
-- Orders wait longer. The machine pauses a minute between matches, and a match itself took about two minutes in the rehearsal. The practice venue pauses 6 seconds.
+- Orders wait longer. The machine pauses a minute between matches, and a match itself took four and a half minutes on the smallest one. The practice venue pauses 6 seconds.
 - A round pays out on the attested contract, not the practice one, and the explorer drops its "Not attested" label.
 
-Three places in the app and the docs say in fixed words that our own machine is missing: the last card on `/proof`, "The attested venue" in `docs/RUN.md`, and the status table in the README. Change them only once step 7 has worked, and put its transactions beside the words.
+The chain knows that a machine's key was accepted, but not that the machine was deleted. So the app keeps a list of our machines, `apps/web/src/lib/machines.ts`. After step 8, add the machine there with its day, or the explorer goes on calling it "Active" until its seven days are over.
 
 ## When a step fails
 
@@ -393,16 +395,16 @@ Our script never opens the file; it hands the path to Phala's program, which enc
 | How | The matcher runs inside the locked machine | The matcher works on encrypted numbers. Three guards hold the key in parts; two must agree to open anything | The matcher in one locked machine, each guard in its own, with three different owners |
 | Who could read your order | Someone who breaks Intel's chip | Two dishonest guards together | Someone who breaks the chip **and** two guards |
 | Who you trust | Intel, and Phala to run its machines properly | Two of three guards | Neither alone |
-| Speed | About two minutes a match in the rehearsal, and a minute's pause between two. Plain numbers inside would be much faster; not measured | Slow too, because the numbers stay encrypted. Not measured here | Like B |
+| Speed | Four and a half minutes a match on the smallest machine, and a minute's pause between two. Plain numbers inside would be much faster; not measured | Slow too, because the numbers stay encrypted. Not measured here | Like B |
 | Can a judge run it at home? | No | It would need no special machine | No |
 | Machines | one tdx.small: $0.061 an hour, $1.46 a day, $44 for 30 days | none on your own computer; three ordinary servers for three real owners | one tdx.large and three tdx.small: $0.42 an hour, $10 a day, $300 for 30 days, if a guard fits the smallest machine (not measured) |
-| State | Ready to deploy; rehearsed | Not in this version | Not built |
+| State | Ran on 23 December 2026, deleted since | Not in this version | Not built |
 
 **Today's image already keeps accounts encrypted inside the locked machine. That is not C.** The key sits in the same machine, so whoever breaks the machine has both. It adds no privacy and makes every match slower. For A, plain numbers inside the machine would be better, because they are much faster to match. The program does not allow that yet.
 
 **Recommendation.**
 
-1. **For the contest: the practice venue for everyone to play, and A for one day beside it.** The practice venue needs no account and no money, but whoever runs it can read the orders. A costs a few cents, and turns "the contract can check a secure machine" into a round that really did. Run steps 1 to 7, save the transactions, then delete the machine. Leaving it on for the judges costs $10 a week and needs a restart and two steps every 7 days.
+1. **For the contest: the practice venue for everyone to play, and one real round on A.** The practice venue needs no account and no money, but whoever runs it can read the orders. A cost a few cents, and turned "the contract can check a secure machine" into a round that really did. Leaving it on for the judges costs $10 a week and needs a restart and two steps every 7 days.
 2. **For a product: C.** A trusts one chip maker, B trusts that two of three people don't talk to each other. Together one failure reveals nothing. The hub on testnet should be able to take it as it is: the matcher's quote would carry the guards' joint signing key. Nobody has built or tested that.
 3. Don't build C before the contest ends. It needs three owners more than it needs code.
 
@@ -442,15 +444,19 @@ ghcr.io/nickthelegend/lathra-sequencer@sha256:5850107635615465aaf823869470713747
 
 Since the rehearsal it takes its list of certificate authorities from the pinned build image instead of Debian's newest package, and every file in it has a fixed date. The program's source is the same.
 
+## What the real machine added
+
+On 23 December 2026 we ran steps 3 to 8 on a real `tdx.small`. [Its proof](proof/2026-12-23/README.md) is kept, and `pnpm proof` checks it without the machine.
+
+- The image in its present form runs on a real machine, and a real quote names *our* compose file.
+- The hub on testnet accepted the quote of our own machine and paid a round on its signature.
+- Phala adds a script nobody had told us about. `attest` stopped to show it, and we read it before going on.
+- `register` really cost 0.9 test XLM, and one match took 266 seconds.
+
 **Not shown yet:**
 
-- the image in its present form on the simulator or on a machine. The rehearsal ran the one before it;
-- two parts of the script that the rehearsal doesn't reach: `deploy` refusing to change a machine's size, tried only against a stand-in for Phala's program, and `attest` showing you a script Phala added, where only the part that finds the script has a test;
-- that Phala's program starts, stops and deletes it the way its documentation says. We checked its answers against its published code, not against an account;
-- that a real quote names *our* compose file. The simulator describes dstack's sample app;
-- how much testnet really charges for `register`. The price above is worked out, not paid;
-- how long a match takes on Phala's processors;
-- whether the measurement stays the same after a stop and a start.
+- whether the measurement stays the same after a stop and a start;
+- `deploy` refusing to change a machine's size, tried only against a stand-in for Phala's program.
 
 Run it again by hand from the repo's Actions page: **Phala**, **Run workflow**, `rehearse`.
 
@@ -464,4 +470,4 @@ Read on 22 December 2026. Prices and versions change; `scripts/phala.sh check` r
 - When a machine won't start: [troubleshooting](https://docs.phala.com/phala-cloud/troubleshooting/troubleshooting.md)
 - What a quote holds: [attestation fields](https://docs.phala.com/phala-cloud/attestation/attestation-fields.md)
 - The simulator, and why its quotes are worth nothing: [dstack local development](https://docs.phala.com/dstack/local-development.md)
-- Not stated anywhere we read: whether a machine keeps its measurement when it is stopped and started again, and how long a match takes on its processors
+- Not stated anywhere we read: whether a machine keeps its measurement when it is stopped and started again

@@ -24,7 +24,7 @@ The pieces around them:
 | How a signing key gets in | `register_enclave`: a TDX quote the contract verifies | `register_practice_key`: the key signs for itself, valid one day |
 | Sequencer | TDX image, FHE accounts, 60 s batches | `--unattested-dev`, plain accounts, 6 s batches |
 | Who can read orders | nobody outside the enclave | whoever runs the sequencer |
-| Runs today | no: needs a TDX machine | yes: `pnpm start` |
+| Runs today | no: it ran on a rented TDX machine on December 23 | yes: `pnpm start` |
 
 Everything after registration is the same code in both: deposits, sealed orders, matching, hybrid signatures, the oracle check, settle and refund. A practice key means nothing to the attested contract.
 
@@ -154,7 +154,7 @@ This is **beacon randomness, not a VRF**:
 
 ## The FHE rail (EXPERIMENTAL)
 
-**Nothing that runs today uses it.** It is part of the attested build, which waits for a TDX machine; the practice venue keeps plain numbers. Orders are not under FHE in either build: matching on orders that stay encrypted is **not in this version**.
+**Nothing that runs today uses it.** It is part of the attested build, which ran on a rented TDX machine on December 23; the practice venue keeps plain numbers. Orders are not under FHE in either build: matching on orders that stay encrypted is **not in this version**.
 
 - The sequencer generates a TFHE key pair (tfhe-rs 1.8.2, default parameters) inside the enclave.
 - Each trader's account is three `FheInt64` ciphertexts: position (XLM), cost basis and cash (micro-USD).
@@ -162,5 +162,5 @@ This is **beacon randomness, not a VRF**:
 - The margin check (`|position + Δ| · mark ≤ equity · leverage`) and the liquidation check (`equity < |position| · mark / 20`) run on ciphertexts; only the yes/no answer is decrypted.
 - A trader's own account is decrypted only for their authenticated socket, and at settle for the payouts.
 - The sha256 of every account ciphertext goes into the state root, which the enclave signs at each checkpoint and at settle.
-- It is slow: a 2-trader batch takes about 54 s on an Apple M4 (TESTING.md), which is why batches run every 60 s.
+- It is slow: a 2-trader batch takes about 54 s on an Apple M4 and took 266 s on the rented machine's one core (TESTING.md). Batches start 60 s after the one before has ended.
 - Timings are in [TESTING.md](../TESTING.md); the threat model is in [SECURITY.md](SECURITY.md).

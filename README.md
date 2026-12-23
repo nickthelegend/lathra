@@ -27,7 +27,7 @@ When it says "Lathra is running" (10 to 25 seconds on our machines), open the li
 
 Then look at [a quote the contract checks](http://localhost:5180/explorer/verify): press **Ask the contract**, then **Break one bit**. And at [a past round](http://localhost:5180/explorer/session/15896274022484011017): somebody was liquidated, and both were still paid.
 
-> **This is the practice venue, and it is not attested.** Whoever runs the sequencer can read the orders: on your computer that is you, on our page it is us. Your opponent is a bot, and it is labelled as one. The attested venue uses a different contract and needs an Intel TDX machine we do not have yet. Matching on orders that stay encrypted, so that nobody can read them, is **not in this version**: see [what is real](#what-is-real-and-what-is-not).
+> **This is the practice venue, and it is not attested.** Whoever runs the sequencer can read the orders: on your computer that is you, on our page it is us. Your opponent is a bot, and it is labelled as one. The attested venue uses a different contract and needs an Intel TDX machine. We rented one on December 23, [played on it](https://stellar.expert/explorer/testnet/tx/70d42d63420bd58ca558c36e46d90b8c8bfba5c2c35bee1901e2012cb57ec72a) and deleted it again: none runs now. Matching on orders that stay encrypted, so that nobody can read them, is **not in this version**: see [what is real](#what-is-real-and-what-is-not).
 
 **Check it yourself:** `pnpm verify` asks the live contracts, looks up every transaction in the proof table below and runs the unit and contract tests. It sends nothing and needs no keys. It takes about 15 seconds. The contract tests need [Rust](https://rustup.rs) and add a few minutes the first time; without Rust the rest still runs. [A clean Linux machine on GitHub](.github/workflows/fresh-clone.yml) follows these steps, plays the round in Chrome and times each one: [the times](TESTING.md#from-a-fresh-clone).
 
@@ -42,6 +42,7 @@ Every row is a real Stellar testnet transaction. Failed ones are failures on pur
 | Claim | Transaction | Code |
 |---|---|---|
 | Two browsers opened a round, traded with each other and were paid (session 5060408499205126515) | open [`3db88fc1…deb7`](https://stellar.expert/explorer/testnet/tx/3db88fc10958f4edbe350ce3d8fc896f0a0ce817a679a3e2d4a874b5a12bdeb7), deposits [`b81a2063…6300`](https://stellar.expert/explorer/testnet/tx/b81a2063c69cdbdad4d76445a3bce1990857621b8bbe983e333552978c376300) [`000900d9…267b`](https://stellar.expert/explorer/testnet/tx/000900d99184540668a71c987465ce4ca5a6292d99c7bd683d176b11c9cb267b), settle [`7cfe852f…28a9`](https://stellar.expert/explorer/testnet/tx/7cfe852ff64d1bc6af1b6de6427540ea7d4e1faab2831df3c5a0b30b209228a9) | [`round.ts:277`](apps/web/src/lib/round.ts#L277) |
+| **Our own TDX machine**, deleted since: the contract took its key on its Intel quote and paid a round on its signature, 98.80 / 101.20 USDC (session 15296474574864388843). `pnpm proof` checks it | register [`459f02ac…8199`](https://stellar.expert/explorer/testnet/tx/459f02ac8bbd92e9a7f14c2a74abf540ce8aa4dff904f07611b33b6308b48199), settle [`70d42d63…c72a`](https://stellar.expert/explorer/testnet/tx/70d42d63420bd58ca558c36e46d90b8c8bfba5c2c35bee1901e2012cb57ec72a) | [`lib.rs:1262`](contracts/session-hub/src/lib.rs#L1262) |
 | A buyer at 10x paid 6.5% over the oracle price, was liquidated at Reflector's own price in the same batch, and the round still paid out: 162.23 / 37.77 USDC (session 15896274022484011017; two of our browsers, the overpaying was on purpose) | open [`d0298108…9669`](https://stellar.expert/explorer/testnet/tx/d02981086e8af28290bc912e190fa2da1dade0d40302e9bbe24eb27bd0d99669), settle [`3e1d4a68…5fc7`](https://stellar.expert/explorer/testnet/tx/3e1d4a68fdb3a893250d9e9990c61118e8fdae358b8c65bec5a44b321f455fc7) | [`perps.rs:356`](crates/sequencer/src/perps.rs#L356) |
 | A round was left open and the venue stopped; **Refund** in the app returned both 100 USDC stakes after the timeout. Anyone can send it: a third account refunded another expired round | open [`9e1406ad…79e4`](https://stellar.expert/explorer/testnet/tx/9e1406adf9e0c6899e8c6806dc35e95383ba9c739b08bc59b26b095544ab79e4), refund [`4c52b14f…47d5`](https://stellar.expert/explorer/testnet/tx/4c52b14f4cb29993f10d0d01fe97ccbfa7029fc4c91a6425983adef5b30647d5), by a third account [`5eb3df4f…112a`](https://stellar.expert/explorer/testnet/tx/5eb3df4f8bccd507ff11cd447e4ceb738f913bbcd5d185a7b67e56a4c65e112a) | [`lib.rs:1079`](contracts/session-hub/src/lib.rs#L1079) |
 | A round against the bot settled at 99.88 / 100.12 USDC | open [`216674f1…ff42`](https://stellar.expert/explorer/testnet/tx/216674f1ad4c069ef5705e235534196225007d2ae714dfd816163ad867c0ff42), settle [`e36b642a…81f3`](https://stellar.expert/explorer/testnet/tx/e36b642a646a57649018bdf3d0ceb9848e71d419b0b868e0b191d46ec2d081f3) | [`practice.testnet.test.ts:113`](packages/sdk/test/testnet/practice.testnet.test.ts#L113) |
@@ -71,27 +72,31 @@ Every row is a real Stellar testnet transaction. Failed ones are failures on pur
 | Privacy from the other trader | **Yes, but it rests on the operator**: Peek asks for your signature and shows you your own orders and the bot's, never another person's. The sequencer has them all, so nothing proves this to you |
 | Privacy from the operator | **Not on the practice venue**: the sequencer opens each order to match it. Only the attested venue hides orders from its operator |
 | Matching on orders that stay encrypted, so that nobody can open them | **Not in this version** |
-| The attested venue | **Not running.** The contract is live and refuses everyone, because no enclave of ours is registered yet |
-| The TDX quote check | **Real**, run on Intel's sample quote. We have no quote of our own |
-| Accounts as encrypted numbers (FHE) | **Not running.** The code and its tests are here, but only the attested build uses it. The practice venue keeps plain numbers |
+| The attested venue | **Ran on December 23, not running now.** See [below](#the-attested-venue-ran-on-december-23) |
+| The TDX quote check | **Real**, run on Intel's sample quote and on [our own machine's](docs/proof/2026-12-23/README.md) |
+| Accounts as encrypted numbers (FHE) | **Used on December 23, nowhere today.** Only the attested build has it. One match took 266 seconds on one core. The practice venue keeps plain numbers |
 | Your opponent when you play alone | **A bot**, labelled in the app. It deposits real test USDC and can lose |
 | Session numbers | Random 64-bit ids since v3. Older contracts counted 1, 2, 3 |
 | Audit | None |
 
 The full comparison of what the operator can see in each venue is in [docs/SECURITY.md](docs/SECURITY.md#what-can-the-operator-see).
 
-### Blocked: the attested venue
+### The attested venue ran on December 23
 
-It needs a TDX machine, and nothing here fakes one. Still missing: a **Phala Cloud account** with credit for one such machine (about $0.24 an hour), and the program's image in a registry it can read. `scripts/phala.sh` does the rest; every step is in [docs/PHALA.md](docs/PHALA.md). CI has rehearsed them against dstack's simulator, which proves nothing about privacy and is never called attested. Until then the attested sequencer refuses to start sessions with `Setup required: no TDX quote (run on Phala Cloud TDX)`.
+We rented one Intel TDX machine from Phala Cloud, the smallest they have, and played on it. The machine made its keys inside and showed Intel's proof. The contract checked that proof in [a transaction](https://stellar.expert/explorer/testnet/tx/459f02ac8bbd92e9a7f14c2a74abf540ce8aa4dff904f07611b33b6308b48199) and took the keys. Two traders then opened, matched and settled a round, and the contract [paid both](https://stellar.expert/explorer/testnet/tx/70d42d63420bd58ca558c36e46d90b8c8bfba5c2c35bee1901e2012cb57ec72a).
+
+The machine is deleted and its key is revoked, because it costs money while it runs. So **no attested venue runs now**, and the page's rounds are played on the practice server.
+
+You can check it without the machine and without us: `pnpm proof` ([what it checks](docs/proof/2026-12-23/README.md)). To run one yourself, follow [docs/PHALA.md](docs/PHALA.md). Without a TDX machine the attested sequencer refuses to start rounds, and nothing here fakes one.
 
 ## How it works
 
 | Rail | What it does | Checked by |
 |---|---|---|
 | **Practice venue (what you run today)** | A sequencer on your computer opens the sealed orders, matches them and signs the result with an ed25519 and an ML-DSA-65 key. | **The Soroban contract**: both signatures, the deadline, the oracle price, and that the payouts are the pot. Nobody checks what the sequencer reads. |
-| **TEE sessions (not running yet)** | An Intel TDX sequencer holds orders and positions. Its quote binds an ed25519 key, an ML-DSA-65 key and an X25519 order key. | **The Soroban contract**: quote signature, QE report, PCK chain to the pinned Intel root, QE identity, debug bit, measurement allowlist, key binding. TCB, CRLs and the event log are checked off chain by `lathra-verifier` (dcap-qvl). |
+| **TEE sessions (ran on December 23, not running now)** | An Intel TDX sequencer holds orders and positions. Its quote binds an ed25519 key, an ML-DSA-65 key and an X25519 order key. | **The Soroban contract**: quote signature, QE report, PCK chain to the pinned Intel root, QE identity, debug bit, measurement allowlist, key binding. TCB, CRLs and the event log are checked off chain by `lathra-verifier` (dcap-qvl). |
 | **Beacon randomness** | drand quicknet rounds order fills inside each batch and are signed into the settlement. This is beacon randomness, **not a VRF**. | **The beacon contract**: BLS12-381 pairing plus a G1 subgroup check. |
-| **FHE rail (experimental, not running yet)** | In the attested build, positions and margin are tfhe-rs `FheInt64` ciphertexts inside the enclave. Orders are not: the enclave opens them to match them. | Nobody on chain. Trust equals the TEE's; see [SECURITY.md](docs/SECURITY.md). |
+| **FHE rail (experimental, ran on December 23, not running now)** | In the attested build, positions and margin are tfhe-rs `FheInt64` ciphertexts inside the enclave. Orders are not: the enclave opens them to match them. | Nobody on chain. Trust equals the TEE's; see [SECURITY.md](docs/SECURITY.md). |
 
 The market is XLM-PERP: test USDC margin, up to 10x, long or short, market or limit, funding toward the Reflector mark, liquidations against it, and every batch cleared at one price.
 
@@ -153,7 +158,7 @@ pnpm test:pages --round   # the main pages in Chrome, and a real round; needs `p
 pnpm test:testnet         # real testnet transactions; needs `pnpm start` too, and the deployer's key for one test
 ```
 
-229 tests pass. Counts, commands for the Rust suites, on-chain costs and FHE timings: [TESTING.md](TESTING.md). CI runs the contracts in both builds, the sequencer, the SDK and the web build on every push.
+235 tests pass. Counts, commands for the Rust suites, on-chain costs and FHE timings: [TESTING.md](TESTING.md). CI runs the contracts in both builds, the sequencer, the SDK and the web build on every push.
 
 The testnet suite's admin steps sign with the stellar CLI identity named in `LATHRA_ADMIN` (default `lathra-deployer`). Its key lives in the stellar CLI's config, never in this repo.
 

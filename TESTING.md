@@ -15,12 +15,13 @@ Without keys, `pnpm verify` runs the SDK, bot and contract tests and checks the 
 | Off-chain verifier (dcap-qvl) | `cd crates && cargo test -p lathra-verifier` | 13 | CI |
 | SDK unit | `pnpm --filter @lathra/sdk test` | 58 | CI and an Apple M4 |
 | House quotes | `pnpm --filter @lathra/house test` | 5 | CI and M4 |
-| Checks before a machine is registered | `pnpm exec vitest run deploy/phala` | 7 | CI and M4 |
+| Checks before a machine is registered | `pnpm exec vitest run deploy/phala` | 10 | CI and M4 |
 | The ports `pnpm start` takes | `pnpm test` | 5 | CI and M4 |
+| How long the page waits for a silent server | `pnpm test` | 3 | CI and M4 |
 | The whole of `pnpm start` next to other apps on its ports | `pnpm test:start` | 4 | M4, and CI by hand. Real sequencer, nothing sent to Stellar |
 | The gate in front of the practice sequencer | `pnpm test:start` | 13 | M4, and CI by hand. Real sequencer, nothing sent to Stellar |
 | SDK on Stellar testnet | `pnpm test:testnet`, with `pnpm start` running | 23 | M4, about 630 s, one file after another: 22 of them on Dec 23, the one that needs the deployer's key on Dec 22 |
-| **Total** | | **229** | **all pass** |
+| **Total** | | **235** | **all pass** |
 
 CI is [this workflow](https://github.com/nickthelegend/lathra/actions/workflows/ci.yml): it runs on every push to `main`, and all of it when started by hand. The M4 numbers come from a fresh clone.
 
@@ -194,7 +195,7 @@ The command is `cargo run --release -p lathra-sequencer --bin fhe-bench --manife
 | ciphertext size, FheBool | 16,480 bytes |
 | one account (3 × FheInt64) | 1,580,616 bytes |
 
-A 2-trader batch takes 54 s, which is why `LATHRA_BATCH_SECS` defaults to 60. A TDX VM with fewer cores will be slower. This rail is defence in depth, not a performance claim (see [SECURITY.md](docs/SECURITY.md)). These are benchmark and test numbers: the practice venue does not use FHE, and the attested one is not running yet.
+A 2-trader batch takes 54 s, which is why `LATHRA_BATCH_SECS` defaults to 60. A TDX VM with fewer cores will be slower. This rail is defence in depth, not a performance claim (see [SECURITY.md](docs/SECURITY.md)). These are benchmark and test numbers: the practice venue does not use FHE. On a real TDX machine with one core, a match of two orders took 266 s ([below](#on-a-real-secure-machine)).
 
 ## From a fresh clone
 
@@ -260,6 +261,19 @@ Dec 23, `scripts/strangers.ts` in headless Chrome, each person in a browser of t
 - **The server was stopped in the middle of a round** (local only). The page tried again for 90 s, said "Your round stopped. Refund in 14:12", and after the timeout returned the 100 USDC.
 - **A venue with one place:** the second visitor read "All bots are busy. Free within 13:02".
 
-## Not tested, because it cannot run yet
+## On a real secure machine
 
-- **Registering our own enclave and settling a market with its signature on the attested hub.** Blocked until the sequencer runs on Phala Cloud TDX (see the README). No test fakes it. The practice venue runs the same matching and settlement code, on a separate contract, without attestation.
+On December 23 the attested build ran on a rented Intel TDX machine (Phala's `tdx.small`: 1 CPU, 2 GB). Everything below is on testnet, and `pnpm proof` checks it without the machine.
+
+| Step | Result |
+|---|---|
+| The program makes its keys and is ready | 4.0 s for the FHE keys |
+| `attest`: hub, Intel's lists, dstack's verifier, our compose file | Every check passed |
+| `register_enclave` with the machine's own quote | [`459f02ac…8199`](https://stellar.expert/explorer/testnet/tx/459f02ac8bbd92e9a7f14c2a74abf540ce8aa4dff904f07611b33b6308b48199) |
+| One match of two orders on encrypted accounts | **266 s**. An M4 needs 54 s |
+| A whole round, from opening to payout | 8 min 55 s, [settled](https://stellar.expert/explorer/testnet/tx/70d42d63420bd58ca558c36e46d90b8c8bfba5c2c35bee1901e2012cb57ec72a): 98.80 and 101.20 USDC out of 200 |
+
+## Not tested
+
+- **A stop and a start of the machine.** Whether its measurement stays the same is not known.
+- **More than two traders on the machine**, and a round that outlives its seven-day registration.

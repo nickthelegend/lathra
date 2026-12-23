@@ -23,7 +23,7 @@ SDF's stellar-dark-pool prototype is the closest prior work on Stellar: a TEE ma
 | Settlement signature checked on chain | **ed25519 + ML-DSA-65 (hybrid, post-quantum)** | n/a (state commits by the validator) | ed25519 / account auth | n/a |
 | What settles on chain | one signed result per session (payouts + state root + oracle mark) | state commits back to Solana (`commit_and_undelegate`) | trades settled by the vault contract | channel operations |
 | Funds if the operator stops | refund after timeout, anyone can call | depends on undelegation | vault contract | channel exit |
-| Maturity | hackathon, testnet; **our enclave is not live yet (needs Phala account)** | production on Solana | prototype, no testnet IDs published | testnet PoC; Runtime Verification audit report dated Jul 24 2026 |
+| Maturity | hackathon, testnet; **our enclave ran on December 23 and is not running now** | production on Solana | prototype, no testnet IDs published | testnet PoC; Runtime Verification audit report dated Jul 24 2026 |
 
 MagicBlock is far more general: any Solana program can delegate accounts and run with low latency. Lathra is a session escrow plus an attested sequencer, much narrower. What it adds is the on-chain check.
 
@@ -37,7 +37,7 @@ MagicBlock is far more general: any Solana program can delegate accounts and run
 | Matching / fill price | frequent batch auction at one uniform price, beacon-ordered rationing | midpoint of an external reference price | fills at a signed Chainlink Data Streams price | in the TEE |
 | What the chain checks | attestation, hybrid signatures, Reflector price, payouts sum | ZK proofs of each match | the trade itself, in public | the vault's rules; attestation is checked by the client |
 | Trust | TEE (Intel) + the measured image | cryptographic (MPC + ZK), no hardware | the chain + Chainlink | TEE, client-verified |
-| Maturity | hackathon; **trading blocked until our enclave runs on Phala** | production | live (we read its testnet config API on Dec 17) | prototype |
+| Maturity | hackathon; **attested rounds ran on December 23; only the unattested practice venue runs now** | production | live (we read its testnet config API on Dec 17) | prototype |
 
 Renegade is the stronger privacy design: no hardware trust at all, every match proven. Lathra trades that for hardware trust, which buys leverage, funding and liquidations at batch speed, and keeps one cheap on-chain settle per market. Zenex is the live perps venue on Stellar, public by design; Lathra's point is the same instrument with orders and positions kept private until settle.
 
@@ -60,7 +60,7 @@ It is **beacon randomness, not a VRF**: a drand round is public once it is publi
 | | Lathra FHE rail | Fairblock | OZ Confidential Token | SDF FHE prototype |
 |---|---|---|---|---|
 | Technique | tfhe-rs inside the TEE, one key | MPC-IBE + HE + ZK, through Fairblock's own chain | Pedersen commitments + Noir circuits (UltraHonk) | Zama Concrete |
-| Status on Stellar | EXPERIMENTAL, in the attested build only (positions and margin), which is not running yet | SCF #40 funded; no Stellar deployment found | audited contracts and circuits; proofs use the non-ZK UltraHonk flavour | experiment; judged "not viable" for matching (204 min for 10×10 orders) |
+| Status on Stellar | EXPERIMENTAL, in the attested build only (positions and margin), which ran on December 23 and is not running now | SCF #40 funded; no Stellar deployment found | audited contracts and circuits; proofs use the non-ZK UltraHonk flavour | experiment; judged "not viable" for matching (204 min for 10×10 orders) |
 | Who can decrypt | the enclave | threshold (planned) | the owner | n/a |
 | Trust | **equal to the TEE's**; no threshold; the contract cannot check the maths | threshold network | ZK soundness (with the caveat above) | n/a |
 
