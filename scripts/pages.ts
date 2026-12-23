@@ -14,7 +14,7 @@ import { chromium, type Page } from "playwright-core";
 const BASE = process.env.BASE ?? "http://localhost:5180";
 const SHOTS = process.env.SHOTS;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
-/** The third row of the README's proof table: a buyer at 10x, liquidated, and the round still paid out. */
+/** From docs/PROOF.md: a buyer at 10x, liquidated, and the round still paid out. */
 const PAST = { id: "15896274022484011017", paid: ["162.23", "37.77"] };
 
 const browser = await chromium
@@ -62,7 +62,10 @@ await step("What an app gets", async (p) => {
     await p.locator(`.${cell}.ok`).waitFor();
     await at.getByRole("button", { name: bad }).and(p.locator(":not([disabled])")).click();
     await p.locator(`.${cell}.no`).waitFor();
-    saw.push(`${bad}: ${await text(`.${cell} .get-say`)}`);
+    // "No answer" is red as well, and says nothing about the contract
+    const said = p.locator(`.${cell} .get-say`, { hasText: cell === "g-seal" ? "Stays shut" : "Refused" });
+    await said.waitFor();
+    saw.push(`${bad}: ${(await said.innerText()).replace(/\s+/g, " ")}`);
   }
   return saw.join("; ");
 });
