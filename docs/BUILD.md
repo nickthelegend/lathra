@@ -24,28 +24,69 @@ Three functions are an app: how it opens, what a message does, how it ends. Put 
 use lathra::{json, App, Apps, Say, Value};
 
 const HANDS: [&str; 3] = ["rock", "paper", "scissors"];
-struct Hands { played: [Option<usize>; 2], stake: i128 }
+struct Hands {
+    played: [Option<usize>; 2],
+    stake: i128,
+}
 
 impl App for Hands {
-    fn open(_params: &Value, players: usize, stake: i128) -> Result<Self, String> {
-        if players != 2 { return Err("this is for two".into()); }
+    fn open(
+        _params: &Value,
+        players: usize,
+        stake: i128,
+    ) -> Result<Self, String> {
+        if players != 2 {
+            return Err("this is for two".into());
+        }
         Ok(Hands { played: [None; 2], stake })
     }
-    fn on_message(&mut self, from: usize, msg: &Value) -> Result<Say, String> {
-        if self.played[from].is_some() { return Err("one hand each".into()); }
-        self.played[from] = Some(HANDS.iter().position(|h| msg["hand"] == *h).ok_or("rock, paper or scissors?")?);
-        let say = Say::all(json!({ "type": "played", "seat": from })); // that, not what
-        Ok(if self.played.iter().all(Option::is_some) { say.done() } else { say })
+    fn on_message(
+        &mut self,
+        from: usize,
+        msg: &Value,
+    ) -> Result<Say, String> {
+        if self.played[from].is_some() {
+            return Err("one hand each".into());
+        }
+        self.played[from] = Some(
+            HANDS
+                .iter()
+                .position(|h| msg["hand"] == *h)
+                .ok_or("rock, paper or scissors?")?,
+        );
+        // everybody hears that a hand was played, not which
+        let say = Say::all(
+            json!({ "type": "played", "seat": from }),
+        );
+        Ok(if self.played.iter().all(Option::is_some) {
+            say.done()
+        } else {
+            say
+        })
     }
-    fn finish(&mut self, _randomness: [u8; 32]) -> (Vec<i128>, Say) {
+    fn finish(
+        &mut self,
+        _randomness: [u8; 32],
+    ) -> (Vec<i128>, Say) {
         let pay = match self.played {
-            [Some(a), Some(b)] if a != b => if (a + 3 - b) % 3 == 1 { [2, 0] } else { [0, 2] },
+            [Some(a), Some(b)] if a != b => {
+                if (a + 3 - b) % 3 == 1 {
+                    [2, 0]
+                } else {
+                    [0, 2]
+                }
+            }
             [Some(_), None] => [2, 0], // who never plays loses
             [None, Some(_)] => [0, 2],
             _ => [1, 1],
         };
         let hands = self.played.map(|p| p.map(|h| HANDS[h]));
-        (pay.map(|p| p * self.stake).to_vec(), Say::all(json!({ "type": "shown", "hands": hands })))
+        (
+            pay.map(|p| p * self.stake).to_vec(),
+            Say::all(
+                json!({ "type": "shown", "hands": hands }),
+            ),
+        )
     }
 }
 
