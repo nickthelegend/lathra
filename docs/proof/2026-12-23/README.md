@@ -1,6 +1,6 @@
 # Our secure machine of 23 December 2026
 
-On that day Lathra's matching program ran for the first time on a real secure machine: Intel TDX, rented from Phala Cloud. The machine has since been deleted, and its keys went with it. This folder keeps what it said about itself, so anyone can still check it.
+On that day Lathra's matching program ran for the first time on a real secure machine: Intel TDX, rented from Phala Cloud. The machine was deleted 70 minutes after its start, its keys went with it, and the contract [refuses them since](https://stellar.expert/explorer/testnet/tx/0a4a12ef010506e5596e8cb679af07b9d9a5288ea7d4f654abf2a01443394eba). This folder keeps what it said about itself, so anyone can still check it.
 
 ```bash
 pnpm install
@@ -17,6 +17,8 @@ That needs neither the machine nor us. It reads the files here and asks Stellar:
 | The machine was started with exactly these settings: our compose file with our image, and [one script of Phala's](../../PHALA.md#the-script-phala-adds) | `app-compose.json` |
 | Intel signed the quote, and the contract took the machine's key because of it | [the transaction](https://stellar.expert/explorer/testnet/tx/459f02ac8bbd92e9a7f14c2a74abf540ce8aa4dff904f07611b33b6308b48199) |
 | The rounds were settled with that key | [the contract](https://stellar.expert/explorer/testnet/contract/CDM23UVUHDT3QQIV4JEENKIFXEEOXIS7RATFW3Q7HZ4QB6FWTSVVPQ2P) |
+
+What each step printed that day, with its time and transaction, is in `steps.txt`.
 
 ## Two more checks
 

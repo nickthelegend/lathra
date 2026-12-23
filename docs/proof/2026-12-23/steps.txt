@@ -1,0 +1,151 @@
+What each step printed on 23 December 2026, unchanged. Times are UTC. The machine was started at 09:30:28.
+
+==== scripts/phala.sh attest
+2026-12-23T09:37:48Z
+Asks the machine for its proof and checks it: the hub, Intel's lists, dstack's verifier, and our own files.
+Costs nothing; uses about 2 GitHub minutes.
+
+  ok      the hub accepts the quote: Intel signed it, and the machine is not in debug mode
+  ok      the quote covers all three keys: both signing keys and the one orders are locked to
+  ok      the boot record adds up to the quote's RTMR3 (13 events)
+  ok      Intel's lists say the machine's hardware is up to date and none of its certificates is revoked
+  ok      the machine measured our compose file, which names exactly our image (58501076…71b82d)
+  NOTE    besides our compose file, the machine was also given this (it is measured too):
+          init_script: ["# Phala Cloud signed user_config verification v1\nif ! python3 - <<'__PHALA_VERIFY_USER_CONFIG__' 2>/dev/null\nimport base64\nimport json\nimport subprocess\nimport tempfile\nfrom pathlib import Path\n\nsource = Path(\"/dstack/.host-shared/.user-config\")\nif not source.exists():\n    raise SystemExit(0)\n\nkeys = {'ucfg-2026-12': '-----BEGIN PUBLIC KEY-----\\nMCowBQYDK2VwAyEAJBbbKy7I19G75pmP3HWpuccPGsJMD0HD4kwinlcyc1o=\\n-----END PUBLIC KEY-----\\n'}\nenvelope = json.loads(source.read_bytes())[\"_phala_signature\"]\nkey = keys[envelope[\"kid\"]]\npayload = base64.b64decode(envelope[\"payload\"], validate=True)\nsignature = base64.b64decode(envelope[\"signature\"], validate=True)\n\nwith open(\"/run/log/dstack/runtime_events.log\") as events:\n    event = next(e for e in map(json.loads, events) if e[\"event\"] == \"app-id\")\napp_id = base64.b64decode(event[\"payload\"], validate=True)\nif len(app_id) != 20:\n    raise ValueError(\"invalid measured app id\")\n\nwith tempfile.TemporaryDirectory(dir=\"/run\") as directory:\n    root = Path(directory)\n    (root / \"key.pem\").write_text(key)\n    (root / \"message\").write_bytes(b\"phala-cloud:user-config:v1\\x00\" + app_id + payload)\n    (root / \"signature\").write_bytes(signature)\n    subprocess.run([\n        \"openssl\", \"pkeyutl\", \"-verify\", \"-rawin\", \"-pubin\",\n        \"-inkey\", \"key.pem\", \"-sigfile\", \"signature\", \"-in\", \"message\",\n    ], cwd=root, check=True, stdout=subprocess.DEVNULL)\nsource.write_bytes(payload)\n__PHALA_VERIFY_USER_CONFIG__\nthen\n    printf '{}' > /dstack/.host-shared/.user-config\n    echo \"Phala Cloud: user_config verification failed; replaced it with {}\" >&2\nfi\n"]
+          dstack's verifier runs in GitHub Actions: 2 minutes, or up to 30 if it has to be compiled first
+  ok      dstack's own verifier recomputed the operating system's measurements and they match (https://github.com/nickthelegend/lathra/actions/runs/51299876387)
+
+Measurement: 4a5d76f15eb5f40ac1579913cd369da9e53b9cf0b1bce9131d616548fbd69072
+Next: scripts/phala.sh allow
+exit 0
+2026-12-23T09:38:32Z
+
+==== scripts/phala.sh allow
+2026-12-23T09:40:31Z
+Tells the hub to accept this exact machine and program. Only the hub's admin can.
+Costs about 0.0339 XLM of testnet money, paid by a throwaway account. "lathra-deployer" only signs.
+
+  ok      allowed as "Phala lathra-sequencer src-cf7b3164": https://stellar.expert/explorer/testnet/tx/0bb0e8133f629343d54db12036caf723a4323a011f42377a8654b0d29aa8ac8d
+
+Next: scripts/phala.sh register
+exit 0
+2026-12-23T09:40:46Z
+
+==== scripts/phala.sh register
+2026-12-23T09:40:46Z
+Sends the machine's quote to the hub in a real transaction, so the hub accepts results signed by its keys.
+Costs about 1.0 XLM of testnet money, paid by a throwaway account made for this.
+
+  ok      registered until 2026-12-30 09:41 UTC: https://stellar.expert/explorer/testnet/tx/459f02ac8bbd92e9a7f14c2a74abf540ce8aa4dff904f07611b33b6308b48199
+
+Next: scripts/phala.sh round
+exit 0
+2026-12-23T09:41:13Z
+
+==== scripts/phala.sh round
+2026-12-23T09:41:24Z
+09:41:25 Plays one whole private round between two throwaway accounts: open, deposit, trade, settle.
+09:41:47 Costs about 0.1351 XLM of testnet money, paid by the throwaway accounts. Takes about 6 minutes.
+09:41:47 
+09:41:54   ok      round 15296474574864388843 is open: https://stellar.expert/explorer/testnet/tx/6153436fe863f74a2d0197791da3e544eb2f91bd8b35aa4dab738459be709a38
+09:42:04   ok      both deposited 100 USDC: https://stellar.expert/explorer/testnet/tx/f919de4743c9b3efe0f8be652a43619804de7d3768806fee605f7838f5d3218d https://stellar.expert/explorer/testnet/tx/c0073ba7f79060401550c1f0a4b474cf3bc5c7535f2192a496a607fa80868cfb
+09:44:03   ok      trading is open; the round's random number is on chain: https://stellar.expert/explorer/testnet/tx/abb4643d32d06361c9d1854f98f7dedcd4218fcde945f854d871f2091d48412c
+09:44:05   ok      two orders sent, locked to the machine's key
+09:49:16   ok      matched: 1000 XLM at $0.11523; each trader sees only their own side
+09:49:16   ok      the machine needed about 266 s for that match, on TFHE (tfhe-rs, default parameters), FheInt64 accounts
+09:50:19   ok      settled: 98.80 and 101.20 USDC paid out: https://stellar.expert/explorer/testnet/tx/70d42d63420bd58ca558c36e46d90b8c8bfba5c2c35bee1901e2012cb57ec72a
+09:50:19 
+09:50:19 That was a real private round. The app shows it at /explorer.
+exit 0
+2026-12-23T09:50:19Z
+
+==== the browser round: two pages, 1440 and 390 px wide (played by a copy of scripts/strangers.ts that waits for the Attested label and reads the clock; one line about our own computer's free memory left out)
+2026-12-23T10:29:19Z
+   5.0 s  fay   reads "Attested Only the machine reads your orders."
+   5.5 s  gil   reads "Attested Only the machine reads your orders."
+   5.5 s  fay   idle
+  11.8 s  fay   starting: Getting test USDC
+  24.3 s  fay   starting: Opening on Stellar
+  36.6 s  fay   starting: Depositing 100 USDC
+  46.8 s  gil   opens the invite link
+  46.9 s  fay   waiting: Waiting for the other side
+  49.2 s  gil   join: A trader is waiting.
+  50.2 s  gil   starting: Getting test USDC
+  59.7 s  gil   starting: Depositing 100 USDC
+  61.0 s  gil   waiting: Depositing 100 USDC
+  61.7 s  gil   waiting: Waiting for the other side
+ 147.2 s  gil   trading
+ 147.2 s  fay   trading
+ 147.8 s  fay     the clock says "Next match 60"
+ 148.2 s  gil   peeks and sees "Side, size Limit Position Profit Matched at – Stake 100.00 USDC"
+ 148.6 s  gil     the clock says "Next match 59"
+ 192.9 s  fay     the clock says "Next match 15"
+ 192.9 s  gil     the clock says "Next match 15"
+ 237.9 s  fay     the clock says "Matching, a few minutes 0:30"
+ 237.9 s  gil     the clock says "Matching, a few minutes 0:30"
+ 283.0 s  fay     the clock says "Matching, a few minutes 1:15"
+ 283.0 s  gil     the clock says "Matching, a few minutes 1:15"
+ 328.0 s  fay     the clock says "Matching, a few minutes 2:00"
+ 328.0 s  gil     the clock says "Matching, a few minutes 2:00"
+ 373.1 s  fay     the clock says "Matching, a few minutes 2:45"
+ 373.1 s  gil     the clock says "Matching, a few minutes 2:45"
+ 418.2 s  gil     the clock says "Matching, a few minutes 3:30"
+ 418.2 s  fay     the clock says "Matching, a few minutes 3:31"
+ 463.3 s  gil     the clock says "Matching, a few minutes 4:15"
+ 463.3 s  fay     the clock says "Matching, a few minutes 4:16"
+ 497.9 s  gil   trading, with a position
+ 497.9 s  fay   trading, with a position
+ 499.3 s  fay   closing: Waiting for the other trader
+ 508.3 s  gil     the clock says "Next match 50"
+ 519.0 s  fay   closing: Paid when the round ends, in 46:52
+ 519.3 s  fay   reads "Paid when the round ends, in 46:52"
+ 519.9 s  fay   closing: Paid when the round ends, in 46:51
+ 520.4 s  gil   closing: Closing the round
+ 520.8 s  fay   closing: Closing the round
+ 587.6 s  fay   closing: Paying out on Stellar
+ 587.6 s  gil   closing: Paying out on Stellar
+ 604.9 s  fay   paid: Paying out on Stellar
+ 607.7 s  fay   PAID 100.02USDC, session 15266399002666368438 on chain: settled, 100.02 / 99.98
+ 608.8 s  gil   paid: Paying out on Stellar
+ 611.5 s  gil   PAID 99.98USDC, session 15266399002666368438 on chain: settled, 100.02 / 99.98
+All 1 went well.
+exit 0
+2026-12-23T10:39:33Z
+
+==== scripts/phala.sh delete, and Phala's list until it was empty
+2026-12-23T10:39:46Z
+Deletes the machine and its disk. From then on it costs nothing. This cannot be undone, but nothing on it is needed again: a new one makes new keys.
+
+
+Phala still lists "lathra-sequencer". Look at https://cloud.phala.com/dashboard before you stop thinking about the bill.
+exit 1
+2026-12-23T10:39:55Z
+{
+  "success": true,
+  "page": 1,
+  "pageSize": 50,
+  "total": 1,
+  "totalPages": 1,
+  "items": [
+    {
+      "appId": "5ad17cf0bedfbb1e182cff29ed10daae987ac620",
+      "cvmName": "lathra-sequencer",
+      "status": "deleting",
+      "uptime": null
+    }
+  ]
+}
+10:40:03 True 1 ['deleting']
+10:40:13 True 1 ['deleting']
+10:40:22 True 0 []
+
+==== stellar contract invoke … revoke_enclave
+2026-12-23T10:40:36Z
+ℹ️  Simulating transaction…
+ℹ️  Signing transaction: 0a4a12ef010506e5596e8cb679af07b9d9a5288ea7d4f654abf2a01443394eba
+🌎 Sending transaction…
+✅ Transaction submitted successfully!
+🔗 https://stellar.expert/explorer/testnet/tx/0a4a12ef010506e5596e8cb679af07b9d9a5288ea7d4f654abf2a01443394eba
+null
+exit 0
+2026-12-23T10:40:45Z
