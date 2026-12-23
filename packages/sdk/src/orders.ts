@@ -78,8 +78,9 @@ export function orderKeyBinding(orderKey: Uint8Array): Uint8Array {
   return sha256(new Uint8Array([...enc.encode(ORDER_KEY_DOMAIN), ...orderKey]));
 }
 
-function envelopeKey(shared: Uint8Array, eph: Uint8Array, orderKey: Uint8Array): Uint8Array {
-  return hkdf(sha256, shared, new Uint8Array([...eph, ...orderKey]), enc.encode("lathra/order/v1"), 32);
+/** `info` keeps an order (`lathra/order/v1`) and a session's message (`lathra/message/v1`, seal.ts) apart. */
+export function envelopeKey(shared: Uint8Array, eph: Uint8Array, orderKey: Uint8Array, info = "lathra/order/v1"): Uint8Array {
+  return hkdf(sha256, shared, new Uint8Array([...eph, ...orderKey]), enc.encode(info), 32);
 }
 
 /**

@@ -1,0 +1,599 @@
+/**
+ * Private sessions for any Stellar app, in five calls: `open`, `deposit`, `send`, `on`, `settle` (docs/SDK.md).
+ *
+ * Everything here stands on the parts below it: the contract (hub.ts), the beacon, sealing (seal.ts), both signatures (pq.ts).
+ */
+import { sha256 } from "@noble/hashes/sha2.js";
+import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
+import type { Keypair } from "@stellar/stellar-sdk";
+import { Buffer } from "buffer";
+import { fromStroops, toStroops } from "./amount.js";
+import { BeaconContract } from "./beacon-chain.js";
+import { friendbot, keypairSigner, type Signer } from "./chain.js";
+import { settleDigest, u64be } from "./digest.js";
+import { LathraError } from "./errors.js";
+import { SessionHub, newSalt, type PracticeRegistration, type SettleArgs } from "./hub.js";
+import { PUBLIC_SERVER, TESTNET, practiceNet, type LathraNetwork } from "./networks.js";
+import { verifyHybrid } from "./pq.js";
+import { roundTxs, type RoundTx } from "./round-txs.js";
+import { seal, sealedHash, type Sealed } from "./seal.js";
+import { askMessage, authMessage, checkAttestationKeys, type SequencerAttestation, type SequencerStatus } from "./sequencer.js";
+import { balances, buyTestUsdc } from "./usdc.js";
+
+/** Freighter and Stellar Wallets Kit fit this. */
+export interface Wallet {
+  address: string;
+  signTransaction(xdr: string, o: { networkPassphrase: string; address: string }): Promise<{ signedTxXdr: string }>;
+  /** SEP-53: hex or base64 */
+  signMessage(message: string): Promise<string>;
+}
+export type Phase = "seats" | "opening" | "deposits" | "running" | "drawing" | "signed" | "failed";
+export interface Player {
+  /** null: a free seat */
+  address: string | null;
+  you: boolean;
+  /** one of the server's own accounts: say so on your page */
+  bot: boolean;
+  paid: boolean;
+  /** has nothing more to send */
+  done: boolean;
+}
+export interface Terms {
+  /** 2 to 6 seats: addresses, "bot" or "free". You are one of them. */
+  players: string[];
+  /** each player's, in whole tokens */
+  stake: string | number;
+  /** "XLM" (default), "USDC", or a token contract */
+  token?: string;
+  /** for the app. Public. */
+  params?: Record<string, unknown>;
+  /** from the opening on Stellar to the last message, 30 to 3600. Default 300 */
+  seconds?: number;
+}
+export interface Result {
+  /** by seat, in whole tokens; they add up to the pot */
+  payouts: string[];
+  /** sha256(seed || drand's number) */
+  randomness: string;
+  /** the machine's secret; its hash was on Stellar before drand's number existed */
+  seed: string;
+  drand: string;
+  drandRound: number;
+  /** the hash of every message the app took, in order */
+  log: string[];
+  /** what goes on Stellar: the log, hashed into one */
+  stateRoot: string;
+  digest: string;
+  signature: string;
+  pqSignature: string;
+}
+/** As it comes from the server. */
+interface Signed extends Result {
+  sessionId: string;
+  nonce: number;
+  deadline: number;
+  mark: { price: string; timestamp: number };
+  enclaveKey: string;
+}
+export interface State {
+  id: string;
+  app: string;
+  params: Record<string, unknown>;
+  phase: Phase;
+  /** why, when `failed` */
+  error: string | null;
+  /** the seat that opened it */
+  opener: number;
+  players: Player[];
+  stake: string;
+  token: string;
+  /** last moment for messages, unix seconds; known once it is open on Stellar */
+  endsAt: number | null;
+  /** when drand publishes this session's number, unix seconds */
+  randomAt: number | null;
+}
+interface Raw extends Omit<State, "players"> {
+  players: (string | null)[];
+  deposited: boolean[];
+  done: boolean[];
+  timeoutSecs: number;
+  salt: string;
+  seedCommitment: string;
+  beaconRound: number | null;
+  result: Signed | null;
+}
+export interface Tx {
+  what: "key" | "opened" | "deposit" | "random" | "settled" | "refunded";
+  txHash: string;
+}
+/** `txHash`: your deposit. `txs`: everything this call sent. */
+export interface Paid {
+  txHash: string;
+  txs: Tx[];
+}
+export interface Receipt {
+  /** exactly what left this computer */
+  sealed: Sealed;
+  /** its name in the session's log */
+  hash: string;
+}
+export interface Settled {
+  payouts: string[];
+  /** yours */
+  you: string;
+  txHash: string;
+  txs: Tx[];
+  /** the stakes went back, because the session failed */
+  refunded: boolean;
+  result: Result | null;
+}
+export interface Events {
+  message: (message: Record<string, unknown> & { type: string }, replay: boolean) => void;
+  state: (state: State) => void;
+  tx: (tx: Tx) => void;
+  result: (result: Result) => void;
+  error: (error: Error) => void;
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const now = () => Date.now() / 1000;
+const isId = (s: string) => /^[0-9a-f]{16}$/.test(s);
+
+/** One player at one server. */
+export class Lathra {
+  /** this computer's clock, as the server sees it */
+  private behind = 0;
+  private funded: Promise<void> | null = null;
+  private constructor(
+    readonly server: string,
+    readonly net: LathraNetwork,
+    readonly address: string,
+    /** a TDX quote that Stellar checked binds this server's keys */
+    readonly attested: boolean,
+    /** what to tell people when it is not */
+    readonly warning: string | null,
+    readonly bots: string[],
+    readonly apps: string[],
+    /** @internal */ readonly key: string,
+    /** @internal */ readonly enclave: string,
+    /** @internal */ readonly registration: PracticeRegistration | null,
+    /** @internal */ readonly hub: SessionHub,
+    /** @internal */ readonly beacon: BeaconContract,
+    /** @internal */ readonly wallet: Keypair | Wallet,
+  ) {}
+
+  /** @internal */
+  static async connect(wallet: Keypair | Wallet, o: { server?: string; net?: LathraNetwork } = {}): Promise<Lathra> {
+    const server = (o.server ?? PUBLIC_SERVER).replace(/\/$/, "");
+    const s = await ask<SequencerStatus & { apps?: string[] }>(server, "GET", "/status");
+    if (!s.ready) throw new Error(s.reason ?? "this server takes no sessions");
+    if (!s.apps) throw new Error("this server is older than sessions");
+    const attested = s.venue === "attested";
+    const net = o.net ?? (attested ? TESTNET : practiceNet(TESTNET));
+    if (s.hub !== net.sessionHub || s.network !== net.passphrase) throw new Error("this server names a contract that is not Lathra's: pass its network as `net` if you trust it");
+    const address = "address" in wallet ? wallet.address : wallet.publicKey();
+    const signer: Signer = "address" in wallet
+      ? { publicKey: address, signTransaction: async (xdr) => wallet.signTransaction(xdr, { networkPassphrase: net.passphrase, address }) }
+      : keypairSigner(wallet, net.passphrase, () => undefined);
+    const [hub, beacon] = await Promise.all([SessionHub.connect(net, signer), BeaconContract.connect(net, signer)]);
+    if (attested) {
+      // the contract checked the quote; that this server's sealing key is in the same quote is for us to check
+      const [att, on] = await Promise.all([ask<SequencerAttestation>(server, "GET", "/attestation"), hub.getEnclave(s.enclaveKey!)]);
+      const bound = checkAttestationKeys(att);
+      if (!bound.enclaveBound || !bound.orderKeyBound || att.orderKey !== s.orderKey || att.sessionKey !== s.enclaveKey) throw new Error("this server's keys are not the ones in its quote");
+      if (!on?.attested || on.revoked) throw new Error("this server's key is not registered on Stellar");
+    }
+    return new Lathra(server, net, address, attested, attested ? null : (s.warning ?? "Not attested: whoever runs this server can read what you send."), s.houses ?? [], s.apps, s.orderKey!, s.enclaveKey!, s.registration ?? null, hub, beacon, wallet);
+  }
+
+  /** A new session of `app`, or, with an id alone, a seat in one that exists. Sends nothing to Stellar. */
+  async open(app: string, terms?: Terms): Promise<Session> {
+    if (terms) {
+      const token = terms.token ?? "XLM";
+      const raw = await this.ask<Raw>("POST", `/apps/${app}/sessions`, {
+        opener: this.address, salt: newSalt(), players: terms.players, stake: fromStroops(toStroops(terms.stake)),
+        token: token === "XLM" ? this.net.nativeToken : token === "USDC" ? this.net.usdcToken : token,
+        params: terms.params ?? {}, ...(terms.seconds && { seconds: terms.seconds }),
+      });
+      return Session.start(this, raw);
+    }
+    if (!isId(app)) throw new Error("open needs an app's name and its terms, or the id of a session: 16 hex characters");
+    let raw = await this.ask<Raw>("GET", `/sessions/${app}`);
+    if (!raw.players.includes(this.address)) raw = await this.ask<Raw>("POST", `/apps/${raw.app}/sessions/${app}/seat`, { player: this.address });
+    return Session.start(this, raw);
+  }
+
+  private queue: Promise<unknown> = Promise.resolve();
+  /** One account has one sequence number, so its transactions go out one at a time, whatever number of sessions it is in. */
+  turn<T>(work: () => Promise<T>): Promise<T> {
+    const next = this.queue.then(work);
+    this.queue = next.catch(() => undefined);
+    return next;
+  }
+
+  /** @internal signs a message like a throwaway key, or like a wallet (SEP-53) */
+  async sign(message: string): Promise<string> {
+    if (!("address" in this.wallet)) return bytesToHex(new Uint8Array(this.wallet.sign(Buffer.from(message))));
+    const s = await this.wallet.signMessage(message);
+    return /^[0-9a-f]{128}$/i.test(s) ? s : bytesToHex(Uint8Array.from(atob(s), (c) => c.charCodeAt(0)));
+  }
+
+  /** @internal a question to the server; a body that changes something is signed */
+  async ask<T>(method: "GET" | "POST", path: string, body?: object): Promise<T> {
+    if (!body) return ask<T>(this.server, method, path);
+    for (let again = true; ; again = false) {
+      const time = Math.floor(now()) + this.behind;
+      const signed = { "x-lathra-trader": this.address, "x-lathra-time": String(time), "x-lathra-signature": await this.sign(askMessage(method, path, time)) };
+      try {
+        return await ask<T>(this.server, method, path, JSON.stringify(body), signed);
+      } catch (e) {
+        const theirs = (e as ServerError).now;
+        if (!again || !theirs) throw e;
+        this.behind += theirs - time; // this computer's clock is off: once more with the server's
+      }
+    }
+  }
+
+  /** @internal an account on testnet, and the token when it is USDC */
+  fund(token: string, stake: bigint): Promise<void> {
+    return (this.funded ??= this.bring(token, stake).finally(() => (this.funded = null)));
+  }
+  private async bring(token: string, stake: bigint) {
+    let have = await balances(this.address).catch(() => null);
+    if (!have) {
+      if (!this.net.friendbot) throw new Error(`${this.address} has no account on ${this.net.name}`);
+      await friendbot(this.net, this.address);
+      for (let i = 0; i < 20 && !have; i++) have = await balances(this.address).catch(() => sleep(1500).then(() => null));
+    }
+    if (token === this.net.usdcToken && toStroops(have?.usdc ?? "0") < stake) {
+      if ("address" in this.wallet) throw new Error("not enough test USDC in this wallet");
+      // about 9 XLM for 1 USDC on testnet, with room
+      const { received } = await buyTestUsdc(this.net, this.wallet, String(Math.min(9000, Math.ceil((Number(stake) / 1e7) * 25) + 50)));
+      if (toStroops(received) < stake) throw new Error("the testnet DEX gave too little USDC for this stake");
+    }
+  }
+}
+
+/** Connects a player to a server: Lathra's public one unless you name yours. */
+export const connect = (wallet: Keypair | Wallet, options?: { server?: string; net?: LathraNetwork }): Promise<Lathra> => Lathra.connect(wallet, options);
+
+class ServerError extends Error {
+  constructor(message: string, readonly status: number, readonly now?: number, readonly freeIn?: number) {
+    super(message);
+    this.name = "ServerError";
+  }
+}
+async function ask<T>(server: string, method: string, path: string, body?: string, headers: Record<string, string> = {}): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(server + path, { method, body, signal: AbortSignal.timeout(20_000), headers: { ...(body && { "content-type": "application/json" }), ...headers } });
+  } catch (e) {
+    throw new ServerError(`${server} does not answer: ${(e as Error).message}`, 0);
+  }
+  const answer = (await res.json().catch(() => ({}))) as { error?: string; now?: number; freeIn?: number };
+  if (!res.ok) throw new ServerError(answer.error ?? `HTTP ${res.status}`, res.status, answer.now, answer.freeIn);
+  return answer as T;
+}
+
+/** One session, from one player's seat. */
+export class Session {
+  readonly id: string;
+  /** the same id as Stellar has it */
+  readonly number: bigint;
+  readonly you: number;
+  private raw: Raw;
+  private ws: WebSocket | null = null;
+  private up = false;
+  private over = false;
+  private readonly handlers: { [E in keyof Events]: Set<Events[E]> } = { message: new Set(), state: new Set(), tx: new Set(), result: new Set(), error: new Set() };
+  /** said before anybody listened */
+  private early: Parameters<Events["message"]>[] = [];
+  /** sent, not answered yet */
+  private readonly pending = new Map<string, { sealed: Sealed; ok: (r: Receipt) => void; no: (e: Error) => void }>();
+  /** the hashes of what the app took from us */
+  private readonly mine: string[] = [];
+  private paying: Promise<Paid> | null = null;
+  private settling: Promise<Settled> | null = null;
+  private waiters: (() => void)[] = [];
+  private asked = false;
+
+  private constructor(private readonly l: Lathra, raw: Raw) {
+    this.raw = raw;
+    this.id = raw.id;
+    this.number = BigInt(`0x${raw.id}`);
+    this.you = raw.players.indexOf(l.address);
+  }
+  /** @internal */
+  static async start(l: Lathra, raw: Raw): Promise<Session> {
+    const s = new Session(l, raw);
+    await s.dial();
+    return s;
+  }
+
+  get state(): State {
+    const { result: _r, players, deposited, done, timeoutSecs: _t, salt: _n, seedCommitment: _s, beaconRound: _b, ...rest } = this.raw;
+    const { nativeToken, usdcToken } = this.l.net;
+    return {
+      ...rest,
+      token: rest.token === nativeToken ? "XLM" : rest.token === usdcToken ? "USDC" : rest.token,
+      players: players.map((address, i) => ({ address, you: i === this.you, bot: !!address && this.l.bots.includes(address), paid: deposited[i], done: done[i] })),
+    };
+  }
+
+  /** Calls `handler` for each event, until the function this returns is called. */
+  on<E extends keyof Events>(event: E, handler: Events[E]): () => void {
+    const set = this.handlers[event] as Set<Events[E]>;
+    set.add(handler);
+    if (event === "message") for (const m of this.early.splice(0)) this.tell("message", ...m);
+    return () => void set.delete(handler);
+  }
+  private tell<E extends keyof Events>(event: E, ...args: Parameters<Events[E]>) {
+    if (event === "message" && !this.handlers.message.size) this.early.push(args as Parameters<Events["message"]>);
+    for (const h of this.handlers[event]) (h as (...a: Parameters<Events[E]>) => void)(...args);
+  }
+
+  // ------------------------------------------------------------ the line
+
+  private dial(): Promise<void> {
+    return new Promise((ok, no) => {
+      const ws = (this.ws = new WebSocket(`${this.l.server.replace(/^http/, "ws")}/apps/${this.raw.app}/sessions/${this.id}/ws`));
+      ws.onmessage = async (ev) => {
+        const m = JSON.parse(String(ev.data)) as { type: string } & Record<string, unknown>;
+        if (m.type === "challenge") {
+          try {
+            ws.send(JSON.stringify({ type: "auth", address: this.l.address, signature: await this.l.sign(authMessage(this.id, String(m.nonce))) }));
+          } catch (e) {
+            no(e as Error); // the wallet said no
+            this.close();
+          }
+        } else if (m.type === "welcome") {
+          this.up = true;
+          this.update(m.state as Raw);
+          for (const [ref, p] of this.pending) this.put({ type: "send", ref, envelope: p.sealed });
+          if (this.asked) this.put({ type: "done" });
+          ok();
+        } else if (m.type === "state") this.update(m.state as Raw);
+        else if (m.type === "said") this.tell("message", m.message as Parameters<Events["message"]>[0], m.replay === true);
+        else if (m.type === "taken" || m.type === "refused") {
+          const p = this.pending.get(String(m.ref));
+          this.pending.delete(String(m.ref));
+          if (m.type === "refused") return p?.no(new Error(String(m.error)));
+          this.mine.push(String(m.hash));
+          p?.ok({ sealed: p.sealed, hash: String(m.hash) });
+        } else if (m.type === "error") {
+          if (!this.up) no(new Error(String(m.message)));
+          else this.tell("error", new Error(String(m.message)));
+        }
+      };
+      ws.onclose = () => {
+        const was = this.up;
+        this.up = false;
+        if (this.over) return;
+        if (!was) return no(new Error(`${this.l.server} closed the line`));
+        this.tell("error", new Error("the line was lost; it comes back by itself"));
+        void this.redial();
+      };
+    });
+  }
+  private async redial() {
+    for (let i = 1; !this.over; i++) {
+      await sleep(Math.min(15_000, 1000 * i));
+      try {
+        await this.l.ask<Raw>("GET", `/sessions/${this.id}`);
+        return await this.dial();
+      } catch (e) {
+        if ((e as ServerError).status !== 404) continue; // again, a little later
+        return this.update({ ...this.raw, phase: "failed", error: "the server was started anew and has forgotten this session: the stakes go back when the time is over" });
+      }
+    }
+  }
+  private put(m: object) {
+    if (this.up && this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(m));
+  }
+  private update(raw: Raw) {
+    const before = this.raw;
+    this.raw = raw;
+    this.tell("state", this.state);
+    if (raw.result && !before.result) this.tell("result", raw.result);
+    if (raw.phase === "failed" && before.phase !== "failed") this.tell("error", new Error(raw.error ?? "the session failed"));
+    for (const w of this.waiters.splice(0)) w();
+  }
+  /** Waits for a state of the session. */
+  private async until(ok: (raw: Raw) => boolean): Promise<Raw> {
+    while (!ok(this.raw)) {
+      if (this.over) throw new Error("this session was closed here");
+      await new Promise<void>((r) => this.waiters.push(r));
+    }
+    return this.raw;
+  }
+
+  /** Leaves the line. Your stake stays in the session. */
+  close() {
+    this.over = true;
+    this.ws?.close();
+    for (const p of this.pending.values()) p.no(new Error("this session was closed here"));
+    this.pending.clear();
+    for (const w of this.waiters.splice(0)) w();
+  }
+
+  // ------------------------------------------------------------ the money
+
+  private async sent(txs: Tx[], what: Tx["what"], call: () => Promise<{ txHash: string }>) {
+    const tx = { what, txHash: (await this.l.turn(call)).txHash };
+    txs.push(tx);
+    this.tell("tx", tx);
+    return tx.txHash;
+  }
+  /** The transaction by which somebody (or we, before a reload) did this already. */
+  private async found(what: RoundTx["what"], player?: string): Promise<string> {
+    for (let i = 0; i < 6; i++) {
+      const { txs } = await roundTxs(this.l.net, this.l.hub.h.contractId, await this.l.hub.getSession(this.number));
+      const tx = txs.find((t) => t.what === what && (!player || t.player === player));
+      if (tx) return tx.txHash;
+      await sleep(2000);
+    }
+    throw new Error("done, but Stellar's RPC does not name the transaction");
+  }
+
+  /** Puts in your stake. The opener's call opens the session on Stellar first. */
+  deposit(): Promise<Paid> {
+    return (this.paying ??= this.pay().catch((e) => {
+      this.paying = null;
+      throw e;
+    }));
+  }
+  private async pay(): Promise<Paid> {
+    const txs: Tx[] = [];
+    const { hub, address } = this.l;
+    const ready = this.l.fund(this.raw.token, toStroops(this.raw.stake));
+    ready.catch(() => undefined);
+    await this.until((s) => s.phase !== "seats");
+    await ready;
+    if (this.raw.phase === "opening" && this.raw.opener === this.you) await this.openOnStellar(txs);
+    const s = await this.until((s) => s.phase !== "opening" || (txs.some((t) => t.what === "opened") && s.opener === this.you));
+    if (s.phase === "failed") throw new Error(s.error ?? "the session failed");
+    if (!s.deposited[this.you]) {
+      try {
+        return { txHash: await this.sent(txs, "deposit", () => hub.deposit(this.number, address)), txs };
+      } catch (e) {
+        if ((e as LathraError).code !== "AlreadyDeposited") throw e;
+      }
+    }
+    return { txHash: await this.found("deposit", address), txs };
+  }
+  private async openOnStellar(txs: Tx[]) {
+    const { hub, net, enclave, registration, address } = this.l;
+    if (registration && !(await hub.practiceKeyReady(enclave))) await this.sent(txs, "key", () => hub.registerPracticeKey(registration));
+    for (let i = 1; ; i++) {
+      // the drand number is fixed now and has to be in the future when the transaction lands
+      const t = await this.l.ask<Raw>("POST", `/apps/${this.raw.app}/sessions/${this.id}/terms`, {});
+      try {
+        await this.sent(txs, "opened", () => hub.openSession(address, {
+          enclave, token: t.token, players: t.players as string[], stake: toStroops(t.stake), beaconRound: BigInt(t.beaconRound!),
+          seedCommitment: t.seedCommitment, timeoutSecs: t.timeoutSecs, salt: t.salt,
+          oracle: t.app === "perps" ? { contract: net.oracle, asset: "XLM" } : null,
+        }));
+        return;
+      } catch (e) {
+        if ((e as LathraError).code === "SessionExists") return;
+        if ((e as LathraError).code !== "BeaconRoundNotInFuture" || i === 3) throw e;
+        await this.until((s) => s.phase !== "opening" || s.beaconRound === null); // too slow: the server names a new number
+      }
+    }
+  }
+
+  // ------------------------------------------------------------ the messages
+
+  /** Seals a message to the machine, here, and resolves when the app has taken it. */
+  async send(message: object): Promise<Receipt> {
+    const s = await this.until((s) => !["seats", "opening", "deposits"].includes(s.phase));
+    if (s.phase !== "running") throw new Error(s.error ?? "it is over");
+    const sealed = seal(this.l.key, message, this.id, this.l.address);
+    const ref = sealedHash(sealed);
+    return new Promise((ok, no) => {
+      this.pending.set(ref, { sealed, ok, no });
+      this.put({ type: "send", ref, envelope: sealed });
+    });
+  }
+
+  // ------------------------------------------------------------ the end
+
+  /** Nothing more to send: waits for the signed result, checks it and pays it out. */
+  settle(o: { /** @internal seconds to let somebody else pay it out first */ after?: number } = {}): Promise<Settled> {
+    return (this.settling ??= this.end(o.after).catch((e) => {
+      this.settling = null;
+      throw e;
+    }));
+  }
+  private async end(after?: number): Promise<Settled> {
+    const txs: Tx[] = [];
+    this.asked = true;
+    this.put({ type: "done" });
+    const s = await this.until((s) => s.phase === "signed" || s.phase === "failed");
+    const done = s.phase === "failed" ? await this.refund(txs) : await this.payOut(txs, s.result!, after);
+    this.close();
+    return done;
+  }
+
+  private async payOut(txs: Tx[], signed: Signed, after?: number): Promise<Settled> {
+    const { hub, beacon } = this.l;
+    await this.check(signed);
+    // everybody's page wants to pay out; one is enough, so they try one after the other
+    const wait = after ?? 6 * this.state.players.slice(0, this.you).filter((p) => !p.bot).length;
+    const open = async () => (await hub.getSession(this.number)).status === "open";
+    for (const until = now() + wait; now() < until && (await open()); ) await sleep(1500);
+    let txHash: string | undefined;
+    for (let i = 1; !txHash && (await open()); i++) {
+      try {
+        if (!(await beacon.getRound(signed.drandRound))) await this.sent(txs, "random", () => beacon.submit(signed.drandRound));
+        txHash = await this.sent(txs, "settled", () => hub.settle(settleArgs(signed)));
+      } catch (e) {
+        const { code } = e as LathraError;
+        if (code === "SessionNotOpen") break;
+        if (code === "BadNonce" || code === "DeadlinePassed") {
+          signed = (await this.l.ask<Raw>("POST", `/apps/${this.raw.app}/sessions/${this.id}/settlement`, {})).result!;
+          await this.check(signed);
+        } else if (i === 4) throw e;
+        await sleep(2000);
+      }
+    }
+    txHash ??= await this.found("settled");
+    return { payouts: signed.payouts, you: signed.payouts[this.you], txHash, txs, refunded: false, result: signed };
+  }
+
+  /** Would the contract pay this, and is it what we took part in? */
+  private async check(r: Signed) {
+    const no = (why: string) => new Error(`this result is wrong, so it was not sent: ${why}`);
+    const { hub, net, enclave } = this.l;
+    const pot = toStroops(this.raw.stake) * BigInt(this.raw.players.length);
+    if (r.payouts.length !== this.raw.players.length || r.payouts.reduce((n, p) => n + toStroops(p), 0n) !== pot) throw no("the payouts do not add up to the pot");
+    if (BigInt(r.sessionId) !== this.number) throw no("it belongs to another session");
+    const chain = await hub.getSession(this.number);
+    const seed = hexToBytes(r.seed);
+    if (bytesToHex(sha256(seed)) !== chain.seedCommitment) throw no("the secret does not fit the hash on Stellar");
+    if (bytesToHex(sha256(new Uint8Array([...seed, ...hexToBytes(r.drand)]))) !== r.randomness) throw no("the randomness was not made from the secret and drand's number");
+    if (this.raw.app !== "perps") {
+      if (logRoot(this.number, r.log) !== r.stateRoot) throw no("the log is not the one that was signed");
+      if (this.mine.some((h) => !r.log.includes(h))) throw no("a message of yours is missing");
+    }
+    const a = settleArgs(r);
+    const digest = settleDigest({ passphrase: net.passphrase, hub: net.sessionHub }, { ...a, stateRoot: hexToBytes(r.stateRoot), randomness: hexToBytes(r.drand) });
+    const pq = await hub.getPqKey(enclave);
+    if (!pq || !verifyHybrid(digest, { edPublic: hexToBytes(enclave), pqPublic: hexToBytes(pq) }, { ed: hexToBytes(r.signature), pq: hexToBytes(r.pqSignature) })) throw no("one of the two signatures is not good");
+  }
+
+  /** The way out when there is no result: after the timeout the contract gives every stake back. */
+  private async refund(txs: Tx[]): Promise<Settled> {
+    const why = this.raw.error ?? "the session failed";
+    const { hub } = this.l;
+    const s = await hub.getSession(this.number).catch(() => null);
+    if (!s) throw new Error(why);
+    if (!s.deposited.some(Boolean)) throw new Error(why);
+    while (now() < s.timeoutAt + 6) await sleep(2000);
+    let txHash: string | undefined;
+    if ((await hub.getSession(this.number)).status === "open") {
+      txHash = await this.sent(txs, "refunded", () => hub.refund(this.number)).catch((e) => {
+        if ((e as LathraError).code !== "SessionNotOpen") throw e;
+        return undefined;
+      });
+    }
+    const payouts = s.deposited.map((d) => (d ? this.raw.stake : "0"));
+    return { payouts, you: payouts[this.you], txHash: txHash ?? (await this.found("refunded")), txs, refunded: true, result: null };
+  }
+}
+
+/** sha256 over the log, from the front (`log_root` in crates/sequencer/src/session.rs). */
+export function logRoot(session: bigint, log: string[]): string {
+  let r = sha256(new Uint8Array([...new TextEncoder().encode("lathra/log/v1"), ...u64be(session)]));
+  for (const h of log) r = sha256(new Uint8Array([...r, ...hexToBytes(h)]));
+  return bytesToHex(r);
+}
+
+/** A signed result as the contract takes it. */
+export function settleArgs(r: { payouts: string[]; stateRoot: string; signature: string; pqSignature: string } & object): SettleArgs {
+  const s = r as Signed;
+  return {
+    id: BigInt(s.sessionId), payouts: s.payouts.map(toStroops), stateRoot: s.stateRoot, nonce: BigInt(s.nonce), deadline: BigInt(s.deadline),
+    mark: { price: BigInt(s.mark.price), timestamp: BigInt(s.mark.timestamp) }, signature: s.signature, pqSignature: s.pqSignature,
+  };
+}

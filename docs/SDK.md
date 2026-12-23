@@ -39,7 +39,7 @@ interface Lathra {
   warning: string | null;                              // the server's own words when it is not attested
   bots: string[];                                      // addresses of this server's bots. Label them.
   apps: string[];                                      // ["auction", "perps", "rps"]
-  open(...): Promise<Session>;
+  open(...): Promise<LiveSession>;
 }
 ```
 
@@ -49,8 +49,8 @@ interface Lathra {
 ## 1. open
 
 ```ts
-lathra.open(app: string, terms: Terms): Promise<Session>    // a new session
-lathra.open(id: string): Promise<Session>                   // take a free seat in one, or come back to yours
+lathra.open(app: string, terms: Terms): Promise<LiveSession>    // a new session
+lathra.open(id: string): Promise<LiveSession>                   // take a free seat in one, or come back to yours
 
 interface Terms {
   players: (string | "bot" | "free")[];                // 2 to 6 seats, in the app's order. You are one of them.
@@ -66,7 +66,7 @@ free seat. The players are fixed when the last seat is taken, before any money m
 server says.
 
 ```ts
-interface Session {
+interface LiveSession {
   id: string;                                          // on Stellar the same number in decimal: s.number
   number: bigint;
   you: number;                                         // your seat
@@ -118,7 +118,7 @@ interface Sealed { eph: string; nonce: string; ct: string }
 
 Seals the message to the machine's key (X25519, HKDF-SHA256, ChaCha20-Poly1305), bound to this session and to you: nobody can send it again
 as theirs or elsewhere. It is filled up to 256 bytes first, so that its length tells nothing. Resolves when the app has taken it. Rejects with
-the app's reason when it has not, for example `one bid each`. At most 4 KB.
+the app's reason when it has not, for example `one bid each`. Called before the stakes are in, it waits for them. At most 4 KB.
 
 ## 4. on
 
@@ -133,9 +133,9 @@ the app's reason when it has not, for example `one bid each`. At most 4 KB.
 ```ts
 interface Result {
   payouts: string[];                                   // by seat, in whole tokens. They add up to the pot.
-  randomness: string;                                  // sha256(seed || drand's number), hex
+  randomness: string;                                  // sha256(seed || drand), hex: what the app got
   seed: string;                                        // the machine's secret. Its hash was on Stellar before drand's number existed
-  drandRound: number;
+  drand: string; drandRound: number;                   // drand's number, which the contract checks
   log: string[];                                       // the hash of every message, in order. No names, no contents.
   stateRoot: string;                                   // what goes on Stellar: the log, hashed into one
   digest: string; signature: string; pqSignature: string;    // ed25519 and ML-DSA-65 over the same digest
@@ -225,11 +225,16 @@ const { key, secret } = sealingKeys();                                          
 | Route | |
 |---|---|
 | `GET /apps` | the apps this server runs |
+| `GET /sessions/:id` | the public state of a session, for who has only its id |
 | `POST /apps/:app/sessions` | `{ opener, salt, players, stake, token, params, seconds }`. The id is the one the contract will give this opener and salt |
 | `GET /apps/:app/sessions/:id` | its public state |
 | `POST /apps/:app/sessions/:id/seat` | takes a free seat |
+| `POST /apps/:app/sessions/:id/terms` | the opener asks right before opening it on Stellar: names the drand number, about 39 seconds away |
 | `POST /apps/:app/sessions/:id/settlement` | signs the result again, for the session's current number on Stellar |
 | `GET /apps/:app/sessions/:id/ws` | the players' line: a signed challenge first, then sealed messages |
+
+On Lathra's own servers every `POST` is signed by the player who asks, and a page on any address may use these routes. The public server
+takes XLM and USDC, at most 100 from each player, and sessions of at most 15 minutes.
 
 # The parts underneath
 

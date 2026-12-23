@@ -34,6 +34,9 @@ export const TESTNET: LathraNetwork = {
   readAccount: "GBHP5KSF7KDCGHX7MPMXQ5XFLN7AMMGACVLD4HXTVTGECO34N5HLZXRS",
 };
 
+/** Lathra's public server. Not attested: whoever runs it can read what the players send. */
+export const PUBLIC_SERVER = "https://lathra-api.201-18-198-162.sslip.io";
+
 /** The same network with the unattested practice hub in place of the attested one. */
 export const practiceNet = (n: LathraNetwork): LathraNetwork => ({ ...n, sessionHub: n.practiceHub });
 
