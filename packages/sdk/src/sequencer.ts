@@ -205,6 +205,8 @@ export interface Asker {
 export const askMessage = (method: string, path: string, time: number) => `lathra-ask:${method} ${path}:${time}`;
 
 export interface MarketSocket {
+  /** The venue has let this trader in and the line is up. Before `welcome`, and after the line is lost, nothing below reaches it. */
+  readonly ready: boolean;
   /** Seals the order, sends the ciphertext, and returns it: exactly what left this machine. */
   order: (o: PerpOrder) => OrderEnvelope;
   cancel: (id: number) => void;
@@ -300,14 +302,19 @@ export class SequencerClient {
         ws.send(JSON.stringify({ type: "auth", address, signature }));
         return;
       }
+      if (m.type === "welcome") welcome = true;
       onMessage(m);
     };
     let closing = false;
+    let welcome = false;
     ws.onclose = () => {
       if (!closing) onMessage({ type: "error", message: "connection to the sequencer closed" });
     };
     const send = (o: unknown) => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify(o));
     return {
+      get ready() {
+        return welcome && ws.readyState === WebSocket.OPEN;
+      },
       order: (o) => {
         const envelope = sealOrder(orderKey, o, marketId, address);
         send({ type: "order", envelope });

@@ -118,6 +118,7 @@ export type Phase =
 
 export const STEPS = ["Getting test USDC", "Opening on Stellar", "Depositing 100 USDC", "Waiting for the other side"] as const;
 
+const NOT_SENT = "No connection. Nothing was sent. Try again.";
 export interface Sent { order: PerpOrder; envelope: OrderEnvelope; at: number }
 export interface Paid { sessionId: string; payouts: number[]; mine: number }
 /** An open session this browser has money in: kept so it can be refunded if the venue dies. */
@@ -219,6 +220,10 @@ export function useRound(venue: Venue, ask: () => Promise<SequencerStatus>, kp: 
   const [paid, setPaid] = useState<Paid | null>(null);
   const [unsure, setUnsure] = useState<Unsure | null>(() => JSON.parse(localStorage.getItem(UNSURE_KEY) ?? "null") as Unsure | null);
   const socket = useRef<MarketSocket | null>(null);
+  /** this trader asked to cash out: said again on every new line until the venue has it */
+  const leaving = useRef(false);
+  /** orders the venue has not answered yet, oldest first */
+  const flying = useRef<Sent[]>([]);
   /** the settlement this browser already took on, by its signature */
   const settling = useRef<string | null>(null);
 
@@ -302,7 +307,12 @@ export function useRound(venue: Venue, ask: () => Promise<SequencerStatus>, kp: 
   useEffect(() => {
     setState(null); setAccount(null); setEvents([]); setBatch(null); setSent(null); setAway(false); setVoted(false); setPaid(null);
     if (!marketId || !status?.orderKey) return;
+    leaving.current = false;
+    flying.current = [];
     let live = true;
+    /** a new line tells this trader's events again from the first one; so many are known */
+    let again = false, told = 0;
+    let trading = false;
     let tries = 0;
     let lastHeard = Date.now();
     /** the first and the last try nobody answered, since the venue was last heard */
@@ -332,24 +342,46 @@ export function useRound(venue: Venue, ask: () => Promise<SequencerStatus>, kp: 
       tries = 0;
       find();
     };
+    // the line broke while orders were on their way: ask the venue whether it has them. They are never sent again by themselves
+    const arrived = async (orders: Sent[]) => {
+      const seen = await seq.operatorView(marketId, asker(kp)).catch(() => null);
+      if (!live) return;
+      if (!seen) setError("The connection broke on your order. Check your position.");
+      else if (!orders.every((o) => seen.orders.some((x) => x.envelope.ct === o.envelope.ct))) setError("Your order has not arrived.");
+    };
     const open = () => {
       socket.current?.close();
       socket.current = seq.connect(marketId, me, status.orderKey!, asker(kp).sign, (m: ServerMsg) => {
         if (!live) return;
         if (m.type !== "error") heard();
-        if ("state" in m) (tries = 0), setAway(false), setState(m.state);
+        if (m.type === "welcome") {
+          again = true;
+          if (leaving.current && m.state.phase === "trading" && !m.state.settleVotes[m.you]) socket.current?.settle();
+          if (flying.current.length) void arrived(flying.current.splice(0));
+        }
+        if ("state" in m) (tries = 0), (trading = m.state.phase === "trading"), setAway(false), setState(m.state);
         else if (m.type === "batch") setBatch({ record: m.batch, at: Date.now() }), setState((s) => s && { ...s, batches: [m.batch, ...s.batches].slice(0, 50) });
-        else if (m.type === "account") setAccount(m), m.events.length && (setEvents((e) => [...[...m.events].reverse(), ...e].slice(0, 100)), setError(missed(m.events)));
-        else if (m.type === "error" && m.message !== "connection to the sequencer closed") setError(m.message);
+        else if (m.type === "account") {
+          setAccount(m);
+          const news = again ? m.events.slice(told) : m.events;
+          again = false;
+          told += news.length;
+          if (news.length) setEvents((e) => [...[...news].reverse(), ...e].slice(0, 100)), setError(missed(news));
+        } else if (m.type === "accepted") flying.current.shift();
+        else if (m.type === "error" && m.message !== "connection to the sequencer closed") flying.current.shift(), setError(m.message);
         else if (m.type === "error") later();
       });
     };
     find();
+    // every match is told; a line that says nothing for longer is dead, even if the browser has not noticed
+    const quiet = status.market.batchSecs * 1000 + 15_000;
+    const watch = setInterval(() => trading && !silent && Date.now() - lastHeard > quiet && wake(), 5000);
     document.addEventListener("visibilitychange", wake);
     window.addEventListener("online", wake);
     return () => {
       live = false;
       clearTimeout(timer);
+      clearInterval(watch);
       document.removeEventListener("visibilitychange", wake);
       window.removeEventListener("online", wake);
       socket.current?.close();
@@ -405,20 +437,41 @@ export function useRound(venue: Venue, ask: () => Promise<SequencerStatus>, kp: 
     if (phase === "trading") setStep(null);
   }, [phase]);
 
+  // the others have not asked to cash out: read from the venue what it has, and say when the round pays without them
+  const [unanswered, setUnanswered] = useState(false);
+  const asked = phase === "closing" && state?.phase === "trading";
+  useEffect(() => {
+    setUnanswered(false);
+    if (!asked) return;
+    let live = true;
+    const id = setInterval(() => void seq.market(marketId!).then((s) => {
+      if (!live) return;
+      setState(s);
+      setUnanswered(true);
+      if (s.phase === "trading" && !s.settleVotes[s.traders.indexOf(me)] && socket.current?.ready) socket.current.settle();
+    }, () => undefined), 20_000);
+    return () => void ((live = false), clearInterval(id));
+  }, [asked, marketId, me]);
+
   return {
-    phase, step, topping, error, unsure, away: away || (!!marketId && venue.kind === "offline"), state, account, events, batch, sent, paid, mine,
+    phase, step, topping, error, unsure, away: away || (!!marketId && venue.kind === "offline"), state, account, events, batch, sent, paid, mine, unanswered,
     clearError: () => setError(null),
     /** what the operator reads in this round, as far as it is ours or the bot's */
     window: () => seq.operatorView(marketId!, asker(kp)),
     start, join,
     order: (order: PerpOrder) => {
-      const envelope = socket.current?.order(order);
-      if (envelope) setSent({ order, envelope, at: Date.now() });
+      if (!socket.current?.ready) return setError(NOT_SENT);
+      setError(null);
+      const sent = { order, envelope: socket.current.order(order), at: Date.now() };
+      flying.current.push(sent);
+      setSent(sent);
     },
-    cancel: (id: number) => socket.current?.cancel(id),
+    cancel: (id: number) => (socket.current?.ready ? socket.current.cancel(id) : setError(NOT_SENT)),
     cashOut: () => {
+      setError(null);
       setVoted(true);
-      socket.current?.settle();
+      leaving.current = true;
+      if (socket.current?.ready) socket.current.settle();
     },
     retryPay: () => attempt(pay),
   };

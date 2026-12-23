@@ -9,6 +9,7 @@ import { Buffer } from "buffer";
 import { Asset, Horizon, Keypair, Operation, TransactionBuilder } from "@stellar/stellar-sdk";
 import { beforeAll, describe, expect, it } from "vitest";
 import {
+  BeaconContract,
   SequencerClient,
   SessionHub,
   TESTNET,
@@ -172,5 +173,60 @@ describe("the unattested practice venue on testnet", () => {
 
     // paid once
     await expect(hub.settle(args)).rejects.toMatchObject({ code: "SessionNotOpen" });
+  });
+
+  it("counts a cash-out once, on however many lines it is said, and waits for the other trader's own", async () => {
+    const trader = async () => {
+      const { kp, signer } = await fundedAccount();
+      await buyTestUsdc(TESTNET, kp, "100");
+      return { address: kp.publicKey(), sign: (msg: string) => Buffer.from(kp.sign(Buffer.from(msg))).toString("hex"), signer, hub: await SessionHub.connect(practiceNet(TESTNET), signer) };
+    };
+    const [ann, bob] = await Promise.all([trader(), trader()]);
+    const m = await seq.createMarket([ann.address, bob.address], STAKE, ann);
+    const { result: id } = await ann.hub.openSession(ann.address, {
+      enclave: m.enclaveKey, token: m.token, players: m.traders, stake: STAKE, beaconRound: BigInt(m.beaconRound),
+      seedCommitment: m.seedCommitment, timeoutSecs: m.timeoutSecs, oracle: m.oracle,
+    });
+    await seq.bindSession(m.marketId, id);
+    await Promise.all([ann.hub.deposit(id, ann.address), bob.hub.deposit(id, bob.address)]);
+
+    const line = (who: typeof ann) => {
+      const box = inbox();
+      return { box, table: seq.connect(m.marketId, who.address, m.orderKey, who.sign, (x) => box.push(x)) };
+    };
+    const one = line(ann);
+    expect(one.table.ready).toBe(false);
+    one.table.settle(); // before the venue has let Ann in, nothing arrives
+    await one.box.until("trading", state((x) => x.phase === "trading"), 90);
+    expect(one.table.ready).toBe(true);
+    expect((await seq.market(m.marketId)).settleVotes).toEqual([false, false]);
+
+    one.table.settle();
+    await one.box.until("the first cash-out", state((x) => x.settleVotes[0]!));
+    // the answer is lost with the line, so it is said again on a new one, twice
+    one.table.close();
+    const two = line(ann);
+    expect(await two.box.until("welcome", (x) => x.type === "welcome" && x.state.settleVotes)).toEqual([true, false]);
+    two.table.settle();
+    two.table.settle();
+    two.box.clear();
+    await two.box.until("a match after it", (x) => x.type === "batch" && x);
+    expect(await seq.market(m.marketId)).toMatchObject({ phase: "trading", settleVotes: [true, false], settlement: null });
+
+    const other = line(bob);
+    await other.box.until("welcome", (x) => x.type === "welcome" && x);
+    other.table.settle();
+    const { settlement: s } = await two.box.until("the signed settlement", state((x) => x.settlement !== null));
+    for (const t of [two.table, other.table]) t.close();
+    expect(s!.payouts).toEqual([String(STAKE), String(STAKE)]);
+    // no bot in this round to bring the public random number
+    const beacon = await BeaconContract.connect(TESTNET, ann.signer);
+    if (!(await beacon.getRound(s!.beaconRound))) await beacon.submit(s!.beaconRound);
+    const settled = await ann.hub.settle({
+      id, payouts: s!.payouts.map(BigInt), stateRoot: s!.stateRoot, nonce: BigInt(s!.nonce), deadline: BigInt(s!.deadline),
+      mark: { price: BigInt(s!.mark.price), timestamp: BigInt(s!.mark.timestamp) }, signature: s!.signature, pqSignature: s!.pqSignature,
+    });
+    record(`practice hub: settle session ${id}: two traders, one of whom said the cash-out three times on two lines (UNATTESTED practice venue)`, settled.txHash, null);
+    expect((await ann.hub.getSession(id)).status).toBe("settled");
   });
 });

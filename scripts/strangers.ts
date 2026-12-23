@@ -7,9 +7,11 @@
  *   moe         leaves before paying in, so the round never starts
  *   zoe         locks the phone for 100 s in the middle: the round goes on
  *   kim         has no network for two minutes: the page gives the round up, and takes it back when the network is there again
+ *   ned         has a line that is dead without the browser knowing, sends an order into it and cashes out into the next
+ *   pia         sends an order and cashes out, and both arrive, but the answers do not
  *   fay, gil    play each other by invite link; neither can read the other's order
  *
- *   BASE=http://localhost:5180 pnpm tsx scripts/strangers.ts [ann bob rita lee moe zoe kim fay]     needs Google Chrome
+ *   BASE=http://localhost:5180 pnpm tsx scripts/strangers.ts [ann bob rita lee moe zoe kim ned pia fay]     needs Google Chrome
  *
  * SHOTS (a folder for screenshots), CHROME (path of another Chrome), PAGE (a folder with a built page: it is shown at BASE without
  * being there, to try a public server before its page is public: deploy/practice/page.sh --check)
@@ -58,7 +60,7 @@ const shot = (p: Person, what: string) => SHOTS && p.page.screenshot({ path: `${
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Plays until paid, by pressing what the screen offers. `reload`: once in every phase. `until`: stops there. */
-async function play(p: Person, o: { reload?: boolean; until?: "opened" | "held"; start?: () => Promise<void>; side?: "Long" | "Short"; mayOrder?: () => boolean } = {}) {
+async function play(p: Person, o: { reload?: boolean; until?: "opened" | "held"; start?: () => Promise<void>; side?: "Long" | "Short"; mayOrder?: () => boolean; mayLeave?: () => boolean } = {}) {
   const { page } = p;
   const click = (name: string) => page.getByRole("button", { name, exact: true }).click({ timeout: 5000 }).catch(() => undefined);
   const done = new Set<string>();
@@ -103,7 +105,7 @@ async function play(p: Person, o: { reload?: boolean; until?: "opened" | "held";
     } else if (s.phase === "join" && s.on.includes("Join with 100 USDC")) await click("Join with 100 USDC"), await wait(300);
     else if (s.phase === "trading") {
       if (s.held && o.until === "held") return;
-      if (s.held) { if (!o.reload || done.has("trading, with a position")) await shot(p, "trading"), await click("Cash out"), await wait(500); }
+      if (s.held) { if (!(o.mayLeave?.() ?? true)) { /* the other one has to wait */ } else if (!o.reload || done.has("trading, with a position")) await shot(p, "trading"), await click("Cash out"), await wait(500); }
       else if (Date.now() - ordered > 25_000 && (o.mayOrder?.() ?? true)) {
         ordered = Date.now();
         const side = o.side ?? "Long";
@@ -134,14 +136,19 @@ async function ends(p: Person, as: "settled" | "refunded") {
   }
 }
 
-/** Lets the test cut this page's line to the venue, as a phone does when it is locked. */
+/** Lets the test cut this page's line to the venue, as a phone does when it is locked. A new line takes 1.5 s, as from far away. */
 async function line(p: Person) {
-  let cut = false;
+  let cut = false, first = true;
+  const dead = new Set<WebSocketRoute>(), deaf = new Set<WebSocketRoute>();
   const sockets = new Set<WebSocketRoute>();
   await p.page.route(/\/(status|markets(\/[0-9a-f]{16}(\/\w+)?)?)$/, (r) => (cut ? r.abort("internetdisconnected") : r.fallback()));
-  await p.page.routeWebSocket(/\/markets\/[0-9a-f]{16}\/ws$/, (s) => {
+  await p.page.routeWebSocket(/\/markets\/[0-9a-f]{16}\/ws$/, async (s) => {
     if (cut) return void s.close();
-    s.connectToServer();
+    if (!first) await wait(1500);
+    first = false;
+    const venue = s.connectToServer();
+    s.onMessage((m) => void (dead.has(s) || venue.send(m)));
+    venue.onMessage((m) => void (dead.has(s) || deaf.has(s) || s.send(m)));
     sockets.add(s);
   });
   await p.page.reload({ waitUntil: "domcontentloaded" }); // a page keeps the sockets it had before
@@ -152,6 +159,10 @@ async function line(p: Person) {
       sockets.clear();
     },
     mend: () => void (cut = false),
+    /** nothing gets through any more, and nobody tells the browser */
+    die: () => sockets.forEach((s) => dead.add(s)),
+    /** what the page sends arrives, the answers do not */
+    deafen: () => sockets.forEach((s) => deaf.add(s)),
   };
 }
 
@@ -214,6 +225,9 @@ const people: Record<string, () => Promise<unknown>> = {
     await net.cut();
     const cut = Date.now();
     await p.page.getByText("Connection lost. Trying again.").waitFor({ timeout: 30_000 });
+    await p.page.getByRole("button", { name: "Close", exact: true }).click();
+    await p.page.getByText("Nothing was sent").waitFor({ timeout: 2000 });
+    await shot(p, "no-network");
     await p.page.getByText("Your round stopped.").waitFor({ timeout: 180_000 });
     const after = (Date.now() - cut) / 1000;
     say("kim", `the page gave the round up after ${after.toFixed(0)} s`);
@@ -224,6 +238,40 @@ const people: Record<string, () => Promise<unknown>> = {
     await p.page.locator(".pos4", { hasText: "Entry" }).waitFor({ timeout: 20_000 });
     await play(p);
     return { ...p, errors: [] };
+  },
+  ned: async () => {
+    const p = await visit("ned", true);
+    const net = await line(p);
+    await play(p, { until: "held" });
+    say("ned", "has a line on which nothing gets through, and closes the position into it");
+    net.die();
+    await p.page.getByRole("button", { name: "Close", exact: true }).click();
+    await p.page.getByText("Your order has not arrived.").waitFor({ timeout: 45_000 });
+    say("ned", "reads that the order has not arrived");
+    await shot(p, "not-arrived");
+    if (!(await p.page.getByRole("button", { name: "Close", exact: true }).isVisible())) throw new Error("the position is gone");
+    say("ned", "cashes out into another one");
+    net.die();
+    await play(p);
+    return p;
+  },
+  pia: async () => {
+    const p = await visit("pia", true);
+    const net = await line(p);
+    await play(p, { until: "held" });
+    say("pia", "hears no answers any more, and closes the position");
+    net.deafen();
+    await p.page.getByRole("button", { name: "Close", exact: true }).click();
+    let claimed = false;
+    void p.page.getByText(/has not arrived|Nothing was sent/).waitFor({ timeout: 45_000 }).then(() => (claimed = true), () => undefined);
+    await p.page.locator(".pos4:not(:has-text('Entry'))").waitFor({ timeout: 45_000 });
+    await wait(3000);
+    if (claimed) throw new Error("the page said that an order did not arrive, and it did");
+    say("pia", "sees the closed position, and cashes out without hearing the answer");
+    net.deafen();
+    await p.page.getByRole("button", { name: "Cash out", exact: true }).click();
+    await play(p);
+    return p;
   },
   fay: async () => {
     const [fay, gil] = await Promise.all([visit("fay"), visit("gil", true)]);
@@ -257,7 +305,17 @@ const people: Record<string, () => Promise<unknown>> = {
         if (!/^Them Operator only$/.test(row)) throw new Error("Gil could read Fay's order");
         peeked = true;
       })();
-      await Promise.all([peek, play(gil, { side: "Short", mayOrder: () => peeked })]);
+      // Gil does not cash out before Fay has read when she is paid without him
+      let told = false;
+      const patience = fay.page.getByText(/^Paid when the round ends, in \d+:\d\d$/).waitFor({ timeout: 300_000 }).then(async () => {
+        say("fay", `reads "${await fay.page.locator(".tr-front .say").innerText()}"`);
+        await shot(fay, "without-gil");
+        await fay.page.setViewportSize({ width: 390, height: 844 });
+        await shot(fay, "without-gil-390");
+        await fay.page.setViewportSize({ width: 1440, height: 900 });
+        told = true;
+      });
+      await Promise.all([peek, patience, play(gil, { side: "Short", mayOrder: () => peeked, mayLeave: () => told })]);
     })();
     await Promise.all([both, other]);
     if (!invited) throw new Error("no invite");

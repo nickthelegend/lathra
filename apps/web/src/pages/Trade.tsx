@@ -90,15 +90,15 @@ export function Trade() {
           {phase === "join" && <Front key="join"><p className="say">A trader is waiting.</p><Btn className="btn4 hot xl" onClick={round.join}>Join with 100 USDC</Btn></Front>}
           {phase === "closing" && (
             <Front key="closing">
-              <p className="say" role="status">{round.topping ? TOPPING : round.state?.settlement ? "Paying out on Stellar" : round.state?.phase === "trading" && !allVoted(round) ? "Waiting for the other trader" : "Closing the round"}</p>
-              {round.error && <Btn className="btn4 hot" onClick={round.retryPay}>Try again</Btn>}
+              <p className="say" role="status">{round.topping ? TOPPING : round.state?.settlement ? "Paying out on Stellar" : round.state?.phase === "trading" && !allVoted(round) ? (round.unanswered && round.state.tradingEndsAt ? <Ends at={round.state.tradingEndsAt} /> : "Waiting for the other trader") : "Closing the round"}</p>
+              {round.error && round.state?.settlement && <Btn className="btn4 hot" onClick={round.retryPay}>Try again</Btn>}
             </Front>
           )}
           {phase === "lost" && refund === null && <Front key="lost"><p className="say">This round has ended.</p><Btn className="btn4 hot xl" onClick={() => nav("/trade")}>New round</Btn></Front>}
         </AnimatePresence>
       </div>
 
-      {live && round.away && <div className="oops" role="status"><span>{AWAY}</span></div>}
+      {live && round.away && !round.error && <div className="oops" role="status"><span>{AWAY}</span></div>}
       {(phase === "idle" || phase === "lost") && (
         <footer className="tr-foot">
           <span className="chips"><span className="c4">Test money</span>{status?.house && !opening.cost?.over && <span className="c4">Against a bot</span>}</span>
@@ -126,6 +126,11 @@ const allVoted = (r: Round) => !!r.state?.settleVotes.every(Boolean);
 /** How long a full venue takes at most until somebody's round is over. */
 function FreeAt({ at }: { at: number }) {
   return <p className="big-price"><small>Free within</small><span>{clock(Math.max(0, at - useNow() / 1000))}</span></p>;
+}
+
+/** The other side does not cash out: the round pays anyway once trading is over. */
+function Ends({ at }: { at: number }) {
+  return <>Paid when the round ends, in {clock(Math.max(0, at - useNow() / 1000))}</>;
 }
 
 function Front({ children }: { children: ReactNode }) {

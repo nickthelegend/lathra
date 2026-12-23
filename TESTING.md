@@ -19,8 +19,8 @@ Without keys, `pnpm verify` runs the SDK, bot and contract tests and checks the 
 | The ports `pnpm start` takes | `pnpm test` | 5 | CI and M4 |
 | The whole of `pnpm start` next to other apps on its ports | `pnpm test:start` | 4 | M4, and CI by hand. Real sequencer, nothing sent to Stellar |
 | The gate in front of the practice sequencer | `pnpm test:start` | 13 | M4, and CI by hand. Real sequencer, nothing sent to Stellar |
-| SDK on Stellar testnet | `pnpm test:testnet`, with `pnpm start` running | 21 | M4, about 560 s, one file after another: 20 of them on Dec 23, the one that needs the deployer's key on Dec 22 |
-| **Total** | | **225** | **all pass** |
+| SDK on Stellar testnet | `pnpm test:testnet`, with `pnpm start` running | 22 | M4, about 630 s, one file after another: 21 of them on Dec 23, the one that needs the deployer's key on Dec 22 |
+| **Total** | | **226** | **all pass** |
 
 CI is [this workflow](https://github.com/nickthelegend/lathra/actions/workflows/ci.yml): it runs on every push to `main`, and all of it when started by hand. The M4 numbers come from a fresh clone.
 
@@ -97,7 +97,8 @@ SDK on testnet (21), every transaction recorded in `deployments/testnet-runs.jso
   - a fresh venue's key is registered by whoever opens the first round, and only once;
   - a fee too big for a plain transaction goes inside a fee bump, and what was not used comes back;
   - a wallet that cannot pay the fee sends nothing;
-  - a whole round against the house, from open to settle, on the practice hub.
+  - a whole round against the house, from open to settle, on the practice hub;
+  - a cash-out said three times on two lines: the sequencer counts it once, and the round goes on until the other trader says it too.
 - PQ and oracle:
   - **ML-DSA-65 + ed25519 verified in a real transaction**;
   - **`verify_mark` matched Reflector on chain**.
@@ -250,8 +251,11 @@ Dec 23, `scripts/strangers.ts` in headless Chrome, each person in a browser of t
 - **One left with an open position** and never came back. After the round's time the bot posted the result, and both sides were paid.
 - **One left before paying in.** The round never started, and after its timeout the bot took its 100 USDC back.
 - **The sequencer was frozen** (local only). `/health` said so 3 s later, and after a minute the server ended itself to be started again.
-- **A phone was locked for 100 s in the middle of a round** (local only; the page was held in the debugger while the clock went on). It found its round again at once and was paid.
-- **No network for a minute and a half** (local only). The page said "Connection lost. Trying again.", gave the round up after 94 s, took it back when the network was there again, and was paid.
+- **A phone was locked for 100 s in the middle of a round** (the page was held in the debugger while the clock went on, and a new line took 1.5 s to open). Its owner cashed out the moment it woke up, before the line was back. The page said it again on the new line, and the round was paid.
+- **An order into a dead line** (local only). Nothing got through and the browser had not noticed. After 26 s the page had a new line and said "Your order has not arrived." It never sends an order again by itself.
+- **An order that arrived, with the answer lost** (local only). The page asked the server, showed the closed position and claimed nothing else. The cash-out after it went the same way and was paid.
+- **The other side does not cash out.** After 20 s the page asks the server and says when the round pays without them: "Paid when the round ends, in 12:01".
+- **No network for a minute and a half** (local only). The page said "Connection lost. Trying again.", and "Nothing was sent" to an order in that time. It gave the round up after 94 s, took it back when the network was there again, and was paid.
 - **The server was stopped in the middle of a round** (local only). The page tried again for 90 s, said "Your round stopped. Refund in 14:12", and after the timeout returned the 100 USDC.
 - **A venue with one place:** the second visitor read "All bots are busy. Free within 13:02".
 

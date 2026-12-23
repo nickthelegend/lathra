@@ -92,7 +92,8 @@ await seq.bindSession(market.marketId, id);
 
 const conn = seq.connect(market.marketId, alice, status.orderKey,
   (msg) => Buffer.from(aliceKeypair.sign(Buffer.from(msg))).toString("hex"),  // or a SEP-53 wallet signature
-  (m) => { if (m.type === "account") show(m); });
+  (m) => { if (m.type === "welcome") trade(); if (m.type === "account") show(m); });
+// in trade(). Before "welcome", or when the line is lost, conn.ready is false and nothing is sent
 conn.order({ side: "long", kind: "limit", size: 250, limit: 119_500, leverage: 5 });  // sealed before it is sent
 conn.cancel(orderId);
 ```
