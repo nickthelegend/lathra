@@ -88,7 +88,7 @@ The SDK (91), besides the parts underneath:
 - `wallet.test.ts` (11): the answers of Varial (Freighter until October 2026) and Stellar Wallets Kit as their packages declare them, base64, hex or bytes; a wallet's no, and a signature by another account;
 - `line.test.ts`: a sealed line gives the bytes that Rust expects, opens in its order only, and every piece has one size.
 
-The engine (84 in the practice build; the build for a secure machine passes TDX_N of them on every push):
+The engine (84 in the practice build):
 - `hosted.rs` (17): apps that somebody hands in, most of them written by hand in WebAssembly to do harm. They run twice, the second time compiled the way `pnpm start` does it.
   - The guide's app plays a whole game.
   - A file with any import is refused: a clock, a printed line, a memory from outside.

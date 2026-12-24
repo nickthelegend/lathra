@@ -85,6 +85,7 @@ The page and the SDK know one address, the public server's. While a secure machi
 
 - `apps/house/src/machine.ts` looks at the machine every few seconds, and registers its new keys when it has started anew.
 - The machine takes sealed lines only, and starts anew before the hub forgets its key, after 6 days, at a moment without stakes.
+- An app that somebody hands in goes to the public server. When it is opened at the machine and the machine doesn't have it, the server hands it over. The machine keeps such apps in memory only, so it gets them the same way after every new start.
 - A session stays where it was opened. If its machine is gone, every stake comes back when its time is over.
 
 ## The attested build
