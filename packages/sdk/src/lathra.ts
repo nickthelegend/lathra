@@ -186,7 +186,8 @@ export class Lathra {
       : keypairSigner(wallet, net.passphrase, () => undefined);
     const [hub, beacon] = await Promise.all([SessionHub.connect(net, signer), BeaconContract.connect(net, signer)]);
     // a rehearsal of a secure machine passes the same check, on its own contract, and is never called attested
-    const machine = s.venue === "practice" ? null : await checkMachine(hub, s, await ask<SequencerAttestation>(server, "GET", "/attestation"));
+    // the player's account may not exist yet, so the check reads as the network's own reader
+    const machine = s.venue === "practice" ? null : await checkMachine(await SessionHub.connect(net), s, await ask<SequencerAttestation>(server, "GET", "/attestation"));
     const attested = s.venue === "attested";
     return new Lathra(server, net, address, attested, machine, attested ? null : (s.warning ?? "Not attested: whoever runs this server can read what you send."), s.houses ?? [], s.apps, s.orderKey!, s.enclaveKey!, s.registration ?? null, hub, beacon, wallet);
   }

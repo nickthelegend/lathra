@@ -4,6 +4,9 @@
  *
  * Needs a running server: `pnpm start` in another terminal, or LATHRA_SEQUENCER_URL.
  */
+import { readFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { Keypair } from "@stellar/stellar-sdk";
 import { beforeAll, describe, expect, it } from "vitest";
 import { Lathra, LiveSession, balances, connect, fromStroops, settleArgs, toStroops, type Result, type Settled, type Terms } from "../../src/index.js";
@@ -163,6 +166,20 @@ describe("alone, with this server's bots", () => {
     expect(result!.log).toHaveLength(2);
     record(`auction ${s.id}: settle, one person and two bots`, txHash, payouts);
   }, 240_000);
+});
+
+describe("a machine that says it is secure", () => {
+  it("is looked up on Stellar by a player who has no account yet, and refused: the one of December 23 was taken off", async () => {
+    const file = (name: string) => readFileSync(new URL(`../../../../${name}`, import.meta.url), "utf8");
+    const status = JSON.stringify({ ...JSON.parse(file("scripts/test/answers/status-machine.json")), apps: ["rps"] });
+    const old = createServer((q, a) => a.end(q.url === "/status" ? status : file("docs/proof/2026-12-23/attestation.json"))).listen(0, "127.0.0.1");
+    await new Promise((up) => old.once("listening", up));
+    try {
+      await expect(connect(Keypair.random(), { server: `http://127.0.0.1:${(old.address() as AddressInfo).port}` })).rejects.toThrow("its key is not registered on Stellar");
+    } finally {
+      old.close();
+    }
+  });
 });
 
 describe("rock paper scissors", () => {
