@@ -27,7 +27,7 @@ import {
   settleDigest,
   signHybrid,
 } from "../../src/index.js";
-import { adminInvokeTx, feesPaid, fundedAccount, record, sleep } from "./helpers.js";
+import { adminInvokeTx, caughtUp, feesPaid, fundedAccount, record, sleep } from "./helpers.js";
 
 const sample = new Uint8Array(readFileSync(new URL("../../../../fixtures/dcap/tdx_quote", import.meta.url)));
 const horizon = new Horizon.Server("https://horizon-testnet.stellar.org");
@@ -205,6 +205,7 @@ describe("session lifecycle on testnet (unattested enclave -> refund)", () => {
     record(`refund #${id}: timeout passed with no attested settle; both deposits returned`, r.txHash, String(r.result));
     const after = await hubA.getSession(id);
     expect(after.status).toBe("refunded");
+    await caughtUp();
     const now = await Promise.all(players.map(xlm));
     // each player got the whole stake back: what is missing is, to the stroop, the fees the network charged them
     for (let i = 0; i < 2; i++) {

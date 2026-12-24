@@ -17,7 +17,7 @@ import {
   buyTestUsdc,
   hybridKeygen,
 } from "../../src/index.js";
-import { fundedAccount, record, sleep } from "./helpers.js";
+import { caughtUp, fundedAccount, record, sleep } from "./helpers.js";
 
 describe("USDC margin session on testnet (unattested enclave -> refund)", () => {
   it("buys USDC, deposits margin into an oracle session and refunds it after the timeout", async () => {
@@ -63,6 +63,7 @@ describe("USDC margin session on testnet (unattested enclave -> refund)", () => 
     const r = await hubB.refund(id);
     expect(r.result).toBe(margin * 2n);
     record(`refund #${id}: no attested settle before the timeout; 5 USDC margin back to each trader`, r.txHash, String(r.result));
+    await caughtUp();
     const after = await Promise.all([alice, bob].map((t) => balances(t.kp.publicKey())));
     for (let i = 0; i < 2; i++) expect(after[i].usdc).toBe(before[i].usdc);
   });

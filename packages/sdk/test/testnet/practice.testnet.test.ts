@@ -26,7 +26,7 @@ import {
   type SequencerStatus,
   type ServerMsg,
 } from "../../src/index.js";
-import { feesPaid, fundedAccount, record, sleep } from "./helpers.js";
+import { caughtUp, feesPaid, fundedAccount, record, sleep } from "./helpers.js";
 
 const URL_ = process.env.LATHRA_SEQUENCER_URL ?? "http://localhost:8790";
 const seq = new SequencerClient(URL_);
@@ -89,6 +89,7 @@ describe("the unattested practice venue on testnet", () => {
     const hub = await SessionHub.connect(practiceNet(TESTNET), signer);
     // renewing the key costs little; 500 XLM of room makes the offer too big at any storage price
     const { txHash } = await hub.registerPracticeKey(status.registration!, { margin: 5_000_000_000n });
+    await caughtUp();
     const t = (await (await fetch(`https://horizon-testnet.stellar.org/transactions/${txHash}`)).json()) as Record<string, any>;
     expect(t).toMatchObject({ successful: true, fee_account: kp.publicKey(), inner_transaction: { max_fee: "0" }, fee_bump_transaction: { hash: txHash } });
     expect(BigInt(t.max_fee)).toBeGreaterThan(2n ** 32n);
@@ -194,6 +195,7 @@ describe("the unattested practice venue on testnet", () => {
     expect(txs.find((t) => t.player === me)?.txHash).toBe(dep.txHash);
     expect(txs[3].txHash).toBe(settled.txHash);
     expect(await beaconTx(TESTNET, m.beaconRound, roundTime(m.beaconRound))).toMatch(/^[0-9a-f]{64}$/);
+    await caughtUp();
     const after = Number((await balances(me)).usdc);
     expect(after - before).toBeCloseTo(Number(payouts[0] - STAKE) / 1e7, 5);
     expect(payouts[0]).toBeLessThan(STAKE); // crossed the house's spread twice

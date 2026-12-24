@@ -10,7 +10,7 @@ import type { AddressInfo } from "node:net";
 import { Keypair } from "@stellar/stellar-sdk";
 import { beforeAll, describe, expect, it } from "vitest";
 import { Lathra, LiveSession, balances, connect, fromStroops, settleArgs, toStroops, type Result, type Settled, type Terms } from "../../src/index.js";
-import { record, sleep } from "./helpers.js";
+import { caughtUp, record, sleep } from "./helpers.js";
 
 const server = process.env.LATHRA_SEQUENCER_URL ?? "http://localhost:8790";
 
@@ -156,6 +156,7 @@ describe("a sealed auction with four wallets", () => {
     expect(chain).toMatchObject({ status: "settled", stateRoot: done[0].result!.stateRoot });
     expect(chain.payouts.map(fromStroops)).toEqual(done[0].payouts);
     // the loser has the stake back and paid fees only
+    await caughtUp();
     expect(Number((await balances(seats[3].l.address)).xlm)).toBeGreaterThan(9_990);
   }, 120_000);
 });

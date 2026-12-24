@@ -10,7 +10,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { SessionHub, TESTNET, balances, connect, practiceNet, roundAt, toStroops, type Lathra } from "../../src/index.js";
 import type { Told } from "../../src/agreed.js";
 import { SealedLine } from "../../src/line.js";
-import { feesPaid, record } from "./helpers.js";
+import { caughtUp, feesPaid, record } from "./helpers.js";
 
 const server = process.env.LATHRA_SEQUENCER_URL ?? "http://localhost:8790";
 const player = () => connect(Keypair.random(), { server });
@@ -46,7 +46,10 @@ beforeAll(() => {
 });
 afterEach(() => void (ear = {}));
 /** Whoever opens may have paid Stellar's fee for the server's key; nothing else left the account. */
-const paidNothing = async (l: Lathra) => expect(toStroops((await balances(l.address)).xlm) + (await feesPaid(l.address))).toBe(toStroops(10_000));
+const paidNothing = async (l: Lathra) => {
+  await caughtUp();
+  expect(toStroops((await balances(l.address)).xlm) + (await feesPaid(l.address))).toBe(toStroops(10_000));
+};
 
 describe("the one who opens", () => {
   const terms = (l: Lathra) => ({ players: [l.address, STRANGER, "free", "bot"], stake: 10, params: { item: "A lantern" }, seconds: 60 });

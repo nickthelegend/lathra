@@ -10,7 +10,7 @@ import { Keypair } from "@stellar/stellar-sdk";
 import { afterEach, expect, it } from "vitest";
 import { sequencerBinary } from "../../../../scripts/lib/sequencer.js";
 import { balances, connect, toStroops } from "../../src/index.js";
-import { feesPaid, record } from "./helpers.js";
+import { caughtUp, feesPaid, record } from "./helpers.js";
 
 let running: ChildProcess;
 let server: string;
@@ -44,6 +44,7 @@ it.each([["for good", false], ["and comes back, knowing nothing", true]])("the s
   const [x, y] = await ends;
   expect(x.txHash).toBe(y.txHash); // one of them sent it, the other saw it
   // nothing but fees is missing
+  await caughtUp();
   for (const { address } of [ann, bob]) expect(toStroops((await balances(address)).xlm) + (await feesPaid(address))).toBe(toStroops(10_000));
   record(`rps ${a.id}: refund, the server is gone ${what}`, x.txHash, x.payouts);
 }, 300_000);

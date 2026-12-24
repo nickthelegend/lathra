@@ -1,6 +1,6 @@
 import { appendFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { Keypair } from "@stellar/stellar-sdk";
+import { Keypair, rpc } from "@stellar/stellar-sdk";
 import { TESTNET, friendbot, keypairSigner } from "../../src/index.js";
 
 export const RUNS = new URL("../../../../deployments/testnet-runs.jsonl", import.meta.url);
@@ -17,6 +17,17 @@ export async function fundedAccount() {
   // Horizon can be a ledger behind Friendbot
   for (let i = 0; i < 20 && !(await fetch(`https://horizon-testnet.stellar.org/accounts/${kp.publicKey()}`)).ok; i++) await sleep(1000);
   return { kp, signer: keypairSigner(kp, TESTNET.passphrase) };
+}
+
+/** Waits until Horizon has the ledger that the RPC has now: right after a transaction it can be behind. */
+export async function caughtUp() {
+  const { sequence } = await new rpc.Server(TESTNET.rpcUrl).getLatestLedger();
+  for (let i = 0; i < 30; i++) {
+    const { history_latest_ledger } = (await (await fetch("https://horizon-testnet.stellar.org")).json()) as { history_latest_ledger: number };
+    if (history_latest_ledger >= sequence) return;
+    await sleep(1000);
+  }
+  throw new Error(`Horizon has no ledger ${sequence} after 30 s`);
 }
 
 /** Every fee the network has charged this account, in stroops, from Horizon. */
