@@ -60,5 +60,5 @@ fn the_largest_apps_fit_in_the_container() {
     }
     let more = memory("VmRSS:") - before;
     println!("{RUNNING} running: {more} MB more");
-    assert!(more < 90, "{more} MB");
+    assert!(more < 85, "{more} MB");
 }

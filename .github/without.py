@@ -15,7 +15,7 @@ LIMITS = [
     ("bytes of an answer", H, "len > ANSWER", "len > 2 * ANSWER", "hosted", "an_answer_has_an_end"),
     ("messages of an answer", H, "said.say.len() > MESSAGES", "said.say.len() > 2 * MESSAGES", "hosted", "an_answer_has_an_end"),
     ("one player's share", H, "self.left[from] == 0", "false", "hosted", "a_player_can_only_use_up_their_own_steps"),
-    ("sessions that run, in memory", H, "RUNNING: usize = 16", "RUNNING: usize = 32", "hosted_memory", "the_largest_apps_fit_in_the_container"),
+    ("sessions that run, in memory", H, "RUNNING: usize = 12", "RUNNING: usize = 24", "hosted_memory", "the_largest_apps_fit_in_the_container"),
     ("sessions that run", H, "Semaphore::new(RUNNING)", "Semaphore::new(2 * RUNNING)", "hosted", "only_so_many_run_at_once"),
     ("memory goes back", H, "libc::mallopt(libc::M_ARENA_MAX, 2);", "", "hosted_memory", "the_largest_apps_fit_in_the_container"),
     ("opened one after another", H, "        let _one = self.one.lock().unwrap_or_else(PoisonError::into_inner);\n        let (answer", "        let (answer", "hosted_memory", "the_largest_apps_fit_in_the_container"),

@@ -33,8 +33,8 @@ pub const MESSAGES: usize = 32;
 pub const PLAYER: u64 = 1_000_000_000;
 pub const A_MESSAGE: u64 = 1_000_000;
 pub const A_BYTE: u64 = 10_000;
-/// Sessions of such apps that run at the same time. With the largest apps there can be they take about 80 MB (tests/hosted_memory.rs).
-pub const RUNNING: usize = 16;
+/// Sessions of such apps that run at the same time. With the largest apps there can be they take about 75 MB (tests/hosted_memory.rs).
+pub const RUNNING: usize = 12;
 /// Apps a server keeps. One more, and the one that nobody has opened for the longest time goes; handing it in again brings it back.
 pub const KEPT: usize = 32;
 

@@ -41,8 +41,8 @@ CI is [this workflow](https://github.com/nickthelegend/lathra/actions/workflows/
 
 Three more suites are started by hand in the same workflow ("Run workflow"):
 - **The attested build**: the program as it would go into a secure machine, whose private perps keep their accounts encrypted in memory (tfhe-rs). 52 tests passed on Dec 23. Three of them trade on such accounts; the rest repeat the tests above, so they are not added to the total.
-- **The guide**: follows `docs/BUILD.md` from an empty folder on a clean Linux machine. On Dec 23, with the files of release v0.2.1, that took 112 seconds, compiling included, and played [one real game](https://stellar.expert/explorer/testnet/tx/9f5be46ef168f912580c7ebeaff947c86d7c3914e9b4eb20b7384efd84ce7d9e).
-- **Container**: builds `docker compose` on a clean Linux machine, waits for "Lathra is running" and plays one real round on testnet against it. Passed on Dec 23; the round itself took 64 s.
+- **The guide**: follows `docs/BUILD.md` from an empty folder on a clean Linux machine. On Dec 24, from the source of v0.3.0 and against a server with the public one's limits, 80 seconds went by from the empty folder to [the payout of the app it had just written](https://stellar.expert/explorer/testnet/tx/f58c22aef8d94a44463b3b10657fa39741eb0b1a03c1779a9e671e284f099b00). The guide's second half, the same file on a server of one's own, took two more minutes with compiling and paid out [there too](https://stellar.expert/explorer/testnet/tx/e27aa8be6fc46b4c6bb8d7266ecc0bd3a5fc3b6e1c8110ffc515b339771c2d5d).
+- **Container**: builds `docker compose` on a clean Linux machine, waits for "Lathra is running" and plays real sessions of all three apps and of handed-in ones on testnet against it.
 
 On the public server, played from outside with throwaway wallets on Dec 23: [an auction with two bots](https://stellar.expert/explorer/testnet/tx/e0028afa6b13afebeb0adbd822d20f2c30ee828cdc1b8031e941fe89398c068e) and [a game of rock paper scissors](https://stellar.expert/explorer/testnet/tx/d1afaf60266d5bae208bb5b19f07bfbb60a21076908b565806e3b23b40ac23cb), both paid. That server is not attested.
 
@@ -86,7 +86,7 @@ The engine (81 in the practice build):
   - One test for each [limit](docs/SDK.md#limits): the file, the memory, the steps, the size and number of messages, one player's share, the sessions that run, the apps kept.
   - An app that traps, calls itself for ever or answers nonsense ends its own session. The one beside it plays on.
   - Apps in a folder are there after a restart, and a file that was changed is not.
-- `hosted_memory.rs` (1, on Linux): 16 sessions of the largest app there can be take less than 90 MB, and 32 that are opened at the same moment less than 25 MB.
+- `hosted_memory.rs` (1, on Linux): 12 sessions of the largest app there can be take less than 85 MB, and 32 that are opened at the same moment less than 25 MB.
 - `apps.rs` (13, and the example in `app.rs`):
   - the auction: the highest bid pays the second highest, the reserve holds, a draw is decided by the randomness, and nobody is told a bid that isn't theirs;
   - rock paper scissors: every pair of hands, who never plays loses, a hand is not told before both are in;
