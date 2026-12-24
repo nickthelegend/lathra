@@ -97,9 +97,12 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: |
           mkdir $RUNNER_TEMP/files
+          sed -i 's|^        let before = memory("VmRSS:");|        std::fs::write(format!("{}/{what}.wasm", std::env::var("LOOK").unwrap()), \&wasm).unwrap();\n&|' crates/sequencer/tests/hosted_memory.rs
+          git diff --exit-code && exit 1
           cd crates
           cargo build --locked --profile practice -p lathra-sequencer --bin lathra-sequencer --no-default-features --features practice
           LOOK=$RUNNER_TEMP/files cargo test --profile practice -p lathra-sequencer --no-default-features --features practice --test hosted_memory -- --nocapture
+          ls -l $RUNNER_TEMP/files; test "$(ls $RUNNER_TEMP/files | wc -l)" = 5
       - name: The image of deploy/practice, with this branch's program in it
         run: |
           cp target/crates/practice/lathra-sequencer lathra-sequencer
