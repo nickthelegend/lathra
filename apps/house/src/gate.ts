@@ -96,9 +96,9 @@ const SEAT_MS = 15 * 60_000;
 /** Rounds older than this are over, whatever happened. */
 const OVER_MS = 25 * 60_000;
 const CLOCK_SECS = 300;
-/** Bytes one socket may send: an order is about 600. */
-const BURST = 64_000;
-const PER_SEC = 2_000;
+/** Bytes one socket may send: 60 pieces of a sealed line at once and then two a second (8,224 bytes each, packages/sdk/src/line.ts). */
+const BURST = 500_000;
+const PER_SEC = 16_500;
 /** The operator's window shows the last orders only. */
 const SHOWN = 200;
 

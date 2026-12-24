@@ -171,7 +171,10 @@ export interface AccountMsg {
   equity: number | null;
   markMicro: number | null;
   openOrders: RestingOrder[];
+  /** new since the last one; after a new line, the last 24 */
   events: PrivateEvent[];
+  /** so many events came before these */
+  earlier?: number;
 }
 
 export type ServerMsg =
@@ -305,12 +308,13 @@ export class SequencerClient {
     const line = sealed ? new SealedLine() : null;
     const ws = new WebSocket(this.url.replace(/^http/, "ws").replace(/\/$/, "") + `/markets/${marketId}/ws`);
     ws.onmessage = async (ev) => {
-      let m: ServerMsg;
+      let m: ServerMsg | null;
       try {
-        m = (line ? line.read(String(ev.data)) : JSON.parse(String(ev.data))) as ServerMsg;
+        m = (line ? line.read(String(ev.data)) : JSON.parse(String(ev.data))) as ServerMsg | null;
       } catch {
         return ws.close();
       }
+      if (!m) return; // it goes on in the next piece
       if (m.type === "challenge") {
         line?.start(orderKey, marketId, m.nonce);
         const signature = await sign(authMessage(marketId, m.nonce, line?.key));
@@ -325,7 +329,9 @@ export class SequencerClient {
     ws.onclose = () => {
       if (!closing) onMessage({ type: "error", message: "connection to the sequencer closed" });
     };
-    const send = (o: object) => ws.readyState === WebSocket.OPEN && ws.send(line ? line.seal(o) : JSON.stringify(o));
+    const send = (o: object) => {
+      if (ws.readyState === WebSocket.OPEN) for (const piece of line?.seal(o) ?? [JSON.stringify(o)]) ws.send(piece);
+    };
     return {
       get ready() {
         return welcome && ws.readyState === WebSocket.OPEN;

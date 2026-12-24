@@ -97,6 +97,16 @@ pub enum Proof {
     #[cfg(feature = "practice")]
     Practice(crate::practice::Practice),
 }
+impl Proof {
+    /// Does this server refuse a line that is not sealed? In a secure machine always: whoever ends TLS in front of it could read the rest.
+    fn sealed_only(&self) -> bool {
+        match self {
+            Proof::Tdx { .. } => true,
+            #[cfg(feature = "practice")]
+            Proof::Practice(_) => false,
+        }
+    }
+}
 
 pub struct Enclave {
     pub keys: EnclaveKeys,
@@ -610,6 +620,11 @@ pub(crate) async fn handle_socket(e: Arc<Enclave>, cell: Arc<Mutex<Cell>>, socke
             let _ = sink.send(say(json!({ "type": "error", "message": "authenticate first" }))).await;
             continue;
         };
+        if key.is_none() && e.proof.sealed_only() {
+            let why = "this server takes sealed lines only: send a key for this line under your signature, as @lathra/sdk does";
+            let _ = sink.send(say(json!({ "type": "error", "message": why }))).await;
+            return;
+        }
         let seat = cell.lock().unwrap().seat_of(&address);
         match seat.filter(|_| signed_by(&address, &auth_message(&id, &nonce, key.as_deref()), &signature)) {
             Some(seat) => {
@@ -645,22 +660,29 @@ pub(crate) async fn handle_socket(e: Arc<Enclave>, cell: Arc<Mutex<Cell>>, socke
     let (mut theirs, mut ours) = line.unzip();
     let writer = tokio::spawn(async move {
         while let Some(m) = rx.recv().await {
-            let m = ours.as_mut().map_or_else(|| m.clone(), |l| l.seal(&m));
-            if sink.send(Message::Text(m)).await.is_err() {
-                break;
+            let pieces = match &mut ours {
+                Some(line) => line.seal(&m),
+                None => vec![m],
+            };
+            for piece in pieces {
+                if sink.send(Message::Text(piece)).await.is_err() {
+                    return;
+                }
             }
         }
     });
     // 3. sealed messages: opened here, inside the TD, and nowhere else
     while let Some(Ok(msg)) = stream.next().await {
         let Message::Text(mut t) = msg else { continue };
-        let long = t.len() > if theirs.is_some() { 2 * LONGEST + 600 } else { LONGEST };
-        if let (Some(line), false) = (&mut theirs, long) {
-            // not what the player said, or not in the order they said it: this line is worth nothing any more
-            let Some(open) = line.open(&t) else { break };
-            t = open;
+        if let Some(line) = &mut theirs {
+            match line.open(&t) {
+                Ok(Some(whole)) => t = whole,
+                Ok(None) => continue,
+                // not what the player said, or not in the order they said it: this line is worth nothing any more
+                Err(_) => break,
+            }
         }
-        let answer = if long {
+        let answer = if t.trim_end().len() > LONGEST {
             Some(json!({ "type": "error", "message": "too long: 4 KB at most" }))
         } else if market {
             markets::on_message(&e, &cell, seat, &address, &t)
@@ -687,7 +709,7 @@ fn on_message(e: &Enclave, cell: &Mutex<Cell>, seat: usize, address: &str, text:
                 .and_then(|msg| c.message(seat, &envelope, &msg));
             Some(match taken {
                 Ok(hash) => json!({ "type": "taken", "ref": r#ref, "hash": hex::encode(hash) }),
-                Err(why) => json!({ "type": "refused", "ref": r#ref, "error": why }),
+                Err(why) => json!({ "type": "refused", "ref": r#ref, "error": format!("{why:.500}") }),
             })
         }
         Ok(FromPlayer::Done) => {

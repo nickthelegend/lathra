@@ -30,6 +30,8 @@ impl Perps {
         let Some(m) = self.market.as_ref() else { return Say::nothing() };
         self.accounts.activate();
         let v = m.view(&self.accounts, t);
+        // one batch makes at most 22 events for a trader; who comes back is told the last ones, and how many there were before
+        let from = self.told[t].max(m.private[t].len().saturating_sub(24));
         let msg = json!({
             "type": "account",
             "position": v.position,
@@ -38,7 +40,8 @@ impl Perps {
             "equity": self.last_price.map(|p| v.equity(p)),
             "markMicro": self.last_price,
             "openOrders": m.open_orders(t),
-            "events": m.private[t][self.told[t]..],
+            "events": m.private[t][from..],
+            "earlier": from,
         });
         self.told[t] = m.private[t].len();
         Say::to(t, msg)
