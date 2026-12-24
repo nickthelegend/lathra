@@ -90,8 +90,10 @@ async fn create_market(State(s): State<Arc<AppState>>, Json(req): Json<CreateMar
         "traders": req.traders,
         "timeoutSecs": s.cfg.timing.timeout_secs,
     });
-    s.keep(cell);
-    Json(body).into_response()
+    match s.keep(cell) {
+        Ok(()) => Json(body).into_response(),
+        Err(r) => r,
+    }
 }
 
 pub(crate) fn public_state(c: &Cell) -> Value {

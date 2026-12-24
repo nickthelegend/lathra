@@ -81,6 +81,21 @@ pub fn run(apps: Apps) -> anyhow::Result<()> {
     tokio::runtime::Builder::new_multi_thread().enable_all().build()?.block_on(serve(apps))
 }
 
+/// Stellar takes a key for 7 days, and a quote registers one only once. So after `secs` (6 days), as soon as no stake is in play,
+/// the program ends, and Docker starts it again with new keys and a new quote. After 20 more hours it no longer waits.
+async fn new_keys(state: Arc<AppState>, secs: u64) {
+    let pause = |s| tokio::time::sleep(std::time::Duration::from_secs(s));
+    pause(secs).await;
+    for _ in 0..20 * 360 {
+        if !state.busy() {
+            break;
+        }
+        pause(10).await;
+    }
+    tracing::warn!("{secs} s are over: ending, to be started again with new keys");
+    std::process::exit(0);
+}
+
 async fn serve(apps: Apps) -> anyhow::Result<()> {
     tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
@@ -139,7 +154,13 @@ async fn serve(apps: Apps) -> anyhow::Result<()> {
     let host: IpAddr = env("LATHRA_BIND", if practice { "127.0.0.1" } else { "0.0.0.0" }).parse()?;
     let addr = SocketAddr::from((host, cfg.port));
     let evidence = tee::evidence_route(&readiness);
-    let app = router(AppState::with(cfg, readiness, rpc, apps)).merge(evidence);
+    let state = AppState::with(cfg, readiness, rpc, apps);
+    if !practice {
+        // without a quote (no TEE, or Stellar did not answer while it started) it tries again after 5 minutes
+        let secs = if matches!(state.readiness, Readiness::Ready(_)) { env("LATHRA_KEYS_SECS", "518400").parse()? } else { 300 };
+        tokio::spawn(new_keys(state.clone(), secs));
+    }
+    let app = router(state).merge(evidence);
     #[cfg(feature = "rehearsal")]
     let app = if trust == Trust::TestRoot { tee::rehearsal::label(app) } else { app };
     let listener = tokio::net::TcpListener::bind(addr).await?;

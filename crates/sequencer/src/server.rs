@@ -68,6 +68,11 @@ impl Timing {
         Timing { batch_secs: 60, timeout_secs: 3600, settle_window_secs: 300, beacon_lead_rounds: 40 };
 }
 
+/// Sessions kept at once: far more than one machine runs, and few enough that a stranger can't fill its memory.
+const MOST: usize = 2000;
+/// A session is forgotten so long after its time is over.
+const FORGET_SECS: u64 = 2 * 3600;
+
 pub struct Config {
     pub hub: String,
     pub beacon: String,
@@ -110,7 +115,7 @@ pub struct AppState {
     pub rpc: Rpc,
     pub http: reqwest::Client,
     pub apps: Apps,
-    /// every session since the start, by id
+    /// by id
     sessions: Mutex<HashMap<String, Arc<Mutex<Cell>>>>,
 }
 
@@ -145,14 +150,34 @@ impl AppState {
         self.sessions.lock().unwrap().values().cloned().collect()
     }
 
-    /// `false`: there is one with this id already.
-    pub(crate) fn keep(&self, cell: Cell) -> bool {
+    /// Keeps a new session, and forgets those that were over long ago.
+    pub(crate) fn keep(&self, cell: Cell) -> Result<(), Response> {
         let mut all = self.sessions.lock().unwrap();
-        let free = !all.contains_key(&cell.id);
-        if free {
-            all.insert(cell.id.clone(), Arc::new(Mutex::new(cell)));
+        all.retain(|_, c| {
+            let c = c.lock().unwrap();
+            now() < c.timeout_at.max(c.made + c.timeout_secs) + FORGET_SECS
+        });
+        if all.len() >= MOST {
+            return Err(err(StatusCode::SERVICE_UNAVAILABLE, "this server is full, try again later"));
         }
-        free
+        if all.contains_key(&cell.id) {
+            return Err(err(StatusCode::CONFLICT, "there is a session with this salt already"));
+        }
+        all.insert(cell.id.clone(), Arc::new(Mutex::new(cell)));
+        Ok(())
+    }
+    /// Is any stake in play, or about to be?
+    pub(crate) fn busy(&self) -> bool {
+        let all: Vec<_> = self.sessions.lock().unwrap().values().cloned().collect();
+        all.iter().any(|c| {
+            let c = c.lock().unwrap();
+            let on = match c.phase {
+                Phase::Seats | Phase::Signed | Phase::Failed => false,
+                Phase::Opening => c.beacon_round > 0,
+                _ => true,
+            };
+            on && now() < c.timeout_at.max(c.made + c.timeout_secs)
+        })
     }
     fn find(&self, id: &str) -> Option<Arc<Mutex<Cell>>> {
         self.sessions.lock().unwrap().get(id).cloned()
@@ -415,10 +440,10 @@ async fn create(State(s): State<Arc<AppState>>, Path(app): Path<String>, Json(re
     cell.number = Some(number);
     cell.salt = req.salt;
     let state = session_state(&cell);
-    if !s.keep(cell) {
-        return err(StatusCode::CONFLICT, "there is a session with this salt already");
+    match s.keep(cell) {
+        Ok(()) => Json(state).into_response(),
+        Err(r) => r,
     }
-    Json(state).into_response()
 }
 
 type Session = Path<(String, String)>;

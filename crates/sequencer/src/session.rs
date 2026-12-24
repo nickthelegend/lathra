@@ -45,6 +45,8 @@ pub enum Phase {
 
 pub struct Cell {
     pub id: String,
+    /// in unix seconds
+    pub made: u64,
     /// one of the trading page's markets: its messages have their own shape (`markets.rs`)
     pub market: bool,
     pub name: String,
@@ -107,6 +109,7 @@ impl Cell {
         let full = t.players.iter().all(Option::is_some);
         Cell {
             id: t.id,
+            made: now(),
             market: t.market,
             name: t.name,
             app,
