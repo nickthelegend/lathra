@@ -54,5 +54,5 @@ fn the_largest_apps_fit_in_the_container() {
     }
     let more = resident() - before;
     println!("{RUNNING} running: {more} MB more");
-    assert!(more < 100, "{more} MB");
+    assert!(more < 90, "{more} MB");
 }

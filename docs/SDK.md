@@ -274,7 +274,7 @@ Every server holds an app that was handed in to these:
 |---|---|---|
 | The file | 512 KB, and no imports | not taken |
 | Apps kept | 32, those used last | `open` asks for it again |
-| Sessions of such apps that run | 24 | `open` says so |
+| Sessions of such apps that run | 16 | `open` says so |
 | Memory of a session | 4 MB | the session ends, the stakes go back |
 | One answer of the app | 20 million steps, 32 KB, 32 messages | the same |
 | One player in a session | 1 billion steps; a message counts as at least 1 million, and each byte of its answer as 10,000 | that player's messages are refused, the others' are not |

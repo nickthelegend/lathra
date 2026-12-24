@@ -16,6 +16,7 @@ LIMITS = [
     ("messages of an answer", H, "said.say.len() > MESSAGES", "said.say.len() > 2 * MESSAGES", "hosted", "an_answer_has_an_end"),
     ("one player's share", H, "self.left[from] == 0", "false", "hosted", "a_player_can_only_use_up_their_own_steps"),
     ("sessions that run", H, "Semaphore::new(RUNNING)", "Semaphore::new(2 * RUNNING)", "hosted", "only_so_many_run_at_once"),
+    ("opened one after another", H, "        let _one = self.one.lock().unwrap_or_else(PoisonError::into_inner);\n        let (answer", "        let (answer", "hosted", "apps_are_opened_one_after_another"),
     ("apps kept", H, "apps.len() > KEPT", "apps.len() > 2 * KEPT", "hosted", "a_server_keeps_the_apps_that_are_used"),
     ("a changed file", H, "path.file_name() == Some(file(&code).as_ref())", "true", "hosted", "apps_in_a_folder_are_there_after_a_restart"),
     ("a broken app is out", S, "if self.code.is_some() {", "if false {", "hosted", "an_app_that_breaks_ends_its_session_and_no_other"),

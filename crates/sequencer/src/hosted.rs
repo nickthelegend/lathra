@@ -5,7 +5,7 @@
 use std::{
     fs, panic,
     path::PathBuf,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, PoisonError},
     time::SystemTime,
 };
 
@@ -33,8 +33,8 @@ pub const MESSAGES: usize = 32;
 pub const PLAYER: u64 = 1_000_000_000;
 pub const A_MESSAGE: u64 = 1_000_000;
 pub const A_BYTE: u64 = 10_000;
-/// Sessions of such apps that run at the same time, each with its `MEMORY`.
-pub const RUNNING: usize = 24;
+/// Sessions of such apps that run at the same time. With the largest apps there can be they take about 80 MB (tests/hosted_memory.rs).
+pub const RUNNING: usize = 16;
 /// Apps a server keeps. One more, and the one that nobody has opened for the longest time goes; handing it in again brings it back.
 pub const KEPT: usize = 32;
 
@@ -202,6 +202,8 @@ pub struct Shelf {
     dir: Option<PathBuf>,
     apps: Mutex<Vec<(Code, Arc<[u8]>)>>,
     places: Arc<Semaphore>,
+    /// Apps that are handed in or opened run one after another, so that all of them together take the memory of one.
+    one: Mutex<()>,
 }
 
 impl Shelf {
@@ -221,7 +223,7 @@ impl Shelf {
             found.sort_by_key(|(handed_in, ..): &(SystemTime, Code, Arc<[u8]>)| *handed_in);
         }
         let apps = Mutex::new(found.into_iter().map(|(_, code, wasm)| (code, wasm)).collect());
-        Ok(Shelf { dir, apps, places: Arc::new(Semaphore::new(RUNNING)) })
+        Ok(Shelf { dir, apps, places: Arc::new(Semaphore::new(RUNNING)), one: Mutex::new(()) })
     }
 
     /// Takes an app that runs here and answers with its code: the sha256 of the file.
@@ -229,7 +231,10 @@ impl Shelf {
         if wasm.len() > LARGEST {
             return Err(too_large());
         }
-        Machine::new(wasm)?;
+        {
+            let _one = self.one.lock().unwrap_or_else(PoisonError::into_inner);
+            Machine::new(wasm)?;
+        }
         let code = digest::sha256(&[wasm]);
         if self.get(&code).is_none() {
             let mut apps = self.apps.lock().unwrap();
@@ -258,6 +263,7 @@ impl Shelf {
             return Err("this server runs as many apps as it can: try again in a few minutes".into());
         }
         let open = json!({ "open": { "params": params, "players": players, "stake": stake.to_string() } });
+        let _one = self.one.lock().unwrap_or_else(PoisonError::into_inner);
         let (answer, _) = Machine::new(&wasm)?.ask(&open).map_err(|why| format!("the app broke: {why}"))?;
         match answer.err {
             Some(why) => Err(why),
