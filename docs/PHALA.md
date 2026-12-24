@@ -192,7 +192,7 @@ Costs about 3.6 XLM of testnet money, paid by a throwaway account made for this.
 scripts/phala.sh round
 ```
 
-Throwaway accounts play one auction, one game and one round of perps: they pay in, send sealed messages and get paid. It takes 2 to 3 minutes.
+Throwaway accounts play one auction, one game, one round of perps, and [the guide's app](BUILD.md), which the step hands in first. They pay in, send sealed messages and get paid. It takes about 3 minutes.
 
 ```text
   ok      a secure machine, checked the way a player's page does it: its keys are in the quote … that the hub registered
@@ -202,6 +202,8 @@ Throwaway accounts play one auction, one game and one round of perps: they pay i
   ok      perps: round … is open: https://stellar.expert/…
   …
   ok      settled: 98.… and 101.… USDC paid out: https://stellar.expert/…
+  …
+  ok      hands@…: 2 sealed messages, one payout of 20, 0 XLM: https://stellar.expert/…
 
 Those were real private sessions. The app shows them at /explorer.
 ```
@@ -346,7 +348,7 @@ The script stops at the first problem and names it. Nothing after that point has
 | `Setup required: a lower price for testnet storage`, or `Stellar storage is unusually expensive right now` | [When testnet is too dear](#when-testnet-is-too-dear). Nothing was sent |
 | `this costs more than one test account holds: getting more test XLM` | Nothing. The script brings what is missing, which takes about 10 seconds for each 10,000 XLM |
 | `This key's 7 days are over` | [Living with it](#living-with-it) |
-| `No … after … s` during a round | The deposits are safe. After the round's hour anyone returns them: `scripts/phala.sh refund <round number>` |
+| `No … after … s` during a round | The deposits are safe. When the round's time is over, anyone returns them: `scripts/phala.sh refund <round number>` |
 
 ## When testnet is too dear
 
@@ -421,7 +423,7 @@ Our script never opens the file; it hands the path to Phala's program, which enc
 
 ## What the rehearsal proves
 
-GitHub ran all of this on 24 December 2026 ([the run](https://github.com/nickthelegend/lathra/actions/runs/51571742811)): the image that ships, dstack's own simulator in place of the machine, and a private Stellar network for the parts the real hub must refuse. No secure machine was there, so **nothing in it is attested**.
+GitHub ran all of this on 24 December 2026 ([the run](https://github.com/nickthelegend/lathra/actions/runs/51577620851)): the image that ships, dstack's own simulator in place of the machine, and a private Stellar network for the parts the real hub must refuse. No secure machine was there, so **nothing in it is attested**.
 
 **Shown, with nothing pretended:**
 
@@ -440,11 +442,12 @@ GitHub ran all of this on 24 December 2026 ([the run](https://github.com/nickthe
 | What | Result |
 |---|---|
 | Steps `attest`, `allow`, `register`, `round`, `status` and `refund`. `allow` and `register` also twice; `register` and `refund` also too early | They work, say it is already done, or name what is missing |
-| An auction, a game and a round of perps, each opened, paid in, played with sealed messages and paid out | Done in 2.2 minutes, with one core and 7 MB of memory. A match of perps needed about a second |
+| An auction, a game, a round of perps and an app handed in, each opened, paid in, played with sealed messages and paid out | Done in 3 minutes, with one core and 7 MB of memory. A match of perps needed about a second |
+| An app handed to the public server only, opened by two players at the machine | The machine got it from the public server. They played and were paid, and the result that the machine signed names the app's sha256 |
 | What registering stores | 7,836 bytes the first time. The second registration cost half as much |
 | The public server with the machine beside it | Told only the machine's address, it sends players there. Their own programs check the machine and play there |
 | The trading page in Chrome, at the machine | A whole round against its bot: opened, paid in, an order sealed and matched, paid out |
-| Everything that passes our server and Phala's during an auction, both ways, searched | The bid is nowhere. After the login every piece on the lines has 8,224 characters |
+| Everything that passes our server and Phala's during an auction and a game of the app handed in, both ways, searched | The auction's bid is nowhere. After the login every piece on the lines has 8,224 characters |
 | Somebody on the way puts in a key of their own, also with a quote over it that is signed as well as ours | Refused in the player's program before anything is sent. The player plays on the public server |
 | A program that brings no key for its line | Refused, and told what to do |
 | **The machine ends while people play** an auction, a game and a round of perps | The next player lands on the public server at once and plays a whole game there. The pages say that the server went quiet and count down to the refund. The pages and `refund` then give every stake back |

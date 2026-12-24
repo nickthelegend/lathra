@@ -409,7 +409,7 @@ async function check() {
 
 async function image() {
   const source = sourceTag();
-  say(`Builds the program in GitHub Actions, on two machines, and stores it at ${IMAGE}.\nTakes about 20 minutes. Free for a public repository. A private one uses about 45 of the account's minutes the first time, and 30 after that.\n`);
+  say(`Builds the program in GitHub Actions, on two machines, and stores it at ${IMAGE}.\nTakes about 3 minutes. Free for a public repository.\n`);
   if (state.image?.source === source) {
     ok(`already built from this source: ${state.image.ref}`);
     return imageNext(state.image.ref);
@@ -650,7 +650,7 @@ const TABLES: Record<string, { stake: number; params?: Record<string, unknown>; 
 };
 
 async function round() {
-  say("Plays every app once between throwaway accounts: open, pay in, sealed messages, one payout. Costs only test money. Takes about 6 minutes.\n");
+  say("Plays every app once between throwaway accounts, and one that it hands in: open, pay in, sealed messages, one payout. Costs only test money. Takes about 3 minutes.\n");
   const s = await liveStatus();
   const on = await checkMachine(await hubFor(), s, await client().attestation()).catch((e: Error) => missing("the machine's keys at the hub", `scripts/phala.sh register\n(${e.message})`));
   ok(`${rehearsal ? "the rehearsal's machine" : "a secure machine"}, checked the way a player's page does it: its keys are in the quote ${short(on.quoteHash)} that the hub registered`);
