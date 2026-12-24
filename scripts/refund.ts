@@ -20,6 +20,11 @@ for (const arg of process.argv.slice(2)) {
     console.log(`#${id}: already ${s.status}`);
     continue;
   }
+  if (Date.now() / 1000 < s.timeoutAt) {
+    console.log(`#${id}: the stakes can come back from ${new Date(s.timeoutAt * 1000).toISOString()} on`);
+    process.exitCode = 1;
+    continue;
+  }
   const r = await hub.refund(id);
   console.log(`#${id}: refunded ${r.result} stroops, tx ${r.txHash}`);
   appendFileSync(
