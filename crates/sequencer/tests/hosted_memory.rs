@@ -46,7 +46,7 @@ fn worst() -> [(&'static str, Vec<u8>); 5] {
             "jumps that carry a number",
             app(&format!("(func (param i32) (result i64) block (result i64) i64.const 5 block (result i64) i64.const 1 local.get 0 br_table {jumps} end drop end)").repeat(8)),
         ),
-        ("blocks in blocks", app(&format!("(func {} {})", "block ".repeat(40_000), "end ".repeat(40_000)).repeat(3))),
+        ("blocks in blocks", app(&format!("(func {} {})", "block ".repeat(43_000), "end ".repeat(43_000)).repeat(4))),
         ("numbers in a row", app(&format!("(func {} {})", "i64.const 1 ".repeat(40_000), "drop ".repeat(40_000)).repeat(4))),
     ]
 }
