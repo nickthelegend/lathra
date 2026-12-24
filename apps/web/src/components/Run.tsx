@@ -94,20 +94,20 @@ export const Trail = ({ p }: { p: Play }) => (
   </ul>
 );
 
-/** Counted from this round: the sealed messages in its signed log, and what the app told this player. */
-const messages = (p: Play) => (p.end?.result ? p.end.result.log.length + p.heard.length : 0);
+/** The sealed messages in the round's signed log: the same number for everybody who looks. */
+const messages = (p: Play) => p.end?.result?.log.length ?? 0;
 /** The same in one line, for the demos. */
 export function CountLink({ p, className }: { p: Play; className: string }) {
   // after a week Stellar's server no longer names the transaction: then the round's ticket
   if (!p.end!.txHash) return <Link className={className} to={`/explorer/session/${BigInt(`0x${p.id}`)}`}>The payout</Link>;
-  return <a className={className} href={txUrl(NET, p.end!.txHash)} target="_blank" rel="noreferrer">{messages(p) ? `${messages(p)} messages, 1 payout` : p.end!.refunded ? "The refund" : "The payout"}</a>;
+  return <a className={className} href={txUrl(NET, p.end!.txHash)} target="_blank" rel="noreferrer">{messages(p) ? `${messages(p)} sealed messages, 1 payout` : p.end!.refunded ? "The refund" : "The payout"}</a>;
 }
-/** Many messages, one payout. */
+/** What was sent sealed, and the one payout. */
 export function Counts({ p }: { p: Play }) {
   if (!p.end?.result) return null;
   return (
     <dl className="counts">
-      <div><dd>{messages(p)}</dd><dt>messages</dt></div>
+      <div><dd>{messages(p)}</dd><dt>sealed messages</dt></div>
       <div><dd>1</dd><dt><a href={txUrl(NET, p.end.txHash)} target="_blank" rel="noreferrer">payout on Stellar</a></dt></div>
     </dl>
   );

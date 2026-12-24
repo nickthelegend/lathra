@@ -197,7 +197,7 @@ function Random() {
     setBusy(false);
   }
   return (
-    <Cell className="g-rand" title="Luck nobody picks" say={say} foot={<>
+    <Cell className="g-rand" title="A number nobody picks" say={say} foot={<>
       <Btn className="btn4 hot xl" disabled={busy} onClick={() => void draw(false)}>{r ? "Draw again" : "Draw 1 to 100"}</Btn>
       {r && <Btn className="btn4 xl" disabled={busy} onClick={() => void draw(true)}>Cheat</Btn>}
     </>}>

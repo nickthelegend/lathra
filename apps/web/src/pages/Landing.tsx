@@ -79,7 +79,7 @@ function Five() {
 }
 
 const SHOTS: Record<Demo, [src: string, alt: string]> = {
-  auction: ["/art/shots/auction.webp", "The auction after the draw: sold for 14.62 XLM, and the losing bids stay behind a curtain"],
+  auction: ["/art/shots/auction.webp", "The auction after the draw: sold for 15.76 XLM, and what each bot bid stays behind a curtain"],
   rps: ["/art/shots/rps.webp", "Rock paper scissors: two chrome hands, paper beats rock"],
   perps: ["/art/shots/trade.webp", "The trading page: a chart, and the order book behind a curtain"],
 };
