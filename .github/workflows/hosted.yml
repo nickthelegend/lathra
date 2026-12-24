@@ -79,3 +79,60 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: rust
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.94.0
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target/crates
+          key: practice-${{ runner.os }}-${{ hashFiles('crates/**') }}
+          restore-keys: practice-${{ runner.os }}-
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test:start
+      - name: Handed-in apps on testnet, through the gate with its limits
+        run: |
+          export LATHRA_SEQUENCER_BIN=$PWD/target/crates/practice/lathra-sequencer LATHRA_ORIGIN=http://localhost LATHRA_BOTS=0 PORT=8795 LATHRA_INSIDE_PORT=8796 LATHRA_APPS_DIR=$RUNNER_TEMP/apps
+          pnpm exec tsx scripts/online.ts > server.log 2>&1 &
+          timeout 120 sh -c 'until grep -q "is open" server.log; do sleep 1; done'
+          LATHRA_SEQUENCER_URL=http://localhost:8795 pnpm --filter @lathra/sdk exec vitest run test/testnet/hosted.testnet.test.ts --testTimeout 300000 --reporter=verbose
+      - if: always()
+        run: cat server.log
+
+  guide:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: gate
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.94.0
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target/crates
+          key: practice-${{ runner.os }}-${{ hashFiles('crates/**') }}
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test:guide --local
