@@ -115,7 +115,7 @@ describe("the gate", { timeout: 30_000 }, () => {
     await openGate(PUBLIC);
     const { TESTNET, askMessage } = await import("../../packages/sdk/src/index.js");
     const [ann, bob] = [person(), person()];
-    const post = (path: string, body: object, by = ann, signed?: string) => {
+    const post = (path: string, body: object, by = ann, signed = JSON.stringify(body)) => {
       const time = Math.floor(Date.now() / 1000);
       const headers = { "content-type": "application/json", "x-lathra-trader": by.address, "x-lathra-time": String(time), "x-lathra-signature": by.sign(askMessage("POST", path, time, signed)) };
       return get(path, { method: "POST", body: JSON.stringify(body), headers });
@@ -123,15 +123,15 @@ describe("the gate", { timeout: 30_000 }, () => {
     const terms = { opener: ann.address, salt: "ab".repeat(32), players: [ann.address, "bot", "free"], stake: "10", token: TESTNET.nativeToken, params: { item: "A lighthouse" } };
     expect((await get("/apps/auction/sessions", { method: "POST", body: JSON.stringify(terms) })).status).toBe(401);
     expect((await post("/apps/auction/sessions", terms, bob)).status).toBe(403);
-    // SDK 0.3 signs what it sends, 0.2 (every other line here) only where to
-    expect(await post("/apps/auction/sessions", { ...terms, stake: "20" }, ann, JSON.stringify(terms))).toMatchObject({ status: 401, body: { error: expect.stringContaining("does not fit") } });
+    // the signature covers what is sent: neither another stake nor SDK 0.2's, which covers the address only
+    for (const signed of [JSON.stringify({ ...terms, stake: "1" }), ""]) expect(await post("/apps/auction/sessions", terms, ann, signed)).toMatchObject({ status: 401, body: { error: expect.stringContaining("does not fit") } });
     for (const [bad, why] of [
       [{ ...terms, stake: "100.5" }, /at most/],
       [{ ...terms, token: TESTNET.sessionHub }, /XLM and USDC/],
       [{ ...terms, seconds: 901 }, /15 minutes/],
       [{ ...terms, players: [ann.address, "bot", "bot", "bot"] }, /has 2 bots/],
     ] as const) expect(await post("/apps/auction/sessions", bad)).toMatchObject({ status: 400, body: { error: expect.stringMatching(why) } });
-    const made = await post("/apps/auction/sessions", terms, ann, JSON.stringify(terms));
+    const made = await post("/apps/auction/sessions", terms);
     expect(made).toMatchObject({ status: 200, body: { app: "auction", phase: "seats", players: [ann.address, expect.any(String), null] } });
     expect(bots.map((b) => b.address)).toContain(made.body.players[1]);
     expect(gate.sessions().map((s) => s.id)).toEqual([made.body.id]);
@@ -216,18 +216,21 @@ describe("the gate", { timeout: 30_000 }, () => {
     await openGate(PUBLIC);
     const ann = person();
     const m = await venue.createMarket([ann.address, bots[0].address], STAKE, ann);
-    const said: string[] = [];
-    const s = venue.connect(m.marketId, ann.address, m.orderKey, ann.sign, (x) => said.push(x.type));
-    await expect.poll(() => said, { timeout: 5000 }).toContain("welcome");
-    s.close();
-    // sealed both ways, as at a secure machine: any server can do it, and this one also takes a line without
     const heard: ServerMsg[] = [];
-    const sealed = venue.connect(m.marketId, ann.address, m.orderKey, ann.sign, (x) => heard.push(x), true);
+    const sealed = venue.connect(m.marketId, ann.address, m.orderKey, ann.sign, (x) => heard.push(x));
     await expect.poll(() => heard.map((x) => x.type), { timeout: 5000 }).toContain("welcome");
     sealed.settle();
     await expect.poll(() => heard, { timeout: 5000 }).toContainEqual({ type: "error", message: "nothing to settle: trading is not on" });
     sealed.close();
     const ws = `${url.replace("http", "ws")}/markets/${m.marketId}/ws`;
+    // SDK 0.2 made no key for its line
+    const plain = new WebSocket(ws);
+    const told = await new Promise<{ message: string }>((ok) => (plain.onmessage = async (e) => {
+      const x = JSON.parse(String(e.data));
+      if (x.type !== "challenge") return ok(x);
+      plain.send(JSON.stringify({ type: "auth", address: ann.address, signature: await ann.sign(`lathra-ws-auth:${m.marketId}:${x.nonce}`) }));
+    }));
+    expect(told.message).toContain("sealed lines only");
     const flood = new WebSocket(ws);
     const closed = new Promise((r) => (flood.onclose = r));
     await new Promise((r) => (flood.onopen = r));

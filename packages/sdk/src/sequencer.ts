@@ -2,7 +2,7 @@
  * Client for the Lathra sequencer (the TEE side) running private XLM-PERP
  * markets. Orders are sealed to the enclave's order key before they leave the
  * browser (orders.ts); the socket only ever carries ciphertext and the
- * trader's own decrypted account, and at a secure machine that is sealed too (line.ts).
+ * trader's own account, sealed to them (line.ts).
  */
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
@@ -201,8 +201,8 @@ export class SequencerError extends Error {
   }
 }
 
-/** The message a trader signs to join a market's socket. `key`: theirs for this socket, when it is sealed (line.ts). */
-export const authMessage = (marketId: string, nonce: string, key?: string) => `lathra-ws-auth:${marketId}:${nonce}${key ? `:${key}` : ""}`;
+/** The message a trader signs to join a market's socket. `key`: theirs for this socket, to seal it with (line.ts). */
+export const authMessage = (marketId: string, nonce: string, key: string) => `lathra-ws-auth:${marketId}:${nonce}:${key}`;
 
 /** Who asks, proved with the key that also signs on the market's socket. */
 export interface Asker {
@@ -294,8 +294,7 @@ export class SequencerClient {
   /**
    * Opens the market socket. `sign` returns a hex ed25519 signature of the
    * message bytes (a burner Keypair) or of its SEP-53 digest (a wallet).
-   * Orders are sealed to `orderKey` here, so only ciphertext is sent.
-   * `sealed`: so is everything else, both ways. At a secure machine always.
+   * Orders are sealed to `orderKey` here, and so is everything else, both ways.
    */
   connect(
     marketId: string,
@@ -303,22 +302,21 @@ export class SequencerClient {
     orderKey: string,
     sign: (message: string) => Promise<string> | string,
     onMessage: (m: ServerMsg) => void,
-    sealed = false,
   ): MarketSocket {
-    const line = sealed ? new SealedLine() : null;
+    const line = new SealedLine();
     const ws = new WebSocket(this.url.replace(/^http/, "ws").replace(/\/$/, "") + `/markets/${marketId}/ws`);
     ws.onmessage = async (ev) => {
       let m: ServerMsg | null;
       try {
-        m = (line ? line.read(String(ev.data)) : JSON.parse(String(ev.data))) as ServerMsg | null;
+        m = line.read(String(ev.data)) as ServerMsg | null;
       } catch {
         return ws.close();
       }
       if (!m) return; // it goes on in the next piece
       if (m.type === "challenge") {
-        line?.start(orderKey, marketId, m.nonce);
-        const signature = await sign(authMessage(marketId, m.nonce, line?.key));
-        ws.send(JSON.stringify({ type: "auth", address, signature, key: line?.key }));
+        line.start(orderKey, marketId, m.nonce);
+        const signature = await sign(authMessage(marketId, m.nonce, line.key));
+        ws.send(JSON.stringify({ type: "auth", address, signature, key: line.key }));
         return;
       }
       if (m.type === "welcome") welcome = true;
@@ -330,7 +328,7 @@ export class SequencerClient {
       if (!closing) onMessage({ type: "error", message: "connection to the sequencer closed" });
     };
     const send = (o: object) => {
-      if (ws.readyState === WebSocket.OPEN) for (const piece of line?.seal(o) ?? [JSON.stringify(o)]) ws.send(piece);
+      if (ws.readyState === WebSocket.OPEN) for (const piece of line.seal(o)) ws.send(piece);
     };
     return {
       get ready() {

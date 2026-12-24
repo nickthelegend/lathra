@@ -9,6 +9,9 @@
  * "+": the text goes on in the next piece. One size exists, so only the number of pieces could tell anything:
  *   from a player  one, or up to three when a message is longer than 1,792 bytes
  *   to a player    one for every answer (4,000 bytes at most, the machine sees to it); what everybody may see takes what it needs
+ *
+ * At a server that is not a secure machine nothing proves whose that key is: there this keeps out who passes the line on and changes
+ * nothing, and not the server.
  */
 import { chacha20poly1305 } from "@noble/ciphers/chacha.js";
 import { x25519 } from "@noble/curves/ed25519.js";
