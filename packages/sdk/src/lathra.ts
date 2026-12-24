@@ -604,8 +604,9 @@ export class Session {
     while (now() < s.timeoutAt + 6) await sleep(2000);
     let txHash: string | undefined;
     if ((await hub.getSession(this.number)).status === "open") {
-      txHash = await this.sent(txs, "refunded", () => hub.refund(this.number)).catch((e) => {
-        if ((e as LathraError).code !== "SessionNotOpen") throw e;
+      txHash = await this.sent(txs, "refunded", () => hub.refund(this.number)).catch(async (e) => {
+        // another player may have asked in the same moment, and one is enough
+        if ((e as LathraError).code !== "SessionNotOpen" && (await hub.getSession(this.number)).status === "open") throw e;
         return undefined;
       });
     }

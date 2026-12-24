@@ -8,13 +8,12 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { Keypair } from "@stellar/stellar-sdk";
 import { afterEach, expect, it, vi } from "vitest";
-import { LiveSession, SessionHub, appAddress, connect, deploy, keypairSigner, logRoot, practiceNet, seedCommitment, TESTNET } from "../../src/index.js";
+import { LiveSession, SessionHub, appAddress, connect, deploy, logRoot, practiceNet, seedCommitment, TESTNET } from "../../src/index.js";
 import { record } from "./helpers.js";
 
 const server = process.env.LATHRA_SEQUENCER_URL ?? "http://localhost:8790";
 const HANDS = new Uint8Array(readFileSync(new URL("../../../../apps/web/public/hands.wasm", import.meta.url)));
-const net = practiceNet(TESTNET);
-const chain = async (id: bigint) => (await SessionHub.connect(net, keypairSigner(Keypair.random(), net.passphrase))).getSession(id);
+const chain = async (id: bigint) => (await SessionHub.connect(practiceNet(TESTNET))).getSession(id);
 
 async function two(app: string, seconds?: number): Promise<[LiveSession, LiveSession]> {
   const [ann, bob] = await Promise.all([1, 2].map(() => connect(Keypair.random(), { server })));
@@ -64,7 +63,7 @@ const DIES = new Uint8Array([
 
 it("an app that breaks: its session ends, both stakes come back", async () => {
   const [a, b] = await two(await deploy(DIES, { name: "dies", server }), 30);
-  [a, b].forEach((s) => keep("dies", s));
+  [a, b].forEach((s) => keep("an app that breaks", s));
   await Promise.all([a.deposit(), b.deposit()]);
   await expect(a.send({ anything: 1 })).rejects.toThrow("the app broke: it panicked");
   expect(a.state).toMatchObject({ phase: "failed", error: "the app broke: it panicked" });
@@ -78,7 +77,7 @@ it("a server that names another app than the one it runs gets no stake", async (
   const said = appAddress("hands", HANDS);
   const ann = await connect(Keypair.random(), { server });
   const a = await ann.open(real, { players: [ann.address, "free"], stake: 10, seconds: 30 });
-  keep("lie", a);
+  keep("a server that lies", a);
   const kp = Keypair.random();
   const bob = await connect(kp, { server });
   (await bob.open(a.id)).close(); // Bob's seat
