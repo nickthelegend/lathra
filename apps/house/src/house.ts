@@ -212,6 +212,7 @@ export class House {
   }
 
   private async refill() {
+    if (this.lathra.net.usdcToken === this.lathra.net.nativeToken) return; // a network with XLM only: the rehearsal's
     await this.send("house: XLM swapped for test USDC on the testnet DEX", () => buyTestUsdc(this.lathra.net, this.o.kp, REFILL_XLM));
   }
 
