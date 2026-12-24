@@ -340,7 +340,8 @@ async function privatePath(sock: Record<"seeded" | "expired", string>, meanwhile
 
   const t0 = Date.now();
   const round = phala("round", env);
-  must(round.code === 0, "phala.sh round: an auction, a game and a round of perps, each opened, paid in, played with sealed messages and paid out", round.all.split("\n").filter((l) => l.includes(" ok ")).map((l) => l.replace(/^\s*ok\s*/, "")).join("\n"));
+  if (round.code !== 0) throw new Error(round.all);
+  proven("phala.sh round: an auction, a game and a round of perps, each opened, paid in, played with sealed messages and paid out", round.all.split("\n").filter((l) => l.includes(" ok ")).map((l) => l.replace(/^\s*ok\s*/, "")).join("\n"));
   proven("What it took with one core", `${((Date.now() - t0) / 60_000).toFixed(1)} minutes; ${(Number(run("docker", ["exec", "rehearsal", "cat", "/sys/fs/cgroup/memory.peak"]).out) / 1e6).toFixed(0)} MB of memory at most`);
   // apps that somebody hands in (POST /apps) come in here once both branches are together: hand one in, and phala.sh round plays it by its line in TABLES
 
