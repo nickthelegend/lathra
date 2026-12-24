@@ -11,6 +11,7 @@ LIMITS = [
     ("memory", H, "memory_size(MEMORY)", "memory_size(2 * MEMORY)", "hosted", "memory_ends"),
     ("steps", H, "        self.store.set_fuel(STEPS).unwrap();", "        self.store.set_fuel(u64::MAX / 2).unwrap();", "hosted", "a_loop_ends"),
     ("steps at the start", H, "        store.set_fuel(STEPS).unwrap();", "        store.set_fuel(u64::MAX / 2).unwrap();", "hosted", "a_loop_ends"),
+    ("the plain loop", "crates/sequencer/Cargo.toml", '"portable-dispatch"', '"auto-dispatch"', "hosted --profile practice", "a_loop_ends"),
     ("bytes of an answer", H, "len > ANSWER", "len > 2 * ANSWER", "hosted", "an_answer_has_an_end"),
     ("messages of an answer", H, "said.say.len() > MESSAGES", "said.say.len() > 2 * MESSAGES", "hosted", "an_answer_has_an_end"),
     ("one player's share", H, "self.left[from] == 0", "false", "hosted", "a_player_can_only_use_up_their_own_steps"),
@@ -39,7 +40,7 @@ for name, path, has, gets, suite, test in LIMITS:
     compiled = "could not compile" not in out
     noticed = r.returncode != 0 and compiled
     missed += not noticed
-    said = next((l.strip() for l in out.splitlines() if "panicked at" in l or "AssertionError" in l or "left:" in l), "it ran for more than 400 s" if r.returncode == 124 else "")
+    said = next((l.strip() for l in out.splitlines() if "panicked at" in l or "overflowed its stack" in l or "AssertionError" in l or "left:" in l), "it ran for more than 400 s" if r.returncode == 124 else "")
     print(f"{'fails without it' if noticed else 'MISSED' if compiled else 'DOES NOT COMPILE'}: {name}  ({test}: {said[:160]})", flush=True)
     if not compiled:
         print(out[-1500:])

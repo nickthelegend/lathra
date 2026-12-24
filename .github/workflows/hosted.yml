@@ -56,6 +56,9 @@ jobs:
       - name: Tests
         run: cargo test -p lathra-app -p lathra-sequencer -p lathra-verifier --no-default-features --features lathra-sequencer/practice --no-fail-fast -- --nocapture
         working-directory: crates
+      - name: The apps from outside once more, compiled the way `pnpm start` compiles
+        run: cargo test --profile practice -p lathra-sequencer --no-default-features --features practice --test hosted -- --nocapture
+        working-directory: crates
       - if: always()
         uses: actions/cache/save@v4
         with:
