@@ -1,0 +1,58 @@
+//! As many sessions as a server runs at once, each with the largest app there can be: they fit in the public server's container
+//! (deploy/practice/compose.yaml) next to the gate and the bots. Alone in its file, because it measures the whole process.
+#![cfg(target_os = "linux")]
+use lathra_sequencer::{
+    app::App,
+    hosted::{Shelf, LARGEST, MEMORY, RUNNING},
+};
+use serde_json::json;
+
+/// MB this process has in memory.
+fn resident() -> usize {
+    let status = std::fs::read_to_string("/proc/self/status").unwrap();
+    let kb = status.lines().find_map(|l| l.strip_prefix("VmRSS:")).unwrap();
+    kb.trim().trim_end_matches(" kB").parse::<usize>().unwrap() >> 10
+}
+
+/// Uses all its memory, a full table and a deep stack, and is as long as a file may be: 9,900 functions full of loops, which the
+/// interpreter turns into the most code of its own.
+fn worst() -> Vec<u8> {
+    let filled = |loops: usize| {
+        let body = "loop end ".repeat(loops);
+        let functions = format!("(func {body})").repeat(9_900);
+        wat::parse_str(format!(
+            r#"(module (memory (export "memory") {pages}) (table 10000 funcref) (data (i32.const 1024) "{{}}")
+            (func $deep (param i32) (local i64 i64 i64 i64 i64 i64 i64 i64)
+                (if (local.get 0) (then (call $deep (i32.sub (local.get 0) (i32.const 1))))))
+            (func $start (memory.fill (i32.const 4096) (i32.const 1) (i32.const {rest})) (call $deep (i32.const 900)))
+            (start $start) {functions}
+            (func (export "lathra_room") (param i32) (result i32) (i32.const 4096))
+            (func (export "lathra_v1") (result i64) (i64.const {answer})))"#,
+            pages = MEMORY >> 16,
+            rest = MEMORY - 4096,
+            answer = (1024u64 << 32) + 2,
+        ))
+        .unwrap()
+    };
+    let wasm = filled(15);
+    assert!(wasm.len() <= LARGEST && wasm.len() > LARGEST * 9 / 10, "{}", wasm.len());
+    wasm
+}
+
+#[test]
+fn the_largest_apps_fit_in_the_container() {
+    let wasm = worst();
+    let before = resident();
+    let shelf = Shelf::new(None).unwrap();
+    let t = std::time::Instant::now();
+    let code = shelf.hand_in(&wasm).unwrap();
+    println!("the largest app: {:?} to look at", t.elapsed());
+    let mut all: Vec<_> = (0..RUNNING).map(|_| shelf.open(code, &json!({}), 6, 1).unwrap()).collect();
+    println!("opened, not running: {} MB more", resident() - before);
+    for app in &mut all {
+        app.on_start(7);
+    }
+    let more = resident() - before;
+    println!("{RUNNING} running: {more} MB more");
+    assert!(more < 100, "{more} MB");
+}
