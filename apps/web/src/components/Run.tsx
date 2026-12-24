@@ -133,10 +133,12 @@ export function Drand({ at }: { at: number | null }) {
 /** Beside the code: the player's screen above, and under it what the network got of the same moment. */
 export function Table({ p, start, again, net = true }: ReturnType<typeof usePlay> & { net?: boolean }) {
   const hand = handOf(p), shown = shownIn(p), over = p.end !== null;
-  const bot = shown?.hands[1 - p.you] ?? null;
+  const theirs = shown?.hands[1 - p.you] ?? null;
+  // at an app somebody handed in, a second test wallet of this browser sits there (lib/hosted.ts)
+  const other = p.state?.players[1 - p.you]?.bot ? "The bot" : "The other side";
   const won = !over || Number(p.end!.you) === STAKE ? null : Number(p.end!.you) > STAKE;
   const waits = p.state?.phase === "drawing";
-  const word = p.bad ? (p.bad.soft ? "Not connected" : "It stopped") : over ? (p.end!.refunded ? "Sent back" : won === null ? "A draw" : won ? "You win" : "The bot wins") : p.now ? DOING[p.now] : hand ? "One moment" : "Pick a hand";
+  const word = p.bad ? (p.bad.soft ? "Not connected" : "It stopped") : over ? (p.end!.refunded ? "Sent back" : won === null ? "A draw" : won ? "You win" : `${other} wins`) : p.now ? DOING[p.now] : hand ? "One moment" : "Pick a hand";
   return (
     <div className="table5">
       <div className="t-you">
@@ -146,7 +148,7 @@ export function Table({ p, start, again, net = true }: ReturnType<typeof usePlay
         {hand ? (
           <div className="t-duel">
             <motion.div initial={{ x: "-60%", opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={SPRING}><HandPic hand={hand} /></motion.div>
-            <motion.div initial={{ x: "60%", opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={SPRING}><HandPic hand={over && bot ? bot : "veiled"} flip /></motion.div>
+            <motion.div initial={{ x: "60%", opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={SPRING}><HandPic hand={over && theirs ? theirs : "veiled"} flip /></motion.div>
           </div>
         ) : (
           <div className="t-pick">{HANDS.map((h) => <button key={h} type="button" aria-label={h} onClick={() => void start(DUEL, { hand: h })}><HandPic hand={h} /></button>)}</div>
