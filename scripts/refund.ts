@@ -1,17 +1,21 @@
 /**
  * Refunds a timed-out session (anyone may call; funds go back to the depositors).
- *   pnpm tsx scripts/refund.ts <session id> [...]
+ *   pnpm tsx scripts/refund.ts <session> [...]
+ * A session is 16 hex characters, as in a link to it, or the number Stellar has. It is looked for on both contracts.
  */
 import { Keypair } from "@stellar/stellar-sdk";
-import { SessionHub, TESTNET, friendbot, keypairSigner } from "../packages/sdk/src/index.js";
+import { SessionHub, TESTNET, friendbot, keypairSigner, practiceNet, type LathraError } from "../packages/sdk/src/index.js";
 import { appendFileSync } from "node:fs";
 
 const kp = Keypair.random();
 await friendbot(TESTNET, kp.publicKey());
-const hub = await SessionHub.connect(TESTNET, keypairSigner(kp, TESTNET.passphrase));
+const hubs = await Promise.all([practiceNet(TESTNET), TESTNET].map((net) => SessionHub.connect(net, keypairSigner(kp, TESTNET.passphrase))));
 for (const arg of process.argv.slice(2)) {
-  const id = BigInt(arg);
-  const s = await hub.getSession(id);
+  const id = BigInt(/^[0-9a-f]{16}$/.test(arg) ? `0x${arg}` : arg);
+  const found = await Promise.all(hubs.map((hub) => hub.getSession(id).then((s) => ({ hub, s }), (e: LathraError) => (e.code === "UnknownSession" ? null : Promise.reject(e)))));
+  const at = found.find(Boolean);
+  if (!at) throw new Error(`#${arg}: neither contract knows this session`);
+  const { hub, s } = at;
   if (s.status !== "open") {
     console.log(`#${id}: already ${s.status}`);
     continue;
