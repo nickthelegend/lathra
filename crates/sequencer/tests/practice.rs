@@ -44,9 +44,9 @@ fn app() -> Router {
     router(AppState::new(cfg, Readiness::Ready(Arc::new(e)), rpc))
 }
 
-async fn call(app: &Router, method: &str, uri: &str, body: &str) -> (u16, Value) {
+async fn call(app: &Router, method: &str, uri: &str, body: impl Into<Body>) -> (u16, Value) {
     let req = Request::builder().method(method).uri(uri).header("content-type", "application/json");
-    let res = app.clone().oneshot(req.body(Body::from(body.to_string())).unwrap()).await.unwrap();
+    let res = app.clone().oneshot(req.body(body.into()).unwrap()).await.unwrap();
     let status = res.status().as_u16();
     let bytes = axum::body::to_bytes(res.into_body(), 1 << 20).await.unwrap();
     (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
@@ -87,7 +87,7 @@ async fn the_registration_proof_is_signed_by_its_own_key_for_this_hub() {
 #[tokio::test]
 async fn a_market_lists_for_its_traders_and_shows_the_operators_window() {
     let app = app();
-    let (s, m) = call(&app, "POST", "/markets", &format!(r#"{{"traders":["{A}","{B}"],"stake":"100000000"}}"#)).await;
+    let (s, m) = call(&app, "POST", "/markets", format!(r#"{{"traders":["{A}","{B}"],"stake":"100000000"}}"#)).await;
     assert_eq!(s, 200);
     assert_eq!(m["timeoutSecs"], Timing::SHORT.timeout_secs);
     let id = m["marketId"].as_str().unwrap();
@@ -116,7 +116,7 @@ async fn a_session_fills_its_seats_before_it_has_terms() {
     let app = app();
     let (_, v) = call(&app, "GET", "/apps", "").await;
     assert_eq!(v["apps"], serde_json::json!(["auction", "perps", "rps"]));
-    let (s, v) = call(&app, "POST", "/apps/rps/sessions", &terms(serde_json::json!([A, "free"]), serde_json::json!({}))).await;
+    let (s, v) = call(&app, "POST", "/apps/rps/sessions", terms(serde_json::json!([A, "free"]), serde_json::json!({}))).await;
     assert_eq!(s, 200, "{v}");
     let id = v["id"].as_str().unwrap().to_string();
     assert_eq!(id.len(), 16);
@@ -124,12 +124,12 @@ async fn a_session_fills_its_seats_before_it_has_terms() {
     assert_eq!(v["beaconRound"], Value::Null);
     let at = |what: &str| format!("/apps/rps/sessions/{id}{what}");
     assert_eq!(call(&app, "POST", &at("/terms"), "").await.0, 409, "no terms while a seat is free");
-    assert_eq!(call(&app, "POST", "/apps/rps/sessions", &terms(serde_json::json!([A, "free"]), serde_json::json!({}))).await.0, 409, "a salt works once");
+    assert_eq!(call(&app, "POST", "/apps/rps/sessions", terms(serde_json::json!([A, "free"]), serde_json::json!({}))).await.0, 409, "a salt works once");
 
     let seat = format!(r#"{{"player":"{B}"}}"#);
-    let (s, v) = call(&app, "POST", &at("/seat"), &seat).await;
+    let (s, v) = call(&app, "POST", &at("/seat"), seat.clone()).await;
     assert_eq!((s, &v["phase"], &v["players"][1]), (200, &"opening".into(), &B.into()));
-    assert_eq!(call(&app, "POST", &at("/seat"), &seat).await.0, 200, "your own seat, again");
+    assert_eq!(call(&app, "POST", &at("/seat"), seat.clone()).await.0, 200, "your own seat, again");
     let c = r#"{"player":"GBHP5KSF7KDCGHX7MPMXQ5XFLN7AMMGACVLD4HXTVTGECO34N5HLZXRS"}"#;
     assert_eq!(call(&app, "POST", &at("/seat"), c).await.0, 409);
 
@@ -160,11 +160,47 @@ async fn a_session_with_bad_terms_is_refused() {
         ("the app says no", "auction", terms(two.clone(), none.clone())),
         ("too many params", "auction", terms(two.clone(), serde_json::json!({ "params": { "item": "x", "y": "y".repeat(2000) } }))),
     ] {
-        let (s, v) = call(&app, "POST", &format!("/apps/{name}/sessions"), &body).await;
+        let (s, v) = call(&app, "POST", &format!("/apps/{name}/sessions"), body).await;
         assert_eq!(s, 400, "{what}: {v}");
         assert!(v["error"].is_string(), "{what}: {v}");
     }
-    assert_eq!(call(&app, "POST", "/apps/chess/sessions", &terms(two, none)).await.0, 404);
+    assert_eq!(call(&app, "POST", "/apps/chess/sessions", terms(two, none)).await.0, 404);
+}
+
+const HANDS: &[u8] = include_bytes!("../../../apps/web/public/hands.wasm");
+
+/// docs/BUILD.md: hand it in, open it by its address. The address is the code, so nobody can change the app behind it.
+#[tokio::test]
+async fn an_app_is_live_as_soon_as_it_is_handed_in() {
+    let app = app();
+    let (s, v) = call(&app, "POST", "/apps", HANDS).await;
+    let code = hex::encode(lathra_sequencer::digest::sha256(&[HANDS]));
+    assert_eq!((s, &v["code"]), (200, &code.as_str().into()));
+    let new = |players: Value| terms(players, serde_json::json!({}));
+    let path = format!("/apps/hands@{code}/sessions");
+    let (s, v) = call(&app, "POST", &path, new(serde_json::json!([A, B]))).await;
+    assert_eq!(s, 200, "{v}");
+    assert_eq!(v["app"], format!("hands@{code}"));
+    // what goes on Stellar before the stakes move has the code in it
+    let hash = |k: &str| <[u8; 32]>::try_from(hex::decode(v[k].as_str().unwrap()).unwrap()).unwrap();
+    let code = lathra_sequencer::digest::sha256(&[HANDS]);
+    assert_eq!(hash("seedCommitment"), lathra_sequencer::session::commitment(&hash("seedHash"), Some(&code)));
+
+    let (s, v) = call(&app, "POST", &path, new(serde_json::json!([A, "free", "free"]))).await;
+    assert_eq!((s, &v["error"]), (400, &"this is for two".into()), "the app's own word");
+    let gone = format!("/apps/hands@{}/sessions", "00".repeat(32));
+    let (s, v) = call(&app, "POST", &gone, new(serde_json::json!([A, B]))).await;
+    assert_eq!(s, 404);
+    assert!(v["error"].as_str().unwrap().contains("hand it in once more"), "{v}");
+}
+
+#[tokio::test]
+async fn what_is_no_app_is_not_taken() {
+    let app = app();
+    let (s, v) = call(&app, "POST", "/apps", "hello").await;
+    assert!(s == 400 && v["error"].as_str().unwrap().contains("not a wasm file"), "{v}");
+    let (s, v) = call(&app, "POST", "/apps", vec![0; lathra_sequencer::hosted::LARGEST + 1]).await;
+    assert_eq!((s, &v["error"]), (413, &"an app has 512 KB at most".into()));
 }
 
 /// The operator's window lists what waits for the next match, and nothing that is over.

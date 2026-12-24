@@ -257,7 +257,6 @@ export function useRound(venue: Venue, ask: () => Promise<Place>, kp: Keypair, m
   const me = kp.publicKey();
   const status = venue.kind === "ready" ? venue.status : null;
   const seq = venue.kind === "ready" ? venue.at.seq : null;
-  const sealed = venue.kind === "ready" && !!venue.at.machine;
   const net: LathraNetwork = useMemo(() => (status?.venue === "practice" ? practiceNet(NET) : NET), [status?.venue]);
   /** this wallet is getting more test XLM for a fee it could not pay */
   const [topping, setTopping] = useState(false);
@@ -339,6 +338,9 @@ export function useRound(venue: Venue, ask: () => Promise<Place>, kp: Keypair, m
   }, [kp, me, refresh, track]);
 
   const deposit = useCallback(async (hub: SessionHub, s: Stake) => {
+    // the round comes from the server; what is paid into is on Stellar, and it has to be what this page says
+    const on = await hub.newSession(BigInt(s.sessionId));
+    if (on.stake !== STAKE || on.token !== NET.usdcToken || on.oracle?.contract !== NET.oracle || on.players.length !== 2 || !on.players.includes(me) || on.timeoutAt - on.openedAt > 3600) throw new Error("On Stellar this round is not the one shown here. Nothing was paid.");
     remember({ ...s, sentAt: Date.now() });
     try {
       track({ deposits: { [me]: (await hub.deposit(BigInt(s.sessionId), me)).txHash } });
@@ -481,7 +483,7 @@ export function useRound(venue: Venue, ask: () => Promise<Place>, kp: Keypair, m
         }
         else if (m.type === "error" && m.message !== "connection to the sequencer closed") flying.current.shift(), setError(plain(m.message));
         else if (m.type === "error") later();
-      }, sealed);
+      });
     };
     find();
     // every match is told; a line that says nothing for longer is dead, even if the browser has not noticed
@@ -498,7 +500,7 @@ export function useRound(venue: Venue, ask: () => Promise<Place>, kp: Keypair, m
       socket.current?.close();
       socket.current = null;
     };
-  }, [kp, marketId, me, net, seq, sealed, status?.orderKey]);
+  }, [kp, marketId, me, net, seq, status?.orderKey]);
 
   // once the settlement is signed, anyone can submit it: this browser does
   const settlement = state?.settlement;

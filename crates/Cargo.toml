@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["sequencer", "verifier"]
+members = ["app", "sequencer", "verifier"]
 
 [workspace.package]
 version = "0.1.0"
@@ -20,11 +20,24 @@ opt-level = 1
 lto = "off"
 codegen-units = 16
 debug = false
+# the interpreter of the apps that are handed in
+[profile.practice.package.wasmi]
+opt-level = 3
+[profile.practice.package.wasmi_core]
+opt-level = 3
+[profile.practice.package.wasmi_ir]
+opt-level = 3
 
-# tfhe is slow without optimisation; keep it optimised in test builds too.
+# tfhe and the interpreter are slow without optimisation; keep them optimised in test builds too.
 [profile.dev.package.tfhe]
 opt-level = 3
 [profile.dev.package.tfhe-fft]
 opt-level = 3
 [profile.dev.package.tfhe-ntt]
+opt-level = 3
+[profile.dev.package.wasmi]
+opt-level = 3
+[profile.dev.package.wasmi_core]
+opt-level = 3
+[profile.dev.package.wasmi_ir]
 opt-level = 3

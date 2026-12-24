@@ -4,6 +4,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { Door } from "../components/Door";
 import { Invite } from "../components/Invite";
 import { Boil } from "../components/Minis";
+import { Purse } from "../components/Purse";
 import { CountLink, Drand, Trail, Trust, lost } from "../components/Run";
 import { Switch } from "../components/Veil";
 import { AnimatePresence, Btn, BtnLink, EASE, SPRING, motion } from "../motion/kit";
@@ -17,7 +18,8 @@ const MIN = 1;
 type Against = "bots" | "friend";
 
 /** Seat 0 sells and is a bot. Then you, then whoever bids against you. */
-const seats = (against: Against, me: string): Terms => ({ players: against === "bots" ? ["bot", me, "bot", "bot"] : ["bot", me, "free", "bot"], stake: STAKE, params: { item: ITEM } });
+const TERMS = { stake: STAKE, params: { item: ITEM } };
+const seats = (against: Against, me: string): Terms => ({ players: against === "bots" ? ["bot", me, "bot", "bot"] : ["bot", me, "free", "bot"], ...TERMS });
 
 /** What the page can say about this auction, from the app's own messages. */
 function read(p: Play) {
@@ -45,7 +47,7 @@ function paid(p: Play): { winner: number; price: string } | undefined {
 export function Auction() {
   const { id } = useParams();
   const nav = useNavigate();
-  const { p, found, start, join, again } = usePlay("auction", id);
+  const { p, found, start, join, again } = usePlay("auction", TERMS, id);
   const [bid, setBid] = useState("12");
   const [against, setAgainst] = useState<Against>("bots");
   const a = read(p);
@@ -96,6 +98,7 @@ export function Auction() {
             {!guest && <Switch id="against" label="Against" value={against} onChange={setAgainst} options={[["bots", "Two bots"], ["friend", "A friend"]]} />}
             <Btn className="btn4 hot xl" onClick={go}>Seal my bid</Btn>
             <div className="auc-trust"><Trust what="it" attested={guest ? found?.is === "free" && !!found.attested : undefined} /></div>
+            <Purse />
           </motion.div>
         ) : (p.bad || over) && (
           <div className="row4"><Btn className="btn4 hot xl" onClick={other}>{p.bad ? "Back" : "Another one"}</Btn><BtnLink className="btn4 xl" to="/build">See the code</BtnLink></div>

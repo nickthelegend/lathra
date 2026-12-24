@@ -7,6 +7,7 @@ FROM rust:1.94-bookworm@sha256:4ec71e955e6c08aeb238885083222ddff79d82eb87654a96c
 WORKDIR /src
 COPY crates/Cargo.toml crates/Cargo.lock crates/
 COPY crates/.cargo crates/.cargo
+COPY crates/app crates/app
 COPY crates/sequencer crates/sequencer
 COPY crates/verifier crates/verifier
 COPY fixtures/drand fixtures/drand

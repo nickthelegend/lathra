@@ -56,6 +56,9 @@ importers:
       '@stellar/stellar-sdk':
         specifier: ^17.5.0
         version: 17.5.0
+      '@stellar/varial-sdk':
+        specifier: ^7.0.0
+        version: 7.0.0
       buffer:
         specifier: ^6.0.3
         version: 6.0.3
@@ -665,6 +668,9 @@ packages:
     engines: {node: '>=22.12.0'}
     hasBin: true
 
+  '@stellar/varial-sdk@7.0.0':
+    resolution: {integrity: sha512-lF56k2v1TjfARsdpJdCO5pP70lW2SSsm6VupbWFV6vHNy7bi9sOFWXvn30B+AvUqqpFiXTHwRaVQWXt+dR9XXA==}
+
   '@types/babel__core@7.20.5':
     resolution: {integrity: sha512-qoQprZvz5wQFJwMDqeseRXWv3rqMvhgpbXFfVyWhbx9X47POIA6i/+dXefEmZKoAgOaTdaIgNSMqMIU61yRyzA==}
 
@@ -1173,6 +1179,11 @@ packages:
 
   semver@6.3.2:
     resolution: {integrity: sha512-GYrCADwpu6yV5OAvchkQ27Z5wwMxWAEMg5NNWjyHh/5DboFFqbdbvYNIvZouQpxXyeMPoTOh0vdPYKlf0ZswdQ==}
+    hasBin: true
+
+  semver@7.8.4:
+    resolution: {integrity: sha512-rUCObTnP32Q08R2uuIrt7r9PlEonuTmtuXYcW6s5kjdlj3xbnwe+21yXptAUYcMAABLkYYTtnmzb3w3EDZfueA==}
+    engines: {node: '>=10'}
     hasBin: true
 
   set-cookie-parser@2.7.3:
@@ -1758,6 +1769,11 @@ snapshots:
       - debug
       - supports-color
 
+  '@stellar/varial-sdk@7.0.0':
+    dependencies:
+      buffer: 6.0.3
+      semver: 7.8.4
+
   '@types/babel__core@7.20.5':
     dependencies:
       '@babel/parser': 7.29.20
@@ -2263,6 +2279,8 @@ snapshots:
   scheduler@0.28.0: {}
 
   semver@6.3.2: {}
+
+  semver@7.8.4: {}
 
   set-cookie-parser@2.7.3: {}
 

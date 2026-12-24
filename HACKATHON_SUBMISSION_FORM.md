@@ -12,7 +12,7 @@ Private sessions for any Stellar app.
 
 A smart contract can't keep a secret: whatever it reads, everybody reads. So sealed bids, hidden orders and secret hands don't work on Stellar by themselves. Lathra (Greek for "in secret") is infrastructure for them. It runs the secret part of an app off chain, in a session of two to six players, and settles on Stellar.
 
-- **For developers:** an app is three functions in Rust, its page needs five calls: `open`, `deposit`, `send`, `on`, `settle`. `docs/BUILD.md` goes from an empty folder to a private app on testnet in about ten minutes, and CI follows it word for word.
+- **For developers:** an app is three functions in Rust, its page needs five calls: `open`, `deposit`, `send`, `on`, `settle`. Hand in the app as one wasm file and it is live on our server, under its own sha256. `docs/BUILD.md` goes from an empty folder to a private app on testnet in about five minutes, and CI follows it word for word.
 - **What an app gets:** messages sealed in the browser, rules that decide who sees what, luck nobody can choose, one payout signed twice, and every stake back if nobody settles.
 - **Three apps run on it:** a sealed auction (the price is the second highest bid; whose it was, and every other bid, is never told), private perps on XLM with up to 10x, and rock paper scissors.
 
@@ -45,7 +45,7 @@ Every one is on the contracts that are live now. More, with the code behind each
 
 ## How it is tested
 
-304 tests pass, 31 of them on Stellar testnet. One of those searches everything the server said to four players for somebody else's bid. `pnpm verify` asks the live contracts and looks up every transaction in the README and in `docs/PROOF.md`; one that was refused must have been refused for the reason we give. It needs no key.
+372 tests pass, 52 of them on Stellar testnet. One of those searches everything the server said to four players for somebody else's bid. `pnpm verify` asks the live contracts and looks up every transaction in the README and in `docs/PROOF.md`; one that was refused must have been refused for the reason we give. It needs no key.
 
 ## Who it is for, and who else is there
 
@@ -61,5 +61,5 @@ Nick: product, design and engineering.
 
 - Repo: https://github.com/nickthelegend/lathra
 - Web app: https://lathra-stellar.vercel.app
-- SDK: https://github.com/nickthelegend/lathra/releases/tag/v0.2.1
+- SDK: https://github.com/nickthelegend/lathra/releases/tag/v0.3.0
 - Video: none

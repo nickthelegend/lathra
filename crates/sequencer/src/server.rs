@@ -3,6 +3,8 @@
 //! other way to open the gate is the separate practice build (practice.rs),
 //! which says "unattested" in every answer.
 //!
+//! POST /apps takes an app somebody made (hosted.rs).
+//!
 //! Flow of a session: POST /apps/:app/sessions makes it -> the players take
 //! their seats -> the opener asks for the terms and opens it on SessionHub ->
 //! everybody deposits -> sealed messages over the socket (session.rs) -> the
@@ -16,9 +18,11 @@ use std::{
 };
 
 use axum::{
+    body::Bytes,
     extract::{
+        rejection::BytesRejection,
         ws::{Message, WebSocket},
-        Path, State, WebSocketUpgrade,
+        DefaultBodyLimit, Path, State, WebSocketUpgrade,
     },
     http::StatusCode,
     response::{IntoResponse, Response},
@@ -36,7 +40,7 @@ use crate::{
     app::{amount, text, Apps},
     chain::{player_key, Rpc},
     digest::{self, Ctx},
-    drand,
+    drand, hosted,
     keys::{EnclaveKeys, OrderEnvelope},
     markets,
     perps::{MAX_LEVERAGE, MM_DIVISOR},
@@ -98,12 +102,13 @@ pub enum Proof {
     Practice(crate::practice::Practice),
 }
 impl Proof {
-    /// Does this server refuse a line that is not sealed? In a secure machine always: whoever ends TLS in front of it could read the rest.
+    /// Does this server refuse a line that is not sealed? Always: whoever ends TLS in front of it could read the rest. Only a practice
+    /// venue can be told to take the lines of SDK 0.2 too, for the hour in which its page changes.
     fn sealed_only(&self) -> bool {
         match self {
             Proof::Tdx { .. } => true,
             #[cfg(feature = "practice")]
-            Proof::Practice(_) => false,
+            Proof::Practice(_) => std::env::var_os("LATHRA_OLD_SDK").is_none(),
         }
     }
 }
@@ -163,10 +168,8 @@ impl AppState {
     /// Keeps a new session, and forgets those that were over long ago.
     pub(crate) fn keep(&self, cell: Cell) -> Result<(), Response> {
         let mut all = self.sessions.lock().unwrap();
-        all.retain(|_, c| {
-            let c = c.lock().unwrap();
-            now() < c.timeout_at.max(c.made + c.timeout_secs) + FORGET_SECS
-        });
+        // one whose app is thinking right now is not over
+        all.retain(|_, c| c.try_lock().map_or(true, |c| now() < c.timeout_at.max(c.made + c.timeout_secs) + FORGET_SECS));
         if all.len() >= MOST {
             return Err(err(StatusCode::SERVICE_UNAVAILABLE, "this server is full, try again later"));
         }
@@ -226,7 +229,7 @@ pub fn router(state: Arc<AppState>) -> Router {
     let r = Router::new()
         .route("/status", get(status))
         .route("/attestation", get(attestation))
-        .route("/apps", get(apps))
+        .route("/apps", get(apps).post(hand_in).layer(DefaultBodyLimit::max(hosted::LARGEST)))
         .route("/apps/:app/sessions", post(create))
         .route("/sessions/:id", get(by_id))
         .route("/apps/:app/sessions/:id", get(state_of))
@@ -318,6 +321,21 @@ async fn apps(State(s): State<Arc<AppState>>) -> Json<Value> {
     Json(json!({ "apps": s.apps.names() }))
 }
 
+/// An app somebody made, as the wasm file itself. Its address is `name@code`, with whatever name they like.
+async fn hand_in(State(s): State<Arc<AppState>>, wasm: Result<Bytes, BytesRejection>) -> Response {
+    if let Err(r) = s.enclave() {
+        return r;
+    }
+    let Ok(wasm) = wasm else {
+        return err(StatusCode::PAYLOAD_TOO_LARGE, hosted::too_large());
+    };
+    match tokio::task::spawn_blocking(move || s.apps.hand_in(&wasm)).await {
+        Ok(Ok(code)) => Json(json!({ "code": hex::encode(code) })).into_response(),
+        Ok(Err(why)) => err(StatusCode::BAD_REQUEST, why),
+        Err(_) => err(StatusCode::BAD_REQUEST, "this app can't be read"),
+    }
+}
+
 /// A session as everybody may see it. Amounts in whole tokens.
 pub(crate) fn session_state(c: &Cell) -> Value {
     let has_terms = c.beacon_round > 0;
@@ -344,6 +362,7 @@ pub(crate) fn session_state(c: &Cell) -> Value {
         "timeoutSecs": c.timeout_secs,
         "endsAt": (c.timeout_at > 0).then(|| c.ends_at()),
         "salt": c.salt,
+        "seedHash": hex::encode(c.seed_hash()),
         "seedCommitment": c.seed_commitment(),
         // the opener needs it to open the session on Stellar: a drand round that is still to come
         "beaconRound": has_terms.then_some(c.beacon_round),
@@ -428,9 +447,11 @@ async fn create(State(s): State<Arc<AppState>>, Path(app): Path<String>, Json(re
         Some(salt) => digest::session_id(&req.opener, &salt).expect("the opener is an account"),
         None => return bad("the salt is 32 bytes in hex".into()),
     };
-    let rules = match s.apps.open(&app, &req.params, players.len(), stake) {
-        Ok(a) => a,
-        Err(x) => return err(if s.apps.has(&app) { StatusCode::BAD_REQUEST } else { StatusCode::NOT_FOUND }, x),
+    let (s2, name, params, n) = (s.clone(), app.clone(), req.params.clone(), players.len());
+    let rules = match tokio::task::spawn_blocking(move || s2.apps.open(&name, &params, n, stake)).await {
+        Ok(Ok(a)) => a,
+        Ok(Err(x)) => return err(if s.apps.has(&app) { StatusCode::BAD_REQUEST } else { StatusCode::NOT_FOUND }, x),
+        Err(_) => return bad("the app broke on this".into()),
     };
     let mut cell = Cell::new(
         Terms {
@@ -621,7 +642,7 @@ pub(crate) async fn handle_socket(e: Arc<Enclave>, cell: Arc<Mutex<Cell>>, socke
             continue;
         };
         if key.is_none() && e.proof.sealed_only() {
-            let why = "this server takes sealed lines only: send a key for this line under your signature, as @lathra/sdk does";
+            let why = "this server takes sealed lines only: send a key for this line under your signature, as @lathra/sdk does since 0.3";
             let _ = sink.send(say(json!({ "type": "error", "message": why }))).await;
             return;
         }
@@ -687,7 +708,9 @@ pub(crate) async fn handle_socket(e: Arc<Enclave>, cell: Arc<Mutex<Cell>>, socke
         } else if market {
             markets::on_message(&e, &cell, seat, &address, &t)
         } else {
-            on_message(&e, &cell, seat, &address, &t)
+            // off the async threads: an app may think for a moment, and nobody else should wait for that
+            let (e, cell, address) = (e.clone(), cell.clone(), address.clone());
+            tokio::task::spawn_blocking(move || on_message(&e, &cell, seat, &address, &t)).await.unwrap_or(None)
         };
         if let Some(v) = answer {
             let _ = tx.send(v.to_string());

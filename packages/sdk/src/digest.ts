@@ -4,7 +4,8 @@
  * contract's `settle_digest` view in the testnet tests).
  */
 import { sha256 } from "@noble/hashes/sha2.js";
-import { StrKey } from "@stellar/stellar-sdk";
+import { hexToBytes } from "@noble/hashes/utils.js";
+import { Address, StrKey } from "@stellar/stellar-sdk";
 
 const enc = new TextEncoder();
 export const ENCLAVE_DOMAIN = "lathra/enclave/v2";
@@ -60,6 +61,12 @@ export function networkId(passphrase: string): Uint8Array {
 
 function contractBytes(contractId: string): Uint8Array {
   return new Uint8Array(StrKey.decodeContract(contractId));
+}
+
+/** The number the contract gives a session, from its opener and their salt (32 bytes in hex). */
+export function sessionId(opener: string, salt: string): bigint {
+  const h = sha256(concat(enc.encode("lathra/session-id/v3"), Address.fromString(opener).toScVal().toXDR(), hexToBytes(salt)));
+  return new DataView(h.buffer, h.byteOffset).getBigUint64(0);
 }
 
 function check32(name: string, b: Uint8Array) {

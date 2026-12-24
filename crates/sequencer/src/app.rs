@@ -24,11 +24,14 @@
 //!     }
 //! }
 //! ```
-use std::{collections::BTreeMap, time::Duration};
+use std::{collections::BTreeMap, path::PathBuf, time::Duration};
 
-pub use serde_json::{json, Value};
+pub use lathra_app::{amount, json, text, Say, To, Value};
 
-use crate::digest::Mark;
+use crate::{
+    digest::Mark,
+    hosted::{address, Code, Shelf},
+};
 
 pub trait App: Send {
     /// A new session: the opener's `params`, how many players, and what each of them stakes, in stroops (`amount`, `text`).
@@ -67,6 +70,10 @@ pub trait App: Send {
     fn state_root(&self) -> Option<[u8; 32]> {
         None
     }
+    /// What an app that was handed in is: the sha256 of its wasm. The machine signs it with the result.
+    fn code(&self) -> Option<Code> {
+        None
+    }
     #[doc(hidden)]
     fn as_perps(&self) -> Option<&crate::apps::perps::Perps> {
         None
@@ -86,98 +93,55 @@ pub struct Tick {
     pub last: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum To {
-    All,
-    One(usize),
-}
-
-/// What an app says, and to whom.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct Say {
-    pub messages: Vec<(To, Value)>,
-    pub over: bool,
-}
-
-impl Say {
-    pub fn nothing() -> Self {
-        Say::default()
-    }
-    pub fn all(msg: Value) -> Self {
-        Say::nothing().and_all(msg)
-    }
-    /// For one player only. At most 4,000 bytes of JSON (`keys::ANSWER`): then every answer looks the same on its way.
-    pub fn to(player: usize, msg: Value) -> Self {
-        Say::nothing().and_to(player, msg)
-    }
-    pub fn and_all(mut self, msg: Value) -> Self {
-        self.messages.push((To::All, msg));
-        self
-    }
-    pub fn and_to(mut self, player: usize, msg: Value) -> Self {
-        self.messages.push((To::One(player), msg));
-        self
-    }
-    /// The app needs no more messages: `finish` comes next.
-    pub fn done(mut self) -> Self {
-        self.over = true;
-        self
-    }
-}
-
-/// "7.5" to 75000000 stroops. Whole tokens, up to 7 places.
-pub fn amount(v: &Value) -> Result<i128, String> {
-    let s = match v {
-        Value::String(s) => s.clone(),
-        Value::Number(n) => n.to_string(),
-        _ => return Err("an amount is text, like \"7.5\"".into()),
-    };
-    let (whole, frac) = s.split_once('.').unwrap_or((&s, ""));
-    let digits = |t: &str| !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit());
-    if !digits(whole) || whole.len() > 12 || frac.len() > 7 || (s.contains('.') && !digits(frac)) {
-        return Err(format!("{s:.40} is not an amount: whole tokens with up to 7 places, like \"7.5\""));
-    }
-    Ok(whole.parse::<i128>().unwrap() * 10_000_000 + format!("{frac:0<7}").parse::<i128>().unwrap())
-}
-
-/// 75000000 stroops to "7.5".
-pub fn text(stroops: i128) -> String {
-    let (sign, v) = if stroops < 0 { ("-", -stroops) } else { ("", stroops) };
-    let frac = format!("{:07}", v % 10_000_000);
-    let frac = frac.trim_end_matches('0');
-    format!("{sign}{}{}{frac}", v / 10_000_000, if frac.is_empty() { "" } else { "." })
-}
-
 type Open = Box<dyn Fn(&Value, usize, i128) -> Result<Box<dyn App>, String> + Send + Sync>;
 
-/// The apps a server runs, by name.
+/// The apps a server runs: its own by name, and with `taking` also those somebody hands it, by address (`hosted.rs`).
 #[derive(Default)]
-pub struct Apps(BTreeMap<String, Open>);
+pub struct Apps {
+    own: BTreeMap<String, Open>,
+    handed_in: Option<Shelf>,
+}
 
 impl Apps {
     pub fn new() -> Self {
         Apps::default()
     }
-    /// The three that come with Lathra.
+    /// The three that come with Lathra, and whatever is handed in. `LATHRA_APPS_DIR`: the folder where that stays.
     pub fn lathra() -> Self {
         use crate::apps::{auction::Auction, perps::Perps, rps::Rps};
-        Apps::new().with::<Perps>("perps").with::<Auction>("auction").with::<Rps>("rps")
+        let dir = std::env::var_os("LATHRA_APPS_DIR").map(PathBuf::from);
+        Apps::new().with::<Perps>("perps").with::<Auction>("auction").with::<Rps>("rps").taking(dir)
     }
     pub fn with<A: App + 'static>(mut self, name: &str) -> Self {
         assert!(
             !name.is_empty() && name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'),
             "an app's name is part of an address: a-z, 0-9 and -"
         );
-        self.0.insert(name.into(), Box::new(|p, n, s| Ok(Box::new(A::open(p, n, s)?))));
+        self.own.insert(name.into(), Box::new(|p, n, s| Ok(Box::new(A::open(p, n, s)?))));
+        self
+    }
+    /// Takes apps from anybody who can reach this server. They stay in `dir`, or else until it stops.
+    pub fn taking(mut self, dir: Option<PathBuf>) -> Self {
+        let shelf = Shelf::new(dir.clone()).unwrap_or_else(|e| panic!("Setup required: the folder for apps, {dir:?}: {e}"));
+        self.handed_in = Some(shelf);
         self
     }
     pub fn names(&self) -> Vec<&str> {
-        self.0.keys().map(String::as_str).collect()
+        self.own.keys().map(String::as_str).collect()
+    }
+    pub fn hand_in(&self, wasm: &[u8]) -> Result<Code, String> {
+        self.handed_in.as_ref().ok_or("this server runs its own apps only")?.hand_in(wasm)
     }
     pub fn has(&self, name: &str) -> bool {
-        self.0.contains_key(name)
+        self.own.contains_key(name) || address(name).zip(self.handed_in.as_ref()).is_some_and(|((_, code), shelf)| shelf.get(&code).is_some())
     }
     pub fn open(&self, name: &str, params: &Value, players: usize, stake: i128) -> Result<Box<dyn App>, String> {
-        self.0.get(name).ok_or_else(|| format!("this server has no app called {name:.40}"))?(params, players, stake)
+        if let Some(open) = self.own.get(name) {
+            return open(params, players, stake);
+        }
+        match address(name).zip(self.handed_in.as_ref()) {
+            Some(((_, code), shelf)) => Ok(Box::new(shelf.open(code, params, players, stake)?)),
+            None => Err(format!("this server has no app called {name:.40}")),
+        }
     }
 }

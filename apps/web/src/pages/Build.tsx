@@ -1,38 +1,68 @@
-/** /build: your page's five calls and your app's three functions on the left, the same calls running for real on the right, and under them who got to see what. */
+/**
+ * /build: your page's five calls, your app's three functions and the place to hand it in on the left, the same calls running for real on
+ * the right, and under them who got to see what.
+ */
 import { useState } from "react";
-import { CODE, Code, Table, handOf } from "../components/Run";
+import { Code, Live, Table, codeOf, handOf } from "../components/Run";
 import { Switch } from "../components/Veil";
-import { BtnLink, Reveal, TapLink } from "../motion/kit";
+import { Btn, BtnLink, Reveal, TapLink } from "../motion/kit";
 import { NET, txUrl } from "../lib/net";
 import { usePlay, type Play } from "../lib/play";
 import { short } from "../lib/format";
-import { PAGE_INSTALL, RULES, RULES_INSTALL } from "../lib/guide";
+import { DEPLOY, PAGE_INSTALL, RULES, RULES_INSTALL } from "../lib/guide";
+import { forget, handIn, keptApp, useRival, type Hosted } from "../lib/hosted";
 
 function Copy({ text, label = "Copy" }: { text: string; label?: string }) {
   const [done, setDone] = useState(false);
   return <button type="button" className="copy5" onClick={() => void navigator.clipboard.writeText(text).then(() => (setDone(true), setTimeout(() => setDone(false), 1600)))}>{done ? "Copied" : label}</button>;
 }
 
-type Side = "page" | "rules";
+/** One place for the file. What came of it is the address, in the lines that open it. */
+function Drop({ onApp }: { onApp: (app: Hosted) => void }) {
+  const [now, setNow] = useState<"wait" | "busy" | "over">("wait");
+  const [bad, setBad] = useState<string | null>(null);
+  const take = (file: File | null) => {
+    setNow("busy");
+    setBad(null);
+    handIn(file).then(onApp, (e: Error) => (setBad(e.message), setNow("wait")));
+  };
+  return (
+    <div className={`drop5 ${now}`} onDragOver={(e) => (e.preventDefault(), now === "wait" && setNow("over"))} onDragLeave={() => now === "over" && setNow("wait")} onDrop={(e) => (e.preventDefault(), now !== "busy" && e.dataTransfer.files[0] ? take(e.dataTransfer.files[0]) : setNow("wait"))}>
+      <label>
+        <input type="file" accept=".wasm" className="sr" disabled={now === "busy"} onChange={(e) => (e.target.files?.[0] && take(e.target.files[0]), (e.target.value = ""))} />
+        <span role="status">{now === "busy" ? "One moment" : "Drop your app.wasm"}</span>
+      </label>
+      {bad && <p className="t-why" role="alert">{bad}</p>}
+      <Btn className="btn4 hot xl" disabled={now === "busy"} onClick={() => take(null)}>Try our example</Btn>
+    </div>
+  );
+}
+
+type Side = "page" | "rules" | "app";
 export function Build() {
-  const play = usePlay("rps");
-  const [side, setSide] = useState<Side>("page");
-  const install = side === "page" ? PAGE_INSTALL : RULES_INSTALL;
+  const [app, setApp] = useState<Hosted | null>(keptApp);
+  const [side, setSide] = useState<Side>(app ? "app" : "page");
+  const [ours, theirs] = [usePlay("rps"), useRival(usePlay(app?.address ?? ""))];
+  const live = side === "app" ? app : null;
+  // our example is the same game as `rps`, so the same hands play it
+  const play = live?.example ? theirs : ours;
+  const install = side === "page" ? PAGE_INSTALL : side === "rules" ? RULES_INSTALL : app ? app.address : DEPLOY;
+  const code = side === "page" ? codeOf("rps") : side === "rules" ? RULES : app && codeOf(app.address, "free", app.example ? undefined : "{ /* what your app takes */ }");
   return (
     <main className="land build5">
       <h1 className="sr">Build with Lathra</h1>
       <div className="five-in">
         <div className="b5-code">
           <div className="b5-top">
-            <Switch id="b5-side" label="Code" value={side} onChange={setSide} options={[["page", "Your page"], ["rules", "Your rules"]]} />
-            <Copy text={side === "page" ? CODE : RULES} label="Copy code" />
+            <Switch id="b5-side" label="Code" value={side} onChange={setSide} options={[["page", "Your page"], ["rules", "Your rules"], ["app", "Deploy"]]} />
+            {code && <Copy text={code} label="Copy code" />}
           </div>
-          {side === "page" ? <Code p={play.p} /> : <pre className="rust" tabIndex={0} aria-label="src/main.rs"><Rust text={RULES} /></pre>}
-          <div className="b5-bar"><code>{install}</code><Copy text={install} /></div>
+          {side === "page" ? <Code p={play.p} /> : side === "rules" ? <pre className="rust" tabIndex={0} aria-label="src/lib.rs"><Rust text={RULES} /></pre> : app ? <Code p={theirs.p} app={app} /> : <Drop onApp={setApp} />}
+          <div className="b5-bar"><code>{install}</code>{live && <button type="button" className="copy5" onClick={() => setApp(forget())}>Another</button>}<Copy text={install} /></div>
         </div>
-        <Table {...play} net={false} />
+        {live && !live.example ? <Live /> : <Table {...play} net={false} />}
       </div>
-      <Lanes p={play.p} />
+      {live && !live.example ? null : <Lanes p={play.p} />}
       <section className="b5-end">
         <dl aria-label="What our public server takes">
           <div><dt>Players</dt><dd>2 to 6</dd></div>

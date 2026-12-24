@@ -38,8 +38,8 @@ interface Kept { id: string; message: object; sent: boolean }
 const keptIn = (app: string) => JSON.parse(sessionStorage.getItem(kept(app)) ?? "null") as Kept | null;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** `id`: the session the address names, if it names one. */
-export function usePlay(app: string, id?: string) {
+/** `shown`: what this page says a session has. A friend's with other terms is refused. `id`: the session the address names, if it names one. */
+export function usePlay(app: string, shown?: Pick<Terms, "stake" | "params">, id?: string) {
   const [p, set] = useState<Play>(FRESH);
   /** what the address leads to, until this browser is in it */
   const [found, setFound] = useState<Found | null>(id ? { is: "asking" } : null);
@@ -71,7 +71,7 @@ export function usePlay(app: string, id?: string) {
     try {
       const s = await step("open", async () => {
         const lathra = await link(app);
-        const s = await ("id" in how ? lathra.open(how.id) : lathra.open(app, how.terms(lathra.address)));
+        const s = await ("id" in how ? lathra.open(how.id, shown) : lathra.open(app, how.terms(lathra.address)));
         if (!sure || s.attested) return s;
         s.close();
         throw new NotConnected("The secure machine stopped. Nothing was sent.");
@@ -109,7 +109,7 @@ export function usePlay(app: string, id?: string) {
       if (e instanceof Left) return;
       up({ now: null, bad: { why: plain((e as Error).message), soft: e instanceof NotConnected } });
     }
-  }, [app, leave]);
+  }, [app, shown, leave]);
 
   const look = useCallback(async (id: string, was: Kept | null) => {
     leave();

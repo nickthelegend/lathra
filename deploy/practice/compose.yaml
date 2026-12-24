@@ -1,4 +1,5 @@
-# The practice venue behind Traefik. No port of the server is opened, nothing is stored, and there is no secret to give it.
+# The practice venue behind Traefik. No port of the server is opened, only the apps people hand in are
+# stored (32 files of 512 KB at most), and there is no secret to give it.
 name: lathra
 services:
   api:
@@ -6,9 +7,11 @@ services:
     environment:
       LATHRA_ORIGIN: ${LATHRA_ORIGIN:?the page that may use it, such as https://lathra-stellar.vercel.app}
       LATHRA_MACHINE: ${LATHRA_MACHINE:-}
+      LATHRA_OLD_SDK: ${LATHRA_OLD_SDK:-}
     restart: unless-stopped
     init: true
     read_only: true
+    volumes: ["apps:/apps"]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     mem_limit: 256m
@@ -28,6 +31,8 @@ services:
       - traefik.http.routers.hk-lathra-api.tls.certresolver=letsencrypt
       - traefik.http.routers.hk-lathra-api.service=hk-lathra-api
       - traefik.http.services.hk-lathra-api.loadbalancer.server.port=8790
+volumes:
+  apps:
 networks:
   coolify:
     external: true

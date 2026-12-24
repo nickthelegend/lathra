@@ -4,7 +4,8 @@
 |---|---|
 | Stakes, settlement and refunds | **Real**, on testnet with test XLM and test USDC |
 | The auction, rock paper scissors and private perps on the page | **Real**, on a server we run. It is **not attested** |
-| A message, hidden from the network and from everybody reading Stellar | **Real**: what a player sends is ciphertext of one size. The answers are inside TLS only, and at the end everybody sees the payouts. [What stays public](SECURITY.md#what-stays-public) |
+| Your own app on our server | **Real**: hand in a wasm file, open it by its address, play with test money. It can't reach anything outside its session |
+| A message, hidden from the network and from everybody reading Stellar | **Real**: what a player sends and what the app answers is ciphertext of one size. At the end everybody sees the payouts. [What stays public](SECURITY.md#what-stays-public) |
 | A message, hidden from the other players | **Real by the app's rules, and it rests on the operator.** Each player gets only what the rules name for them. The machine has every message, so without attestation nothing proves this to you |
 | A message, hidden from the operator | **Not today.** Whoever runs the server could change the program and read it. Only a secure machine hides it from them |
 | The secure machine | On December 23 this program ran in an Intel TDX machine and Stellar checked its proof (commit [`ec37a2b`](https://github.com/nickthelegend/lathra/tree/ec37a2b), private perps only). **The version with apps has not run in one yet, and the public server never has.** The machine is deleted. [What it did](PROOF.md#the-secure-machine-december-23) |

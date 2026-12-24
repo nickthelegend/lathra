@@ -1,6 +1,6 @@
 {
   "name": "@lathra/sdk",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "private": true,
   "description": "Private sessions for any Stellar app: open, deposit, send, on, settle",
   "type": "module",
@@ -15,6 +15,7 @@
       "import": "./dist/index.js"
     }
   },
+  "publishConfig": { "bin": { "lathra": "dist/cli.js" } },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc --noEmit -p tsconfig.json",

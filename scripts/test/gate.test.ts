@@ -4,10 +4,14 @@
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import { Buffer } from "node:buffer";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { connect } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Keypair } from "@stellar/stellar-sdk";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { SequencerClient, connect, type OperatorView, type ServerMsg } from "../../packages/sdk/src/index.js";
-import { Gate, PUBLIC, cover, type Limits } from "../../apps/house/src/gate.js";
+import { SequencerClient, TESTNET, appAddress, askMessage, connect as player, deploy, type OperatorView, type ServerMsg } from "../../packages/sdk/src/index.js";
+import { Gate, LARGEST_APP, PUBLIC, cover, type GateOptions, type Limits } from "../../apps/house/src/gate.js";
 import { freePort } from "../lib/port.js";
 import { sequencerBinary } from "../lib/sequencer.js";
 
@@ -37,36 +41,41 @@ afterEach(() => {
   gate.close();
   for (const b of bots) b.trouble = false;
 });
-async function openGate(limits?: Partial<Limits>, behind = inside, machine?: Gate) {
+async function openGate(limits?: Partial<Limits>, behind = inside, more: Partial<GateOptions> = {}) {
   port = (await freePort((port ?? inside) + 1, 500))!;
-  gate = new Gate({ url: `http://127.0.0.1:${behind}`, bots, origin: (o) => o === PAGE, commit: "abc", machine, limits: limits && { ...PUBLIC, ...limits } });
+  gate = new Gate({ url: `http://127.0.0.1:${behind}`, bots, origin: (o) => o === PAGE, commit: "abc", limits: limits && { ...PUBLIC, ...limits }, ...more });
   await gate.listen(port, "127.0.0.1");
   url = `http://127.0.0.1:${port}`;
   venue = new SequencerClient(url);
 }
+/** A question somebody signed. */
+const post = (path: string, body: object, by: ReturnType<typeof person>, signed = JSON.stringify(body)) => {
+  const time = Math.floor(Date.now() / 1000);
+  const headers = { "content-type": "application/json", "x-lathra-trader": by.address, "x-lathra-time": String(time), "x-lathra-signature": by.sign(askMessage("POST", path, time, signed)) };
+  return get(path, { method: "POST", body: JSON.stringify(body), headers });
+};
 const get = (path: string, init?: RequestInit) => fetch(url + path, init).then(async (r) => ({ status: r.status, allowed: r.headers.get("access-control-allow-origin"), body: await r.json() }));
 
 describe("the gate", { timeout: 30_000 }, () => {
   it("names the secure machine beside it only while it is there, and the SDK takes nobody's word for it", async () => {
     // an ordinary server in the machine's place: it has no proof to show
     const machine = new Gate({ url: `http://127.0.0.1:${inside}`, bots: [bots[1]], origin: (o) => o === PAGE });
-    await openGate(undefined, inside, machine);
+    await openGate(undefined, inside, { machine });
     expect((await get("/status")).body).toMatchObject({ machine: null, houses: bots.map((b) => b.address) });
     machine.here = true;
     expect((await get("/status")).body.machine).toBe("/machine");
     expect((await get("/machine/status")).body).toMatchObject({ ready: true, machine: null, houses: [bots[1].address] });
     expect((await get("/health")).body).toMatchObject({ ok: true, machine: true });
-    const player = await connect(Keypair.random(), { server: url });
-    expect(player).toMatchObject({ server: url, machine: null, attested: false });
+    expect(await player(Keypair.random(), { server: url })).toMatchObject({ server: url, machine: null, attested: false });
   });
 
   it("goes on by itself when the secure machine is gone", async () => {
     const machine = new Gate({ url: `https://127.0.0.1:${await freePort(port + 200, 500)}`, bots: [], origin: () => true });
-    await openGate(undefined, inside, machine);
+    await openGate(undefined, inside, { machine });
     machine.here = true; // for the seconds until somebody notices (machine.ts)
     expect(await get("/machine/status")).toMatchObject({ status: 503, body: { error: "The secure machine does not answer. Try again in a minute." } });
     expect((await get("/health")).body.ok).toBe(true);
-    expect(await connect(Keypair.random(), { server: url })).toMatchObject({ server: url, machine: null });
+    expect(await player(Keypair.random(), { server: url })).toMatchObject({ server: url, machine: null });
   });
 
   it("tells a trader's rounds to that trader only", async () => {
@@ -117,7 +126,7 @@ describe("the gate", { timeout: 30_000 }, () => {
     expect((await get("/status")).body.warning).toContain("operator could see your orders");
     for (const path of ["/", "/practice/operator", "/markets", "/markets/zz"]) expect((await get(path)).status).toBe(404);
     const long = await get("/markets", { method: "POST", body: "x".repeat(5000), headers: { "x-lathra-trader": "?" } });
-    expect(long.status).toBe(401); // it reads nothing from strangers
+    expect(long.status).toBe(413); // it reads 4 KB from anybody, and no more
   });
 
   it("gives each person the bot with the least to do, and none that is in trouble", async () => {
@@ -135,23 +144,19 @@ describe("the gate", { timeout: 30_000 }, () => {
 
   it("opens a session for who signs, gives it different bots, and holds it to the limits", async () => {
     await openGate(PUBLIC);
-    const { TESTNET, askMessage } = await import("../../packages/sdk/src/index.js");
     const [ann, bob] = [person(), person()];
-    const post = (path: string, body: object, by = ann) => {
-      const time = Math.floor(Date.now() / 1000);
-      const headers = { "content-type": "application/json", "x-lathra-trader": by.address, "x-lathra-time": String(time), "x-lathra-signature": by.sign(askMessage("POST", path, time)) };
-      return get(path, { method: "POST", body: JSON.stringify(body), headers });
-    };
     const terms = { opener: ann.address, salt: "ab".repeat(32), players: [ann.address, "bot", "free"], stake: "10", token: TESTNET.nativeToken, params: { item: "A lighthouse" } };
     expect((await get("/apps/auction/sessions", { method: "POST", body: JSON.stringify(terms) })).status).toBe(401);
     expect((await post("/apps/auction/sessions", terms, bob)).status).toBe(403);
+    // the signature covers what is sent: neither another stake nor SDK 0.2's, which covers the address only
+    for (const [signed, why] of [[JSON.stringify({ ...terms, stake: "1" }), "does not fit"], ["", "Reload the page"]]) expect(await post("/apps/auction/sessions", terms, ann, signed)).toMatchObject({ status: 401, body: { error: expect.stringContaining(why) } });
     for (const [bad, why] of [
       [{ ...terms, stake: "100.5" }, /at most/],
       [{ ...terms, token: TESTNET.sessionHub }, /XLM and USDC/],
       [{ ...terms, seconds: 901 }, /15 minutes/],
       [{ ...terms, players: [ann.address, "bot", "bot", "bot"] }, /has 2 bots/],
-    ] as const) expect(await post("/apps/auction/sessions", bad)).toMatchObject({ status: 400, body: { error: expect.stringMatching(why) } });
-    const made = await post("/apps/auction/sessions", terms);
+    ] as const) expect(await post("/apps/auction/sessions", bad, ann)).toMatchObject({ status: 400, body: { error: expect.stringMatching(why) } });
+    const made = await post("/apps/auction/sessions", terms, ann);
     expect(made).toMatchObject({ status: 200, body: { app: "auction", phase: "seats", players: [ann.address, expect.any(String), null] } });
     expect(bots.map((b) => b.address)).toContain(made.body.players[1]);
     expect(gate.sessions().map((s) => s.id)).toEqual([made.body.id]);
@@ -159,6 +164,69 @@ describe("the gate", { timeout: 30_000 }, () => {
     const seat = await post(`/apps/auction/sessions/${made.body.id}/seat`, { player: ann.address }, bob);
     expect(seat.body.players).toEqual([ann.address, made.body.players[1], bob.address]);
     expect((await get(`/sessions/${made.body.id}`)).body.phase).toBe("opening");
+    // naming the terms picks the drand number, so nobody but Ann can make the server do it
+    expect(await post(`/apps/auction/sessions/${made.body.id}/terms`, {}, bob)).toMatchObject({ status: 403, body: { error: expect.stringContaining("whoever opens") } });
+    expect((await get(`/sessions/${made.body.id}`)).body.beaconRound).toBe(null);
+    expect((await post(`/apps/auction/sessions/${made.body.id}/terms`, {}, ann)).body.beaconRound).toBeGreaterThan(35_000_000);
+  });
+
+  it("takes SDK 0.2's signature for the hour in which the page changes, and only when told to", async () => {
+    const ann = person(), path = "/apps/rps/sessions", time = Math.floor(Date.now() / 1000);
+    const body = JSON.stringify({ opener: ann.address, salt: "ab".repeat(32), players: [ann.address, "free"], stake: "10", token: TESTNET.nativeToken, params: {} });
+    const headers = { "content-type": "application/json", "x-lathra-trader": ann.address, "x-lathra-time": String(time), "x-lathra-signature": ann.sign(askMessage("POST", path, time)) };
+    await openGate(PUBLIC);
+    expect((await get(path, { method: "POST", body, headers })).status).toBe(401);
+    gate.close();
+    await openGate(PUBLIC, inside, { old: true });
+    expect((await get(path, { method: "POST", body, headers })).status).toBe(200);
+  });
+
+  it("takes an app from anybody, and opens it by its address", async () => {
+    await openGate(PUBLIC);
+    const wasm = new Uint8Array(readFileSync(new URL("../../apps/web/public/hands.wasm", import.meta.url)));
+    const app = await deploy(wasm, { name: "hands", server: url });
+    expect(app).toBe(appAddress("hands", wasm));
+    expect(await deploy(wasm, { name: "again", server: url })).toBe(app.replace("hands", "again"));
+    await expect(deploy(new Uint8Array(100), { name: "hands", server: url })).rejects.toThrow("not a wasm file");
+    await expect(deploy(new Uint8Array(LARGEST_APP + 1), { name: "hands", server: url })).rejects.toThrow("An app has 512 KB at most."); // the gate's word, not the engine's
+
+    const ann = person();
+    const terms = { opener: ann.address, salt: "cd".repeat(32), players: [ann.address, "free"], stake: "10", token: TESTNET.nativeToken };
+    const made = await post(`/apps/${app}/sessions`, terms, ann);
+    expect(made).toMatchObject({ status: 200, body: { app, phase: "seats" } });
+    expect((await get(`/apps/${app}/sessions/${made.body.id}`)).body.id).toBe(made.body.id);
+    // the bots play what they know. An app of somebody's own could take their stake every time
+    for (const bot of ["bot", bots[0].address]) {
+      expect(await post(`/apps/${app}/sessions`, { ...terms, players: [ann.address, bot] }, ann)).toMatchObject({ status: 400, body: { error: expect.stringMatching(/bots here don't know/) } });
+    }
+    const gone = `hands@${"00".repeat(32)}`;
+    expect(await post(`/apps/${gone}/sessions`, terms, ann)).toMatchObject({ status: 404, body: { error: expect.stringMatching(/hand it in once more/) } });
+  });
+
+  it("hands the sequencer behind it an app that it lost, as a secure machine does with every start", async () => {
+    const apps = mkdtempSync(join(tmpdir(), "lathra-apps-"));
+    await openGate(PUBLIC, inside, { apps });
+    // the guide's app with an empty section at its end: nobody has handed this one in
+    const wasm = new Uint8Array([...readFileSync(new URL("../../apps/web/public/hands.wasm", import.meta.url)), 0, 2, 1, 120]);
+    const app = appAddress("hands", wasm), ann = person();
+    const open = () => post(`/apps/${app}/sessions`, { opener: ann.address, salt: "ef".repeat(32), players: [ann.address, "free"], stake: "10", token: TESTNET.nativeToken }, ann);
+    expect(await open()).toMatchObject({ status: 404, body: { error: expect.stringMatching(/hand it in once more/) } });
+    writeFileSync(join(apps, `${app.split("@")[1]}.wasm`), wasm);
+    expect(await open()).toMatchObject({ status: 200, body: { app } });
+    rmSync(apps, { recursive: true });
+  });
+
+  it("takes so many apps from one network, and so many at once", async () => {
+    await openGate({ appsPerHour: 2 });
+    const hand = () => get("/apps", { method: "POST", body: "hello" }).then((r) => r.status);
+    expect([await hand(), await hand(), await hand()]).toEqual([400, 400, 429]);
+    gate.close();
+    await openGate({ appsAtOnce: 1 });
+    // one that never sends the rest
+    const slow = connect(port, "127.0.0.1", () => slow.write("POST /apps HTTP/1.1\r\nhost: x\r\ncontent-length: 1000\r\n\r\nhello"));
+    await vi.waitFor(async () => expect(await hand()).toBe(503), 5000);
+    slow.destroy();
+    await vi.waitFor(async () => expect(await hand()).toBe(400), 5000);
   });
 
   it("says when it is full, and for how long", async () => {
@@ -171,6 +239,13 @@ describe("the gate", { timeout: 30_000 }, () => {
     expect(busy!.freeIn).toBeGreaterThan(100);
     expect(busy!.freeIn).toBeLessThanOrEqual(120);
     await expect(open(eve)).rejects.toMatchObject({ status: 503, message: "All bots are busy. Try again in 2 minutes at the latest." });
+    const two = { opener: eve.address, salt: "cd".repeat(32), players: [eve.address, "free"], stake: "10", token: TESTNET.nativeToken };
+    expect(await post("/apps/rps/sessions", two, eve)).toMatchObject({ status: 503, body: { error: expect.stringMatching(/^Every place is taken\./) } });
+    // a session that waits for a friend keeps its place longer
+    gate.close();
+    await openGate({ seats: 1 });
+    expect((await post("/apps/rps/sessions", two, eve)).status).toBe(200);
+    expect(await post("/apps/rps/sessions", { ...two, opener: ann.address, players: [ann.address, "free"] }, ann)).toMatchObject({ status: 503, body: { error: "Every place is taken. Try again in 15 minutes at the latest." } });
     // five at once cannot slip past the count either
     gate.close();
     await openGate({ seats: 2 });
@@ -236,18 +311,21 @@ describe("the gate", { timeout: 30_000 }, () => {
     await openGate(PUBLIC);
     const ann = person();
     const m = await venue.createMarket([ann.address, bots[0].address], STAKE, ann);
-    const said: string[] = [];
-    const s = venue.connect(m.marketId, ann.address, m.orderKey, ann.sign, (x) => said.push(x.type));
-    await expect.poll(() => said, { timeout: 5000 }).toContain("welcome");
-    s.close();
-    // sealed both ways, as at a secure machine: any server can do it, and this one also takes a line without
     const heard: ServerMsg[] = [];
-    const sealed = venue.connect(m.marketId, ann.address, m.orderKey, ann.sign, (x) => heard.push(x), true);
+    const sealed = venue.connect(m.marketId, ann.address, m.orderKey, ann.sign, (x) => heard.push(x));
     await expect.poll(() => heard.map((x) => x.type), { timeout: 5000 }).toContain("welcome");
     sealed.settle();
     await expect.poll(() => heard, { timeout: 5000 }).toContainEqual({ type: "error", message: "nothing to settle: trading is not on" });
     sealed.close();
     const ws = `${url.replace("http", "ws")}/markets/${m.marketId}/ws`;
+    // SDK 0.2 made no key for its line
+    const plain = new WebSocket(ws);
+    const told = await new Promise<{ message: string }>((ok) => (plain.onmessage = async (e) => {
+      const x = JSON.parse(String(e.data));
+      if (x.type !== "challenge") return ok(x);
+      plain.send(JSON.stringify({ type: "auth", address: ann.address, signature: await ann.sign(`lathra-ws-auth:${m.marketId}:${x.nonce}`) }));
+    }));
+    expect(told.message).toContain("sealed lines only");
     const flood = new WebSocket(ws);
     const closed = new Promise((r) => (flood.onclose = r));
     await new Promise((r) => (flood.onopen = r));

@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { CLAIMS, MAIN } from "../../apps/web/src/lib/claims.js";
+import { REFUSED } from "../lib/refused.js";
 
 const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 const hashes = (text: string) => [...text.matchAll(/\/tx\/([0-9a-f]{64})/g)].map((m) => m[1]);
@@ -31,6 +32,11 @@ it("no claim uses a transaction from before the live contracts were deployed", (
   const runs = read("deployments/testnet-runs.jsonl").trim().split("\n").map((l) => JSON.parse(l) as { at: string; tx: string | null });
   for (const c of CLAIMS) expect(runs.find((r) => r.tx === c.tx)?.at ?? "not in the list of runs", c.say).toMatch(/^2026/);
   expect(CLAIMS.filter((c) => runs.find((r) => r.tx === c.tx)!.at < live).map((c) => c.say)).toEqual([]);
+});
+
+it("every run the list calls refused names the contract's error, which `pnpm verify` compares with the ledger's", () => {
+  expect(REFUSED.length).toBeGreaterThan(25);
+  expect(REFUSED.filter((r) => !r.says)).toEqual([]);
 });
 
 it("a short hash in the text is the hash it links to", () => {

@@ -2,7 +2,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { HANDS, Boil, type Demo, type Hand, type Said } from "./Minis";
-import { AnimatePresence, Btn, EASE, SPRING, motion } from "../motion/kit";
+import { AnimatePresence, Btn, BtnLink, EASE, SPRING, motion } from "../motion/kit";
 import { Back } from "./Door";
 import { NET, OWN_SERVER, txUrl } from "../lib/net";
 import { short } from "../lib/format";
@@ -16,18 +16,19 @@ export const shownIn = (p: Play) => (p.heard.find((m) => m.type === "shown") as 
 /** After a reload the page has forgotten it, and the app says it again at the end. */
 export const handOf = (p: Play) => (p.mine as { hand: Hand } | null)?.hand ?? shownIn(p)?.hands[p.you] ?? null;
 /** Ten test XLM each, against one of the server's bots. */
-export const DUEL = (me: string): Terms => ({ players: [me, "bot"], stake: 10 });
+const STAKE = 10;
+export const DUEL = (me: string): Terms => ({ players: [me, "bot"], stake: STAKE });
 
-/** The same lines as text, to copy (docs/SDK.md). */
-export const CODE = `import { connect } from "@lathra/sdk";
+/** The same lines as text, to copy (docs/SDK.md). An app somebody handed in has a seat for a friend, not for a bot. */
+export const codeOf = (app: string, other = "bot", message = '{ hand: "rock" }') => `import { connect } from "@lathra/sdk";
 import { Keypair } from "@stellar/stellar-sdk";
 
 const lathra = await connect(Keypair.random());
 
-const s = await lathra.open("rps", { players: [lathra.address, "bot"], stake: 10 });
+const s = await lathra.open("${app}", { players: [lathra.address, "${other}"], stake: 10 });
 s.on("message", (m) => console.log(m));
 await s.deposit();
-await s.send({ hand: "rock" });
+await s.send(${message});
 const { payouts, txHash } = await s.settle();
 `;
 
@@ -43,7 +44,8 @@ const middle = (message: React.ReactNode): Row[] => [
   ["deposit", <>{kw("await")} s.{fn("deposit")}();</>],
   ["send", <>{kw("await")} s.{fn("send")}({"{ "}{message}{" }"});</>],
 ];
-const rps = (hand: string): Row[] => [FIRST, open("rps", <>{"  "}players: [lathra.address, {str('"bot"')}],<br />{"  "}stake: {str(10)},<br /></>), ...middle(<>hand: {str(`"${hand}"`)}</>), LAST];
+const lines = (app: string, other: string, message: React.ReactNode): Row[] => [FIRST, open(app, <>{"  "}players: [lathra.address, {str(`"${other}"`)}],<br />{"  "}stake: {str(10)},<br /></>), ...middle(message), LAST];
+const rps = (hand: string) => lines("rps", "bot", <>hand: {str(`"${hand}"`)}</>);
 
 /** What a developer writes for each of the three apps (docs/SDK.md). The perps page came first and talks to the older client. */
 export const LINES: { [D in Demo]: (said: Said) => Row[] } = {
@@ -60,9 +62,10 @@ export const LINES: { [D in Demo]: (said: Said) => Row[] } = {
 /** In the first screen: the same lines, with the one that carries the player's choice lit. */
 export const Snippet = ({ app, said }: { app: Demo; said: Said }) => <pre className="snip">{LINES[app](said).map(([call, line], i) => <code key={i} className={call === "send" ? "lit" : ""}>{line}</code>)}</pre>;
 
-/** The code, one row per call. A row carries its own transactions and how long it took here. */
-export function Code({ p }: { p: Play }) {
-  const rows = rps(handOf(p) ?? "rock");
+/** The code, one row per call. A row carries its own transactions and how long it took here. `app`: one that somebody handed in. */
+export function Code({ p, app }: { p: Play; app?: { address: string; example: boolean } }) {
+  const hand = handOf(p) ?? "rock";
+  const rows = !app ? rps(hand) : lines(app.address.replace(/(@.{8}).*(.{6})$/, "$1…$2"), "free", app.example ? <>hand: {str(`"${hand}"`)}</> : "…");
   return (
     <ol className="code5">
       {rows.map(([call, line], i) => {
@@ -131,7 +134,7 @@ export function Drand({ at }: { at: number | null }) {
 export function Table({ p, start, again, net = true }: ReturnType<typeof usePlay> & { net?: boolean }) {
   const hand = handOf(p), shown = shownIn(p), over = p.end !== null;
   const bot = shown?.hands[1 - p.you] ?? null;
-  const won = shown && (shown.winner === null ? null : shown.winner === p.you);
+  const won = !over || Number(p.end!.you) === STAKE ? null : Number(p.end!.you) > STAKE;
   const waits = p.state?.phase === "drawing";
   const word = p.bad ? (p.bad.soft ? "Not connected" : "It stopped") : over ? (p.end!.refunded ? "Sent back" : won === null ? "A draw" : won ? "You win" : "The bot wins") : p.now ? DOING[p.now] : hand ? "One moment" : "Pick a hand";
   return (
@@ -184,3 +187,14 @@ export function lost({ state: s, you, end, bad, away }: Play): ReactNode {
 }
 /** A session's time on Stellar ends two minutes after its last message, and a few seconds later this page sends the stakes back. */
 const PAID_BACK = 126;
+
+/** An app of yours: this page doesn't know its messages, so yours plays it. */
+export const Live = () => (
+  <div className="table5">
+    <div className="t-you">
+      <p className="t-word">It’s live</p>
+      <div className="t-duel"><HandPic hand="veiled" /><HandPic hand="veiled" flip /></div>
+      <div className="t-foot"><BtnLink className="btn4 hot" to="/docs/build#4-play">Play it</BtnLink></div>
+    </div>
+  </div>
+);

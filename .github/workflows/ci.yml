@@ -63,8 +63,11 @@ jobs:
       - name: The build the TDX image has
         run: cargo test --locked -p lathra-sequencer --no-default-features
         working-directory: crates
-      - name: The practice build and the off-chain verifier
-        run: cargo test --locked -p lathra-sequencer -p lathra-verifier --no-default-features --features lathra-sequencer/practice
+      - name: The practice build, an app's own crate and the off-chain verifier
+        run: cargo test --locked -p lathra-app -p lathra-sequencer -p lathra-verifier --no-default-features --features lathra-sequencer/practice
+        working-directory: crates
+      - name: The apps from outside once more, compiled the way `pnpm start` compiles
+        run: cargo test --locked --profile practice -p lathra-sequencer --no-default-features --features practice --test hosted
         working-directory: crates
 
   web:
@@ -72,6 +75,10 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.94.0
+          targets: wasm32-unknown-unknown
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -86,12 +93,14 @@ jobs:
           pnpm exec tsc -p deploy/phala/tsconfig.json
           pnpm exec vitest run deploy/phala
       - run: pnpm build
+      - name: The example on the page is docs/BUILD.md's app, byte for byte
+        run: pnpm example
 
   start:
     name: pnpm start next to other apps, and the gate
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -123,7 +132,7 @@ jobs:
         working-directory: crates
 
   container:
-    name: docker compose up, then real sessions of all three apps on testnet
+    name: docker compose up, then real sessions of all three apps and of handed-in ones on testnet
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -143,6 +152,8 @@ jobs:
         run: pnpm --filter @lathra/sdk exec vitest run test/testnet/practice.testnet.test.ts --testTimeout 300000
       - name: An auction with four wallets, one with bots, a game, and a stake given back
         run: pnpm --filter @lathra/sdk exec vitest run test/testnet/apps.testnet.test.ts --testTimeout 300000 --reporter=verbose
+      - name: Apps from outside, one that is paid out, one that breaks, and a server that lies about one
+        run: pnpm --filter @lathra/sdk exec vitest run test/testnet/hosted.testnet.test.ts --testTimeout 300000 --reporter=verbose
       - if: always()
         run: docker compose logs --tail 60
 

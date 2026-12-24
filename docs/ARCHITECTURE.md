@@ -17,7 +17,7 @@ The pieces around them:
 
 ## An app is three functions
 
-`crates/sequencer/src/app.rs`:
+`crates/app/src/lib.rs`:
 
 | | Gets | Answers |
 |---|---|---|
@@ -25,16 +25,23 @@ The pieces around them:
 | `on_message` | who sent it, and the opened message | what each player may see now, or why it is refused |
 | `finish` | 32 random bytes | what each player gets, and what to say at the end |
 
-Everything else is the same for every app and lives in `session.rs`: seats, stakes, sealed messages, the clock, who gets told what, fair randomness, the log, the two signatures. A result that does not add up to the pot is never signed. `lathra::run(Apps::new().with::<YourApp>("name"))` is the whole program ([BUILD.md](BUILD.md)). An app that lives by a price or by the clock has more to hook into (`every`, `on_tick`): private perps use it.
+Everything else is the same for every app and lives in `session.rs`: seats, stakes, sealed messages, the clock, who gets told what, fair randomness, the log, the two signatures. A result that does not add up to the pot is never signed. An app that lives by a price or by the clock has more to hook into (`every`, `on_tick` in `crates/sequencer/src/app.rs`): private perps use it, compiled into the server.
+
+**You hand your app to a running server as one wasm file** ([BUILD.md](BUILD.md)). `crates/sequencer/src/hosted.rs` runs it in [wasmi](https://github.com/wasmi-labs/wasmi), an interpreter in plain Rust:
+
+- **It can't reach anything.** A file that imports anything is refused, so there is no function by which an app could touch a clock, a network, a disk or another session. It gets the questions in the table and answers them, and nothing else leaves it. A test hands in files with an import and sees each refused.
+- **It can only hurt itself.** Its size, memory, steps and answers have an end ([the numbers](SDK.md#limits)). When it traps, runs over or answers nonsense, its session fails, nothing is signed, and the contract gives the stakes back after the timeout. What a panic says stays inside: a player's secret could be in it.
+- **Its address is its code:** `name@sha256(file)`. There is no list of names to own and nothing to change behind an address. A server that no longer has the file asks for it again, and the address stays the same.
+- **The code is part of the session.** The opener puts `sha256("lathra/seed/v2" ‖ sha256(secret) ‖ code)` on Stellar in place of `sha256(secret)`, and the signed log begins with `sha256("lathra/log/v2" ‖ session ‖ code)`. The SDK checks the first before a stake moves and both before it settles. The server's own apps are part of the server: they have no code of their own there, and keep `v1`.
 
 The contract knows nothing about apps. It takes payouts that add up, one mark (a price, or none) and the session's drand number. A new app needs no new contract.
 
 ## A session, step by step
 
 1. **Seats.** The opener asks the machine for a session: app, params, players, stake, token. The machine makes a secret for it. A free seat is taken with the player's signature. The session's id is the first 8 bytes of `sha256("lathra/session-id/v3" ‖ creator ‖ salt)`: both sides know it before anything is sent, and two people opening at once never compete for one.
-2. **Open on Stellar.** The machine names a drand round about 39 seconds ahead. The opener's wallet calls `open_session` with the players, the stake, the machine's key, that round, `sha256(secret)`, a timeout and, for an app with a price, the oracle. The contract refuses a round that is not at least 2 rounds (6 s) in the future.
+2. **Open on Stellar.** The machine names a drand round about 39 seconds ahead. The opener's wallet calls `open_session` with the players, the stake, the machine's key, that round, the hash of the secret (and of the app's code, if somebody handed it in), a timeout and, for an app with a price, the oracle. The contract refuses a round that is not at least 2 rounds (6 s) in the future.
 3. **Deposit.** Each player's wallet moves the stake into the contract.
-4. **Messages.** Sealed in the browser: X25519 with a key made for this one message, HKDF-SHA256, ChaCha20-Poly1305, filled up to 256 bytes, bound to the session and the player. The socket opens for a player's own Stellar key only (ed25519 over `lathra-ws-auth:<session>:<nonce>`, raw or SEP-53). The app answers, and each player is told only what the app names for them. The hash of each sealed message goes into the log. The same message twice counts once.
+4. **Messages.** Sealed in the browser: X25519 with a key made for this one message, HKDF-SHA256, ChaCha20-Poly1305, filled up to 256 bytes, bound to the session and the player. The socket opens for a player's own Stellar key only (ed25519 over `lathra-ws-auth:<session>:<nonce>:<key>`, raw or SEP-53). `<key>` is a throwaway one, and with it everything on the line is sealed once more, both ways, in pieces of 4,096 bytes. The app answers, and each player is told only what the app names for them. The hash of each sealed message goes into the log. The same message twice counts once.
 5. **The end:** when the app is over, when everybody has said they are done, or when the time is up. The machine waits for the session's drand number, checks it with BLS12-381, and gives the app `sha256(secret ‖ drand)`. The app answers with the payouts.
 6. **Sign.** The machine signs one digest with ed25519 **and** ML-DSA-65 (context `lathra/v2`). It covers the network, the contract, the session id, nonce and deadline, the state root (the log, hashed into one), the mark, the drand number and the payouts.
 7. **Settle.** The SDK checks the result first: the sum, both signatures, the secret against its hash on Stellar, that the randomness was made from it, that every message of yours is in the log. Then any player sends `settle`. The contract checks:

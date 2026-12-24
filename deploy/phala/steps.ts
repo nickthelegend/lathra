@@ -24,6 +24,7 @@ import {
   checkAttestationKeys,
   checkMachine,
   connect,
+  deploy as handIn,
   friendbot,
   explain,
   keypairSigner,
@@ -639,14 +640,13 @@ async function trader() {
   return kp;
 }
 
-/**
- * One session of each app, by seat: what everybody says, and what the payout has to be. Stakes are in XLM.
- * An app that somebody handed in (POST /apps) is played like these two, by its name: give it a line here.
- */
+/** One session of each app, by seat: what everybody says, and what the payout has to be. Stakes are in XLM. */
 const TABLES: Record<string, { stake: number; params?: Record<string, unknown>; says: (object | null)[]; pays: string[] }> = {
   // seat 0 sells; the highest bid wins and pays the second highest
   auction: { stake: 20, params: { item: "The Lathra lantern" }, says: [null, { bid: "12" }, { bid: "9" }], pays: ["29", "11", "20"] },
   rps: { stake: 10, says: [{ hand: "rock" }, { hand: "scissors" }], pays: ["20", "0"] },
+  // docs/BUILD.md's app, handed in as anybody can
+  hands: { stake: 10, says: [{ hand: "paper" }, { hand: "rock" }], pays: ["20", "0"] },
 };
 
 async function round() {
@@ -655,9 +655,11 @@ async function round() {
   const on = await checkMachine(await hubFor(), s, await client().attestation()).catch((e: Error) => missing("the machine's keys at the hub", `scripts/phala.sh register\n(${e.message})`));
   ok(`${rehearsal ? "the rehearsal's machine" : "a secure machine"}, checked the way a player's page does it: its keys are in the quote ${short(on.quoteHash)} that the hub registered`);
   const { apps } = await connect(Keypair.random(), { server: sequencerUrl(), net });
+  apps.push(await handIn(new Uint8Array(readFileSync(`${ROOT}apps/web/public/hands.wasm`)), { name: "hands", server: sequencerUrl() }));
   for (const app of apps) {
+    const rules = TABLES[app.split("@")[0]];
     if (app === "perps") await perps(s);
-    else if (TABLES[app]) await table(app, TABLES[app]);
+    else if (rules) await table(app, rules);
     else note(`${app}: not played, this step has no line for it`);
   }
   say(rehearsal ? "\nThis was a rehearsal on a private network. Nothing about it is attested." : "\nThose were real private sessions. The app shows them at /explorer.");
@@ -696,7 +698,7 @@ async function perps(s: SequencerStatus) {
   ok(`both deposited 100 ${coin}: ${dep.map((d) => shown(d.txHash)).join(" ")}`);
 
   const boxes = [inbox(), inbox()];
-  const tables = [a, b].map((kp, i) => seq.connect(m.marketId, who[i], m.orderKey, (msg) => Buffer.from(kp.sign(Buffer.from(msg))).toString("hex"), boxes[i].push, true));
+  const tables = [a, b].map((kp, i) => seq.connect(m.marketId, who[i], m.orderKey, (msg) => Buffer.from(kp.sign(Buffer.from(msg))).toString("hex"), boxes[i].push));
   const inState = (f: (x: MarketState) => boolean) => (x: ServerMsg) => "state" in x && f(x.state) && x.state;
   await boxes[0].until("start of trading", inState((x) => x.phase === "trading"), 420);
   const posted = await (await BeaconContract.connect(net, signer(a))).submit(m.beaconRound);

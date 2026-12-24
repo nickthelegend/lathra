@@ -24,9 +24,11 @@ import {
   TESTNET,
   checkAttestationKeys,
   connect,
+  deploy,
   friendbot,
   hexToBytes,
   keypairSigner,
+  logRoot,
   parseTdxQuote,
   type LathraNetwork,
   type SequencerStatus,
@@ -341,9 +343,8 @@ async function privatePath(sock: Record<"seeded" | "expired", string>, meanwhile
   const t0 = Date.now();
   const round = phala("round", env);
   if (round.code !== 0) throw new Error(round.all);
-  proven("phala.sh round: an auction, a game and a round of perps, each opened, paid in, played with sealed messages and paid out", round.all.split("\n").filter((l) => l.includes(" ok ")).map((l) => l.replace(/^\s*ok\s*/, "")).join("\n"));
+  must(round.all.includes("hands@"), "phala.sh round: an auction, a game, a round of perps and an app handed in, each opened, paid in, played with sealed messages and paid out", round.all.split("\n").filter((l) => l.includes(" ok ")).map((l) => l.replace(/^\s*ok\s*/, "")).join("\n"));
   proven("What it took with one core", `${((Date.now() - t0) / 60_000).toFixed(1)} minutes; ${(Number(run("docker", ["exec", "rehearsal", "cat", "/sys/fs/cgroup/memory.peak"]).out) / 1e6).toFixed(0)} MB of memory at most`);
-  // apps that somebody hands in (POST /apps) come in here once both branches are together: hand one in, and phala.sh round plays it by its line in TABLES
 
   part("The public server, with the machine beside it");
   const PAGE = "http://localhost:5180";
@@ -365,6 +366,18 @@ async function privatePath(sock: Record<"seeded" | "expired", string>, meanwhile
   const sold = await bids.settle();
   bids.close();
   must(!sold.refunded && (await hub.getSession(bids.number)).status === "settled", "An auction against three bots, through the public server, paid out by the machine's contract", `${sold.payouts.join(", ")} XLM, ${sold.txHash}`);
+  // the guide's app with an empty section at its end: another file, so an app the machine has never seen
+  const app = await deploy(new Uint8Array([...readFileSync(`${ROOT}apps/web/public/hands.wasm`), 0, 2, 1, 120]), { name: "hands", server: server.url });
+  const [ann, bob] = [await player(), await player()];
+  const game = await ann.open(app, { players: [ann.address, "free"], stake: 10 });
+  const joined = await bob.open(game.id);
+  await Promise.all([game.deposit(), joined.deposit()]);
+  await Promise.all([game.send({ hand: "rock" }), joined.send({ hand: "paper" })]);
+  const [won] = await Promise.all([game.settle(), joined.settle()]);
+  [game, joined].forEach((x) => x.close());
+  const { stateRoot } = await hub.getSession(game.number);
+  must(ann.machine && won.payouts.join() === "0,20" && stateRoot === logRoot(game.number, won.result!.log, app),
+    "An app somebody made, handed to the public server only: the machine gets it from there, two players play it, and the machine's key signs its sha256 with the result", `${app}; ${won.payouts.join(", ")} XLM, ${won.txHash}`);
   // whoever passes the line on, our gate or Phala's: neither the bid nor a length that says something about it
   const spoken = way.passed.filter((x) => x.line && !/^{.*"type":"(challenge|auth)"/.test(x.text));
   const of = (from: string) => spoken.filter((x) => x.from === from).length;

@@ -102,7 +102,7 @@ export function publicServer(machine: string, page: string) {
   run("node_modules/.bin/esbuild", ["scripts/online.ts", "--bundle", "--platform=node", "--format=esm", "--target=node22", `--outfile=${WORK}/online.mjs`,
     '--banner:js=import { createRequire } from "node:module"; const require = createRequire(import.meta.url);']);
   const it = beside(process.execPath, [`${WORK}/online.mjs`], {
-    PORT: "8780", LATHRA_SEQUENCER_BIN: `${WORK}/lathra-practice`, LATHRA_ORIGIN: page, LATHRA_MACHINE: machine, LATHRA_NET: `${WORK}/network.json`, NODE_OPTIONS: "--max-old-space-size=140",
+    PORT: "8780", LATHRA_SEQUENCER_BIN: `${WORK}/lathra-practice`, LATHRA_ORIGIN: page, LATHRA_MACHINE: machine, LATHRA_NET: `${WORK}/network.json`, LATHRA_APPS_DIR: `${WORK}/apps`, NODE_OPTIONS: "--max-old-space-size=140",
   });
   return {
     url: "http://localhost:8780",

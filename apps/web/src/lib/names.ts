@@ -1,10 +1,13 @@
 /** Who is who in a round, as far as this browser knows: itself, and the bots of our server and its secure machine. */
 import { Keypair } from "@stellar/stellar-sdk";
+import { ownWallet } from "./lathra";
 import { places } from "./place";
 import { useAsync } from "./useAsync";
 
-/** This browser's trader, without making one. */
-export function me(): string | null {
+/** Who plays in this browser, without making anybody. `among`: the visitor's own wallet counts if it is one of these. */
+export function me(among?: string[]): string | null {
+  const own = ownWallet();
+  if (own && (!among || among.includes(own))) return own;
   try {
     return Keypair.fromSecret(localStorage.getItem("lathra.burner")!).publicKey();
   } catch {
@@ -21,5 +24,5 @@ export function useNames(players: string[], ours: boolean): string[] {
     if (!ours) return [];
     return (await places().catch(() => [])).flatMap(({ status: s }) => s.houses ?? (s.house ? [s.house] : []));
   }, [ours]).data;
-  return nameAll(players, me(), bots ?? []);
+  return nameAll(players, me(players), bots ?? []);
 }

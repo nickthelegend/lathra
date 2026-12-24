@@ -20,6 +20,7 @@
     "fixtures:drand": "tsx scripts/fetch-drand-fixtures.ts",
     "test:pages": "tsx scripts/pages.ts",
     "test:guide": "tsx scripts/guide.ts",
+    "example": "tsx scripts/example.ts",
     "relayer": "tsx scripts/beacon-relayer.ts",
     "extend:storage": "tsx scripts/extend-storage.ts"
   },

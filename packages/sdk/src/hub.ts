@@ -230,6 +230,20 @@ const hybridArgs = (a: HybridCheck) => ({
   pq_signature: a.pqSignature ? buf(a.pqSignature) : undefined,
 });
 
+/**
+ * A node that is a ledger behind says "unknown session" for a moment, and only then it is asked again. An id that doesn't exist looks the
+ * same from here, so that `UnknownSession` comes after about 8 seconds. It is refused in the simulation: nothing was sent.
+ */
+async function soon<T>(work: () => Promise<T>): Promise<T> {
+  for (let i = 1; ; i++) {
+    try {
+      return await work();
+    } catch (e) {
+      if ((e as LathraError).code !== "UnknownSession" || i === 6) throw e;
+      await new Promise((r) => setTimeout(r, 1500));
+    }
+  }
+}
 const digestArgs = (a: Omit<SettleArgs, "signature" | "pqSignature">) => ({
   id: a.id,
   payouts: a.payouts,
@@ -423,21 +437,13 @@ export class SessionHub {
   openCost(creator: string, a: OpenSessionArgs): Promise<bigint> {
     return this.h.cost("open_session", openArgs(creator, a));
   }
-  /** The signer is the player. */
-  /**
-   * Works right after the session was opened, too: a node that is a ledger behind says "unknown session" for a moment, and only then it is
-   * asked again. An id that doesn't exist looks the same from here, so that `UnknownSession` comes after about 8 seconds.
-   */
-  async deposit(id: bigint, player: string): Promise<Sent<void>> {
-    for (let i = 1; ; i++) {
-      try {
-        return await this.h.write<void>("deposit", { id, player });
-      } catch (e) {
-        // refused in the simulation: nothing was sent
-        if ((e as LathraError).code !== "UnknownSession" || i === 6) throw e;
-        await new Promise((r) => setTimeout(r, 1500));
-      }
-    }
+  /** The signer is the player. Works right after the session was opened, too. */
+  deposit(id: bigint, player: string): Promise<Sent<void>> {
+    return soon(() => this.h.write<void>("deposit", { id, player }));
+  }
+  /** A session that may have been opened a moment ago. */
+  newSession(id: bigint): Promise<Session> {
+    return soon(() => this.getSession(id));
   }
   checkpoint(a: {
     id: bigint;

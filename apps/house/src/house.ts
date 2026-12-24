@@ -228,7 +228,7 @@ export class House {
         this.on(m, msg);
         // the line to a machine far away may break: the round goes on, and the house with it
         if (msg.type === "error" && !table.open) setTimeout(() => this.o.markets().some((x) => x.marketId === m.marketId) && dial(), 3000);
-      }, !!this.lathra.machine);
+      });
       this.tables.set(m.marketId, table);
     };
     dial();

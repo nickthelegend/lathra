@@ -6,12 +6,13 @@
  * sequencer key is registered on the practice contract by the first visitor's page; a key counts for 24 hours there.
  *
  * It ends itself when nobody plays and it is a day old or has had many rounds, or when a part of it breaks, and Docker starts it
- * anew: the sequencer keeps every round in memory, and a new bot has new test money.
+ * anew: the sequencer keeps every round in memory, and a new bot has new test money. Only the apps people handed in stay.
  *
  * With LATHRA_MACHINE, the https address of a secure machine (docs/PHALA.md), new players are sent there while it runs, and play here
  * otherwise. Nothing has to be done when it stops (apps/house/src/machine.ts).
  *
  * Environment: PORT (8790), LATHRA_SEQUENCER_BIN, LATHRA_ORIGIN (the page that may use it), LATHRA_COMMIT, LATHRA_BOTS (4), LATHRA_MACHINE,
+ * LATHRA_APPS_DIR (where the apps people hand in stay; without it they are gone after a start, and a secure machine gets none),
  * LATHRA_NET (another Stellar network than testnet: a file, for the rehearsal).
  * `kill -USR2`: takes no new rounds, so that it can be replaced when /health says `playing: 0`.
  */
@@ -19,7 +20,7 @@ import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { Config, Keypair } from "@stellar/stellar-sdk";
 import { SequencerClient, type LathraNetwork } from "../packages/sdk/src/index.js";
-import { Gate, PUBLIC } from "../apps/house/src/gate.js";
+import { Gate, PUBLIC, type GateOptions } from "../apps/house/src/gate.js";
 import { House } from "../apps/house/src/house.js";
 import { beside } from "../apps/house/src/machine.js";
 
@@ -39,10 +40,13 @@ const elsewhere = net && {
   LATHRA_PRACTICE_HUB: net.practiceHub, LATHRA_BEACON: net.beacon, LATHRA_RPC_URL: net.rpcUrl, LATHRA_NETWORK_PASSPHRASE: net.passphrase,
   LATHRA_READ_ACCOUNT: net.readAccount, LATHRA_TOKEN: net.usdcToken, LATHRA_ORACLE: net.oracle,
 };
+/** for the hour in which the page changes: people whose tab has the old one can finish */
+const old = !!process.env.LATHRA_OLD_SDK;
 const say = (line: string) => console.log(`${new Date().toISOString().slice(0, 19)}Z ${line}`);
 
 const stopping = new AbortController();
-const sequencer = spawn(bin, ["--unattested-dev"], { env: { PATH: process.env.PATH, PORT: String(INSIDE), LATHRA_BIND: "127.0.0.1", RUST_LOG: "warn", ...elsewhere }, stdio: ["ignore", "inherit", "inherit"] });
+const apps = process.env.LATHRA_APPS_DIR;
+const sequencer = spawn(bin, ["--unattested-dev"], { env: { PATH: process.env.PATH, PORT: String(INSIDE), LATHRA_BIND: "127.0.0.1", RUST_LOG: "warn", ...(old && { LATHRA_OLD_SDK: "1" }), ...(apps && { LATHRA_APPS_DIR: apps }), ...elsewhere }, stdio: ["ignore", "inherit", "inherit"] });
 function stop(code: number, why: string) {
   if (stopping.signal.aborted) return;
   say(why);
@@ -60,8 +64,8 @@ async function main() {
     if (i === 120) throw new Error("the sequencer did not come up within a minute");
     await new Promise((r) => setTimeout(r, 500));
   }
-  const open = (url: string, bots: House[], machine?: Gate) =>
-    new Gate({ url, bots, machine, net, origin: (o) => o === page, limits: { ...PUBLIC, seats: Number(process.env.LATHRA_SEATS ?? PUBLIC.seats) }, commit: process.env.LATHRA_COMMIT });
+  const open = (url: string, bots: House[], more: Partial<GateOptions>) =>
+    new Gate({ url, bots, net, origin: (o) => o === page, limits: { ...PUBLIC, seats: Number(process.env.LATHRA_SEATS ?? PUBLIC.seats) }, commit: process.env.LATHRA_COMMIT, ...more });
   const seat = (url: string, at: Gate, names: string, signal: AbortSignal) =>
     Promise.all(Array.from({ length: Number(process.env.LATHRA_BOTS ?? 4) }, (_, i) => `${names} ${i + 1}`).map((name) => House.open({
       kp: Keypair.random(), sequencerUrl: url, net, markets: at.markets, sessions: at.sessions, signal,
@@ -70,8 +74,8 @@ async function main() {
     })));
   const address = process.env.LATHRA_MACHINE?.replace(/\/$/, "");
   const [bots, there]: House[][] = [[], []];
-  const machine = address ? open(address, there) : undefined;
-  const gate = open(inside.url, bots, machine);
+  const machine = address ? open(address, there, { apps }) : undefined;
+  const gate = open(inside.url, bots, { machine, old });
   bots.push(...(await seat(inside.url, gate, "bot", stopping.signal)));
   await gate.listen(Number(process.env.PORT ?? 8790), "0.0.0.0");
   say(`Lathra's practice venue is open for ${page}, with ${bots.length} bots. Not attested.`);

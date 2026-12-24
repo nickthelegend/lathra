@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 import { Address, TransactionBuilder, rpc, xdr } from "@stellar/stellar-sdk";
 import { BeaconContract, HUB_ERRORS, PriceFeed, SessionHub, TESTNET, fetchRound, formatPrice, hexToBytes, practiceNet, reasonOf } from "../packages/sdk/src/index.js";
+import { REFUSED } from "./lib/refused.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const all = process.argv.includes("--all");
@@ -147,6 +148,7 @@ for (const [hub, what, id, paid] of [
 const LIVE = [d.sessionHub.contract, d.practiceHub.contract, d.beacon.contract];
 /** What Stellar's node said about the failures we cite, read while it still knew: it forgets the reason after about a week. */
 const kept = JSON.parse(readFileSync(`${ROOT}docs/proof/refusals.json`, "utf8")) as { read: string; events: Record<string, string[]> };
+const FORGOTTEN = "Stellar's node has forgotten why, and docs/proof/refusals.json doesn't have it";
 /** Why a failed transaction failed, by the ledger's own record. Never from a simulation: a transaction can fail for another reason than the call. */
 async function reason(hash: string): Promise<{ code: string; now: boolean }> {
   const of = (events: xdr.DiagnosticEvent[]) => {
@@ -155,7 +157,7 @@ async function reason(hash: string): Promise<{ code: string; now: boolean }> {
   };
   const got = await server.getTransaction(hash);
   if (got.status !== rpc.Api.GetTransactionStatus.NOT_FOUND && got.diagnosticEventsXdr?.length) return { code: of(got.diagnosticEventsXdr), now: true };
-  must(!!kept.events[hash], "Stellar's node has forgotten why, and docs/proof/refusals.json doesn't have it");
+  must(!!kept.events[hash], FORGOTTEN);
   return { code: of(kept.events[hash]!.map((e) => xdr.DiagnosticEvent.fromXDR(e, "base64"))), now: false };
 }
 /** Each transaction is on the ledger, failed only where the text says so and for the reason it gives, and called a contract that is live now. */
@@ -195,6 +197,18 @@ await check("the longer list in docs/PROOF.md", async () => {
   await lookUp(now!, 20, true);
   return lookUp(`${now}${before}`, 30, false);
 });
+await check("what deployments/testnet-runs.jsonl calls refused", async () => {
+  const wrong: string[] = [];
+  let forgotten = 0;
+  const ask = async ({ tx, says }: (typeof REFUSED)[number]) => {
+    const { code } = await reason(tx).catch((e: Error) => ({ code: e.message }));
+    if (code === FORGOTTEN) forgotten++;
+    else if (code !== says) wrong.push(`${tx.slice(0, 8)}… failed with "${code}", the list says ${says ?? "no reason"}`);
+  };
+  for (let i = 0; i < REFUSED.length; i += 5) await Promise.all(REFUSED.slice(i, i + 5).map(ask));
+  must(!wrong.length, wrong.join(", "));
+  return `${REFUSED.length - forgotten} of ${REFUSED.length} failed for the reason the list gives${forgotten ? "; Stellar's node has forgotten the others" : ""}`;
+});
 const machines = await attested.listEnclaves().catch(() => null);
 const live = machines?.filter((m) => !m.revoked && m.expiresAt > Date.now() / 1000).length;
 if (machines) console.log(`  note  ${live ? `the attested hub accepts ${live} machine(s) now` : "the attested hub accepts no machine now, so the attested venue is not running. `pnpm proof` checks the one that ran"}`);
@@ -215,7 +229,7 @@ if (rust) {
   await cargo("the practice hub", ["--release", "-p", "lathra-session-hub", "--features", "practice"], "contracts");
   if (all) {
     title(4, "The engine with its three apps, and the off-chain quote checker. The first time, Rust compiles for a few minutes");
-    await cargo("both", ["-p", "lathra-sequencer", "-p", "lathra-verifier", "--no-default-features", "--features", "lathra-sequencer/practice"], "crates");
+    await cargo("all of it", ["-p", "lathra-app", "-p", "lathra-sequencer", "-p", "lathra-verifier", "--no-default-features", "--features", "lathra-sequencer/practice"], "crates");
   }
 } else {
   title(3, all ? "and 4/4. Rust tests: not run" : "Contract tests: not run");

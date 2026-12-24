@@ -5,7 +5,7 @@ use lathra_sequencer::{
     apps::{auction::Auction, rps::Rps},
     json,
     keys::{seal, EnclaveKeys, ANSWER, MESSAGE_INFO},
-    session::{adds_up, log_root, Cell, Phase, Terms},
+    session::{adds_up, commitment, log_root, Cell, Phase, Terms},
     text, App, Apps, Say, Value,
 };
 
@@ -154,7 +154,7 @@ fn rock_paper_scissors() {
 #[test]
 fn payouts_that_do_not_add_up_are_never_signed() {
     adds_up(&[3, 1], 2, 2).unwrap();
-    for bad in [&[2, 1][..], &[3, 2], &[5, -1], &[4], &[2, 1, 1], &[]] {
+    for bad in [&[2, 1][..], &[3, 2], &[5, -1], &[4], &[2, 1, 1], &[], &[i128::MAX, i128::MAX], &[i128::MIN, i128::MIN]] {
         assert!(adds_up(bad, 2, 2).is_err(), "{bad:?}");
     }
 }
@@ -214,7 +214,6 @@ fn a_message_counts_once_and_each_player_is_told_only_their_own() {
     assert_eq!(c.message(2, &sealed(7), &json!({ "bid": "1" })), Err("it is over".into()));
 }
 
-/// packages/sdk/test/unit/lathra.test.ts has the same two.
 /// Says back what it is told, to that player only.
 struct Echo;
 impl App for Echo {
@@ -248,8 +247,20 @@ fn an_answer_too_long_for_one_piece_is_not_sent() {
     assert!(heard(ANSWER).contains("longer than 4000 bytes"));
 }
 
+/// packages/sdk/test/unit/lathra.test.ts has the same two.
 #[test]
 fn the_log_hashes_to_one_number() {
-    assert_eq!(hex::encode(log_root(255, &[])), "b26fcaa629778b9dd4a569a6f56fab19c97debb4b4300b1c25426d72ad0bb53b");
-    assert_eq!(hex::encode(log_root(255, &[[1; 32], [2; 32]])), "9a04618d70ee71a23e673d7464b2b33a0226387c4c82dda405872aafcf1fff03");
+    assert_eq!(hex::encode(log_root(255, None, &[])), "b26fcaa629778b9dd4a569a6f56fab19c97debb4b4300b1c25426d72ad0bb53b");
+    assert_eq!(hex::encode(log_root(255, None, &[[1; 32], [2; 32]])), "9a04618d70ee71a23e673d7464b2b33a0226387c4c82dda405872aafcf1fff03");
+}
+
+/// And with an app that was handed in: its code is in what is agreed on before the stakes move, and in what is signed at the end.
+#[test]
+fn the_code_is_part_of_both_hashes() {
+    let code = [7; 32];
+    assert_eq!(hex::encode(log_root(255, Some(&code), &[])), "0ad0a89b09dd0985f1bc2d3180c4d524d4b94b34e4cc7b37f02255487acf6cf3");
+    assert_eq!(hex::encode(log_root(255, Some(&code), &[[1; 32], [2; 32]])), "03c70c47e12ac2852481db5249cd04c79326c212e4a968f452a81196f7a5bd95");
+    let seed: [u8; 32] = hex::decode("8c0cc17a04942cc4f8e0fe0b302606d3108860c126428ba2ceeb5f9ed41c2b05").unwrap().try_into().unwrap();
+    assert_eq!(commitment(&seed, None), seed);
+    assert_eq!(hex::encode(commitment(&seed, Some(&code))), "e442def4986e66163580c0cf747ec5fe721036ebf52c1f29bff4eba27033b18c");
 }

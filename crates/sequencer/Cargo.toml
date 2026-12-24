@@ -27,6 +27,11 @@ practice = []
 rehearsal = []
 
 [dependencies]
+lathra-app = { path = "../app" }
+# runs the apps somebody hands in (src/hosted.rs): plain Rust, no JIT
+# portable-dispatch: a plain loop. The faster way needs a compiler that turns each step into a jump. Where it doesn't, as in our quick
+# practice build, an app's steps pile up on the server's own stack until the whole server dies.
+wasmi = { version = "2.0.6", default-features = false, features = ["std", "validate", "portable-dispatch"] }
 tfhe = { version = "1.8.2", default-features = false, features = ["integer"], optional = true }
 anyhow = "1"
 base64 = "0.22"
@@ -55,5 +60,9 @@ futures-util = "0.3"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
+[target.'cfg(all(target_os = "linux", target_env = "gnu"))'.dependencies]
+libc = "0.2" # one call, in src/hosted.rs: memory goes back to the system
+
 [dev-dependencies]
+wat = "1"
 tower = { version = "0.5", features = ["util"] }
