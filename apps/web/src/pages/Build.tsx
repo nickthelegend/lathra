@@ -3,7 +3,7 @@
  * the right, and under them who got to see what.
  */
 import { useState } from "react";
-import { Code, Table, codeOf, handOf } from "../components/Run";
+import { Code, Live, Table, codeOf, handOf } from "../components/Run";
 import { Switch } from "../components/Veil";
 import { Btn, BtnLink, Reveal, TapLink } from "../motion/kit";
 import { NET, txUrl } from "../lib/net";
@@ -43,8 +43,9 @@ export function Build() {
   const [app, setApp] = useState<Hosted | null>(keptApp);
   const [side, setSide] = useState<Side>(app ? "app" : "page");
   const [ours, theirs] = [usePlay("rps"), useRival(usePlay(app?.address ?? ""))];
+  const live = side === "app" ? app : null;
   // our example is the same game as `rps`, so the same hands play it
-  const play = side === "app" && app?.example ? theirs : ours;
+  const play = live?.example ? theirs : ours;
   const install = side === "page" ? PAGE_INSTALL : side === "rules" ? RULES_INSTALL : app ? app.address : DEPLOY;
   const code = side === "page" ? codeOf("rps") : side === "rules" ? RULES : app && codeOf(app.address, "free", app.example ? undefined : "{ /* what your app takes */ }");
   return (
@@ -57,11 +58,11 @@ export function Build() {
             {code && <Copy text={code} label="Copy code" />}
           </div>
           {side === "page" ? <Code p={play.p} /> : side === "rules" ? <pre className="rust" tabIndex={0} aria-label="src/lib.rs"><Rust text={RULES} /></pre> : app ? <Code p={theirs.p} app={app} /> : <Drop onApp={setApp} />}
-          <div className="b5-bar"><code>{install}</code>{side === "app" && app && <button type="button" className="copy5" onClick={() => setApp(forget())}>Another</button>}<Copy text={install} /></div>
+          <div className="b5-bar"><code>{install}</code>{live && <button type="button" className="copy5" onClick={() => setApp(forget())}>Another</button>}<Copy text={install} /></div>
         </div>
-        <Table {...play} net={false} />
+        {live && !live.example ? <Live /> : <Table {...play} net={false} />}
       </div>
-      <Lanes p={play.p} />
+      {live && !live.example ? null : <Lanes p={play.p} />}
       <section className="b5-end">
         <dl aria-label="What our public server takes">
           <div><dt>Players</dt><dd>2 to 6</dd></div>

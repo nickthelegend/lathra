@@ -267,6 +267,7 @@
   .b5-top { padding: 12px 12px 0; }
   .b5-top .sw button { padding: 0 14px; }
   .b5-top .copy5 { padding: 0 14px; }
+  .drop5 { margin: 12px; gap: 20px; padding: 32px 16px; }
   .b5-bar { padding: 12px 12px 12px 20px; gap: 12px; }
   .b5-bar code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
   .rust { max-height: 420px; padding: 4px 20px 16px; }
@@ -419,9 +420,11 @@
 @media (max-width: 860px) {
   .t-foot .t-why { flex: 1 1 150px; font-size: 14.5px; }
 }
+@media (max-width: 440px) {
+  .b5-top { gap: 6px; padding-inline: 10px; }
+  .b5-top .sw button { padding: 0 8px; font-size: 14px; }
+  .b5-top .copy5 { padding: 0 9px; font-size: 14px; }
+}
 @media (max-width: 380px) {
-  .b5-top { gap: 8px; padding-inline: 10px; }
-  .b5-top .sw button { padding: 0 10px; }
-  .b5-top .copy5 { padding: 0 11px; }
   .build5 .code5 code { font-size: 12.6px; }
 }

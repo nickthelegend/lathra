@@ -7,4 +7,5 @@ const line = (start: string) => guide.split("\n").find((l) => l.startsWith(start
 export const RULES = block("src/lib.rs");
 export const RULES_INSTALL = line("cargo add ");
 export const PAGE_INSTALL = line("npm install ");
-export const DEPLOY = line("npx lathra deploy ");
+/** In one line, for a folder that has no SDK yet: a bare `npx lathra` would ask npm's registry for whatever has that name there. */
+export const DEPLOY = `npx -p ${PAGE_INSTALL.split(" ").at(-1)} lathra deploy app.wasm`;

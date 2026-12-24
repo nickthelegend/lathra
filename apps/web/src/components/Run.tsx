@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { HANDS, Boil, type Demo, type Hand, type Said } from "./Minis";
-import { AnimatePresence, Btn, EASE, SPRING, motion } from "../motion/kit";
+import { AnimatePresence, Btn, BtnLink, EASE, SPRING, motion } from "../motion/kit";
 import { NET, OWN_SERVER, txUrl } from "../lib/net";
 import { short } from "../lib/format";
 import { secs, type Call, type Play, type usePlay } from "../lib/play";
@@ -164,6 +164,17 @@ export function Table({ p, start, again, net = true }: ReturnType<typeof usePlay
     </div>
   );
 }
+
+/** An app of yours: this page doesn't know its messages, so yours plays it. */
+export const Live = () => (
+  <div className="table5">
+    <div className="t-you">
+      <p className="t-word">It’s live</p>
+      <div className="t-duel"><HandPic hand="veiled" /><HandPic hand="veiled" flip /></div>
+      <div className="t-foot"><BtnLink className="btn4 hot" to="/docs/build#4-play">Play it</BtnLink></div>
+    </div>
+  </div>
+);
 
 /** Said where somebody decides to send something. */
 export const Trust = ({ what }: { what: string }) => <><span className="c4 warn">Not attested</span><span className="t-why">{OWN_SERVER ? `You run it and could read ${what}.` : `We run it and could read ${what}.`}</span></>;
