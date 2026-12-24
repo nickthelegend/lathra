@@ -74,5 +74,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const r = spawnSync("stellar", ["contract", "build", "--package", name, "--out-dir", out], { cwd: dir, stdio: "inherit" });
     if (r.status !== 0) throw new Error(`${name} did not build`);
   }
+  // the public server's own contract, as it is
+  const r = spawnSync("stellar", ["contract", "build", "--package", "lathra-session-hub", "--features", "practice", "--out-dir", `${out}/practice`], { cwd: dir, stdio: "inherit" });
+  if (r.status !== 0) throw new Error("the practice hub did not build");
   rmSync(dir, { recursive: true });
 }

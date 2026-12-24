@@ -144,7 +144,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: rehearsal
-          path: ci/rehearsal/summary.md
+          path: |
+            ci/rehearsal/summary.md
+            ci/rehearsal/shots
           if-no-files-found: ignore
 
   # twice, on two machines that share nothing, to see whether the source alone decides the digest

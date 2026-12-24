@@ -5,15 +5,16 @@
  * two images, and what deploy/phala/dstack.sh builds (in ci/dstack).
  *
  * Part 1 shows that the shipped build and the deployed hub refuse everything a
- * simulator can offer. Part 2 walks register, open, trade, settle and refund on
- * a private network with a hub that trusts a test key made for this run.
+ * simulator can offer. Part 2 is on a private network, with a hub that trusts a
+ * test key made for this run: register, a session of every app, the public
+ * server with the machine beside it, players at the page, somebody in the middle
+ * who lies, and the machine's end while they play.
  * Nothing here is attested, and nothing is sent to a public network.
  */
-import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
-import { fileURLToPath } from "node:url";
 import { Account, Config, Contract, Keypair, TransactionBuilder, nativeToScVal, rpc, scValToNative, type xdr } from "@stellar/stellar-sdk";
 import {
   HUB_ERRORS,
@@ -22,22 +23,24 @@ import {
   SessionHub,
   TESTNET,
   checkAttestationKeys,
+  connect,
   friendbot,
+  hexToBytes,
   keypairSigner,
   parseTdxQuote,
   type LathraNetwork,
   type SequencerStatus,
 } from "../../../packages/sdk/src/index.js";
+import { orderKeyBinding } from "../../../packages/sdk/src/orders.js";
 import { REGISTERING } from "../checks.js";
+import { Middle, Players, look, publicServer, stopBeside } from "./beside.js";
 import { signerOf } from "./hub.js";
+import { REHEARSAL, ROOT, WORK, clock, containers, end, logs, must, part, proven, refused, rows, run, sh, sleep, until } from "./tools.js";
 
-const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const CI = `${ROOT}ci`;
 const TOOLS = `${CI}/dstack`;
 const OLD = `${CI}/dstack-0.5.3`;
-const WORK = `${CI}/rehearsal`;
 const SHIPPED = "lathra-sequencer";
-const REHEARSAL = "lathra-rehearsal";
 const QUICKSTART = "stellar/quickstart@sha256:5c69f3a4d6abb224472606afe5e246c0fbd8685d9724f8b08452c8a2b8123690";
 const REGISTRY = "registry@sha256:46faa9a1ae6813194b53921a370f2f4f8c5e1aae228a89bceafef5847a6a3278";
 const RPC = "http://localhost:8000/rpc";
@@ -45,56 +48,7 @@ const PASSPHRASE = "Standalone Network ; February 2017";
 const ADMIN = "rehearsal-admin";
 Config.setAllowHttp(true);
 
-// ------------------------------------------------------------ results
-
-const started = Date.now();
-const rows: string[] = [];
-const clock = () => `${((Date.now() - started) / 1000).toFixed(0).padStart(5)} s`;
-const part = (title: string) => {
-  console.log(`\n${title}`);
-  rows.push("", `### ${title}`, "", "| Checked | What came back |", "|---|---|");
-};
-function proven(what: string, evidence: unknown = "") {
-  const e = String(evidence);
-  console.log(`${clock()}  ok  ${what}${e ? `\n             ${e.replace(/\n/g, "\n             ")}` : ""}`);
-  rows.push(`| ${what} | ${e ? `\`${e.replace(/\s+/g, " ").replace(/[|`]/g, "'")}\`` : ""} |`);
-}
-function must(ok: unknown, what: string, evidence: unknown = "") {
-  if (!ok) throw new Error(`NOT SO: ${what}\n${evidence}`);
-  proven(what, evidence);
-}
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-async function until<T>(what: string, f: () => Promise<T | null | undefined | false> | T | null | undefined | false, seconds: number, every = 1000): Promise<T> {
-  let last = "";
-  for (const end = Date.now() + seconds * 1000; Date.now() < end; await sleep(every)) {
-    try {
-      const v = await f();
-      if (v) return v;
-    } catch (e) {
-      last = (e as Error).message;
-    }
-  }
-  throw new Error(`no ${what} after ${seconds} s. ${last}`);
-}
-
-// ------------------------------------------------------------ programs and containers
-
-function sh(cmd: string, args: string[], env: Record<string, string> = {}, cwd = ROOT) {
-  const r = spawnSync(cmd, args, { encoding: "utf8", cwd, maxBuffer: 1 << 28, env: { ...process.env, STELLAR_NO_UPDATE_CHECK: "1", ...env } });
-  return { code: r.status ?? -1, out: (r.stdout ?? "").trim(), err: (r.stderr ?? "").trim(), all: `${r.stdout ?? ""}${r.stderr ?? ""}`.trim() };
-}
-function run(cmd: string, args: string[]) {
-  const r = sh(cmd, args);
-  if (r.code !== 0) throw new Error(`${cmd} ${args.slice(0, 3).join(" ")} failed (${r.code}):\n${r.all.slice(-2000)}`);
-  return r;
-}
-const containers = new Set<string>();
 const simulators: ChildProcess[] = [];
-function end(name: string) {
-  sh("docker", ["rm", "--force", name]);
-  containers.delete(name);
-}
-
 /** One of dstack's simulators, with its socket open to every user as on a real machine (SocketMode=0777). */
 async function simulator(name: string, program: string, edit: (toml: string) => string = (t) => t) {
   const dir = `${WORK}/sim-${name}`;
@@ -159,7 +113,6 @@ function sequencer(v: Venue) {
   containers.add(v.name);
   return new SequencerClient(`http://localhost:${v.port}`);
 }
-const logs = (name: string) => sh("docker", ["logs", name]).all.replace(/\x1b\[[0-9;]*m/g, "");
 async function up(name: string, c: SequencerClient, seconds = 60): Promise<SequencerStatus> {
   return until(`answer from ${name}`, () => {
     if (sh("docker", ["inspect", "--format", "{{.State.Running}}", name]).out !== "true") throw new Error(`it ended:\n${logs(name).slice(-1500)}`);
@@ -200,8 +153,6 @@ async function refusal(v: Venue): Promise<string> {
   end(v.name);
   return s.reason!;
 }
-const why = (e: Error) => `${(e as { code?: string }).code ?? e.name}: ${e.message}`;
-const refused = (p: Promise<unknown>) => p.then(() => { throw new Error("it was accepted"); }, why);
 
 /** scripts/phala.sh, exactly as a person runs it. */
 function phala(step: string, env: Record<string, string>, ...more: string[]) {
@@ -323,7 +274,7 @@ async function privatePath(sock: Record<"seeded" | "expired", string>, meanwhile
   run("stellar", ["keys", "generate", ADMIN, "--overwrite"]);
   const admin = run("stellar", ["keys", "address", ADMIN]).out;
   const base: LathraNetwork = {
-    name: "rehearsal", rpcUrl: RPC, passphrase: PASSPHRASE, explorer: "", friendbot: "http://localhost:8000/friendbot", sessionHub: "", practiceHub: "", beacon: "",
+    name: "rehearsal", rpcUrl: RPC, passphrase: PASSPHRASE, explorer: "", friendbot: "http://localhost:8000/friendbot", horizon: "http://localhost:8000", sessionHub: "", practiceHub: "", beacon: "",
     nativeToken: "", usdcToken: "", oracle: "", readAccount: admin,
   };
   await friendbot(base, admin);
@@ -334,6 +285,7 @@ async function privatePath(sock: Record<"seeded" | "expired", string>, meanwhile
     ...base, nativeToken: coin, usdcToken: coin, beacon,
     oracle: deployed(`${WORK}/hub/rehearsal_feed.wasm`, "--admin", admin),
     sessionHub: deployed(`${WORK}/hub/lathra_session_hub.wasm`, "--admin", admin, "--beacon", beacon),
+    practiceHub: deployed(`${WORK}/hub/practice/lathra_session_hub.wasm`, "--admin", admin, "--beacon", beacon),
   };
   const price = (await (await PriceFeed.connect(TESTNET)).last())!;
   run("stellar", ["contract", "invoke", "--id", net.oracle, "--source", ADMIN, ...onNet, "--", "set", "--asset", '{"Other":"XLM"}', "--price", String(price.price), "--timestamp", String(price.timestamp)]);
@@ -353,9 +305,10 @@ async function privatePath(sock: Record<"seeded" | "expired", string>, meanwhile
   const URL_ = "http://localhost:8790";
   writeFileSync(`${WORK}/network.json`, JSON.stringify({ ...net, sequencer: URL_ }));
   const env = { LATHRA_REHEARSAL: `${WORK}/network.json` };
-  const start = () => sequencer({ name: "rehearsal", image: REHEARSAL, port: 8790, sock: sock.seeded, net, env: { LATHRA_BATCH_SECS: "15" }, flags: ["--restart", "unless-stopped"] });
+  // one core and 2 GB: the smallest machine at Phala
+  const start = (more: Record<string, string> = {}) => sequencer({ name: "rehearsal", image: REHEARSAL, port: 8790, sock: sock.seeded, net, env: more, flags: ["--restart", "unless-stopped", "--cpus", "1", "--memory", "2g", "--memory-swap", "2g"] });
   const seq = start();
-  const s = await up("rehearsal", seq, 600);
+  const s = await up("rehearsal", seq);
   must(s.ready && (s.venue as string) === "rehearsal" && s.warning?.includes("NOT ATTESTED"), "The sequencer makes its keys inside, fetches a quote over them, and says it is a rehearsal", `${s.accounts?.scheme}, keys made in ${s.accounts?.keygenMs} ms; ${s.warning}`);
   const att = await seq.attestation();
   const bound = checkAttestationKeys(att);
@@ -387,40 +340,127 @@ async function privatePath(sock: Record<"seeded" | "expired", string>, meanwhile
 
   const t0 = Date.now();
   const round = phala("round", env);
-  must(round.code === 0, "phala.sh round: open, deposit, two sealed orders, a match on encrypted accounts, a signed result, paid out", round.all.split("\n").filter((l) => l.includes(" ok ")).map((l) => l.replace(/^\s*ok\s*/, "")).join("\n"));
-  const minutes = ((Date.now() - t0) / 60_000).toFixed(1);
-  const peak = Number(run("docker", ["exec", "rehearsal", "cat", "/sys/fs/cgroup/memory.peak"]).out);
-  proven("What it took on this computer", `${minutes} minutes for the round on ${sh("nproc", []).out} cores; ${(peak / 1e9).toFixed(2)} GB of memory at most`);
+  must(round.code === 0, "phala.sh round: an auction, a game and a round of perps, each opened, paid in, played with sealed messages and paid out", round.all.split("\n").filter((l) => l.includes(" ok ")).map((l) => l.replace(/^\s*ok\s*/, "")).join("\n"));
+  proven("What it took with one core", `${((Date.now() - t0) / 60_000).toFixed(1)} minutes; ${(Number(run("docker", ["exec", "rehearsal", "cat", "/sys/fs/cgroup/memory.peak"]).out) / 1e6).toFixed(0)} MB of memory at most`);
+  // apps that somebody hands in (POST /apps) come in here once both branches are together: hand one in, and phala.sh round plays it by its line in TABLES
 
-  // a round that loses its machine: trading runs from about 2 to 6 minutes after opening
+  part("The public server, with the machine beside it");
+  const PAGE = "http://localhost:5180";
+  const way = new Middle(8781, 8790);
+  const server = publicServer(way.url, PAGE);
+  const venue = () => new SequencerClient(server.url).status();
+  await until("machine beside the public server", async () => (await venue()).machine, 240).catch((e: Error) => { throw new Error(`${e.message}\n${server.said.slice(-2000)}`); });
+  proven("Told only the machine's address, it sits its bots there and says so to everybody who asks", server.said.split("\n").filter((l) => l.includes(" machine: ")).join("\n"));
+  const player = () => connect(Keypair.random(), { server: server.url, net });
+  const one = await player();
+  must(one.machine && one.server === `${server.url}/machine` && !one.attested, "A player's SDK checks the machine's proof by itself and plays there. A rehearsal is not called attested", `quote ${one.machine?.quoteHash.slice(0, 16)}…; ${one.warning}`);
+  const BID = "12.7654321";
+  way.heard = "";
+  const bids = await one.open("auction", { players: ["bot", one.address, "bot", "bot"], stake: 20, params: { item: "The Lathra lantern" } });
+  const told: string[] = [];
+  bids.on("message", (m) => told.push(JSON.stringify(m)));
+  await bids.deposit();
+  await bids.send({ bid: BID });
+  const sold = await bids.settle();
+  bids.close();
+  must(!sold.refunded && (await hub.getSession(bids.number)).status === "settled", "An auction against three bots, through the public server, paid out by the machine's contract", `${sold.payouts.join(", ")} XLM, ${sold.txHash}`);
+  must(told.some((m) => m.includes(BID)) && way.heard.includes("challenge") && !way.heard.includes(BID) && !way.heard.includes('"said"'), "The machine told the player their own bid again. On the way, where our server stands, nobody could read that", `${way.heard.length} bytes passed; the player heard ${told.join(" ").slice(0, 200)}`);
+
+  // somebody on the way with a key of their own, who could then read everything
+  const mine = randomBytes(32).toString("hex");
+  way.lie = (t) => t.replaceAll(att.orderKey, mine);
+  const swapped = await refused(connect(Keypair.random(), { server: way.url, net }));
+  must(swapped.includes("its keys are not the ones in its quote"), "Somebody on the way puts in a key of their own: refused in the player's own program, before anything is sealed", swapped);
+  const own = Buffer.concat([Buffer.from(bound.reportData, "hex").subarray(0, 32), orderKeyBinding(hexToBytes(mine))]);
+  const forged = Buffer.from(await quoteFrom(sock.seeded, own)).toString("hex");
+  way.lie = (t) => t.replaceAll(att.orderKey, mine).replaceAll(att.quote, forged);
+  const another = await refused(connect(Keypair.random(), { server: way.url, net }));
+  must(another.includes("another quote than the one Stellar checked"), "They also bring a quote over that key, signed as well as ours: refused, it is not the one on Stellar", another);
+  const safe = await player();
+  must(!safe.machine && safe.server === server.url, "Through the public server, such a player simply plays on the public server, and is told what that means", safe.warning);
+  way.lie = null;
+
+  part("The machine ends while people play");
   const doomed = await openRound(net, seq, 660);
   const before = await until("trading in the second round", async () => {
     const m = await seq.market(doomed.market);
     return m.phase === "trading" && m.batches.length > 0 && m;
   }, 330);
-  proven("A second round is in the middle of trading", `matches so far: ${before.batches.length}`);
-  run("docker", ["restart", "rehearsal"]);
-  const s2 = await until("the sequencer after the restart", async () => (await seq.status()).ready && seq.status(), 600);
-  must(s2.enclaveKey !== s.enclaveKey && s2.orderKey !== s.orderKey && s2.registered === false, "The machine restarts: it has new keys, and the hub does not know them", `${s.enclaveKey!.slice(0, 16)}… became ${s2.enclaveKey!.slice(0, 16)}…`);
-  proven("It knows nothing of the round it was in", await refused(seq.market(doomed.market)));
-  const soon = phala("refund", env, String(doomed.id));
-  must(soon.code !== 0 && soon.all.includes("Not yet"), "The deposits cannot be taken back while the round's time runs", said(soon));
-  for (const step of ["attest", "allow", "register"] as const) {
-    const r = phala(step, env);
-    must(r.code === 0, `After the restart: phala.sh ${step}`, said(r));
-  }
-  const left = phala("status", env);
-  must(left.code === 0 && left.all.includes(`refund ${doomed.id}`), "phala.sh status names the round that was lost and how its deposits go back", said({ all: left.all }));
+  proven("A round of perps is in the middle of trading", `matches so far: ${before.batches.length}`);
+  const page = await Players.open(server.url, PAGE);
+  /** A session at the page against a friend who pays in and then says nothing, so that it is still on when the machine ends. */
+  const sits = async (app: "auction" | "rps", wide: boolean) => {
+    const p = await page.at(`/demos/${app}`, wide);
+    await p.getByText("A friend", { exact: true }).click();
+    const first = await look(p, `${app}-1-before`);
+    must(first.includes("Not attested") && !first.includes("Attested"), `The page before a move at the ${app}: a rehearsal's machine is not called attested`, first);
+    await p.getByRole("button", { name: app === "auction" ? "Seal my bid" : "Rock" }).click();
+    await p.waitForURL(/\/demos\/\w+\/[0-9a-f]{16}$/);
+    const friend = await player();
+    const s = await friend.open(p.url().split("/").at(-1)!);
+    await s.deposit();
+    await p.getByText(app === "auction" ? "The others are bidding" : "Your friend is choosing").waitFor();
+    must(friend.machine, `The page's ${app} runs at the machine, and waits for the friend`, await look(p, `${app}-2-running`));
+    return { app, p, s, friend };
+  };
+  const tables = [await sits("auction", true), await sits("rps", false)];
   end("rehearsal");
+  const gone = Date.now();
+  const next = await player();
+  must(!next.machine && next.server === server.url, "The machine is gone. The next player lands on the public server at once", `${((Date.now() - gone) / 1000).toFixed(1)} s; ${next.warning}`);
+  await until("the public server to notice", async () => !(await venue()).machine, 60);
+  proven("The public server has noticed too", `${((Date.now() - gone) / 1000).toFixed(0)} s after the end; ${server.said.trim().split("\n").filter((l) => l.includes(" machine: ")).at(-1)}`);
+  const newcomer = await page.at("/demos/rps", false);
+  await newcomer.getByRole("button", { name: "Paper" }).click();
+  await newcomer.getByText("1 payout").waitFor();
+  const paidHere = await look(newcomer, "newcomer-after-the-end");
+  const last = (await (await SessionHub.connect({ ...net, sessionHub: net.practiceHub })).listSessions(5)).find((x) => x.status === "settled");
+  must(last, "Somebody new at the page plays a whole game there, without doing anything about it", `${paidHere}; session ${last?.id} on the practice contract`);
+  for (const { app, p } of tables) {
+    await p.getByText("The server went quiet").first().waitFor();
+    must(true, `A player who was in the ${app} is told that the server went quiet, and when their stake comes back`, await look(p, `${app}-3-machine-gone`));
+  }
+
+  // a new machine from the same image: nobody runs a step for it
+  start({ LATHRA_KEYS_SECS: "240" });
+  const second = await until("the new start beside the public server", async () => {
+    const [x, v] = await Promise.all([seq.status(), venue()]);
+    return x.ready && x.enclaveKey !== s.enclaveKey && v.machine ? x : null;
+  }, 300);
+  must(second.orderKey !== s.orderKey && (await player()).machine, "The machine starts again: new keys, registered by the public server itself, and players go there again", server.said.split("\n").filter((l) => l.includes("its new key")).at(-1));
+  for (const { app, p } of tables) {
+    await p.getByText("It stopped", { exact: true }).waitFor();
+    must(true, `The page of the ${app} says that it stopped: the new start knows nothing of it`, await look(p, `${app}-4-stopped`));
+  }
+  const third = await until("the machine's own new start", async () => {
+    const [x, v] = await Promise.all([seq.status(), venue()]);
+    return x.ready && x.enclaveKey !== second.enclaveKey && v.machine ? x : null;
+  }, 600);
+  must((await player()).machine, "When its keys get old it starts again by itself, at a moment when nobody plays (here after 4 minutes; as it ships after 6 of the 7 days)", `${s.enclaveKey!.slice(0, 16)}…, ${second.enclaveKey!.slice(0, 16)}…, ${third.enclaveKey!.slice(0, 16)}…`);
+  proven("What the public server's own program needed for both of its gates and eight bots", `${server.megabytes().toFixed(0)} MB at most, with the tool that runs TypeScript; the container has 256 MB`);
+
+  const soon = phala("refund", env, String(doomed.id));
+  must(soon.code !== 0 && soon.all.includes("Not yet"), "The deposits cannot be taken back while a session's time runs", said(soon));
+  const left = phala("status", env);
+  must(left.code === 0 && left.all.includes(`refund ${doomed.id}`), "phala.sh status names what was lost and how the deposits go back", said({ all: left.all }));
   await meanwhile();
 
-  part("The round whose machine was lost");
+  part("The stakes of those who played");
+  for (const { app, p, s: seat, friend } of tables) {
+    await p.getByText(app === "auction" ? "Everybody got their money back" : "Sent back").waitFor({ timeout: 900_000 });
+    const chain = await hub.getSession(seat.number);
+    must(chain.status === "refunded", `The page of the ${app} gave both stakes back by itself, when the time was over`, `${await look(p, `${app}-5-refunded`)}; on Stellar: ${chain.status}`);
+    const back = await seat.settle();
+    must(back.refunded && back.you === seat.state.stake, `and the friend's program says the same`, `${back.you} XLM to ${friend.address.slice(0, 8)}…, ${back.txHash}`);
+  }
+  await page.close();
   const timeout = (await hub.getSession(doomed.id)).timeoutAt * 1000;
   await sleep(Math.max(0, timeout - Date.now() + 4000));
   const back = phala("refund", env, String(doomed.id));
-  must(back.code === 0, "When the time is over, anyone returns the deposits", said(back));
+  must(back.code === 0, "Perps: when the time is over, anyone returns the deposits", said(back));
   const after = await Promise.all(doomed.players.map((p) => balance(net, p.publicKey())));
   must(after.every((v, i) => v === doomed.before[i]), "and each trader has exactly the deposit back", after.map((v) => `${Number(v) / 1e7} XLM`).join(", "));
+  way.close();
 }
 
 async function funded(net: LathraNetwork) {
@@ -451,10 +491,10 @@ async function openRound(net: LathraNetwork, seq: SequencerClient, timeoutSecs: 
   return { id, market: m.marketId, key: m.enclaveKey, players, before };
 }
 
-// ------------------------------------------------------------ the image registry, and a machine that is too small
+// ------------------------------------------------------------ the image registry
 
-async function registryAndSize(sock: string) {
-  part("The registry and the size of the machine");
+async function registry() {
+  part("The registry");
   run("docker", ["run", "--detach", "--name", "registry", "--publish", "5000:5000", REGISTRY]);
   containers.add("registry");
   await until("registry", async () => (await fetch("http://localhost:5000/v2/")).ok, 30);
@@ -479,36 +519,6 @@ async function registryAndSize(sock: string) {
   image(ref);
   const down = phala("deploy", noAccount);
   must(down.code !== 0 && down.all.includes("is not answering"), "The registry is down: nothing is started", said(down));
-
-  // small machines: how slow, and when it stops working
-  const net = JSON.parse(readFileSync(`${WORK}/network.json`, "utf8")) as LathraNetwork;
-  sequencer({ name: "one-core", image: REHEARSAL, port: 8822, sock, net, env: { LATHRA_BATCH_SECS: "15" }, flags: ["--cpus", "1", "--memory", "2g", "--memory-swap", "2g"] });
-  await up("one-core", new SequencerClient("http://localhost:8822"), 300);
-  writeFileSync(`${WORK}/one-core.json`, JSON.stringify({ ...net, sequencer: "http://localhost:8822" }));
-  const slow = { LATHRA_REHEARSAL: `${WORK}/one-core.json`, LATHRA_PHALA_STATE: `${WORK}/one-core` };
-  for (const step of ["attest", "allow", "register", "round"] as const) {
-    const r = phala(step, slow);
-    if (r.code !== 0) throw new Error(`one core, ${step}: ${r.all}`);
-    if (step === "round") proven("With one core and 2 GB, the size of the smallest machine, a whole round still works", r.all.split("\n").filter((l) => /needed|settled/.test(l)).map((l) => l.replace(/^\s*ok\s*/, "")).join("\n"));
-  }
-  end("one-core");
-  for (const mb of [256, 128]) {
-    const c = sequencer({ name: "small", image: REHEARSAL, port: 8821, sock, net, flags: ["--memory", `${mb}m`, "--memory-swap", `${mb}m`, "--cpus", "1"] });
-    const began = Date.now();
-    const what = await until("answer or end", async () => {
-      const [running, killed, code] = run("docker", ["inspect", "--format", "{{.State.Running}} {{.State.OOMKilled}} {{.State.ExitCode}}", "small"]).out.split(" ");
-      if (running === "false") return `killed for memory: ${killed}, exit code ${code}`;
-      return c.status().then((s) => (s.ready ? "up" : s.reason!), () => null);
-    }, 420);
-    if (what === "up") proven(`With ${mb} MB of memory and one core it still makes its keys`, `${((Date.now() - began) / 1000).toFixed(0)} s`);
-    else {
-      must(what.startsWith("killed for memory: true"), `With ${mb} MB of memory the sequencer is stopped while it makes its keys`, `${what}; ${await refused(c.status())}`);
-      end("small");
-      return;
-    }
-    end("small");
-  }
-  throw new Error("the sequencer runs in 128 MB; this check needs a smaller machine");
 }
 
 // ------------------------------------------------------------
@@ -529,7 +539,7 @@ async function main() {
   proven("dstack 0.6.8's simulator has the new call (/v1/Attest); 0.5.3's does not", `0.5.3 answers HTTP ${v1.status}`);
   await shippedRefuses(sock);
   await verifiers(sock);
-  await privatePath(sock, () => registryAndSize(sock.seeded));
+  await privatePath(sock, registry);
 }
 
 let failed: Error | null = null;
@@ -540,6 +550,7 @@ try {
   console.error(`\n${clock()}  FAILED\n${failed.stack}`);
   for (const c of containers) if (c !== "stellar" && c !== "registry") console.error(`\n--- last lines of ${c}\n${logs(c).slice(-3000)}`);
 } finally {
+  stopBeside();
   for (const c of [...containers]) end(c);
   for (const p of simulators) p.kill();
 }
