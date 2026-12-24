@@ -62,6 +62,7 @@ export function Auction() {
     : over ? (p.end!.refunded ? "Everybody got their money back" : a.won ? "It’s yours" : a.sold ? p.you > 0 ? "Sold, not to you" : "Sold" : a.told ? "Nobody bought it" : "It’s over")
     : !live ? "One lantern. Sealed bids."
     : p.state?.phase === "failed" ? "It stopped"
+    : lost(p) ? "No answer"
     : waitsForFriend ? "Waiting for your friend"
     : p.now === "open" ? "Opening the auction"
     : p.now === "deposit" ? p.state?.players[p.you]?.paid ? "The others are paying in" : "Paying in 20 XLM"
