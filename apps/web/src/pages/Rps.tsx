@@ -4,7 +4,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { Door } from "../components/Door";
 import { Invite } from "../components/Invite";
 import { HANDS, type Hand } from "../components/Minis";
-import { CountLink, Drand, HandPic, Trail, Trust, handOf, shownIn } from "../components/Run";
+import { CountLink, Drand, HandPic, Trail, Trust, handOf, lost, shownIn } from "../components/Run";
 import { Switch } from "../components/Veil";
 import { AnimatePresence, Btn, BtnLink, EASE, SPRING, motion } from "../motion/kit";
 import { usePlay } from "../lib/play";
@@ -35,7 +35,7 @@ export function Rps() {
   const [big, small]: [string, React.ReactNode] = p.bad ? [p.bad.soft ? "Not connected" : "It stopped", p.bad.why]
     : !live ? ["Pick a hand", ""]
     : over ? result()
-    : p.state?.phase === "failed" ? ["It stopped", `Your ${p.state.stake} ${p.state.token} come back after the time limit.`]
+    : lost(p) ? [p.state?.phase === "failed" ? "It stopped" : "No answer", lost(p)]
     : waits ? ["Waiting", "Send your friend the link."]
     : p.now === "deposit" ? ["Paper…", p.state?.players[p.you]?.paid ? `${them} is paying in` : `Paying in ${STAKE} XLM`]
     : p.now === "send" ? ["Scissors…", "Sealing your hand"]
@@ -78,7 +78,7 @@ export function Rps() {
           <>
             {!guest && <Switch id="rps-against" label="Against" value={against} onChange={setAgainst} options={[["bot", "A bot"], ["friend", "A friend"]]} />}
             <span className="c4">10 test XLM each</span>
-            <div className="rps-trust"><Trust what="it" /></div>
+            <div className="rps-trust"><Trust what="it" attested={guest ? found?.is === "free" && !!found.attested : undefined} /></div>
           </>
         )}
       </div>

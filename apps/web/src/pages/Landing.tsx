@@ -2,7 +2,8 @@
 import { useEffect, useState } from "react";
 import { DEMOS, START, Theirs, Yours, useSealed, useTurns, type Demo, type Said } from "../components/Minis";
 import { Gets } from "../components/Gets";
-import { Code, Snippet, Table } from "../components/Run";
+import { CheckLink, Code, Snippet, Table } from "../components/Run";
+import { usePlace } from "../lib/place";
 import { usePlay } from "../lib/play";
 import { Switch } from "../components/Veil";
 import { AnimatePresence, BtnLink, EASE, TapLink, motion, usePulse, useReducedMotion } from "../motion/kit";
@@ -103,7 +104,10 @@ const Shot = ({ src, alt }: { src: string; alt: string }) => <img src={src} alt=
 
 /** Practice and attested in one place: the same box, clear or sealed. Our public server is the clear one. */
 function Operator() {
-  const [v, setV] = useState<"practice" | "attested">("practice");
+  const [picked, setV] = useState<"practice" | "attested" | null>(null);
+  /** a machine that runs now and has just passed the check in this browser */
+  const at = usePlace();
+  const v = picked ?? (at?.attested ? "attested" : "practice");
   const reduce = useReducedMotion();
   const clear = v === "practice";
   useEffect(() => void (new Image().src = "/art/v3/box-sealed.webp"), []);
@@ -111,11 +115,11 @@ function Operator() {
     <section className="scene4 oper">
       <motion.img src="/art/v3/box-clear.webp" alt="A clear glass box: the slips inside can be read" width={1536} height={1024} loading="lazy" animate={{ opacity: clear ? 1 : 0 }} transition={{ duration: reduce ? 0 : 0.5 }} aria-hidden={!clear} />
       <motion.img src="/art/v3/box-sealed.webp" alt="The same box, sealed and opaque" width={1536} height={1024} loading="lazy" initial={{ opacity: 0 }} animate={{ opacity: clear ? 0 : 1 }} transition={{ duration: reduce ? 0 : 0.5 }} aria-hidden={clear} />
-      <div className="scene-top"><h2>{clear ? <>On our server, <br className="tight" />we could look.</> : <>In a secure machine, <br className="tight" />we couldn’t.</>}</h2></div>
+      <div className="scene-top"><h2>{clear ? <>On our server, <br className="tight" />we could look.</> : <>In a secure machine, <br className="tight" />we {at?.attested ? "can’t" : "couldn’t"}.</>}</h2></div>
       <div className="scene-bar">
         <Switch id="oper" label="Server" value={v} onChange={setV} options={[["practice", "Our public server"], ["attested", "A secure machine"]]} />
-        {clear ? <span className="c4 warn">Never attested</span> : <><TapLink className="c4" to="/proof">Proven Dec 23, before the apps</TapLink><span className="c4 warn">With the apps: not yet</span></>}
-        <BtnLink className="link4" to="/docs/security">Compare</BtnLink>
+        {clear ? <span className="c4 warn">Never attested</span> : at?.attested ? <span className="c4">Attested. Checked in your browser just now</span> : <><TapLink className="c4" to="/proof">Proven Dec 23, before the apps</TapLink><span className="c4 warn">With the apps: not yet</span></>}
+        {!clear && at?.attested ? <CheckLink machine={at.machine!} /> : <BtnLink className="link4" to="/docs/security">Compare</BtnLink>}
       </div>
     </section>
   );

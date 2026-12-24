@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { find, sendBack, type Found } from "./find";
 import { NotConnected, link, type Session, type Settled, type State, type Terms, type Tx } from "./lathra";
 import { plain } from "./plain";
+import { usePlace } from "./place";
 import type { Sealed } from "@lathra/sdk";
 
 export const CALLS = ["open", "on", "deposit", "send", "settle"] as const;
@@ -24,9 +25,13 @@ export interface Play {
   /** every transaction of this browser, as it is confirmed */
   txs: Tx[];
   end: Settled | null;
+  /** it runs in a secure machine that this browser has checked. undefined: it runs nowhere yet */
+  attested?: boolean;
+  /** the line to the server is lost, and it is being tried again */
+  away: boolean;
   bad: { why: string; soft: boolean } | null;
 }
-const FRESH: Play = { now: null, done: {}, mine: null, sealed: null, id: null, you: 0, state: null, heard: [], txs: [], end: null, bad: null };
+const FRESH: Play = { now: null, done: {}, mine: null, sealed: null, id: null, you: 0, state: null, heard: [], txs: [], end: null, away: false, bad: null };
 /** The session this tab is in, so that a reload comes back to it. */
 const kept = (app: string) => `lathra.play.${app}`;
 interface Kept { id: string; message: object; sent: boolean }
@@ -49,7 +54,8 @@ export function usePlay(app: string, id?: string) {
   }, []);
   useEffect(() => () => (leave(), void (at.current = null)), [leave]);
 
-  const run = useCallback(async (how: { terms: (me: string) => Terms } | { id: string }, message: object | null, sent = false) => {
+  /** `sure`: the page said that nobody can read this message, so it goes to a secure machine or nowhere */
+  const run = useCallback(async (how: { terms: (me: string) => Terms } | { id: string }, message: object | null, sent = false, sure = false) => {
     leave();
     const me = turn.current;
     const up = (x: Partial<Play> | ((q: Play) => Partial<Play>)) => { if (me === turn.current) set((q) => ({ ...q, ...(typeof x === "function" ? x(q) : x) })); };
@@ -65,14 +71,18 @@ export function usePlay(app: string, id?: string) {
     try {
       const s = await step("open", async () => {
         const lathra = await link(app);
-        return "id" in how ? lathra.open(how.id) : lathra.open(app, how.terms(lathra.address));
+        const s = await ("id" in how ? lathra.open(how.id) : lathra.open(app, how.terms(lathra.address)));
+        if (!sure || s.attested) return s;
+        s.close();
+        throw new NotConnected("The secure machine stopped. Nothing was sent.");
       });
       line.current = s;
       at.current = s.id;
-      up({ id: s.id, you: s.you, state: s.state });
+      up({ id: s.id, you: s.you, state: s.state, attested: s.attested });
       sessionStorage.setItem(kept(app), JSON.stringify({ id: s.id, message, sent }));
       await step("on", async () => {
-        s.on("state", (state) => up({ state }));
+        s.on("state", (state) => up({ state, away: false }));
+        s.on("error", () => up({ away: true }));
         s.on("tx", (t) => up((q) => ({ txs: [...q.txs, t] })));
         s.on("message", (m, replay) => up((q) => ({ heard: replay && q.heard.some((h) => JSON.stringify(h) === JSON.stringify(m)) ? q.heard : [...q.heard, m] })));
       });
@@ -128,8 +138,10 @@ export function usePlay(app: string, id?: string) {
     }
   }, [app, leave, run]);
 
-  const start = useCallback((terms: (me: string) => Terms, message: object) => run({ terms }, message), [run]);
-  const join = useCallback((id: string, message: object) => run({ id }, message), [run]);
+  const sure = !!usePlace()?.attested;
+  const there = found?.is === "free" && found.attested;
+  const start = useCallback((terms: (me: string) => Terms, message: object) => run({ terms }, message, false, sure), [run, sure]);
+  const join = useCallback((id: string, message: object) => run({ id }, message, false, there), [run, there]);
   const again = useCallback(() => (leave(), (at.current = null), sessionStorage.removeItem(kept(app)), setFound(null), set(FRESH)), [app, leave]);
   // an address with an id is looked up first; without one, a reload in the middle comes back to the same seat
   useEffect(() => {

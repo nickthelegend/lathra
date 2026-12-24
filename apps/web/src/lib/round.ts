@@ -7,18 +7,18 @@ import { Buffer } from "buffer";
 import { useNavigate } from "react-router-dom";
 import { Keypair } from "@stellar/stellar-sdk";
 import {
-  BeaconContract, LathraError, beaconTx, checkAttestationKeys, hexToBytes, PriceFeed, SentError, SequencerClient, SequencerError, SessionHub, balances, buyTestUsdc, friendbot, hasAccount, keypairSigner, onLedger, practiceNet, priceToMicro, reach, roundAt, roundTime, roundTxs, topUpsUsed,
+  BeaconContract, LathraError, beaconTx, PriceFeed, SentError, SequencerError, SessionHub, balances, buyTestUsdc, friendbot, hasAccount, keypairSigner, onLedger, practiceNet, priceToMicro, reach, roundAt, roundTime, roundTxs, topUpsUsed,
   type AccountMsg, type Asker, type Balances, type BatchRecord, type LathraNetwork, type MarketSocket, type MarketState, type OrderEnvelope, type PerpOrder,
   type PrivateEvent, type SequencerStatus, type ServerMsg, type Session,
 } from "@lathra/sdk";
 import { shares } from "./format";
-import { NET, SEQUENCER_URL } from "./net";
+import { NET } from "./net";
+import { placeOf, places, type Place } from "./place";
 import { plain } from "./plain";
 import { useAsync } from "./useAsync";
 import { Arrivals } from "./arrivals";
 import { waits } from "./waits";
 
-export const seq = new SequencerClient(SEQUENCER_URL);
 /** Margin each trader puts into a round: 100 USDC. */
 export const STAKE = 1_000_000_000n;
 const SWAP_XLM = "200";
@@ -61,26 +61,28 @@ export function useBalances(address: string) {
 export type Venue =
   | { kind: "loading" }
   /** `freeAt`: no new round can start now, but one can then, in unix seconds */
-  | { kind: "ready"; status: SequencerStatus; freeAt: number | null }
+  | { kind: "ready"; at: Place; status: SequencerStatus; freeAt: number | null }
   | { kind: "setup" }
   /** no answer from `since` to `asked`, the last try, in ms */
   | { kind: "offline"; since: number; asked: number };
 /** Tries follow each other within 28 s. After a longer gap this device slept: nobody was asked meanwhile, so the count starts again. */
 const SLEPT_MS = 30_000;
 /** The venue, asked again now and then: it may be full for a while, or start anew with other keys. Once it was there it stays: a round goes on through a bad minute. */
-export function useVenue(): { venue: Venue; ask: () => Promise<SequencerStatus> } {
+export function useVenue(marketId: string | undefined): { venue: Venue; ask: () => Promise<Place> } {
   const [venue, setVenue] = useState<Venue>({ kind: "loading" });
+  const was = useRef<Place | null>(null);
   const ask = useCallback(async () => {
     try {
-      const status = await seq.status();
-      setVenue(status.ready ? { kind: "ready", status, freeAt: status.busy ? Date.now() / 1000 + status.busy.freeIn : null } : { kind: "setup" });
-      return status;
+      const at = (was.current = await placeOf(marketId, was.current));
+      const { status } = at;
+      setVenue(status.ready ? { kind: "ready", at, status, freeAt: status.busy ? Date.now() / 1000 + status.busy.freeIn : null } : { kind: "setup" });
+      return at;
     } catch (e) {
       const now = Date.now();
       setVenue((v) => (v.kind === "ready" ? v : { kind: "offline", since: v.kind === "offline" && now - v.asked < SLEPT_MS ? v.since : now, asked: now }));
       throw e;
     }
-  }, []);
+  }, [marketId]);
   const often = venue.kind !== "ready" || venue.freeAt !== null;
   useEffect(() => {
     const look = () => void ask().catch(() => undefined);
@@ -89,31 +91,6 @@ export function useVenue(): { venue: Venue; ask: () => Promise<SequencerStatus> 
     return () => clearInterval(id);
   }, [ask, often]);
   return { venue, ask };
-}
-
-/**
- * Whether the venue is the secure machine the contract accepted: its quote is the one a transaction verified, and it covers
- * the signing keys and the key orders are locked to. The contract cannot see the order key, so this browser checks it itself.
- */
-export function useAttested(status: SequencerStatus | null): { ok: boolean; bad: boolean } {
-  const { venue, enclaveKey, orderKey } = status ?? {};
-  const q = useAsync(async () => {
-    if (venue !== "attested" || !enclaveKey) return null; // nothing to check yet
-    const [att, hub] = await Promise.all([seq.attestation(), SessionHub.connect(NET)]);
-    const e = await hub.getEnclave(enclaveKey);
-    const quote = Buffer.from(await crypto.subtle.digest("SHA-256", hexToBytes(att.quote) as BufferSource)).toString("hex");
-    const keys = checkAttestationKeys(att);
-    return !!e?.attested && !e.revoked && e.expiresAt > Date.now() / 1000 && e.quoteHash === quote
-      && att.sessionKey === enclaveKey && att.orderKey === orderKey && keys.enclaveBound && keys.orderKeyBound;
-  }, [venue, enclaveKey, orderKey]);
-  // in the middle of a match a small machine answers nothing for minutes: that is no broken proof, so it is asked again
-  const { error, reload } = q;
-  useEffect(() => {
-    if (!error) return;
-    const t = setTimeout(reload, 5000);
-    return () => clearTimeout(t);
-  }, [error, reload]);
-  return { ok: q.data === true, bad: venue === "attested" && q.data === false && !q.loading };
 }
 
 export const isBot = (status: SequencerStatus | null, address: string) => !!status && (status.houses ?? [status.house]).includes(address);
@@ -163,6 +140,8 @@ export interface Trail {
 const trails = new Map<string, Trail>();
 
 const NOT_SENT = "No connection. Nothing was sent. Try again.";
+/** The secure machine came or went after this page had said who can read an order. */
+const MOVED = "The server changed. Nothing was sent. Look again.";
 export interface Sent { order: PerpOrder; envelope: OrderEnvelope; at: number }
 export interface Paid {
   sessionId: string;
@@ -273,10 +252,12 @@ export function useOpenCost(status: SequencerStatus | null, me: string, bal: Bal
 
 export type Opening = ReturnType<typeof useOpenCost>;
 
-export function useRound(venue: Venue, ask: () => Promise<SequencerStatus>, kp: Keypair, marketId: string | undefined, refresh: () => Promise<Balances | null>) {
+export function useRound(venue: Venue, ask: () => Promise<Place>, kp: Keypair, marketId: string | undefined, refresh: () => Promise<Balances | null>) {
   const nav = useNavigate();
   const me = kp.publicKey();
   const status = venue.kind === "ready" ? venue.status : null;
+  const seq = venue.kind === "ready" ? venue.at.seq : null;
+  const sealed = venue.kind === "ready" && !!venue.at.machine;
   const net: LathraNetwork = useMemo(() => (status?.venue === "practice" ? practiceNet(NET) : NET), [status?.venue]);
   /** this wallet is getting more test XLM for a fee it could not pay */
   const [topping, setTopping] = useState(false);
@@ -372,15 +353,17 @@ export function useRound(venue: Venue, ask: () => Promise<SequencerStatus>, kp: 
     setStep(0);
     freshTrail();
     // the venue may have filled up, or started anew with other keys, since this page read it
-    const { busy } = await ask();
-    if (busy) throw new Error(busy.why);
+    const at = await ask();
+    if (at.seq !== seq) throw new Error(MOVED);
+    if (at.status.busy) throw new Error(at.status.busy.why);
     await fund();
     setStep(1);
     const hub = await SessionHub.connect(net, signer);
     // before the market is made: its drand round is picked then, and does not wait
-    const key = await keyToRegister(hub, await ask());
+    const key = await keyToRegister(hub, (await ask()).status);
     if (key) await hub.registerPracticeKey(key);
     const m = await seq.createMarket([me, other], STAKE, asker(kp)).catch((e) => (void ask().catch(() => undefined), Promise.reject(e)));
+    if (at.machine && m.enclaveKey !== at.machine.sessionKey) throw new Error(MOVED);
     const { result: id, txHash } = await hub.openSession(me, {
       enclave: m.enclaveKey, token: m.token, players: m.traders, stake: STAKE, beaconRound: BigInt(m.beaconRound),
       seedCommitment: m.seedCommitment, timeoutSecs: m.timeoutSecs, oracle: m.oracle,
@@ -392,7 +375,7 @@ export function useRound(venue: Venue, ask: () => Promise<SequencerStatus>, kp: 
     setStep(3);
     trails.set(m.marketId, known.current);
     nav(`/trade/${m.marketId}`, { replace: true });
-  }), [ask, attempt, deposit, freshTrail, fund, kp, me, nav, net, signer, track]);
+  }), [ask, attempt, deposit, freshTrail, fund, kp, me, nav, net, seq, signer, track]);
 
   /** Puts this browser's margin into a round someone else opened. */
   const join = useCallback(() => attempt(async () => {
@@ -407,7 +390,7 @@ export function useRound(venue: Venue, ask: () => Promise<SequencerStatus>, kp: 
   // the market's socket: orders out as ciphertext, this trader's account and every batch in
   useEffect(() => {
     setState(null); setAccount(null); setEvents([]); setBatch(null); setSent(null); setTaken([]); setFilled(null); setAway(false); setVoted(false); setPaid(null);
-    if (!marketId || !status?.orderKey) return;
+    if (!marketId || !status?.orderKey || !seq) return;
     leaving.current = false;
     flying.current = [];
     let live = true;
@@ -497,7 +480,7 @@ export function useRound(venue: Venue, ask: () => Promise<SequencerStatus>, kp: 
         }
         else if (m.type === "error" && m.message !== "connection to the sequencer closed") flying.current.shift(), setError(plain(m.message));
         else if (m.type === "error") later();
-      });
+      }, sealed);
     };
     find();
     // every match is told; a line that says nothing for longer is dead, even if the browser has not noticed
@@ -514,7 +497,7 @@ export function useRound(venue: Venue, ask: () => Promise<SequencerStatus>, kp: 
       socket.current?.close();
       socket.current = null;
     };
-  }, [kp, marketId, me, net, status?.orderKey]);
+  }, [kp, marketId, me, net, seq, sealed, status?.orderKey]);
 
   // once the settlement is signed, anyone can submit it: this browser does
   const settlement = state?.settlement;
@@ -595,7 +578,7 @@ export function useRound(venue: Venue, ask: () => Promise<SequencerStatus>, kp: 
   const asked = phase === "closing" && state?.phase === "trading";
   useEffect(() => {
     setUnanswered(false);
-    if (!asked) return;
+    if (!asked || !seq) return;
     let live = true;
     const id = setInterval(() => void seq.market(marketId!).then((s) => {
       if (!live) return;
@@ -604,13 +587,13 @@ export function useRound(venue: Venue, ask: () => Promise<SequencerStatus>, kp: 
       if (s.phase === "trading" && !s.settleVotes[s.traders.indexOf(me)] && socket.current?.ready) socket.current.settle();
     }, () => undefined), 20_000);
     return () => void ((live = false), clearInterval(id));
-  }, [asked, marketId, me]);
+  }, [asked, marketId, me, seq]);
 
   return {
     phase, step, topping, error, unsure, away: away || (!!marketId && venue.kind === "offline"), state, account, events, batch, since, sent, taken, filled, paid, mine, unanswered, trail,
     clearError: () => setError(null),
     /** what the operator reads in this round, as far as it is ours or the bot's */
-    window: () => seq.operatorView(marketId!, asker(kp)),
+    window: () => seq!.operatorView(marketId!, asker(kp)),
     start, join,
     order: (order: PerpOrder) => {
       if (!socket.current?.ready) return setError(NOT_SENT);
@@ -651,7 +634,7 @@ export interface Refund {
  * send that back. The venue is asked too: a page closed while it was opening a round had not written it down yet.
  * null: there is none; undefined: still looking.
  */
-export function useRefund(kp: Keypair, active: boolean, refresh: () => Promise<Balances | null>, practice: boolean): Refund | null | undefined {
+export function useRefund(kp: Keypair, active: boolean, refresh: () => Promise<Balances | null>, ready: boolean): Refund | null | undefined {
   const [stake, setStake] = useState<(Stake & { at: number; paid: boolean }) | null>();
   const [busy, setBusy] = useState(false);
   const [topping, setTopping] = useState(false);
@@ -663,9 +646,8 @@ export function useRefund(kp: Keypair, active: boolean, refresh: () => Promise<B
     let live = true;
     void (async () => {
       const known = stakes();
-      const { sessionHub } = practiceNet(NET);
-      const told = practice ? await seq.myMarkets(asker(kp)).catch(() => []) : [];
-      const more = told.filter((m) => m.sessionId && !known.some((s) => s.sessionId === m.sessionId)).map((m): Stake => ({ marketId: m.marketId, sessionId: m.sessionId!, hub: sessionHub }));
+      const told = await Promise.all((ready ? await places() : []).map(async ({ seq, status }) => (await seq.myMarkets(asker(kp)).catch(() => [])).map((m) => ({ ...m, hub: status.hub }))));
+      const more = told.flat().filter((m) => m.sessionId && !known.some((s) => s.sessionId === m.sessionId)).map((m): Stake => ({ marketId: m.marketId, sessionId: m.sessionId!, hub: m.hub }));
       for (const s of [...known, ...more]) {
         const hub = await SessionHub.connect({ ...NET, sessionHub: s.hub });
         const x = await hub.getSession(BigInt(s.sessionId));
@@ -677,7 +659,7 @@ export function useRefund(kp: Keypair, active: boolean, refresh: () => Promise<B
       if (live) setStake(null);
     })().catch(() => live && setStake(null));
     return () => void (live = false);
-  }, [active, kp, practice]);
+  }, [active, kp, ready]);
   if (active) return null;
   if (!stake) return stake;
   return {

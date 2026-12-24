@@ -1,8 +1,11 @@
-import { BeaconContract, SessionHub, TESTNET, contractUrl, txUrl, accountUrl } from "@lathra/sdk";
+import { BeaconContract, SessionHub, TESTNET, contractUrl, txUrl, accountUrl, type LathraNetwork } from "@lathra/sdk";
+import { Config } from "@stellar/stellar-sdk";
 import runsRaw from "../../../../deployments/testnet-runs.jsonl?raw";
 import deployment from "../../../../deployments/testnet.json";
 
-export const NET = TESTNET;
+/** Another network only in the rehearsal of a secure machine (deploy/phala/rehearsal). */
+export const NET: LathraNetwork = import.meta.env.VITE_NET ? JSON.parse(import.meta.env.VITE_NET) : TESTNET;
+if (NET !== TESTNET) Config.setAllowHttp(true);
 export { contractUrl, txUrl, accountUrl, deployment };
 
 /** Sequencer base URL (the TEE side). Set VITE_SEQUENCER_URL at build time. */

@@ -1,7 +1,6 @@
-/** Who is who in a round, as far as this browser knows: itself, and the bots of the practice server. */
+/** Who is who in a round, as far as this browser knows: itself, and the bots of our server and its secure machine. */
 import { Keypair } from "@stellar/stellar-sdk";
-import { SequencerClient } from "@lathra/sdk";
-import { SEQUENCER_URL } from "./net";
+import { places } from "./place";
 import { useAsync } from "./useAsync";
 
 /** This browser's trader, without making one. */
@@ -17,11 +16,10 @@ export function nameAll(players: string[], mine: string | null, bots: string[]):
   return players.map((p, i) => (p === mine ? "You" : bots.includes(p) ? (known.length > 1 ? `Bot ${known.indexOf(p) + 1}` : "Bot") : `Trader ${String.fromCharCode(65 + i)}`));
 }
 /** A name for each player. Without the server the bots are traders like the others. */
-export function useNames(players: string[], practice: boolean): string[] {
+export function useNames(players: string[], ours: boolean): string[] {
   const bots = useAsync(async () => {
-    if (!practice) return [];
-    const s = await new SequencerClient(SEQUENCER_URL).status().catch(() => null);
-    return s?.houses ?? (s?.house ? [s.house] : []);
-  }, [practice]).data;
+    if (!ours) return [];
+    return (await places().catch(() => [])).flatMap(({ status: s }) => s.houses ?? (s.house ? [s.house] : []));
+  }, [ours]).data;
   return nameAll(players, me(), bots ?? []);
 }

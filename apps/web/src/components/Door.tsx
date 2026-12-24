@@ -16,7 +16,7 @@ export function Door({ found, again }: { found: Exclude<Found, { is: "over" | "f
     </main>
   );
 }
-function Back({ at, stake }: { at: number; stake: string }) {
+export function Back({ at, stake }: { at: number; stake: string }) {
   const left = at - useNow() / 1000;
   return <>{left > 0 ? `Your ${stake} come back in ${clock(left)}` : `Sending your ${stake} back`}</>;
 }

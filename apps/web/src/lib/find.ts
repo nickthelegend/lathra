@@ -6,7 +6,8 @@ import { SessionHub, fromStroops, keypairSigner, readRound, roundTxs, type Lathr
 import { tokenName } from "./format";
 import { NotConnected, link, wallet, type Settled, type State } from "./lathra";
 import { me } from "./names";
-import { NET, SEQUENCER_URL } from "./net";
+import { NET } from "./net";
+import { places } from "./place";
 import type { Message, Play } from "./play";
 import { ATTESTED, PRACTICE, type HubRef } from "./sessions";
 
@@ -19,8 +20,8 @@ export interface Raw extends Pick<State, "app" | "phase"> {
 }
 export type Found =
   | { is: "asking" }
-  /** there is a seat, or this browser has one and has not played yet */
-  | { is: "free" }
+  /** there is a seat, or this browser has one and has not played yet. `attested`: it runs in a secure machine that this browser has checked */
+  | { is: "free"; attested?: boolean }
   /** this browser has sent its part, and it goes on */
   | { is: "mine" }
   | { is: "busy" }
@@ -62,24 +63,27 @@ async function onStellar(id: string): Promise<Hit | null> {
   }
 }
 
-/** Null: it does not know this one. */
-async function ask(id: string): Promise<Raw | null> {
-  const res = await fetch(`${SEQUENCER_URL}/sessions/${id}`, { signal: AbortSignal.timeout(20_000) }).catch(() => null);
-  if (res?.status === 404) return null;
-  if (!res?.ok) throw new NotConnected("Our server doesn’t answer.");
-  return (await res.json()) as Raw;
+/** Our server, or the secure machine beside it, whichever has this one. Null: neither. */
+async function ask(id: string): Promise<{ raw: Raw; attested: boolean } | null> {
+  for (const { seq, attested } of await places().catch(() => [null!])) {
+    const res = seq && (await fetch(`${seq.url}/sessions/${id}`, { signal: AbortSignal.timeout(20_000) }).catch(() => null));
+    if (res?.status === 404) continue;
+    if (!res?.ok) throw new NotConnected("Our server doesn’t answer.");
+    return { raw: (await res.json()) as Raw, attested };
+  }
+  return null;
 }
 
 /** `play`: how it ended, for one that is over. */
 export async function find(app: string, id: string): Promise<{ found: Found; play?: Partial<Play> }> {
   if (!isId(id)) return { found: { is: "none" } };
   const asked = await ask(id).catch((e: Error) => e);
-  const raw = asked instanceof Error ? null : asked;
+  const raw = asked instanceof Error ? null : (asked?.raw ?? null);
   const hit = !raw || raw.phase === "signed" || raw.phase === "failed" ? await onStellar(id) : null;
   const found = judge(app, raw, hit?.session ?? null, me());
   if (found.is === "over") return { found, play: await end(app, id, raw, hit!) };
   if (asked instanceof Error) throw asked; // only the server knows how one goes on
-  return { found };
+  return { found: found.is === "free" ? { ...found, attested: asked?.attested } : found };
 }
 
 /** As the players' own pages had it before they were reloaded, or what everybody may know. */

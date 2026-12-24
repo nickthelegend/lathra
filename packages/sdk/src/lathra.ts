@@ -259,7 +259,7 @@ export class Lathra {
       await friendbot(this.net, this.address);
       for (let i = 0; i < 20 && !have; i++) have = await balances(this.address, this.net.horizon).catch(() => sleep(1500).then(() => null));
     }
-    if (token === this.net.usdcToken && toStroops(have?.usdc ?? "0") < stake) {
+    if (token === this.net.usdcToken && token !== this.net.nativeToken && toStroops(have?.usdc ?? "0") < stake) {
       if ("address" in this.wallet) throw new Error("not enough test USDC in this wallet");
       // about 9 XLM for 1 USDC on testnet, with room
       const { received } = await buyTestUsdc(this.net, this.wallet, String(Math.min(9000, Math.ceil((Number(stake) / 1e7) * 25) + 50)));

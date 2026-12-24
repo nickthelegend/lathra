@@ -1,12 +1,15 @@
 /** The five calls, running for real: pick a hand, and each line of the code lights up when the network has done it. */
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { HANDS, Boil, type Demo, type Hand, type Said } from "./Minis";
 import { AnimatePresence, Btn, EASE, SPRING, motion } from "../motion/kit";
+import { Back } from "./Door";
 import { NET, OWN_SERVER, txUrl } from "../lib/net";
 import { short } from "../lib/format";
 import { secs, type Call, type Play, type usePlay } from "../lib/play";
 import type { Terms, Tx } from "../lib/lathra";
+import { usePlace } from "../lib/place";
+import type { Enclave } from "@lathra/sdk";
 
 type Shown = { hands: (Hand | null)[]; winner: number | null };
 export const shownIn = (p: Play) => (p.heard.find((m) => m.type === "shown") as unknown as Shown | undefined) ?? null;
@@ -149,7 +152,7 @@ export function Table({ p, start, again, net = true }: ReturnType<typeof usePlay
           {p.bad && <span className="t-why">{p.bad.why}</span>}
           {waits && !over && !p.bad && <span className="t-why"><Drand at={p.state!.randomAt} /></span>}
           {over && <Counts p={p} />}
-          {p.bad || over ? <Btn className="btn4 hot" onClick={again}>{p.bad ? "Back" : "Again"}</Btn> : <Trust what="it" />}
+          {p.bad || over ? <Btn className="btn4 hot" onClick={again}>{p.bad ? "Back" : "Again"}</Btn> : lost(p) ? <span className="t-why">{lost(p)}</span> : <Trust what="it" attested={p.attested} />}
         </div>
       </div>
       {net && (
@@ -162,5 +165,22 @@ export function Table({ p, start, again, net = true }: ReturnType<typeof usePlay
   );
 }
 
-/** Said where somebody decides to send something. */
-export const Trust = ({ what }: { what: string }) => <><span className="c4 warn">Not attested</span><span className="t-why">{OWN_SERVER ? `You run it and could read ${what}.` : `We run it and could read ${what}.`}</span></>;
+/** What Stellar has of this machine: Intel's quote, the program, the key. */
+export const CheckLink = ({ machine }: { machine: Enclave }) => <Link className="link4" to={`/explorer/attestation/${machine.quoteHash}`}>Check it</Link>;
+
+/** Said where somebody decides to send something. `attested`: of the place this session runs at, when it runs already. */
+export function Trust({ what, attested }: { what: string; attested?: boolean }) {
+  const at = usePlace();
+  if (at?.machine && (attested ?? at.attested)) return <><span className="c4">Attested</span><span className="t-why">We can’t read {what}. <CheckLink machine={at.machine} /></span></>;
+  return <><span className="c4 warn">Not attested</span><span className="t-why">{OWN_SERVER ? `You run it and could read ${what}.` : `We run it and could read ${what}.`}</span></>;
+}
+
+/** The server went quiet in the middle, or gave the session up: what happens to this player's stake. null: all is well. */
+export function lost({ state: s, you, end, bad, away }: Play): ReactNode {
+  if (!s || end || bad || s.phase === "signed" || !(away || s.phase === "failed")) return null;
+  const back = s.endsAt && s.players[you]?.paid && <Back at={s.endsAt + PAID_BACK} stake={`${s.stake} ${s.token}`} />;
+  if (s.phase === "failed") return back || "What was paid in comes back.";
+  return <>The server went quiet. {back || "Trying again"}</>;
+}
+/** A session's time on Stellar ends two minutes after its last message, and a few seconds later this page sends the stakes back. */
+const PAID_BACK = 126;

@@ -44,7 +44,7 @@ function TicketCard({ s, hub }: { s: Session; hub: HubRef }) {
   const n = useAsync(() => roundNumber(s.id, hub.contract), [String(s.id)]).data;
   const token = tokenName(s.token, NET);
   const paid = shares(s.players.map((_, i) => s.payouts[i] ?? (s.deposited[i] || s.status === "refunded" ? s.stake : 0n)));
-  const names = useNames(s.players, hub.kind === "practice");
+  const names = useNames(s.players, hub.kind !== "retired");
   const top = s.payouts.length ? s.payouts.reduce((a, b) => (b > a ? b : a)) : null;
   const even = top !== null && s.payouts.every((p) => p === top);
   const root = BLANK_ROOT.test(s.stateRoot) ? s.seedCommitment : s.stateRoot;
@@ -102,7 +102,7 @@ function Code({ hex }: { hex: string }) {
 
 function OnChain({ s, hub, close }: { s: Session; hub: HubRef; close: () => void }) {
   // numbered ids restart with every deployment, so only runs against the hub that holds this round count
-  const names = useNames(s.players, hub.kind === "practice");
+  const names = useNames(s.players, hub.kind !== "retired");
   const until = hub.kind === "retired" ? ATTESTED.deployedAt : "9";
   const re = new RegExp(`(#|session )${s.id}(?![0-9])`);
   const ours = RUNS.filter((r) => r.tx && r.at >= hub.deployedAt && r.at < until && re.test(r.label)).slice().reverse();
