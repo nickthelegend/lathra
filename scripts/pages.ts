@@ -25,6 +25,61 @@ page.setDefaultTimeout(60_000);
 const errors: string[] = [];
 page.on("pageerror", (e) => errors.push(`${new URL(page.url()).pathname}: ${e.message}`));
 
+/**
+ * Whatever can be pressed gets the press itself: in its middle and just inside its four corners. A picture that lies over a button
+ * looks like nothing and swallows the click. In two wide, low windows, as a laptop has them; what is further down is scrolled to.
+ */
+const LOW = [{ width: 1536, height: 800 }, { width: 1366, height: 650 }];
+const COVERED = `(() => {
+  const bad = [], open = [...document.querySelectorAll("[aria-modal=true]")].pop() ?? document; // behind an open sheet nothing is meant to be pressed
+  let n = 0;
+  for (const el of open.querySelectorAll("a[href], button:not([disabled]), summary, input:not([disabled]), select, [role=button], [role=tab], [role=radio], [role=switch]")) {
+    if (el.closest("[inert]") || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+    const boxes = () => [...el.getClientRects()].filter((r) => r.width > 8 && r.height > 8);
+    if (!boxes().length) continue;
+    n++;
+    const missed = (block) => {
+      el.scrollIntoView({ block, inline: "nearest", behavior: "instant" });
+      const corner = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0, over = new Set();
+      boxes().forEach((_, i) => {
+        for (const [x, y] of [[0.5, 0.5], [0, 0], [1, 0], [0, 1], [1, 1]]) {
+          const point = () => {
+            const r = boxes()[i], inset = 3 + 0.3 * Math.min(corner, r.width / 2, r.height / 2);
+            return [r.left + inset + x * (r.width - 2 * inset), r.top + inset + y * (r.height - 2 * inset)];
+          };
+          let at = point();
+          if (at[1] < 0 || at[1] >= innerHeight) scrollBy({ top: at[1] - innerHeight / 2, behavior: "instant" }), at = point();
+          const hit = document.elementFromPoint(at[0], at[1]);
+          if (!el.contains(hit)) over.add(hit ? hit.tagName.toLowerCase() + (typeof hit.className === "string" && hit.className ? "." + hit.className.trim().split(/\\s+/).join(".") : "") : "outside the window");
+        }
+      });
+      return over;
+    };
+    const over = missed("nearest").size ? missed("center") : new Set();
+    if (over.size) bad.push('"' + (el.getAttribute("aria-label") || el.innerText || el.tagName).replace(/\\s+/g, " ").trim().slice(0, 40) + '" under ' + [...over].join(", "));
+  }
+  scrollTo({ top: 0, behavior: "instant" });
+  return { n, bad };
+})()`;
+let pressed = 0;
+async function reach(p: Page) {
+  const was = p.viewportSize()!, bad: string[] = [];
+  for (const size of LOW) {
+    await p.setViewportSize(size);
+    await p.waitForTimeout(700); // what moves has arrived
+    let saw = await p.evaluate<{ n: number; bad: string[] }>(COVERED);
+    for (let i = 0; saw.bad.length && i < 2; i++) { // a picture on its way past a button is none that lies there
+      await p.waitForTimeout(700);
+      const still = await p.evaluate<{ n: number; bad: string[] }>(COVERED);
+      saw = { n: still.n, bad: still.bad.filter((b) => saw.bad.includes(b)) };
+    }
+    pressed += saw.n;
+    bad.push(...saw.bad.map((b) => `${size.width}x${size.height}: ${b}`));
+  }
+  await p.setViewportSize(was);
+  if (bad.length) throw new Error(`can't be pressed: ${bad.join("; ")}`);
+}
+
 let failed = 0;
 const text = async (sel: string) => (await page.locator(sel).first().innerText()).replace(/\s+/g, " ").trim();
 /** Runs one step, prints what it saw and how long that took, and takes a picture. */
@@ -33,6 +88,7 @@ async function step(name: string, see: (p: Page) => Promise<string>) {
   const took = () => `${((Date.now() - t) / 1000).toFixed(1).padStart(6)} s`;
   try {
     const saw = await see(page);
+    await reach(page);
     console.log(`  ok   ${took()}  ${name}: ${saw}`);
   } catch (e) {
     failed++;
@@ -150,6 +206,7 @@ await step("An auction the server has forgotten", async () => {
   await p.getByRole("button", { name: "Another one" }).waitFor();
   if (await p.locator(FORMS).count()) throw new Error("the page offers to bid");
   const saw = await screen(p);
+  await reach(p);
   await p.context().close();
   return `${saw}, ${link}`;
 });
@@ -158,6 +215,7 @@ await step("Addresses that lead nowhere", async () => {
   for (const path of ["/demos/auction/0123456789abcdef", "/demos/rps/0123456789abcdef", "/demos/rps/nonsense", "/trade/0123456789abcdef"]) {
     const p = await stranger(path);
     await p.getByText("Not found", { exact: true }).waitFor();
+    await reach(p);
     await p.getByRole("button", { name: "Another one" }).click();
     await p.locator(path.startsWith("/trade") ? ".big-price" : FORMS).waitFor();
     saw.push(path);
@@ -235,6 +293,7 @@ if (process.argv.includes("--apps")) {
       const busy = other.getByRole("heading", { name: "Already running", exact: true });
       await busy.waitFor({ timeout: 15_000 }).catch(() => undefined);
       meanwhile = await screen(other);
+      await reach(other);
       await picture(other, `${name}-stranger-meanwhile`);
       await paid(p).waitFor({ timeout: 180_000 });
       href = await paid(p).getAttribute("href");
@@ -252,6 +311,7 @@ if (process.argv.includes("--apps")) {
       if (await other.locator(`${FORMS}, .bids`).count()) throw new Error("the page offers to play, or shows who bid");
       await picture(other, `${name}-stranger-after`);
       const saw = await screen(other);
+      await reach(other);
       await other.context().close();
       return `"${meanwhile}", then "${saw}"`;
     });
@@ -279,6 +339,20 @@ if (process.argv.includes("--apps")) {
   };
   await demo("auction", "auction", (p) => p.getByRole("button", { name: "Seal my bid" }).click(), /^Sold$/);
   await demo("hand", "rps", (p) => p.locator(".rps-pick button").first().click(), /^(It’s over|A draw)$/);
+  await step("A hand with a friend: the link", async (p) => {
+    await open("/demos/rps");
+    await p.getByRole("radio", { name: "A friend" }).click();
+    await p.locator(".rps-pick button").first().click();
+    const copy = p.locator(".friend button"), link = p.getByLabel("Link for your friend");
+    await copy.waitFor();
+    await p.evaluate("navigator.clipboard.writeText = async (t) => void (window.copied = t)"); // not the clipboard of whoever runs this
+    await reach(p);
+    await copy.click({ timeout: 10_000 });
+    await copy.getByText("Copied", { exact: true }).waitFor();
+    const copied = await p.evaluate<string>("window.copied");
+    if (copied !== (await link.inputValue()) || !/\/demos\/rps\/[0-9a-f]{16}$/.test(copied)) throw new Error(`copied "${copied}"`);
+    return `${await text("h1")}, and the link can be copied`;
+  });
 }
 
 if (process.argv.includes("--round")) {
@@ -310,6 +384,7 @@ if (process.argv.includes("--round")) {
     await other.getByText("Already running", { exact: true }).waitFor();
     await other.getByRole("button", { name: "Another one" }).waitFor();
     await picture(other, "round-stranger-meanwhile");
+    await reach(other);
     return "Already running";
   });
   await step("Cash out", async (p) => {
@@ -350,11 +425,13 @@ if (process.argv.includes("--round")) {
     if (!before.endsWith((await link.getAttribute("href"))!)) throw new Error("another payout");
     await picture(p, "round-stranger-after");
     const saw = await screen(p);
+    await reach(p);
     await p.context().close();
     return saw;
   });
 }
 
+console.log(`  ${pressed} times a button or a link was looked for under the pointer, at ${LOW.map((s) => `${s.width}x${s.height}`).join(" and ")}`);
 if (errors.length) console.log(`  FAIL errors on the pages: ${errors.join("; ")}`);
 await browser.close();
 process.exit(failed || errors.length ? 1 : 0);

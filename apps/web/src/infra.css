@@ -65,9 +65,10 @@
 .get5 a.c4 { min-height: 44px; }
 .get-obj { position: relative; flex: 1; min-height: 0; margin: 20px 0; }
 .get5 > footer { display: flex; flex-direction: row-reverse; align-items: center; justify-content: space-between; gap: 10px 20px; }
-.get5 > footer .row4 { margin-right: auto; flex-wrap: nowrap; }
-.get-say { display: grid; margin: 0; text-align: right; font-size: 16px; line-height: 1.25; color: var(--ink-2); }
-.get-say b { font-size: 32px; line-height: 36px; letter-spacing: -0.035em; font-weight: 600; color: var(--ink); }
+.get5 > footer .row4 { flex: none; margin-right: auto; flex-wrap: nowrap; }
+.get-say { display: grid; min-width: 0; margin: 0; text-align: right; font-size: 16px; line-height: 1.25; color: var(--ink-2); }
+.get-say span { min-width: 0; overflow-wrap: anywhere; } /* an address in a message has no place to break: it pushed the buttons out of their card */
+.get-say b { flex: none; font-size: 32px; line-height: 36px; letter-spacing: -0.035em; font-weight: 600; color: var(--ink); }
 .get5.ok .get-say b { color: #6ff0b2; }
 .get5.no .get-say b { color: #ff8a96; }
 .g-seal { grid-column: span 5; }
@@ -332,7 +333,8 @@
 .rps-pick button:hover { background: #3b0c2a; transform: translateY(-6px); }
 .rps-pick img { position: absolute; inset: 0 0 34px; width: 100%; height: calc(100% - 34px); object-fit: contain; object-position: 0 50%; }
 .rps-pick b { position: absolute; left: 0; right: 0; bottom: 18px; font-size: 24px; letter-spacing: -0.02em; font-weight: 600; }
-.rps-duel { display: grid; grid-template-columns: 1fr 1fr; align-items: center; }
+/* the hands are larger than their row: without pointer-events they lie over the buttons below in a low window and swallow the press */
+.rps-duel { pointer-events: none; display: grid; grid-template-columns: 1fr 1fr; align-items: center; }
 .rps-duel img { margin-inline: -3%; width: 107%; max-width: none; height: auto; }
 .rps-duel > :last-child { justify-self: end; }
 .rps-duel.shaking img { animation: shake5 0.86s ease-in-out infinite; }

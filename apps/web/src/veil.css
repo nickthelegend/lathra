@@ -101,7 +101,8 @@
 .foot-row nav { display: flex; flex-wrap: wrap; gap: 0 18px; }
 .foot-row nav a { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; font-size: 16px; color: var(--ink-2); text-decoration: none; }
 .foot-row nav a:hover { color: var(--ink); }
-.foot-word { height: 0.74em; font-size: 34vw; line-height: 0.82; font-weight: 700; letter-spacing: -0.07em; text-align: center; background: url(/art/v3/veil-panel.webp) center bottom / 30% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; }
+/* its line box is taller than its letters and reaches over the links above */
+.foot-word { pointer-events: none; height: 0.74em; font-size: 34vw; line-height: 0.82; font-weight: 700; letter-spacing: -0.07em; text-align: center; background: url(/art/v3/veil-panel.webp) center bottom / 30% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; }
 
 /* trade: the room behind the curtain */
 .tr { position: relative; isolation: isolate; height: calc(100svh - var(--nav)); min-height: 620px; overflow: hidden; }

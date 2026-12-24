@@ -24,7 +24,7 @@ pnpm verify
 
 It asks the live contracts on testnet, looks up every transaction in the README and in the [longer list](PROOF.md), and runs the unit tests of the SDK and the bot and the contract tests. It sends nothing. The contract tests need Rust; without it, the rest runs and the command says what it left out. `pnpm verify --all` adds the engine with its three apps and the quote checker.
 
-With `pnpm start` in another terminal, `pnpm test:pages` opens the main pages in Chrome. `pnpm test:pages --round` also plays a real round.
+With `pnpm start` in another terminal, `pnpm test:pages` opens the main pages in Chrome. `pnpm test:pages --round` also plays a real round. `--apps` also plays an auction and a game. On every page, each button and link must get the press itself, in two low laptop windows.
 
 ## The demos
 
