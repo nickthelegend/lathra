@@ -95,7 +95,7 @@ async function main() {
   const seq = new SequencerClient(`http://127.0.0.1:${inside}`);
   const bots: House[] = [];
   const gate = new Gate({
-    port: inside,
+    url: seq.url,
     bots: keys.map((k, i) => ({ address: k.publicKey(), get trouble() { return bots[i]?.trouble ?? false; } })),
     // a web app on this computer, on whatever port
     origin: (o) => /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(o),

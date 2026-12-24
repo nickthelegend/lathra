@@ -8,13 +8,18 @@
  *   - whoever asks for "the bot" gets the least busy one;
  *   - on a public server also limits, per address and in total. A full server says so, and when a place will be free.
  *
- * Lathra's sequencer keeps a round's state in memory for good, so a public server also starts anew now and then (scripts/online.ts).
+ * A second gate may stand beside it, for a secure machine somewhere else: the same rules, reached under /machine on the same server.
+ * There the gate cannot read anything: a player's line is sealed to the machine (packages/sdk/src/line.ts).
+ *
+ * A public server also starts anew now and then (scripts/online.ts).
  */
 import { createServer, request, type IncomingMessage, type ServerResponse } from "node:http";
+import { request as requestTls } from "node:https";
 import { connect, isIPv6, type Socket } from "node:net";
+import { connect as connectTls } from "node:tls";
 import { Buffer } from "node:buffer";
 import { Keypair, hash } from "@stellar/stellar-sdk";
-import { TESTNET, askMessage, type MarketState, type NewMarket, type OperatorView, type Phase, type SequencerStatus } from "../../../packages/sdk/src/index.js";
+import { TESTNET, askMessage, type LathraNetwork, type MarketState, type NewMarket, type OperatorView, type Phase, type SequencerStatus } from "../../../packages/sdk/src/index.js";
 
 export interface Limits {
   /** rounds at the same time */
@@ -43,8 +48,11 @@ export interface Bot {
   readonly trouble: boolean;
 }
 export interface GateOptions {
-  /** the sequencer, on 127.0.0.1 */
-  port: number;
+  /** the sequencer: http://127.0.0.1:…, or the https address of a secure machine */
+  url: string;
+  /** the gate of the secure machine beside this server */
+  machine?: Gate;
+  net?: LathraNetwork;
   bots: Bot[];
   /** may a page of this origin use the venue? */
   origin: (origin: string) => boolean;
@@ -76,6 +84,8 @@ export interface AppSession {
   token: string;
   endsAt: number | null;
 }
+/** Where a server's gate answers for its secure machine. */
+export const MACHINE = "/machine";
 /** The apps the bots know how to play. */
 export const PLAYED = ["auction", "rps"];
 
@@ -130,10 +140,17 @@ export class Gate {
   readonly since = Date.now();
   /** no new rounds: the server is about to start anew */
   draining = false;
-  private readonly server = createServer((q, a) => void this.answer(q, a));
+  /** a secure machine only: it answers, Stellar knows its key and its bots are there (machine.ts). New players are sent to it. */
+  here = false;
+  private readonly server = createServer((q, a) => void this.at(q).answer(q, a));
+  private readonly to: URL;
+  private readonly name: string;
 
   constructor(private readonly o: GateOptions) {
-    this.server.on("upgrade", (q: IncomingMessage, s: Socket, head: Buffer) => this.upgrade(q, s, head));
+    this.to = new URL(o.url);
+    this.name = this.to.protocol === "https:" ? "The secure machine" : "The practice server";
+    setInterval(() => void this.refresh(), 1500).unref();
+    this.server.on("upgrade", (q: IncomingMessage, s: Socket, head: Buffer) => this.at(q).upgrade(q, s, head));
     this.server.headersTimeout = 10_000;
     this.server.requestTimeout = 15_000;
     // longer than the proxy in front keeps its connections, so that it never picks one we are closing
@@ -141,8 +158,14 @@ export class Gate {
     this.server.maxConnections = 600;
   }
 
+  /** Which of the two gates a question is for. */
+  private at(q: IncomingMessage): Gate {
+    if (!this.o.machine || !q.url?.startsWith(`${MACHINE}/`)) return this;
+    q.url = q.url.slice(MACHINE.length);
+    return this.o.machine;
+  }
+
   listen(port: number, host: string) {
-    setInterval(() => void this.refresh(), 1500).unref();
     return new Promise<void>((ok, no) => this.server.once("error", no).listen(port, host, ok));
   }
   close() {
@@ -181,6 +204,7 @@ export class Gate {
   }
   private async look(r: Round) {
     const { status, body } = await this.ask("GET", r.path);
+    if (status === 404) this.rounds.delete(r.path.split("/").at(-1)!); // it was started anew, and has forgotten this one
     if (status !== 200) return;
     if (r.path.startsWith("/apps")) r.session = body as AppSession;
     else r.state = body as MarketState;
@@ -189,7 +213,7 @@ export class Gate {
   /** Asks the sequencer. */
   private ask(method: string, path: string, body?: string): Promise<{ status: number; body: unknown }> {
     return new Promise((ok, no) => {
-      const q = request({ host: "127.0.0.1", port: this.o.port, method, path, timeout: 15_000, headers: body ? { "content-type": "application/json", "content-length": Buffer.byteLength(body) } : {} }, (a) => {
+      const q = (this.to.protocol === "https:" ? requestTls : request)(new URL(path, this.to), { method, timeout: 15_000, headers: body ? { "content-type": "application/json", "content-length": Buffer.byteLength(body) } : {} }, (a) => {
         const parts: Buffer[] = [];
         a.on("data", (b: Buffer) => parts.push(b));
         a.on("error", no);
@@ -203,7 +227,7 @@ export class Gate {
         });
       });
       q.on("timeout", () => q.destroy(new Error("timeout")));
-      q.on("error", () => no(new Refusal(503, "The practice server is starting again. Try again in a minute.")));
+      q.on("error", () => no(new Refusal(503, `${this.name} does not answer. Try again in a minute.`)));
       q.end(body);
     });
   }
@@ -218,7 +242,7 @@ export class Gate {
 
   /** Why no new round can start now. */
   private busy(): { why: string; freeIn: number } | null {
-    if (this.draining) return { why: "The practice server starts again soon.", freeIn: this.playing ? this.freeIn([...this.rounds.values()].filter((r) => this.live(r))) + 30 : 30 };
+    if (this.draining) return { why: `${this.name} starts again soon.`, freeIn: this.playing ? this.freeIn([...this.rounds.values()].filter((r) => this.live(r))) + 30 : 30 };
     if (this.o.limits && this.playing >= this.o.limits.seats) return { why: "All bots are busy.", freeIn: this.freeIn([...this.rounds.values()].filter((r) => this.live(r))) };
     return null;
   }
@@ -276,14 +300,14 @@ export class Gate {
       if (path === "/health") return send(200, await this.health());
       const ip = this.from(q);
       const { limits } = this.o;
-      if (limits && this.minute.add("") > limits.asks) throw new Refusal(503, "The practice server is busy. Try again in a minute.");
+      if (limits && this.minute.add("") > limits.asks) throw new Refusal(503, `${this.name} is busy. Try again in a minute.`);
       if (limits && this.minute.add(ip) > limits.asksPerAddress) throw new Refusal(429, "Too many questions from your network. Try again in a minute.");
       const { status, body } = await this.route(q, path, ip);
       send(status, body);
     } catch (e) {
       if (e instanceof Refusal) return send(e.status, { error: e.message, ...e.more });
       console.error(`gate: ${(e as Error).message}`);
-      send(500, { error: "The practice server made a mistake. Try again." });
+      send(500, { error: `${this.name} made a mistake. Try again.` });
     }
   }
 
@@ -298,7 +322,7 @@ export class Gate {
       : !s.ready ? `The sequencer takes no rounds: ${s.reason}`
       : bots.length && bots.every((b) => b.trouble) ? "No bot can pay into a round: Stellar's testnet refuses their deposits."
       : null;
-    return { ok: !why, why, sequencer: !!s?.ready, commit: this.o.commit, since: new Date(this.since).toISOString(), playing: this.playing, seats: this.o.limits?.seats, rounds: this.made, sockets: this.open, bots: bots.length, draining: this.draining };
+    return { ok: !why, why, sequencer: !!s?.ready, commit: this.o.commit, since: new Date(this.since).toISOString(), playing: this.playing + (this.o.machine?.playing ?? 0), machine: this.o.machine?.here, seats: this.o.limits?.seats, rounds: this.made, sockets: this.open, bots: bots.length, draining: this.draining };
   }
 
   private async route(q: IncomingMessage, path: string, ip: string): Promise<{ status: number; body: unknown }> {
@@ -306,7 +330,7 @@ export class Gate {
     if (what === "GET /status") {
       const s = await this.readStatus();
       const houses = this.o.bots.map((b) => b.address);
-      return { status: 200, body: { ...s, house: houses[0] ?? null, houses, busy: this.busy(), commit: this.o.commit } };
+      return { status: 200, body: { ...s, house: houses[0] ?? null, houses, busy: this.busy(), commit: this.o.commit, machine: this.o.machine?.here ? MACHINE : null } };
     }
     if (what === "GET /attestation" || what === "GET /apps") return this.ask("GET", path);
     if (what === "POST /markets") return this.make(this.who(q, path), ip, await text(q));
@@ -427,7 +451,8 @@ export class Gate {
     if (wanted && !PLAYED.includes(app)) throw new Refusal(400, `The bots here don't know how to play ${app}.`);
     const { limits } = this.o;
     if (limits) {
-      if (![TESTNET.nativeToken, TESTNET.usdcToken].includes(ask.token)) throw new Refusal(400, "This server takes XLM and USDC only.");
+      const { nativeToken, usdcToken } = this.o.net ?? TESTNET;
+      if (![nativeToken, usdcToken].includes(ask.token)) throw new Refusal(400, "This server takes XLM and USDC only.");
       if (!(Number(ask.stake) <= Number(limits.stake / 10_000_000n))) throw new Refusal(400, `This server takes ${limits.stake / 10_000_000n} from each player at most.`);
       if ((ask.seconds ?? 300) > 900) throw new Refusal(400, "A session here lasts 15 minutes at most.");
     }
@@ -467,14 +492,17 @@ export class Gate {
       if (left) this.sockets.set(ip, left);
       else this.sockets.delete(ip);
     });
-    const up = connect(this.o.port, "127.0.0.1", () => {
-      const lines = [`${q.method} ${q.url} HTTP/1.1`];
-      for (let i = 0; i < q.rawHeaders.length; i += 2) lines.push(`${q.rawHeaders[i]}: ${q.rawHeaders[i + 1]}`);
+    const { protocol, hostname, host, port } = this.to;
+    const ready = () => {
+      const lines = [`${q.method} ${q.url} HTTP/1.1`, `host: ${host}`];
+      // who the player is stays here: the machine needs a signature, not an address
+      for (let i = 0; i < q.rawHeaders.length; i += 2) if (!/^(host|cookie|x-(forwarded|real)-.*)$/i.test(q.rawHeaders[i])) lines.push(`${q.rawHeaders[i]}: ${q.rawHeaders[i + 1]}`);
       up.write(`${lines.join("\r\n")}\r\n\r\n`);
       if (head.length) up.write(head);
       up.pipe(client);
       client.pipe(up);
-    });
+    };
+    const up = protocol === "https:" ? connectTls({ host: hostname, port: Number(port) || 443, servername: hostname, ALPNProtocols: ["http/1.1"] }, ready) : connect(Number(port), hostname, ready);
     const end = () => (up.destroy(), client.destroy());
     if (limits) {
       let left = BURST, at = Date.now();

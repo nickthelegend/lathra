@@ -39,7 +39,7 @@ afterEach(() => {
 });
 async function openGate(limits?: Partial<Limits>, behind = inside) {
   port = (await freePort((port ?? inside) + 1, 500))!;
-  gate = new Gate({ port: behind, bots, origin: (o) => o === PAGE, commit: "abc", limits: limits && { ...PUBLIC, ...limits } });
+  gate = new Gate({ url: `http://127.0.0.1:${behind}`, bots, origin: (o) => o === PAGE, commit: "abc", limits: limits && { ...PUBLIC, ...limits } });
   await gate.listen(port, "127.0.0.1");
   url = `http://127.0.0.1:${port}`;
   venue = new SequencerClient(url);

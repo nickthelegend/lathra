@@ -8,14 +8,20 @@
  * It ends itself when nobody plays and it is a day old or has had many rounds, or when a part of it breaks, and Docker starts it
  * anew: the sequencer keeps every round in memory, and a new bot has new test money.
  *
- * Environment: PORT (8790), LATHRA_SEQUENCER_BIN, LATHRA_ORIGIN (the page that may use it), LATHRA_COMMIT, LATHRA_BOTS (4).
+ * With LATHRA_MACHINE, the https address of a secure machine (docs/PHALA.md), new players are sent there while it runs, and play here
+ * otherwise. Nothing has to be done when it stops (apps/house/src/machine.ts).
+ *
+ * Environment: PORT (8790), LATHRA_SEQUENCER_BIN, LATHRA_ORIGIN (the page that may use it), LATHRA_COMMIT, LATHRA_BOTS (4), LATHRA_MACHINE,
+ * LATHRA_NET (another Stellar network than testnet: a file, for the rehearsal).
  * `kill -USR2`: takes no new rounds, so that it can be replaced when /health says `playing: 0`.
  */
 import { spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { Keypair } from "@stellar/stellar-sdk";
-import { SequencerClient } from "../packages/sdk/src/index.js";
+import { SequencerClient, type LathraNetwork } from "../packages/sdk/src/index.js";
 import { Gate, PUBLIC } from "../apps/house/src/gate.js";
 import { House } from "../apps/house/src/house.js";
+import { beside } from "../apps/house/src/machine.js";
 
 const need = (name: string) => {
   const v = process.env[name];
@@ -27,10 +33,15 @@ const HOUR = 3_600_000;
 const INSIDE = Number(process.env.LATHRA_INSIDE_PORT ?? 8791);
 const bin = need("LATHRA_SEQUENCER_BIN");
 const page = need("LATHRA_ORIGIN");
+const net = process.env.LATHRA_NET ? (JSON.parse(readFileSync(process.env.LATHRA_NET, "utf8")) as LathraNetwork) : undefined;
+const elsewhere = net && {
+  LATHRA_PRACTICE_HUB: net.practiceHub, LATHRA_BEACON: net.beacon, LATHRA_RPC_URL: net.rpcUrl, LATHRA_NETWORK_PASSPHRASE: net.passphrase,
+  LATHRA_READ_ACCOUNT: net.readAccount, LATHRA_TOKEN: net.usdcToken, LATHRA_ORACLE: net.oracle,
+};
 const say = (line: string) => console.log(`${new Date().toISOString().slice(0, 19)}Z ${line}`);
 
 const stopping = new AbortController();
-const sequencer = spawn(bin, ["--unattested-dev"], { env: { PATH: process.env.PATH, PORT: String(INSIDE), LATHRA_BIND: "127.0.0.1", RUST_LOG: "warn" }, stdio: ["ignore", "inherit", "inherit"] });
+const sequencer = spawn(bin, ["--unattested-dev"], { env: { PATH: process.env.PATH, PORT: String(INSIDE), LATHRA_BIND: "127.0.0.1", RUST_LOG: "warn", ...elsewhere }, stdio: ["ignore", "inherit", "inherit"] });
 function stop(code: number, why: string) {
   if (stopping.signal.aborted) return;
   say(why);
@@ -48,17 +59,26 @@ async function main() {
     if (i === 120) throw new Error("the sequencer did not come up within a minute");
     await new Promise((r) => setTimeout(r, 500));
   }
-  const bots: House[] = [];
-  const gate = new Gate({ port: INSIDE, bots, origin: (o) => o === page, limits: { ...PUBLIC, seats: Number(process.env.LATHRA_SEATS ?? PUBLIC.seats) }, commit: process.env.LATHRA_COMMIT });
-  const names = Array.from({ length: Number(process.env.LATHRA_BOTS ?? 4) }, (_, i) => `bot ${i + 1}`);
-  bots.push(...(await Promise.all(names.map((name) => House.open({
-    kp: Keypair.random(), sequencerUrl: inside.url, markets: gate.markets, sessions: gate.sessions, signal: stopping.signal,
-    log: (l) => say(`${name}: ${l}`),
-    onTx: (label, tx) => say(`${name}: ${label} ${tx}`),
-  })))));
+  const open = (url: string, bots: House[], machine?: Gate) =>
+    new Gate({ url, bots, machine, net, origin: (o) => o === page, limits: { ...PUBLIC, seats: Number(process.env.LATHRA_SEATS ?? PUBLIC.seats) }, commit: process.env.LATHRA_COMMIT });
+  const seat = (url: string, at: Gate, names: string, signal: AbortSignal) =>
+    Promise.all(Array.from({ length: Number(process.env.LATHRA_BOTS ?? 4) }, (_, i) => `${names} ${i + 1}`).map((name) => House.open({
+      kp: Keypair.random(), sequencerUrl: url, net, markets: at.markets, sessions: at.sessions, signal,
+      log: (l) => say(`${name}: ${l}`),
+      onTx: (label, tx) => say(`${name}: ${label} ${tx}`),
+    })));
+  const address = process.env.LATHRA_MACHINE?.replace(/\/$/, "");
+  const [bots, there]: House[][] = [[], []];
+  const machine = address ? open(address, there) : undefined;
+  const gate = open(inside.url, bots, machine);
+  bots.push(...(await seat(inside.url, gate, "bot", stopping.signal)));
   await gate.listen(Number(process.env.PORT ?? 8790), "0.0.0.0");
   say(`Lathra's practice venue is open for ${page}, with ${bots.length} bots. Not attested.`);
-  process.on("SIGUSR2", () => ((gate.draining = true), say("no new rounds from now on")));
+  if (address && machine) void beside({ url: address, net, gate: machine, bots: there, seat: (signal) => seat(address, machine, "bot at the machine", signal), say, signal: stopping.signal }).catch((e: Error) => say(`machine: ${e.message}`));
+  process.on("SIGUSR2", () => {
+    for (const g of [gate, machine]) if (g) g.draining = true;
+    say("no new rounds from now on");
+  });
   let quiet = 0;
   let silent = 0;
   let wrong: string | null = null;
@@ -69,7 +89,7 @@ async function main() {
     // one that hangs does not exit, so nothing else would start it again
     silent = h.sequencer ? 0 : silent + 1;
     if (silent > 2) return stop(1, "starting anew: no answer from the sequencer for a minute");
-    quiet = gate.playing === 0 && bots.every((b) => b.idle) ? quiet + 1 : 0;
+    quiet = h.playing === 0 && [...bots, ...there].every((b) => b.idle) ? quiet + 1 : 0;
     const old = Date.now() - gate.since > 20 * HOUR || gate.made >= 300 || process.memoryUsage.rss() > 170e6;
     if (quiet > 2 && old && !gate.draining) stop(0, `starting anew after ${gate.made} rounds`);
   }, 20_000).unref();

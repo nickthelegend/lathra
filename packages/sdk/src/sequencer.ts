@@ -211,6 +211,8 @@ export const askMessage = (method: string, path: string, time: number) => `lathr
 export interface MarketSocket {
   /** The venue has let this trader in and the line is up. Before `welcome`, and after the line is lost, nothing below reaches it. */
   readonly ready: boolean;
+  /** False once the line is gone. */
+  readonly open: boolean;
   /** Seals the order, sends the ciphertext, and returns it: exactly what left this machine. */
   order: (o: PerpOrder) => OrderEnvelope;
   cancel: (id: number) => void;
@@ -327,6 +329,9 @@ export class SequencerClient {
     return {
       get ready() {
         return welcome && ws.readyState === WebSocket.OPEN;
+      },
+      get open() {
+        return ws.readyState <= WebSocket.OPEN;
       },
       order: (o) => {
         const envelope = sealOrder(orderKey, o, marketId, address);

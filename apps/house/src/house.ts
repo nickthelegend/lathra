@@ -1,5 +1,5 @@
 /**
- * A bot of the practice venue, with its own testnet account and its name on
+ * A bot of a server's gate, with its own testnet account and its name on
  * every page, so one person can finish a round, an auction or a game alone. It
  * has no shortcut into the machine: it puts in the same stake, sends sealed
  * messages over the same socket (quotes.ts, plays.ts), and can lose. It also posts drand rounds to the beacon. It sends
@@ -12,17 +12,16 @@ import {
   PriceFeed,
   SequencerClient,
   SessionHub,
-  TESTNET,
   Lathra,
   balances,
   buyTestUsdc,
   connect,
   friendbot,
   keypairSigner,
-  practiceNet,
   priceToMicro,
   roundTime,
   type AccountMsg,
+  type LathraNetwork,
   type MarketSocket,
   type MarketState,
   type ServerMsg,
@@ -46,6 +45,8 @@ const PAY_AFTER_MS = 45_000;
 export interface HouseOptions {
   kp: Keypair;
   sequencerUrl: string;
+  /** testnet, unless you run your own */
+  net?: LathraNetwork;
   /** the open markets, to look for its name in */
   markets: () => MarketState[];
   /** the same for the apps' sessions */
@@ -84,7 +85,6 @@ export class House {
     /** the same contract, read from an account that always exists: the house's own comes with its first market */
     private readonly reader: SessionHub,
     private readonly beacon: BeaconContract,
-    private readonly orderKey: string,
     /** the five calls every app's player has */
     private readonly lathra: Lathra,
   ) {
@@ -92,19 +92,14 @@ export class House {
     this.seq = new SequencerClient(o.sequencerUrl);
   }
 
-  /** Connects to the venue. Only reads: the house has no account on the ledger until its first market. */
+  /** Connects to the venue, and checks it like any player when it is a secure machine. Only reads: the house has no account on the ledger until its first market. */
   static async open(o: HouseOptions): Promise<House> {
-    const net = practiceNet(TESTNET);
+    const lathra = await connect(o.kp, { server: o.sequencerUrl, net: o.net });
+    const { net } = lathra;
     // a fee the house cannot pay: it gets more test XLM first, at most four times (packages/sdk/src/top-up.ts)
     const signer = keypairSigner(o.kp, net.passphrase, (now) => now && o.log?.("the house is getting more test XLM"));
-    const status = await new SequencerClient(o.sequencerUrl).status();
-    if (status.venue !== "practice") {
-      throw new Error("the house only plays on the unattested practice venue");
-    }
-    const [hub, reader, beacon, lathra] = await Promise.all([
-      SessionHub.connect(net, signer), SessionHub.connect(net), BeaconContract.connect(net, signer), connect(o.kp, { server: o.sequencerUrl }),
-    ]);
-    return new House(o, hub, reader, beacon, status.orderKey!, lathra);
+    const [hub, reader, beacon] = await Promise.all([SessionHub.connect(net, signer), SessionHub.connect(net), BeaconContract.connect(net, signer)]);
+    return new House(o, hub, reader, beacon, lathra);
   }
 
   /** Joins every market that names the house, until aborted. */
@@ -200,7 +195,7 @@ export class House {
 
   /** Its account on Stellar, made when it is first needed. */
   private account() {
-    return (this.born ??= friendbot(TESTNET, this.address).catch((e) => {
+    return (this.born ??= friendbot(this.lathra.net, this.address).catch((e) => {
       this.born = null;
       throw e;
     }));
@@ -217,7 +212,7 @@ export class House {
   }
 
   private async refill() {
-    await this.send("house: XLM swapped for test USDC on the testnet DEX", () => buyTestUsdc(TESTNET, this.o.kp, REFILL_XLM));
+    await this.send("house: XLM swapped for test USDC on the testnet DEX", () => buyTestUsdc(this.lathra.net, this.o.kp, REFILL_XLM));
   }
 
   private join(m: MarketState) {
@@ -227,8 +222,15 @@ export class House {
       return;
     }
     const sign = (msg: string) => Buffer.from(this.o.kp.sign(Buffer.from(msg))).toString("hex");
-    const table = this.seq.connect(m.marketId, this.address, this.orderKey, sign, (msg) => this.on(m, msg));
-    this.tables.set(m.marketId, table);
+    const dial = () => {
+      const table = this.seq.connect(m.marketId, this.address, this.lathra.key, sign, (msg) => {
+        this.on(m, msg);
+        // the line to a machine far away may break: the round goes on, and the house with it
+        if (msg.type === "error" && !table.open) setTimeout(() => this.o.markets().some((x) => x.marketId === m.marketId) && dial(), 3000);
+      }, !!this.lathra.machine);
+      this.tables.set(m.marketId, table);
+    };
+    dial();
     this.see(`market ${m.marketId}: deposit failed`, () => this.deposit(m));
     this.see(`session ${m.sessionId}: stakes not taken back`, () => this.reclaim(m));
     this.see(`beacon round ${m.beaconRound}`, () => this.again(4, () => this.postRound(m.beaconRound)));
@@ -239,9 +241,9 @@ export class House {
     for (let i = 1; ; i++) {
       try {
         await this.fund();
-        const have = Number((await balances(this.address)).usdc ?? 0) * 1e7;
+        const have = Number((await balances(this.address, this.lathra.net.horizon)).usdc ?? 0) * 1e7;
         if (have < Number(m.stake)) await this.refill();
-        await this.send(`practice hub: house deposit into session ${id}`, () => this.hub.deposit(id, this.address));
+        await this.send(`hub: house deposit into session ${id}`, () => this.hub.deposit(id, this.address));
         this.failedAt = 0;
         return;
       } catch (e) {
@@ -275,7 +277,7 @@ export class House {
   }
   private async post(id: bigint, s: Settlement) {
     await this.postRound(s.beaconRound);
-    await this.send(`practice hub: settle session ${id}, posted by the house`, () =>
+    await this.send(`hub: settle session ${id}, posted by the house`, () =>
       this.hub.settle({
         id, payouts: s.payouts.map(BigInt), stateRoot: s.stateRoot, nonce: BigInt(s.nonce), deadline: BigInt(s.deadline),
         mark: { price: BigInt(s.mark.price), timestamp: BigInt(s.mark.timestamp) }, signature: s.signature, pqSignature: s.pqSignature,
@@ -296,7 +298,7 @@ export class House {
       const s = await this.reader.getSession(id);
       if (s.status !== "open" || !s.deposited.some(Boolean)) return;
       await this.fund();
-      await this.send(`practice hub: refund session ${id}, both stakes back after the timeout`, () => this.hub.refund(id));
+      await this.send(`hub: refund session ${id}, both stakes back after the timeout`, () => this.hub.refund(id));
     });
   }
 
@@ -324,7 +326,7 @@ export class House {
   }
 
   private async openingQuotes(table: MarketSocket, m: MarketState) {
-    const feed = await PriceFeed.connect(TESTNET);
+    const feed = await PriceFeed.connect(this.lathra.net);
     const [last, decimals] = await Promise.all([feed.last(), feed.decimals()]);
     if (!last) throw new Error("the oracle has no price");
     // stake is in stroops (7 decimals), equity in micro-USD (6)
