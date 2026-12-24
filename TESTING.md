@@ -1,6 +1,6 @@
 # Testing
 
-Nothing that touches a chain uses a mock client or a stub RPC: the testnet suites send real transactions to Stellar testnet, and the unit suites use real Intel-signed TDX quotes, real drand rounds and the real Reflector feed.
+The testnet suites send real transactions to Stellar testnet. The unit suites use real Intel-signed TDX quotes and real drand rounds, and three stand-ins: the contract's tests a price feed with Reflector's interface, and two SDK tests an RPC on this computer (`read.test.ts` replays what testnet answered on Dec 22, `top-up.test.ts` plays a node of the wrong network).
 
 Without keys, `pnpm verify` runs the SDK, bot and contract tests and checks the live contracts and the transactions in the README and in [docs/PROOF.md](docs/PROOF.md). `pnpm verify --all` adds the engine with its apps and the verifier: 257 of the tests below, one less on a Mac. [How long that takes on a clean machine](#from-a-fresh-clone).
 
@@ -307,7 +307,7 @@ On December 23 the attested build of commit [`ec37a2b`](https://github.com/nickt
 | The program makes its keys and is ready | 4.0 s |
 | `attest`: hub, Intel's lists, dstack's verifier, our compose file | Every check passed |
 | `register_enclave` with the machine's own quote | [`459f02ac…8199`](https://stellar.expert/explorer/testnet/tx/459f02ac8bbd92e9a7f14c2a74abf540ce8aa4dff904f07611b33b6308b48199) |
-| One match of two orders ([why so slow](docs/ARCHITECTURE.md#the-attested-build)) | **266 s** in the first round, about 290 s in the second (seen from the browser). An M4 needs 54 s |
+| One match of two orders | **266 s** in the first round, about 290 s in the second (seen from the browser). |
 | A whole round, from opening to payout | 8 min 55 s, [settled](https://stellar.expert/explorer/testnet/tx/70d42d63420bd58ca558c36e46d90b8c8bfba5c2c35bee1901e2012cb57ec72a): 98.80 and 101.20 USDC out of 200 |
 | Two browsers play each other on it, 1440 and 390 px wide | [Settled](https://stellar.expert/explorer/testnet/tx/22ccdf3fbb7c1af2466e2ed4f143920e493e91566a0f65c51f4d29b48a8b6607): 100.02 and 99.98 USDC. The page called the venue attested only after it had checked the quote itself |
 | `revoke_enclave`, after the machine was deleted | [`0a4a12ef…4eba`](https://stellar.expert/explorer/testnet/tx/0a4a12ef010506e5596e8cb679af07b9d9a5288ea7d4f654abf2a01443394eba); both rounds stay settled |

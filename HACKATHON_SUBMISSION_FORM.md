@@ -12,7 +12,7 @@ Private sessions for any Stellar app.
 
 A smart contract can't keep a secret: whatever it reads, everybody reads. So sealed bids, hidden orders and secret hands don't work on Stellar by themselves. Lathra (Greek for "in secret") is infrastructure for them. It runs the secret part of an app off chain, in a session of two to six players, and settles on Stellar.
 
-- **For developers:** an app is three functions in Rust, its page needs five calls: `open`, `deposit`, `send`, `on`, `settle`. Hand in the app as one wasm file and it is live on our server, under its own sha256. `docs/BUILD.md` goes from an empty folder to a private app on testnet in about five minutes, and CI follows it word for word.
+- **For developers:** an app is three functions in Rust, its page needs five calls: `open`, `deposit`, `send`, `on`, `settle`. Hand in the app as one wasm file and it is live on our server, under its own sha256. `docs/BUILD.md` goes from an empty folder to a private app on testnet in about five minutes, and CI follows it, with its own copy of Lathra in place of the release and the public server.
 - **What an app gets:** messages sealed in the browser, rules that decide who sees what, luck nobody can choose, one payout signed twice, and every stake back if nobody settles.
 - **Three apps run on it:** a sealed auction (the price is the second highest bid; whose it was, and every other bid, is never told), private perps on XLM with up to 10x, and rock paper scissors.
 
@@ -35,10 +35,10 @@ Every one is on the contracts that are live now. More, with the code behind each
 
 ## What is live, and what is not
 
-- **The engine and its three apps are live** at https://lathra-stellar.vercel.app, against bots that are labelled as bots, or against a friend. Other people's pages can use these three on the same server; an app of your own needs a server that you run.
+- **The engine and its three apps are live** at https://lathra-stellar.vercel.app, against bots that are labelled as bots, or against a friend. Other people's pages can use these three on the same server. An app of your own runs there too, without bots.
 - **That server is not attested, and never was.** Other players can't see what you send. We run the server, so we could. The page says so.
 - **No secure machine runs now.** The one of December 23 settled two rounds of private perps with our own test accounts and was deleted after about 70 minutes. The auction and rock paper scissors have never run in one.
-- **What the app answers is not sealed yet**, only inside TLS, so the network sees its length.
+- **What the app answers is sealed too**: the network sees only when something is said.
 - **Without a secure machine you trust whoever runs the server** to keep to the app's rules: the contract checks that the payouts are the pot, not that the right player won.
 - **Payouts are public.** In an auction they show the winner and the price.
 - Testnet only. No audit.
