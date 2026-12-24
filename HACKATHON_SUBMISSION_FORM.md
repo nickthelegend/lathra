@@ -45,7 +45,7 @@ Every one is on the contracts that are live now. More, with the code behind each
 
 ## How it is tested
 
-293 tests pass, 30 of them on Stellar testnet. One of those searches everything the server said to four players for somebody else's bid. `pnpm verify` asks the live contracts and looks up every transaction in the README and in `docs/PROOF.md`; one that was refused must have been refused for the reason we give. It needs no key.
+304 tests pass, 31 of them on Stellar testnet. One of those searches everything the server said to four players for somebody else's bid. `pnpm verify` asks the live contracts and looks up every transaction in the README and in `docs/PROOF.md`; one that was refused must have been refused for the reason we give. It needs no key.
 
 ## Who it is for, and who else is there
 

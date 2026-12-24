@@ -2,7 +2,7 @@
 
 Nothing that touches a chain uses a mock client or a stub RPC: the testnet suites send real transactions to Stellar testnet, and the unit suites use real Intel-signed TDX quotes, real drand rounds and the real Reflector feed.
 
-Without keys, `pnpm verify` runs the SDK, bot and contract tests and checks the live contracts and the transactions in the README and in [docs/PROOF.md](docs/PROOF.md). `pnpm verify --all` adds the engine with its apps and the verifier: 207 of the tests below. [How long that takes on a clean machine](#from-a-fresh-clone).
+Without keys, `pnpm verify` runs the SDK, bot and contract tests and checks the live contracts and the transactions in the README and in [docs/PROOF.md](docs/PROOF.md). `pnpm verify --all` adds the engine with its apps and the verifier: 215 of the tests below. [How long that takes on a clean machine](#from-a-fresh-clone).
 
 ```bash
 pnpm verify               # everything that needs no keys, but not the engine
@@ -22,9 +22,9 @@ The testnet suite's admin steps sign with the stellar CLI identity named in `LAT
 | Beacon contract | `cd contracts && cargo test --release -p lathra-beacon` | 13 | CI |
 | SessionHub, attested build | `cd contracts && cargo test --release -p lathra-session-hub` | 41 | CI |
 | SessionHub, practice build | `cd contracts && cargo test --release -p lathra-session-hub --features practice` | 5 | CI |
-| The engine and its apps, practice build | `cd crates && cargo test -p lathra-sequencer --no-default-features --features practice` | 60 | CI |
+| The engine and its apps, practice build | `cd crates && cargo test -p lathra-sequencer --no-default-features --features practice` | 63 | CI |
 | Off-chain verifier (dcap-qvl) | `cd crates && cargo test -p lathra-verifier` | 13 | CI |
-| SDK unit | `pnpm --filter @lathra/sdk test` | 68 | CI and an Apple M4 |
+| SDK unit | `pnpm --filter @lathra/sdk test` | 73 | CI |
 | What the bots send | `pnpm --filter @lathra/house test` | 7 | CI and M4 |
 | Checks before a machine is registered | `pnpm exec vitest run deploy/phala` | 10 | CI and M4 |
 | The ports `pnpm start` takes | `pnpm test` | 5 | CI and M4 |
@@ -32,14 +32,14 @@ The testnet suite's admin steps sign with the stellar CLI identity named in `LAT
 | What the page says: orders that arrived, a round's result and its reason, the proofs, the version in the install lines | `pnpm test` | 14 | CI and M4 |
 | What the address of a session leads to: its end, a seat, or neither | `pnpm test` | 6 | CI and M4 |
 | The whole of `pnpm start` next to other apps on its ports | `pnpm test:start` | 4 | M4, and CI by hand. Real sequencer, nothing sent to Stellar |
-| The gate in front of the server | `pnpm test:start` | 14 | M4, and CI by hand. Real sequencer, nothing sent to Stellar |
-| SDK on Stellar testnet | `pnpm test:testnet`, with `pnpm start` running | 30 | M4: 22 of them on Dec 23, and the 8 that send a refused call or belong to one on Dec 24, 4 of these against the public server. One needs the deployer's key |
-| **Total** | | **293** | **all pass** |
+| The gate in front of the server | `pnpm test:start` | 16 | CI by hand. Real sequencer, nothing sent to Stellar |
+| SDK on Stellar testnet | `pnpm test:testnet`, with `pnpm start` running | 31 | M4: 22 of them on Dec 23, one in CI on Dec 24, and the 8 that send a refused call or belong to one on Dec 24, 4 of these against the public server. One needs the deployer's key |
+| **Total** | | **304** | **all pass** |
 
 CI is [this workflow](https://github.com/nickthelegend/lathra/actions/workflows/ci.yml): it runs on every push to `main`, and all of it when started by hand. The M4 numbers come from a fresh clone.
 
 Three more suites are started by hand in the same workflow ("Run workflow"):
-- **The attested build**: the program as it would go into a secure machine, whose private perps keep their accounts encrypted in memory (tfhe-rs). 52 tests passed on Dec 23. Three of them trade on such accounts; the rest repeat the tests above, so they are not added to the total.
+- **The build of December 23**, whose private perps keep their accounts encrypted in memory (tfhe-rs): 54 tests passed on Dec 24. Three of them trade on such accounts; the rest repeat the tests above, so they are not added to the total. The attested build of today, without that, passes 55 of the engine's tests on every push.
 - **The guide**: follows `docs/BUILD.md` from an empty folder on a clean Linux machine. On Dec 23, with the files of release v0.2.1, that took 112 seconds, compiling included, and played [one real game](https://stellar.expert/explorer/testnet/tx/9f5be46ef168f912580c7ebeaff947c86d7c3914e9b4eb20b7384efd84ce7d9e).
 - **Container**: builds `docker compose` on a clean Linux machine, waits for "Lathra is running" and plays one real round on testnet against it. Passed on Dec 23; the round itself took 64 s.
 
@@ -73,31 +73,36 @@ The gate (14), which stands in front of the server:
 - the trading page's routes answer that page only; a session's routes answer a page on any address;
 - a session is opened by who signs for it, gets different bots, and is held to the limits on stake, token and time; a free seat goes to who signs for it;
 - every limit answers with its reason, and a full venue also says when a place is free;
+- a secure machine beside the server is named only while it answers, and everything under its address goes to it;
+- a sealed line passes, and a flood on it does not;
 - a round nobody pays into gives its place up;
 - before the server is replaced it takes no new rounds, and lets the open ones end;
 - its health answer asks the sequencer, so a quiet hour does not look like a broken server, and it says what is wrong.
 
-The engine (60 in the practice build):
-- `apps.rs` (12, and the example in `app.rs`):
+The engine (63 in the practice build):
+- `apps.rs` (13, and the example in `app.rs`):
   - the auction: the highest bid pays the second highest, the reserve holds, a draw is decided by the randomness, and nobody is told a bid that isn't theirs;
   - rock paper scissors: every pair of hands, who never plays loses, a hand is not told before both are in;
   - a result that doesn't add up to the pot is never signed;
   - each player gets only their own messages, a message sent twice counts once, and who comes back hears their own again;
-  - the log and the randomness are what the SDK computes too.
-- `perps.rs` (9): the matching engine.
+  - the log and the randomness are what the SDK computes too;
+  - an answer that is too long for one piece of a sealed line is not sent.
+- `perps.rs` (10): the matching engine.
   - Market orders clear at the oracle mark; limits clear at one uniform price nearest the mark.
   - The oversubscribed side is rationed in drand order.
   - Payouts are zero-sum and clamp a negative account.
-  - In the attested build three of these run on its encrypted accounts:
+  - A trader's account always fits one piece of a sealed line, however much they trade.
+  - In the build of December 23 three of these run on its encrypted accounts:
     - accounts follow fills and pay PnL;
     - margin rejects an over-leveraged order by one decrypted bit;
     - a crash liquidates the long and deleverages the short.
-- `keys_orders.rs` (7):
+- `keys_orders.rs` (8):
   - the ML-DSA-65 key equals `@noble/post-quantum`'s for the same seed;
   - hybrid signatures verify with both keys;
   - report_data binds all three keys;
   - a sealed order opens only for its own market and trader;
   - a sealed order and a sealed message from the SDK open byte for byte in Rust;
+  - a sealed line: the SDK's pieces open in Rust and the other way round, all of one size, and one out of its order doesn't open;
   - a session gets the number the contract will give it.
 - `digest_drand_tee.rs` (10):
   - settle and checkpoint digests and the binding match the SDK vectors;
@@ -110,7 +115,7 @@ The engine (60 in the practice build):
 
 Verifier (13): Intel's samples pass the TCB and CRL checks or fail for the named reason, and the program's hash is read from a machine's event log only if the log adds up to the signed register.
 
-SDK on testnet (30), every transaction recorded in `deployments/testnet-runs.jsonl`:
+SDK on testnet (31), every transaction recorded in `deployments/testnet-runs.jsonl`:
 - beacon:
   - live quicknet rounds are submitted and verified on chain by pairing;
   - commit to a future round, then reveal.
@@ -132,11 +137,12 @@ SDK on testnet (30), every transaction recorded in `deployments/testnet-runs.jso
 - PQ and oracle:
   - **ML-DSA-65 + ed25519 verified in a real transaction**;
   - **`verify_mark` matched Reflector on chain**.
-- the apps (7), with the five calls and wallets made for the test:
+- the apps (8), with the five calls and wallets made for the test:
   - **a sealed auction with four wallets, from the open seats to one payout**;
   - **nobody can read another player's bid**: every frame of all four lines and the public answers are searched for it, and a stranger's signature doesn't open a player's line;
   - **the contract refuses that auction's result with one stroop too much and without the ML-DSA-65 signature**: both are real failed transactions;
-  - one person against two bots; a game of rock paper scissors; a stake given back when the other player never pays in.
+  - one person against two bots; a game of rock paper scissors; a stake given back when the other player never pays in;
+  - a machine that shows December 23's quote, whose key was revoked, is refused, also by a player who has no account yet.
 - Perps margin: two traders buy testnet USDC on the DEX, open a Reflector-oracle session, deposit 5 USDC each and are refunded after the timeout.
 
 ## On-chain costs
@@ -276,6 +282,10 @@ Dec 23, `scripts/strangers.ts` in headless Chrome, each person in a browser of t
 - **No network for a minute and a half** (local only). The page said "Connection lost. Trying again.", and "Nothing was sent" to an order in that time. It gave the round up after 94 s, took it back when the network was there again, and was paid.
 - **The server was stopped in the middle of a round** (local only). The page tried again for 90 s, said "Your round stopped. Refund in 14:12", and after the timeout returned the 100 USDC.
 - **A venue with one place:** the second visitor read "All bots are busy. Free within 13:02".
+
+## A secure machine, rehearsed
+
+[The workflow](https://github.com/nickthelegend/lathra/actions/workflows/phala.yml) walks the whole path of a secure machine without one: its proof, the public server beside it, sealed messages, the payouts, the machine's end in the middle of three sessions, and its last day. Nothing in it is attested. [What it proves, line by line](docs/PHALA.md#what-the-rehearsal-proves).
 
 ## On a real secure machine
 
