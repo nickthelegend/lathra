@@ -14,7 +14,7 @@ Private sessions for any Stellar app.
 
 A smart contract can't keep a secret: whatever it reads, everybody reads. So sealed bids, hidden orders and secret hands don't work on Stellar by themselves. Lathra (Greek for "in secret") is infrastructure for them. It runs the secret part of an app off chain, in a session of two to six players, and settles on Stellar.
 
-- **For developers:** an app is three functions in Rust, its page needs five calls: `open`, `deposit`, `send`, `on`, `settle`. `docs/BUILD.md` goes from an empty folder to a private app on testnet in about ten minutes, and CI follows it word for word.
+- **For developers:** an app is three functions in Rust, its page needs five calls: `open`, `deposit`, `send`, `on`, `settle`. Hand in the app as one wasm file and it is live on our server, under its own sha256. `docs/BUILD.md` goes from an empty folder to a private app on testnet in about five minutes, and CI follows it word for word.
 - **What an app gets:** messages sealed in the browser, rules that decide who sees what, luck nobody can steer, one payout signed twice, and every stake back if nobody settles.
 - **Three apps run on it:** a sealed auction (second price; the losing bids are never told), private perps on XLM with up to 10x, and rock paper scissors.
 
@@ -61,5 +61,5 @@ Nick: product, design and engineering.
 
 - Repo: https://github.com/nickthelegend/lathra
 - Web app: https://lathra-stellar.vercel.app
-- SDK: https://github.com/nickthelegend/lathra/releases/tag/v0.2.1
+- SDK: https://github.com/nickthelegend/lathra/releases/tag/v0.3.0
 - Video: none

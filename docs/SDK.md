@@ -10,7 +10,7 @@ Only a secure machine hides them from who runs it. On December 23 this program r
 [`ec37a2b`](https://github.com/nickthelegend/lathra/tree/ec37a2b)); the version with apps has not run in one yet. [How to rent one](PHALA.md).
 
 ```sh
-npm install @stellar/stellar-sdk https://github.com/nickthelegend/lathra/releases/download/v0.2.1/lathra-sdk-0.2.1.tgz
+npm install @stellar/stellar-sdk https://github.com/nickthelegend/lathra/releases/download/v0.3.0/lathra-sdk-0.3.0.tgz
 ```
 
 ```ts
@@ -26,7 +26,7 @@ await s.send({ hand: "rock" });                        // sealed here
 const { payouts, txHash } = await s.settle();          // ["20", "0"]
 ```
 
-Your own app instead of `rps`: [BUILD.md](BUILD.md).
+Your own app instead of `rps`: write three functions, hand the file in, open it by its address. [BUILD.md](BUILD.md).
 
 ## connect
 
@@ -48,13 +48,24 @@ interface Lathra {
 }
 ```
 
-`server` is Lathra's public one unless you name yours. `connect` refuses a server whose contract is not one of Lathra's two, unless your own
+`server` is Lathra's public one unless you name yours, here or, in Node, as `LATHRA_SERVER`. `connect` refuses a server whose contract is not one of Lathra's two, unless your own
 `net` names it.
+
+## deploy
+
+```ts
+deploy(wasm: Uint8Array, options: { name: string; server?: string }): Promise<string>    // "hands@3f2a…"
+```
+
+Hands a server an app you made ([BUILD.md](BUILD.md)) and answers with its address for `open`: a name, and the sha256 of the file. The same as
+a command: `npx lathra deploy hands.wasm [--name hands] [--server https://…]`. The name is for people, the hash is the app: nobody can put
+other code behind an address. Whoever joins a session finds the address in `s.state.app`, before they pay. `deposit` refuses to pay into a
+session that isn't bound to that code on Stellar.
 
 ## 1. open
 
 ```ts
-lathra.open(app: string, terms: Terms): Promise<LiveSession>    // a new session
+lathra.open(app: string, terms: Terms): Promise<LiveSession>    // a new session of "rps", or of "hands@<sha256>"
 lathra.open(id: string): Promise<LiveSession>                   // take a free seat in one, or come back to yours
 
 interface Terms {
@@ -229,7 +240,8 @@ const { key, secret } = sealingKeys();                                          
 
 | Route | |
 |---|---|
-| `GET /apps` | the apps this server runs |
+| `GET /apps` | the server's own apps |
+| `POST /apps` | the body is a wasm file: takes it, and answers `{ code }`, its sha256. `:app` below is then `name@code`, with any name of a-z, 0-9 and - |
 | `GET /sessions/:id` | the public state of a session, for who has only its id |
 | `POST /apps/:app/sessions` | `{ opener, salt, players, stake, token, params, seconds }`. The id is the one the contract will give this opener and salt |
 | `GET /apps/:app/sessions/:id` | its public state |
@@ -240,11 +252,11 @@ const { key, secret } = sealingKeys();                                          
 
 ### Limits
 
-A page on any address may use these routes, `/status` and `/attestation`. On `pnpm start` and on the public server every `POST` is signed by the
-player who asks; the SDK does that. A server you start with `cargo run` has no limits and asks for no signature on a `POST`.
+A page on any address may use these routes, `/status` and `/attestation`. On `pnpm start` and on the public server every `POST` about a session is
+signed by the player who asks; the SDK does that. A server you start with `cargo run` has no limits and asks for no signature on a `POST`.
 
-The public server, https://lathra-api.201-18-198-162.sslip.io, is there to try things. It is not attested, it runs only our three apps, and it
-starts anew about once a day. It takes:
+The public server, https://lathra-api.201-18-198-162.sslip.io, is there to try things. It is not attested, and it
+starts anew about once a day. The apps you handed in stay. It takes:
 
 | | At most |
 |---|---|
@@ -254,6 +266,18 @@ starts anew about once a day. It takes:
 | Sessions at the same time | 12 in all, 2 for a wallet, 5 for a network address |
 | New sessions | 20 an hour for a network address |
 | Lines | 12 for a network address |
+| Apps handed in | 20 an hour for a network address, 4 at the same moment. The bots play only our own |
+
+Every server holds an app that was handed in to these:
+
+| | At most | Else |
+|---|---|---|
+| The file | 512 KB, and no imports | not taken |
+| Apps kept | 32, those used last | `open` asks for it again |
+| Sessions of such apps that run | 24 | `open` says so |
+| Memory of a session | 4 MB | the session ends, the stakes go back |
+| One answer of the app | 20 million steps, 32 KB, 32 messages | the same |
+| One player in a session | 1 billion steps; a message counts as at least 1 million, and each byte of its answer as 10,000 | that player's messages are refused, the others' are not |
 
 What is over a limit is refused with a sentence you can show and, where waiting helps, `freeIn` in seconds. Money that is already in a session
 is never affected: it is paid out or given back by the contract.

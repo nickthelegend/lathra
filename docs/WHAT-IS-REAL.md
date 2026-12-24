@@ -4,6 +4,7 @@
 |---|---|
 | Stakes, settlement and refunds | **Real**, on testnet with test XLM and test USDC |
 | The auction, rock paper scissors and private perps on the page | **Real**, on a server we run. It is **not attested** |
+| Your own app on our server | **Real**: hand in a wasm file, open it by its address, play with test money. It can't reach anything outside its session |
 | A message, hidden from the network and from everybody reading Stellar | **Real**: they see ciphertext of one size and, at the end, the payouts. [What stays public](SECURITY.md#what-stays-public) |
 | A message, hidden from the other players | **Real by the app's rules, and it rests on the operator.** Each player gets only what the rules name for them. The machine has every message, so without attestation nothing proves this to you |
 | A message, hidden from the operator | **Not today.** Whoever runs the server could change the program and read it. Only a secure machine hides it from them |

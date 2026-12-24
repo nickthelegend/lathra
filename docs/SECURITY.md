@@ -32,6 +32,8 @@ Only what the app's rules name for them, and the rules are short enough to read:
 
 With two bidders the winner and the price tell a little more: if you lost with 7 and the price is 7, the price is yours.
 
+**Somebody else's app** has an address like `hands@3f2a…`, and the part after the @ is the sha256 of its program. The address says which program it is, not whether it is a fair one: play it if you trust who gave you the address, or read the source and build it yourself. The program can pass on what it reads only through what it tells the players, because it has no way to anything else ([how](ARCHITECTURE.md#an-app-is-three-functions)). A player who is in league with its author can be told everything.
+
 ## What stays public
 
 What you send is hidden. The money around it is not.
@@ -87,7 +89,7 @@ In private perps a careful reader can work out much of what a trader did from th
   - Mitigation: the admin allowlists a measurement only after `lathra-verifier` reports the TCB status, the CRLs and the RTMR3 event-log replay.
   - This puts the admin in the trust base for *which* platforms count; it is not in the trust base for funds.
   - Moving TCB Info and the CRLs on chain is possible (they are P-256 signed too), but it was cut for transaction size and time.
-- **An app's rules are not checked on chain.** The contract trusts the attested image to keep to them. That trust is the point of attestation: the image is pinned by measurement, so changing the code changes the measurement.
+- **An app's rules are not checked on chain.** The contract trusts the attested image to keep to them. For an app that was handed in, the image signs its sha256 with the result. A server without a secure machine can sign any sha256, so there it is the operator's word. That trust is the point of attestation: the image is pinned by measurement, so changing the code changes the measurement.
 - **Oracle recency is not enforced on chain.** The contract checks that the signed price is a real Reflector record at that timestamp, not that it is the newest one. The measured image always uses `lastprice`; a modified image would have a different measurement. A future version could require `timestamp ≥ ledger time − 2 × resolution`.
 - **Attestation is not post-quantum.** TDX quotes are ECDSA P-256 under Intel's PKI. The hybrid signature protects settlement against a forger of ed25519; it does not protect registration against a forger of P-256.
 - **One oracle.** Reflector is a single feed. A manipulated or stale Reflector price moves marks, funding and liquidations exactly as it would on any perps venue that uses it.

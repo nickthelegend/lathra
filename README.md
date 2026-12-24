@@ -17,12 +17,13 @@ await s.send({ bid: "7.5" });                // sealed in the browser
 const { you, txHash } = await s.settle();    // checked, then paid out on Stellar
 ```
 
-**[Build your own private app in ten minutes](docs/BUILD.md)** · [The five calls](docs/SDK.md) · [How it works](docs/ARCHITECTURE.md)
+**[Build your own private app in five minutes](docs/BUILD.md)** · [The five calls](docs/SDK.md) · [How it works](docs/ARCHITECTURE.md)
 
 ## What your app gets
 
 - **Sealed messages.** Each one is encrypted in the player's browser and filled up to one size, so that not even its length tells anything.
-- **Your rules decide who sees what.** Only what your code names goes out, and only to whom it names.
+- **No server of yours.** Hand in one wasm file and it is live. Its address is its sha256, so everybody knows which code they play.
+- **Your rules decide who sees what.** Only what your code names goes out, and only to whom it names. It has no other way out: no network, no disk, no clock.
 - **Luck nobody can steer.** A secret committed on Stellar before the start, hashed with a drand number that did not exist yet.
 - **One settlement, signed twice:** ed25519 and the post-quantum ML-DSA-65. The contract checks both, and that the payouts are exactly the pot.
 - **A way out.** If nobody settles in time, anybody can send every stake back.

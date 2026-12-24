@@ -177,7 +177,7 @@ machine.
 - **Sealing.** `send` encrypts in the player's own browser, for this session and this player only.
 - **Who may see what.** Only what your `Say` names goes out, and only to whom it names.
 - **Which code runs.** The app's sha256 is in the hash that the opener puts on Stellar. `deposit` checks it before it pays, and `settle` finds
-  it again in the result.
+  it again in the signed result. That a server really ran this code is its operator's word, until it is a secure machine.
 - **Luck.** `finish` gets 32 random bytes that no player knew before the end: a secret committed on Stellar at the start, hashed with a drand
   number.
 - **The payout.** Payouts that don't add up to the pot are never signed, and the contract would refuse them.
