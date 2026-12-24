@@ -167,13 +167,14 @@ async function auction() {
   });
   await promise("Everybody is paid with the laptop closed", async () => {
     for (const s of sessions) s.close();
-    const was = await Promise.all(all.map((p) => balances(p.address)));
+    const have = () => Promise.all(all.map((p) => balances(p.address, net.horizon)));
+    const was = await have();
     const { txHash } = await hub.settle(args);
-    const is = await Promise.all(all.map((p) => balances(p.address)));
-    is.forEach((b, i) => must(toStroops(b.xlm) - toStroops(was[i].xlm) === args.payouts[i], `seat ${i} got ${fromStroops(toStroops(b.xlm) - toStroops(was[i].xlm))}`));
+    (await have()).forEach((b, i) => must(toStroops(b.xlm) - toStroops(was[i].xlm) === args.payouts[i], `seat ${i} got ${fromStroops(toStroops(b.xlm) - toStroops(was[i].xlm))}`));
     return { saw: `a stranger handed the result in, ${result.payouts.join(" / ")} XLM`, tx: txHash };
   });
   await promise("A result pays once", async () => {
+    must((await hub.getSession(number)).status === "settled", "it was not paid a first time");
     await refused(hub.settle(args), "SessionNotOpen", "it paid twice");
     return { saw: "the second time: SessionNotOpen" };
   });
