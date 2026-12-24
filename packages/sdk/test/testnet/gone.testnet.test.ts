@@ -45,5 +45,5 @@ it.each([["for good", false], ["and comes back, knowing nothing", true]])("the s
   expect(x.txHash).toBe(y.txHash); // one of them sent it, the other saw it
   // nothing but fees is missing
   for (const { address } of [ann, bob]) expect(toStroops((await balances(address)).xlm) + (await feesPaid(address))).toBe(toStroops(10_000));
-  record(`rps ${a.id}: the server went away ${what}, both stakes are back`, x.txHash, x.payouts);
+  record(`rps ${a.id}: refund, the server is gone ${what}`, x.txHash, x.payouts);
 }, 300_000);

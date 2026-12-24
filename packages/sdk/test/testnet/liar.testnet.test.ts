@@ -125,7 +125,7 @@ describe("the one who joins", () => {
     }
     expect((await hub.getSession(a.number)).deposited).toEqual([true, false]);
     await paidNothing(bob);
-    record(`a server that lies: session ${a.id} holds 100 XLM a player, the friend was shown 10 and paid nothing`, txHash, null);
+    record(`rps ${a.id}: deposit of 100 XLM by the opener. A lying server showed the friend 10, and they paid nothing`, txHash, null);
     a.close();
   });
 });
