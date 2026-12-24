@@ -48,7 +48,7 @@ Whoever runs it can read what the players send. On your computer that is you. On
 
 None runs now. On December 23, 2026 this program ran in a rented Intel TDX machine and Stellar checked its proof (commit [`ec37a2b`](https://github.com/nickthelegend/lathra/tree/ec37a2b), private perps only). The version with apps has not run in one yet. The machine is deleted. [What it did, and how to check it](https://github.com/nickthelegend/lathra/blob/main/docs/proof/2026-12-23/README.md).
 
-To run it yourself you need a Phala Cloud account with $5 and the key of a hub's admin. The smallest machine is enough and costs $0.061 an hour. `scripts/phala.sh` does the steps, and [the guide](https://github.com/nickthelegend/lathra/blob/main/docs/PHALA.md) explains each one: the machine makes its own quote, and `register_enclave` puts its key on chain. [Security](SECURITY.md) lists what the contract checks in a quote.
+To run it yourself you need a Phala Cloud account and the key of a hub's admin. The smallest machine is enough and costs $1.46 a day. `scripts/phala.sh` does the steps, and [the guide](https://github.com/nickthelegend/lathra/blob/main/docs/PHALA.md) explains each one: the machine makes its own quote, and `register_enclave` puts its key on chain. [Security](SECURITY.md) lists what the contract checks in a quote.
 
 ## Settings
 

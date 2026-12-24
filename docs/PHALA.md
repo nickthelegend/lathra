@@ -6,9 +6,9 @@ This page takes you from nothing to a private round on Stellar testnet, on a mac
 
 | | |
 |---|---|
-| Time | about 45 minutes, half of it waiting. The machine runs for about 25 of them |
-| Money | about 3 cents on the smallest machine, which is enough. Put $5 on the account |
-| If you forget to stop it | $1.46 a day, and [nothing at Phala may stop it](#the-brake) |
+| Time | about 25 minutes to the first round, most of it waiting |
+| Money | the smallest machine is enough: **$0.061 an hour, $1.46 a day**. [For 5, 10 or 20 days](#what-it-costs) |
+| Its end | GitHub deletes it on [the day you set](#the-brake), whatever happens to your computer |
 | Who can do it | the person whose computer holds the hub's admin key |
 
 ## Words used here
@@ -21,7 +21,7 @@ This page takes you from nothing to a private round on Stellar testnet, on a mac
 
 ## Before you start
 
-1. **This computer.** Use the one that deployed the hub: step 5 needs the hub's admin key, which the `stellar` program keeps there under the name `lathra-deployer`. Nobody else can do that step.
+1. **This computer.** Use the one that deployed the hub: step 6 needs the hub's admin key, which the `stellar` program keeps there under the name `lathra-deployer`. Nobody else can do that step.
 
 2. **Programs.** You need Node 22 or newer, [Rust](https://rustup.rs), [GitHub's program](https://cli.github.com) and [Stellar's program](https://developers.stellar.org/docs/tools/cli/install-cli). Then, in the project's folder:
 
@@ -33,7 +33,7 @@ This page takes you from nothing to a private round on Stellar testnet, on a mac
    npm install --global phala@1.3.1
    ```
 
-3. **A Phala account.** Sign up at [cloud.phala.com/register](https://cloud.phala.com/register). Add money on the Billing page; the smallest amount is $1, and $5 is plenty. If you add a card, Phala charges $1 to check it and gives it back. Phala's rules: [billing](https://cloud.phala.com/about/billing). Look at whether the page calls your account **prepaid** or **post-paid**: [the brake](#the-brake) says why.
+3. **A Phala account.** Sign up at [cloud.phala.com/register](https://cloud.phala.com/register). Add money on the Billing page; the smallest amount is $1, and $5 is plenty. If you add a card, Phala charges $1 to check it and gives it back. Phala's rules: [billing](https://cloud.phala.com/about/billing). The page should call your account **prepaid**, with **auto top-up off**: [the brake](#the-brake) says why.
 
 4. **The key.** Run this and follow it. It opens your browser.
 
@@ -43,17 +43,17 @@ This page takes you from nothing to a private round on Stellar testnet, on a mac
 
    Phala's program keeps the key in its own file in your home folder (`~/.phala-cloud`). Never paste it into this project, a chat or a commit. If you must use a variable, it is `PHALA_CLOUD_API_KEY`, set in your shell only.
 
+5. **A second key, for GitHub,** so that it can delete the machine on its last day. Make one in Phala's dashboard under API Tokens. The next command asks for it; paste it there. GitHub shows it to nobody, and only the workflow on `main` that ends the machine gets it.
+
+   ```bash
+   gh secret set PHALA_CLOUD_API_KEY --repo nickthelegend/lathra
+   ```
+
 ## The steps
 
 Every step says what it will do and what it costs before it does it. Steps that spend or delete ask you to type `yes`. You can run any step again: if its work is done, it says so and stops.
 
 Long codes are shortened here. Yours will differ.
-
-Choose the smallest machine first. This holds for the window you type it in:
-
-```bash
-export LATHRA_PHALA_TYPE=tdx.small
-```
 
 ### 1. Check
 
@@ -61,13 +61,15 @@ export LATHRA_PHALA_TYPE=tdx.small
 scripts/phala.sh check
 ```
 
-Free, and changes nothing. The first time, only the image should be missing:
+Free, and changes nothing. The first time, only the last day and the image should be missing:
 
 ```text
   ok      the hub on testnet answers and only takes attested keys (CDM23UVU…VVPQ2P)
   ok      this computer has the hub's admin key ("lathra-deployer")
   ok      GitHub can build the image
   ok      Phala's program is signed in
+  MISSING the machine's last day
+          scripts/phala.sh until 2026-12-30     (or another day; costs nothing by itself)
   ok      tdx.small (1 vCPU, 2 GB) with 20 GB of disk costs $0.061 an hour, $1.46 a day; stopped, $0.067 a day
   ok      testnet's storage price is within reach: allow costs about 0.0331 XLM and register about 1.0 XLM, in free test money
   MISSING the image
@@ -82,7 +84,7 @@ The XLM is Stellar's test money. It is free and the script gets it by itself. If
 scripts/phala.sh image
 ```
 
-GitHub builds the program on two of its machines, each on its own, and stores it at `ghcr.io/nickthelegend/lathra-sequencer`. It takes about 20 minutes. For a public repository that is free. A private one uses the GitHub account's build minutes: about 45 the first time, because GitHub also prepares the checker for step 4, and 30 after that.
+GitHub builds the program on two of its machines, each on its own, and stores it at `ghcr.io/nickthelegend/lathra-sequencer`. It takes about 3 minutes. For a public repository that is free. The first time GitHub also prepares the checker for step 5.
 
 ```text
   building: https://github.com/nickthelegend/lathra/actions/runs/…
@@ -94,9 +96,24 @@ The digest is the image's fingerprint. If the last line says the two digests dif
 
 **Phala has to be able to fetch it.** Built from a public repository, the image is public at once. GitHub makes it private when the repository is private. The script then prints the address of its settings page: open it, choose **Change visibility**, then **Public**. The image holds the compiled program on a plain Debian, and no key. Prefer to keep it private? See [below](#if-the-image-stays-private).
 
-### 3. Start the machine
+### 3. Set its last day
 
-**This starts costing money:** $0.061 an hour. Start [the brake](#the-brake) in a second window first.
+```bash
+scripts/phala.sh until 2026-12-30
+```
+
+Free. The step says what the machine costs until then, and lets GitHub ask Phala once with its own key, so you know that the key works. `deploy` doesn't start anything without a last day. Run it again to choose another one. [How it ends](#the-brake).
+
+```text
+  From now until 2026-12-30, 23:00 UTC, a tdx.small costs $…
+Set it? Type yes: yes
+  ok      the machine ends at 2026-12-30 23:00 UTC
+  ok      GitHub has just asked Phala about the machine with that key: https://github.com/…
+```
+
+### 4. Start the machine
+
+**This starts costing money:** $0.061 an hour.
 
 ```bash
 scripts/phala.sh deploy
@@ -104,9 +121,10 @@ scripts/phala.sh deploy
 
 ```text
   ok      the registry serves the image
+  ok      GitHub deletes it at 2026-12-30 23:00 UTC: $… until then
 Start the machine and start paying? Type yes: yes
   ok      the machine runs
-  waiting for https://…-8790.….phala.network (it makes its encryption keys first, a minute or two)
+  waiting for https://…-8790.….phala.network (the machine starts, then the program makes its keys)
   ok      the sequencer is up, with keys made inside: 5f0c2a91…7be4d3
 
 Address: https://…-8790.….phala.network
@@ -117,7 +135,7 @@ By now the program has made its keys, asked the machine for a quote, and had the
 
 Phala's program waits 5 minutes for a new machine. If it gives up then, **the machine still exists and costs money**. Run the step again: it finds the machine and goes on.
 
-### 4. Check its proof
+### 5. Check its proof
 
 ```bash
 scripts/phala.sh attest
@@ -139,7 +157,7 @@ Measurement: …
 Next: scripts/phala.sh allow
 ```
 
-### 5. Tell the hub to accept it
+### 6. Tell the hub to accept it
 
 ```bash
 scripts/phala.sh allow
@@ -152,7 +170,7 @@ Allow measurement 3f96aee4…c21043, checked …? Type yes: yes
   ok      allowed as "Phala lathra-sequencer src-…": https://stellar.expert/explorer/testnet/tx/…
 ```
 
-### 6. Register its keys
+### 7. Register its keys
 
 ```bash
 scripts/phala.sh register
@@ -168,35 +186,45 @@ Costs about 3.6 XLM of testnet money, paid by a throwaway account made for this.
   ok      registered until … UTC: https://stellar.expert/explorer/testnet/tx/…
 ```
 
-### 7. Play a round
+### 8. Play every app
 
 ```bash
 scripts/phala.sh round
 ```
 
-Two throwaway accounts open a round, deposit 100 test USDC each, trade against each other and get paid. It took us 9 minutes on the smallest machine, and can take 15. The first two are a wait for the round's public random number; the rest is matching on encrypted accounts.
+Throwaway accounts play one auction, one game and one round of perps: they pay in, send sealed messages and get paid. It takes 2 to 3 minutes.
 
 ```text
-  ok      round … is open: https://stellar.expert/…
-  ok      both deposited 100 USDC: https://stellar.expert/… https://stellar.expert/…
-  ok      trading is open; the round's random number is on chain: https://stellar.expert/…
-  ok      two orders sent, locked to the machine's key
-  ok      matched: 1000 XLM at $…; each trader sees only their own side
-  ok      the machine needed about … s for that match, on TFHE (tfhe-rs, …) accounts
+  ok      a secure machine, checked the way a player's page does it: its keys are in the quote … that the hub registered
+  ok      auction: open on Stellar with 3 stakes of 20 XLM: https://stellar.expert/…
+  ok      auction: 2 sealed messages, one payout of 29, 11, 20 XLM: https://stellar.expert/…
+  ok      rps: 2 sealed messages, one payout of 20, 0 XLM: https://stellar.expert/…
+  ok      perps: round … is open: https://stellar.expert/…
+  …
   ok      settled: 98.… and 101.… USDC paid out: https://stellar.expert/…
 
-That was a real private round. The app shows it at /explorer.
+Those were real private sessions. The app shows them at /explorer.
 ```
 
 Keep these links. They are the proof.
 
-### 8. Stop paying
+### 9. Let players in
+
+The public page has one address, our public server's. That server sends players on to the machine while it runs ([how](../deploy/practice/README.md#a-secure-machine-beside-it)). `register` prints this line with the machine's address in it:
+
+```bash
+LATHRA_MACHINE=https://…-8790.….phala.network deploy/practice/deploy.sh …
+```
+
+From then on nobody has to look after it: [what happens by itself](#living-with-it).
+
+### 10. Stop paying
 
 ```bash
 scripts/phala.sh delete
 ```
 
-Deletes the machine and its disk. After that it costs nothing. Nothing on it is needed again: a new machine makes new keys.
+Deletes the machine and its disk. After that it costs nothing. Nothing on it is needed again: a new machine makes new keys. The page goes on by itself on the public server, and says "Not attested" again.
 
 There is also `scripts/phala.sh stop`. It keeps the disk, and **a stopped machine still costs about $0.07 a day**. Use it only for a break of a day or two.
 
@@ -206,7 +234,7 @@ It takes about half a minute until Phala's list is empty, and the step waits for
 phala cvms list
 ```
 
-The hub would go on accepting the machine's key until its seven days are over. That is harmless, because the key is gone with the machine, but the explorer would call it "Active". The admin can end it at once, for next to nothing; `…` is the key from step 3:
+The hub would go on accepting the machine's key until its seven days are over. That is harmless, because the key is gone with the machine, but the explorer would call it "Active". The admin can end it at once, for next to nothing; `…` is the key from step 4:
 
 ```bash
 stellar contract invoke --id CDM23UVUHDT3QQIV4JEENKIFXEEOXIS7RATFW3Q7HZ4QB6FWTSVVPQ2P --source lathra-deployer --network testnet -- revoke_enclave --session_key …
@@ -222,57 +250,46 @@ scripts/phala.sh status
 
 ## The brake
 
-**Phala may not stop a machine when your money is used up.** Its [billing page](https://cloud.phala.com/about/billing) says:
+**The last day.** `scripts/phala.sh until 2026-12-30` writes the day into this repository on GitHub. From 23:00 UTC of that day on, GitHub deletes the machine ([the workflow](../.github/workflows/phala-end.yml)). It looks at 17 and 47 minutes past every hour, and goes on until Phala lists the machine no more. No computer of ours has to be on. `scripts/phala.sh until now` makes the next look the last.
 
-- **Prepaid:** the machines stop when the balance is empty.
-- **Post-paid:** the balance is used first, and what comes after it you owe. The machine runs on, and your card is charged when the debt reaches a limit that Phala sets.
-
-So start this in a second window, in the project's folder, before step 3. It deletes the machine after two hours, and tries again until Phala says it is gone. If you were done earlier, it finds no machine and ends.
+Try it before you rent. Without a machine, this shows that the clock, GitHub and the key work, and costs nothing:
 
 ```bash
-caffeinate -is zsh -c 'end=$(( $(date +%s) + 7200 )); while [ $(date +%s) -lt $end ]; do sleep 30; done; until scripts/phala.sh delete --yes; do sleep 60; done'
+scripts/phala.sh until now
 ```
 
-`caffeinate` is part of macOS and keeps the Mac from falling asleep by itself. It can't help against a closed lid or an empty battery: then the machine runs on, and the brake deletes it when the Mac wakes. Is the Mac gone for longer? Delete the machine from any browser at [cloud.phala.com/dashboard](https://cloud.phala.com/dashboard). On the smallest machine a night of ten hours costs $0.61, and $4 are used up after 65 hours.
+After 17 or 47 past, [the workflow's page](https://github.com/nickthelegend/lathra/actions/workflows/phala-end.yml) has to show a green run "The machine's last day" that says `there is no machine called "lathra-sequencer"`.
 
-To keep the machine on purpose, end the brake with Ctrl-C and write down the day on which you will delete it.
+**If GitHub fails that day,** nothing is lost, it only gets later. GitHub says itself that such runs can start late, or be left out when it is busy ([schedule](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)). The next one, half an hour later, does the same. A whole day without GitHub costs $1.46. If Phala refuses or the key has expired, the run is red and GitHub writes an email to whoever set the workflow up. Then delete it from any browser, a phone too: [cloud.phala.com/dashboard](https://cloud.phala.com/dashboard).
 
-**What was spent:** count the hours, and read the balance on the Billing page of Phala's website. `phala api /auth/me -q .credits` names a balance too, but it can say 0 when the key from `phala login` isn't allowed to read it.
+**The money itself is the last brake.** Phala's [billing page](https://cloud.phala.com/about/billing) says:
 
-## Which machine
+- **Prepaid:** the machines stop when the balance is empty. So put on it what the days cost and leave auto top-up off, and more than that can't be spent.
+- **Post-paid:** the balance is used first, and what comes after it you owe. The machine runs on, and your card is charged when the debt reaches a limit that Phala sets.
 
-Take the smallest, `tdx.small`: 1 vCPU and 2 GB. Matching on encrypted accounts is the only heavy work. On Phala's smallest machine **one match of two orders took 266 seconds, and in a second round about 290** (on 23 December 2026). Before, we had measured two matches per size on GitHub's computers. Phala's core was about twice as slow:
+Phala has no end date of its own for a machine, in its program (1.3.1) or on the pages we read.
 
-| Cores | One match, two traders, at GitHub | Phala machine of that size | An hour, disk included |
-|---:|---|---|---|
-| 1 | 114 and 143 seconds | `tdx.small` | $0.061 |
-| 2 | 99 and 132 seconds | `tdx.medium` | $0.119 |
-| 4 | not measured; step 7 prints it | `tdx.large` | $0.235 |
+**What was spent:** count the hours, and read the balance on the Billing page of Phala's website.
 
-**Is one core fast enough?** Yes. These are the limits a round has to keep, and what the real machine needed:
+## What it costs
 
-| Limit | Allowed | Our machine needed |
-|---|---|---|
-| Keys made and the first answer | 10 minutes | about 4 seconds |
-| Start of trading | 420 seconds | 119, waiting for the public random number |
-| Both orders filled | 1,500 seconds | 311; about 650 if they had missed the first match |
-| A quiet connection through Phala's gateway | 600 seconds, by the source of dstack 0.6.7 | about 350: the pause of 60, then the match |
-| The signed result after both cashed out | 600 seconds | 63, payout included |
-| The whole round on chain | 60 minutes | 8.5 |
+A `tdx.small`, 1 vCPU and 2 GB, with 20 GB of disk, by Phala's price list on December 24, 2026. `scripts/phala.sh check` reads the price anew.
 
-The gateway's limit is the tightest: a match could take 540 seconds, not quite twice what we measured. With a third trader on one core it could get close, so take a bigger machine for that.
+| | |
+|---|---:|
+| An hour | $0.061 |
+| A day | $1.46 |
+| 5 days | $7.30 |
+| 10 days | $14.59 |
+| 20 days | $29.18 |
+| Stopped, disk kept, a day | $0.067 |
+| Deleted | $0 |
 
-While it matches, a one-core machine answers nothing else. The app knows that: it says that a match "Takes a few minutes", counts the time and waits.
-
-Memory is no limit. A whole round used 0.24 GB at most. With only 128 MB the program is stopped while it makes its keys, and nothing answers.
-
-Without `LATHRA_PHALA_TYPE` the script rents a `tdx.large`.
-
-To change the size of a machine that exists, delete it first. The size is part of the measurement, so `attest` and `allow` come again.
+The smallest is enough: in the rehearsal the program used 7 MB of memory and one core. The next size, `tdx.medium`, costs twice as much: `LATHRA_PHALA_TYPE=tdx.medium scripts/phala.sh deploy`. To change the size of a machine that exists, delete it first. The size is part of the measurement, so `attest` and `allow` come again.
 
 ## How to know it really worked
 
-A green word on our own page proves nothing, so step 4 follows a chain in which each link checks the next:
+A green word on our own page proves nothing, so step 5 follows a chain in which each link checks the next:
 
 1. **Intel signed the quote.** The hub on Stellar checks this itself, against Intel's root key, which is written into the contract. Nobody can change it, us included.
 2. **The quote names our keys.** It carries a fingerprint of the two keys that sign results and of the key your orders are locked to. A key made anywhere else doesn't match.
@@ -294,21 +311,13 @@ By the source of dstack 0.6.7, the system does nothing with that file unless the
 
 `attest` knows the script by its SHA-256 (31bdb7e7…). Any other script stops the step.
 
-## What changes in the app
+## What a player sees
 
-Start the app against the machine. Use the address from step 3:
+**While the machine runs,** the page asks it for its proof, in the player's own browser: the quote names the machine's keys, it is the very quote Stellar checked, the machine is not in debug mode, its program is on the contract's list, and its key is good for another hour. Only then it says **Attested**, with a link to what Stellar has of it, and seals the message to that machine. It checks again every five minutes, and whenever the machine shows other keys. If anything is wrong, the player simply plays on the public server, and the page says **Not attested**.
 
-```bash
-VITE_SEQUENCER_URL=https://…-8790.….phala.network pnpm --filter @lathra/web dev
-```
+**If it dies in the middle of a session,** the page says "The server went quiet. Your 20 XLM come back in 6:12" and counts down. When the time is over it gives the stakes back by itself, all of them. Nobody can win or lose such a session. New sessions go to the public server at once. The rehearsal pulls the plug on an auction, a game and a round of perps and [waits until every stake is back](#what-the-rehearsal-proves).
 
-- The yellow "Not attested" is gone from the trade page.
-- **Peek** shows only what the network sees. There is no operator's view to show.
-- There is no bot to play against. The bot belongs to the practice venue. Choose **Play a friend** and use a second browser.
-- Orders wait longer. The machine pauses a minute between matches, and a match itself took four and a half minutes on the smallest one. The practice venue pauses 6 seconds.
-- A round pays out on the attested contract, not the practice one, and the explorer drops its "Not attested" label.
-
-The chain knows that a machine's key was accepted, but not that the machine was deleted. So the app keeps a list of our machines, `apps/web/src/lib/machines.ts`. After step 8, add the machine there with its day, or the explorer goes on calling it "Active" until its seven days are over.
+The chain knows that a machine's key was accepted, but not that the machine was deleted. So the app keeps a list of our machines, `apps/web/src/lib/machines.ts`. After step 10, add the machine there with its day, or the explorer goes on calling it "Active" until its seven days are over.
 
 ## When a step fails
 
@@ -322,6 +331,8 @@ The script stops at the first problem and names it. Nothing after that point has
 | `GitHub's main is not the commit you have here` | `git pull` or `git push`, then again. The image must be built from what you see |
 | `The build failed` | Open the link. A runner that ran out of disk or time: run the step again |
 | `… is not answering` (the image registry) | Nothing was started, nothing was charged. Wait and try again |
+| `Setup required: the machine's last day` | Step 3 |
+| `Setup required: Phala's key at GitHub` | [Before you start](#before-you-start), 5 |
 | `Phala refused … No available nodes` | No machine of this size is free now. Wait, or take a bigger one: `LATHRA_PHALA_TYPE=tdx.xlarge scripts/phala.sh deploy` |
 | `Phala refused … ` about money or a limit | Top up on the Billing page. A new account may run 8 machines and 16 vCPU |
 | `No answer from the sequencer in 10 minutes` | **It still costs money.** Look at what it says: `phala logs --serial --cvm-id lathra-sequencer`. If you can't fix it now, delete it |
@@ -334,7 +345,7 @@ The script stops at the first problem and names it. Nothing after that point has
 | `Setup required: the hub's permission for this machine` | Run `attest`, then `allow` |
 | `Setup required: a lower price for testnet storage`, or `Stellar storage is unusually expensive right now` | [When testnet is too dear](#when-testnet-is-too-dear). Nothing was sent |
 | `this costs more than one test account holds: getting more test XLM` | Nothing. The script brings what is missing, which takes about 10 seconds for each 10,000 XLM |
-| `This key's 7 days are over` | See the next section |
+| `This key's 7 days are over` | [Living with it](#living-with-it) |
 | `No … after … s` during a round | The deposits are safe. After the round's hour anyone returns them: `scripts/phala.sh refund <round number>` |
 
 ## When testnet is too dear
@@ -372,9 +383,10 @@ How we know the price without a machine: nobody can ask the hub to price a regis
 
 ## Living with it
 
-- **After a restart the keys are new.** They exist only in the machine's memory. If the program or the machine restarts, run `attest`, `allow` and `register` again. `allow` will most likely say it is already done.
-- **A round caught by a restart can't be settled any more.** Its deposits go back to the traders, in full, once its hour is over: `scripts/phala.sh refund <round number>`.
-- **After 7 days** the hub forgets the keys. A quote works only once, so restart the machine, then `attest` and `register`.
+- **After a restart the keys are new.** They exist only in the machine's memory. The public server sees that, registers the new ones (about 1 test XLM, from a throwaway account; anybody may do it, because the contract checks the quote) and sends players there again. Without the public server: `attest`, then `register`.
+- **Every 6 days the program starts anew by itself**, because the hub forgets a key after 7. It waits for a moment in which no stake is in play, at most until the last hour of the key. So the machine can run for weeks.
+- **A session caught by a restart can't be settled any more.** Its stakes go back to the players, in full, once its time is over. The page and our bots do that; by hand it is `scripts/phala.sh refund <round number>`.
+- **When it doesn't answer** for 20 seconds, new players stay on the public server until it does.
 - **A new version of the program** has a new measurement. Run `image`, `deploy`, `attest`, `allow`, `register`.
 - **A new machine** has a new measurement too, even with the same program, because the measurement includes the machine's own number.
 
@@ -394,26 +406,22 @@ Then name the file, and only its name, before the deploy step:
 export LATHRA_REGISTRY_ENV=/path/to/that/file
 ```
 
-Our script never opens the file; it hands the path to Phala's program, which encrypts it for the machine ([Phala's page](https://docs.phala.com/phala-cloud/cvm/create-with-private-docker-image.md)). The machine then also runs Phala's own start script, which logs in to the registry, and is sent the registry's name and key. Step 4 knows the login by its name, but not that script: it shows it to you and stops. Read it, and add its SHA-256 as the table above says. A public image is simpler and leaves less to trust.
+Our script never opens the file; it hands the path to Phala's program, which encrypts it for the machine ([Phala's page](https://docs.phala.com/phala-cloud/cvm/create-with-private-docker-image.md)). The machine then also runs Phala's own start script, which logs in to the registry, and is sent the registry's name and key. Step 5 knows the login by its name, but not that script: it shows it to you and stops. Read it, and add its SHA-256 as the table above says. A public image is simpler and leaves less to trust.
 
 ## What a secure machine protects, and what it costs
 
 | | |
 |---|---|
-| How | The matcher runs inside the locked machine |
+| How | The program with every app runs inside the locked machine |
 | Who could read your order | Someone who breaks Intel's chip |
+| What the line to it still tells | Who speaks, how often and when. Not what, and not how long ([sizes](SECURITY.md)) |
 | Who you trust | Intel, and Phala to run its machines properly |
-| Speed | Four and a half minutes a match on the smallest machine, and a minute's pause between two |
-| Money | One tdx.small: $0.061 an hour, $1.46 a day, $44 for 30 days |
-| State | Ran on 23 December 2026, deleted since |
-
-**The accounts inside are kept as encrypted numbers, and that adds no privacy.** Their key sits in the same machine, so whoever breaks the machine has both. It makes every match slower. Plain numbers inside the machine would be much faster, but the program does not allow that yet.
-
-Leaving a machine on costs $10 a week, and needs a restart and two steps every 7 days. That is why the public page runs the practice venue.
+| Money | One tdx.small: $1.46 a day. [For 5, 10 or 20 days](#what-it-costs) |
+| State | Private perps ran in one on 23 December 2026, deleted since. All three apps: rehearsed |
 
 ## What the rehearsal proves
 
-GitHub ran all of this on 22 December 2026 ([the run](https://github.com/nickthelegend/lathra/actions/runs/51123935311)): the image that ships, dstack's own simulator in place of the machine, and a private Stellar network for the parts the real hub must refuse.
+GitHub ran all of this on 24 December 2026 ([the run](https://github.com/nickthelegend/lathra/actions/runs/51566619358)): the image that ships, dstack's own simulator in place of the machine, and a private Stellar network for the parts the real hub must refuse. No secure machine was there, so **nothing in it is attested**.
 
 **Shown, with nothing pretended:**
 
@@ -432,35 +440,42 @@ GitHub ran all of this on 22 December 2026 ([the run](https://github.com/nickthe
 | What | Result |
 |---|---|
 | Steps `attest`, `allow`, `register`, `round`, `status` and `refund`. `allow` and `register` also twice; `register` and `refund` also too early | They work, say it is already done, or name what is missing |
-| A whole round | Opened, matched, signed twice, paid out |
+| An auction, a game and a round of perps, each opened, paid in, played with sealed messages and paid out | Done in 2.3 minutes, with one core and 7 MB of memory |
 | What registering stores | 7,836 bytes the first time. The second registration cost half as much |
+| The public server with the machine beside it | Told only the machine's address, it sends players there. Their own programs check the machine and play there |
+| Everything that passes our server and Phala's during an auction, both ways, searched | The bid is nowhere. After the login every piece on the lines has 8,224 characters |
+| Somebody on the way puts in a key of their own, also with a quote over it that is signed as well as ours | Refused in the player's program before anything is sent. The player plays on the public server |
+| A program that brings no key for its line | Refused, and told what to do |
+| **The machine ends while people play** an auction, a game and a round of perps | The next player lands on the public server at once and plays a whole game there. The pages say that the server went quiet and count down to the refund. The pages and `refund` then give every stake back |
+| It starts again with new keys | The public server registers them itself, and players go there again. Nobody ran a step |
+| Its keys get old | It starts anew by itself when nobody plays (after 4 minutes here, after 6 days as it ships) |
+| The last day: the workflow's own text, the script and Phala's program, with a stand-in for Phala | Before it nothing happens. After it the machine is deleted. When Phala doesn't answer or refuses the key, the run is red and the next one tries again |
 | A machine nobody allowed; someone else's key with our quote; an expired certificate | Refused: `MeasurementNotAllowed`, `ReportDataMismatch`, `PckCertificateExpired` |
-| The machine restarts in the middle of a round | New keys. The old round can't be settled; after its time both traders get their full deposit back |
 
-`check` ran on the project's own computer the same day: it found everything except the account and the image.
+`check` ran on the project's own computer the same day: it found everything except the last day and the image.
 
-**The image.** On 23 December two of GitHub's machines built it, each on its own, and got the same digest ([the run](https://github.com/nickthelegend/lathra/actions/runs/51260461027)). It is stored where Phala fetches it, and anybody can pull it without an account:
+**The image.** GitHub builds it on two machines, and `image` stores it only under the digest it got. The one with every app is built when the step runs. A trial on 24 December gave [the same digest twice](https://github.com/nickthelegend/lathra/actions/runs/51550599244), in 2 minutes. The one that ran in the real machine on 23 December ([its build](https://github.com/nickthelegend/lathra/actions/runs/51260461027)) can still be pulled by anybody:
 
 ```text
 ghcr.io/nickthelegend/lathra-sequencer@sha256:5850107635615465aaf823869470713747c9abb38ea80e70bda77cdf3b71b82d
 ```
 
-Since the rehearsal it takes its list of certificate authorities from the pinned build image instead of Debian's newest package, and every file in it has a fixed date. The program's source is the same.
-
 ## What the real machine added
 
-On 23 December 2026 we ran steps 3 to 8 on a real `tdx.small`. [Its proof](proof/2026-12-23/README.md) is kept, and `pnpm proof` checks it without the machine.
+On 23 December 2026 we started, checked, registered, used and deleted a real `tdx.small`. [Its proof](proof/2026-12-23/README.md) is kept, and `pnpm proof` checks it without the machine.
 
-- The image in its present form runs on a real machine, and a real quote names *our* compose file.
-- The hub on testnet accepted the quote of our own machine and paid two rounds on its signature: one from step 7, and one between two browsers.
+- Our image runs on a real machine, and a real quote names *our* compose file.
+- The hub on testnet accepted the quote of our own machine and paid two rounds on its signature: one from the step `round`, and one between two browsers.
 - Phala adds a script nobody had told us about. `attest` stopped to show it, and we read it before going on.
-- `register` really cost 0.9 test XLM, and one match took 266 seconds, the other about 290.
+- `register` really cost 0.9 test XLM, and that day's program needed 266 and about 290 seconds for a match.
 - The page as it was took a match for a broken connection and could not say what it waits for. It can now.
 - `delete` said that the machine was still there, because Phala needs half a minute. It waits for that now.
 
-**Not shown yet:**
+**Not shown yet,** because only a rented machine can show it:
 
-- whether the measurement stays the same after a stop and a start;
+- the program with every app in a real one;
+- whether the measurement stays the same after a stop and a start, and after the program ends itself and Docker starts it again;
+- how long Phala's gateway keeps a quiet line open. If it cuts one, the SDK opens it again;
 - `deploy` refusing to change a machine's size, tried only against a stand-in for Phala's program.
 
 Run it again by hand from the repo's Actions page: **Phala**, **Run workflow**, `rehearse`.
