@@ -1774,6 +1774,7 @@ dependencies = [
  "hex",
  "hkdf",
  "lathra-app",
+ "libc",
  "ml-dsa",
  "rand 0.8.8",
  "reqwest 0.12.28",

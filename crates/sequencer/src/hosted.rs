@@ -208,6 +208,11 @@ pub struct Shelf {
 
 impl Shelf {
     pub fn new(dir: Option<PathBuf>) -> std::io::Result<Self> {
+        // Otherwise glibc keeps the memory of an app that is gone for the thread it ran on: 32 threads held on to 200 MB.
+        #[cfg(all(target_os = "linux", target_env = "gnu"))]
+        unsafe {
+            libc::mallopt(libc::M_MMAP_THRESHOLD, 1 << 20);
+        }
         let mut found = Vec::new();
         if let Some(dir) = &dir {
             fs::create_dir_all(dir)?;

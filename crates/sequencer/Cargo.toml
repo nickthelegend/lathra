@@ -60,6 +60,9 @@ futures-util = "0.3"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
+[target.'cfg(all(target_os = "linux", target_env = "gnu"))'.dependencies]
+libc = "0.2" # one call, in src/hosted.rs: memory goes back to the system
+
 [dev-dependencies]
 wat = "1"
 tower = { version = "0.5", features = ["util"] }
