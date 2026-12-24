@@ -54,6 +54,7 @@ jobs:
             apps/web/public/hands.wasm
             crates/Cargo.lock
       - name: Tests
+        env: { LOOK: "1" }
         run: cargo test -p lathra-app -p lathra-sequencer -p lathra-verifier --no-default-features --features lathra-sequencer/practice --no-fail-fast -- --nocapture
         working-directory: crates
       - name: The apps from outside once more, compiled the way `pnpm start` compiles
