@@ -5,6 +5,8 @@ export interface LathraNetwork {
   passphrase: string;
   explorer: string;
   friendbot?: string;
+  /** Horizon, for balances and the DEX. Testnet's when left out */
+  horizon?: string;
   /** the attested SessionHub: signing keys need an Intel-signed TDX quote */
   sessionHub: string;
   /** the UNATTESTED practice SessionHub, a separate contract (same escrow, anyone's key) */

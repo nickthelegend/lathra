@@ -110,3 +110,26 @@ fn a_sealed_message_matches_the_sdk_and_opens_only_where_it_belongs() {
 fn a_session_has_the_number_the_contract_will_give_it() {
     assert_eq!(format!("{:016x}", digest::session_id(TRADER, &[1; 32]).unwrap()), "94a94c5ee2a833bc");
 }
+
+// The same inputs as packages/sdk/test/unit/seal.test.ts "a line".
+#[test]
+fn a_line_matches_the_sdk_and_opens_in_order_only() {
+    let k = keys();
+    let mine = x25519_dalek::PublicKey::from(&x25519_dalek::StaticSecret::from([4; 32]));
+    let line = || k.line(&hex::encode(mine.as_bytes()), "00000000000000aa", "0f0f").unwrap();
+    let (mut player, mut machine) = line();
+    let said = r#"{"type":"taken","bid":"12.5"}"#;
+    let first = machine.seal(said);
+    let second = machine.seal(r#"{"type":"bidder"}"#);
+    assert_eq!(first.len(), second.len(), "a longer answer looks the same");
+    assert_eq!(hex::encode(digest::sha256(&[first.as_bytes()])), "c11ddd6fd8b31b9904e1e6208827f67ff00ac22d4a77ba3e8a491772a18a22fa");
+    let (mut p, mut m) = line();
+    assert!(m.open(&second).is_none(), "one that comes too early");
+    assert_eq!(line().1.open(&first).unwrap().trim_end(), said);
+    assert!(p.open(&first).is_none(), "each side has its own key, so nothing can be sent back");
+    let up = player.seal("{}");
+    assert_eq!(line().0.open(&up).unwrap().trim_end(), "{}");
+    assert!(k.line(&hex::encode(mine.as_bytes()), "00000000000000aa", "0f0e").unwrap().0.open(&up).is_none(), "another socket has another key");
+    assert!(k.line(&"00".repeat(32), "00000000000000aa", "0f0f").is_err());
+    assert!(k.line("abc", "00000000000000aa", "0f0f").is_err());
+}

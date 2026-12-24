@@ -12,12 +12,14 @@ import { BeaconContract } from "./beacon-chain.js";
 import { friendbot, keypairSigner, type Signer } from "./chain.js";
 import { settleDigest, u64be } from "./digest.js";
 import { LathraError } from "./errors.js";
-import { SessionHub, newSalt, type PracticeRegistration, type SettleArgs } from "./hub.js";
+import { SessionHub, newSalt, type Enclave, type PracticeRegistration, type SettleArgs } from "./hub.js";
+import { SealedLine } from "./line.js";
+import { checkMachine } from "./machine.js";
 import { PUBLIC_SERVER, TESTNET, practiceNet, type LathraNetwork } from "./networks.js";
 import { verifyHybrid } from "./pq.js";
 import { roundTxs, type RoundTx } from "./round-txs.js";
 import { seal, sealedHash, type Sealed } from "./seal.js";
-import { askMessage, authMessage, checkAttestationKeys, type SequencerAttestation, type SequencerStatus } from "./sequencer.js";
+import { askMessage, authMessage, type SequencerAttestation, type SequencerStatus } from "./sequencer.js";
 import { balances, buyTestUsdc } from "./usdc.js";
 
 /** Freighter and Stellar Wallets Kit fit this. */
@@ -92,6 +94,7 @@ export interface State {
   /** when drand publishes this session's number, unix seconds */
   randomAt: number | null;
 }
+type Status = SequencerStatus & { apps?: string[] };
 interface Raw extends Omit<State, "players"> {
   players: (string | null)[];
   deposited: boolean[];
@@ -141,6 +144,8 @@ const isId = (s: string) => /^[0-9a-f]{16}$/.test(s);
 
 /** One player at one server. */
 export class Lathra {
+  /** the same server without its secure machine: a session that began there goes on there */
+  private beside: (() => Promise<Lathra>) | null = null;
   /** this computer's clock, as the server sees it */
   private behind = 0;
   private funded: Promise<void> | null = null;
@@ -148,8 +153,10 @@ export class Lathra {
     readonly server: string,
     readonly net: LathraNetwork,
     readonly address: string,
-    /** a TDX quote that Stellar checked binds this server's keys */
+    /** a secure machine: its quote, which Stellar checked, covers its keys, and this computer has just checked that too */
     readonly attested: boolean,
+    /** that machine, as Stellar has it */
+    readonly machine: Enclave | null,
     /** what to tell people when it is not */
     readonly warning: string | null,
     readonly bots: string[],
@@ -162,28 +169,29 @@ export class Lathra {
     /** @internal */ readonly wallet: Keypair | Wallet,
   ) {}
 
-  /** @internal */
+  /** @internal The secure machine beside this server, while one runs and passes the check here. Otherwise the server itself. */
   static async connect(wallet: Keypair | Wallet, o: { server?: string; net?: LathraNetwork } = {}): Promise<Lathra> {
     const server = (o.server ?? PUBLIC_SERVER).replace(/\/$/, "");
-    const s = await ask<SequencerStatus & { apps?: string[] }>(server, "GET", "/status");
+    const s = await ask<Status>(server, "GET", "/status");
+    const at = await secure(server, s, (url) => Lathra.at(wallet, url, o.net));
+    if (at) at.beside = () => Lathra.at(wallet, server, o.net);
+    return at ?? Lathra.at(wallet, server, o.net, s);
+  }
+  private static async at(wallet: Keypair | Wallet, server: string, trusted: LathraNetwork = TESTNET, s?: Status): Promise<Lathra> {
+    s ??= await ask<Status>(server, "GET", "/status");
     if (!s.ready) throw new Error(s.reason ?? "this server takes no sessions");
     if (!s.apps) throw new Error("this server is older than sessions");
-    const attested = s.venue === "attested";
-    const net = o.net ?? (attested ? TESTNET : practiceNet(TESTNET));
-    if (s.hub !== net.sessionHub || s.network !== net.passphrase) throw new Error("this server names a contract that is not Lathra's: pass its network as `net` if you trust it");
+    const net = [trusted, practiceNet(trusted)].find((n) => n.sessionHub === s.hub && n.passphrase === s.network);
+    if (!net) throw new Error("this server names a contract that is not Lathra's: pass its network as `net` if you trust it");
     const address = "address" in wallet ? wallet.address : wallet.publicKey();
     const signer: Signer = "address" in wallet
       ? { publicKey: address, signTransaction: async (xdr) => wallet.signTransaction(xdr, { networkPassphrase: net.passphrase, address }) }
       : keypairSigner(wallet, net.passphrase, () => undefined);
     const [hub, beacon] = await Promise.all([SessionHub.connect(net, signer), BeaconContract.connect(net, signer)]);
-    if (attested) {
-      // the contract checked the quote; that this server's sealing key is in the same quote is for us to check
-      const [att, on] = await Promise.all([ask<SequencerAttestation>(server, "GET", "/attestation"), hub.getEnclave(s.enclaveKey!)]);
-      const bound = checkAttestationKeys(att);
-      if (!bound.enclaveBound || !bound.orderKeyBound || att.orderKey !== s.orderKey || att.sessionKey !== s.enclaveKey) throw new Error("this server's keys are not the ones in its quote");
-      if (!on?.attested || on.revoked) throw new Error("this server's key is not registered on Stellar");
-    }
-    return new Lathra(server, net, address, attested, attested ? null : (s.warning ?? "Not attested: whoever runs this server can read what you send."), s.houses ?? [], s.apps, s.orderKey!, s.enclaveKey!, s.registration ?? null, hub, beacon, wallet);
+    // a rehearsal of a secure machine passes the same check, on its own contract, and is never called attested
+    const machine = s.venue === "practice" ? null : await checkMachine(hub, s, await ask<SequencerAttestation>(server, "GET", "/attestation"));
+    const attested = s.venue === "attested";
+    return new Lathra(server, net, address, attested, machine, attested ? null : (s.warning ?? "Not attested: whoever runs this server can read what you send."), s.houses ?? [], s.apps, s.orderKey!, s.enclaveKey!, s.registration ?? null, hub, beacon, wallet);
   }
 
   /** A new session of `app`, or, with an id alone, a seat in one that exists. Sends nothing to Stellar. */
@@ -198,7 +206,13 @@ export class Lathra {
       return Session.start(this, raw);
     }
     if (!isId(app)) throw new Error("open needs an app's name and its terms, or the id of a session: 16 hex characters");
-    let raw = await this.ask<Raw>("GET", `/sessions/${app}`);
+    let raw: Raw;
+    try {
+      raw = await this.ask<Raw>("GET", `/sessions/${app}`);
+    } catch (e) {
+      if (!this.beside || (e as ServerError).status !== 404) throw e;
+      return (await this.beside()).open(app);
+    }
     if (!raw.players.includes(this.address)) raw = await this.ask<Raw>("POST", `/apps/${raw.app}/sessions/${app}/seat`, { player: this.address });
     return Session.start(this, raw);
   }
@@ -239,11 +253,11 @@ export class Lathra {
     return (this.funded ??= this.bring(token, stake).finally(() => (this.funded = null)));
   }
   private async bring(token: string, stake: bigint) {
-    let have = await balances(this.address).catch(() => null);
+    let have = await balances(this.address, this.net.horizon).catch(() => null);
     if (!have) {
       if (!this.net.friendbot) throw new Error(`${this.address} has no account on ${this.net.name}`);
       await friendbot(this.net, this.address);
-      for (let i = 0; i < 20 && !have; i++) have = await balances(this.address).catch(() => sleep(1500).then(() => null));
+      for (let i = 0; i < 20 && !have; i++) have = await balances(this.address, this.net.horizon).catch(() => sleep(1500).then(() => null));
     }
     if (token === this.net.usdcToken && toStroops(have?.usdc ?? "0") < stake) {
       if ("address" in this.wallet) throw new Error("not enough test USDC in this wallet");
@@ -252,6 +266,11 @@ export class Lathra {
       if (toStroops(received) < stake) throw new Error("the testnet DEX gave too little USDC for this stake");
     }
   }
+}
+
+/** The secure machine this server names, if it passes `check`. */
+async function secure<T>(server: string, s: SequencerStatus, check: (url: string) => Promise<T>): Promise<T | null> {
+  return s.machine?.startsWith("/") ? check(server + s.machine).catch(() => null) : null;
 }
 
 /** Connects a player to a server: Lathra's public one unless you name yours. */
@@ -283,6 +302,8 @@ export class Session {
   readonly you: number;
   private raw: Raw;
   private ws: WebSocket | null = null;
+  /** at a secure machine: seals everything that is said, both ways */
+  private line: SealedLine | null = null;
   private up = false;
   private over = false;
   private readonly handlers: { [E in keyof Events]: Set<Events[E]> } = { message: new Set(), state: new Set(), tx: new Set(), result: new Set(), error: new Set() };
@@ -310,6 +331,10 @@ export class Session {
     return s;
   }
 
+  /** Does this session run in a secure machine, as checked when this computer connected? */
+  get attested() {
+    return this.l.attested;
+  }
   get state(): State {
     const { result: _r, players, deposited, done, timeoutSecs: _t, salt: _n, seedCommitment: _s, beaconRound: _b, ...rest } = this.raw;
     const { nativeToken, usdcToken } = this.l.net;
@@ -338,11 +363,18 @@ export class Session {
   private dial(): Promise<void> {
     return new Promise((ok, no) => {
       const ws = (this.ws = new WebSocket(`${this.l.server.replace(/^http/, "ws")}/apps/${this.raw.app}/sessions/${this.id}/ws`));
+      const line = (this.line = this.l.machine && new SealedLine());
       ws.onmessage = async (ev) => {
-        const m = JSON.parse(String(ev.data)) as { type: string } & Record<string, unknown>;
+        let m: { type: string } & Record<string, unknown>;
+        try {
+          m = line ? line.read(String(ev.data)) : (JSON.parse(String(ev.data)) as typeof m);
+        } catch {
+          return ws.close(); // and once more, on a new line
+        }
         if (m.type === "challenge") {
           try {
-            ws.send(JSON.stringify({ type: "auth", address: this.l.address, signature: await this.l.sign(authMessage(this.id, String(m.nonce))) }));
+            line?.start(this.l.key, this.id, String(m.nonce));
+            ws.send(JSON.stringify({ type: "auth", address: this.l.address, signature: await this.l.sign(authMessage(this.id, String(m.nonce), line?.key)), key: line?.key }));
           } catch (e) {
             no(e as Error); // the wallet said no
             this.close();
@@ -377,19 +409,23 @@ export class Session {
     });
   }
   private async redial() {
+    // past this moment nobody can sign a result that still counts
+    const last = (this.raw.endsAt ?? now() + this.raw.timeoutSecs) + 110;
     for (let i = 1; !this.over; i++) {
       await sleep(Math.min(15_000, 1000 * i));
       try {
         await this.l.ask<Raw>("GET", `/sessions/${this.id}`);
         return await this.dial();
       } catch (e) {
+        if (this.raw.result) return; // it is all said
+        if ((e as ServerError).status !== 404 && now() > last) return this.update({ ...this.raw, phase: "failed", error: "the server did not come back: the stakes go back now" });
         if ((e as ServerError).status !== 404) continue; // again, a little later
         return this.update({ ...this.raw, phase: "failed", error: "the server was started anew and has forgotten this session: the stakes go back when the time is over" });
       }
     }
   }
   private put(m: object) {
-    if (this.up && this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(m));
+    if (this.up && this.ws?.readyState === WebSocket.OPEN) this.ws.send(this.line ? this.line.seal(m) : JSON.stringify(m));
   }
   private update(raw: Raw) {
     const before = this.raw;

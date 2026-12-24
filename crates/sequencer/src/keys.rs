@@ -21,6 +21,10 @@ pub const PQ_CONTEXT: &[u8] = b"lathra/v2";
 pub const ORDER_INFO: &[u8] = b"lathra/order/v1";
 /// HKDF info string of a message to an app's session.
 pub const MESSAGE_INFO: &[u8] = b"lathra/message/v1";
+/// HKDF info strings of one player's line, by who speaks: `lathra/line/v1/player:<session>:<nonce>`, `…/machine:…`.
+pub const LINE_INFO: &str = "lathra/line/v1";
+/// Everything on a line is filled up to a multiple of this: a longer answer would tell what it says.
+const BLOCK: usize = 256;
 
 pub struct EnclaveKeys {
     ed: SigningKey,
@@ -93,6 +97,21 @@ impl EnclaveKeys {
             .map_err(|_| anyhow::anyhow!("this message does not open: it was sealed for another key, session or player, or changed on the way"))
     }
 
+    /// The two directions of one player's socket: what they say, and what they are told. `key` is an X25519 key they made for this
+    /// socket and signed together with its `nonce`, so nobody on the way can put another in its place.
+    pub fn line(&self, key: &str, session: &str, nonce: &str) -> anyhow::Result<(Line, Line)> {
+        let theirs: [u8; 32] = hex::decode(key).ok().and_then(|b| b.try_into().ok()).ok_or_else(|| anyhow::anyhow!("a line's key is 32 bytes in hex"))?;
+        let shared = self.order.diffie_hellman(&XPublic::from(theirs));
+        if !shared.was_contributory() {
+            anyhow::bail!("a low-order line key");
+        }
+        let of = |who: &str| {
+            let info = format!("{LINE_INFO}/{who}:{session}:{nonce}");
+            Line { cipher: ChaCha20Poly1305::new(&envelope_key(shared.as_bytes(), &theirs, &self.order_public, info.as_bytes()).into()), count: 0 }
+        };
+        Ok((of("player"), of("machine")))
+    }
+
     fn open(&self, env: &OrderEnvelope, info: &[u8], aad: &[u8]) -> anyhow::Result<Vec<u8>> {
         let eph = XPublic::from(env.eph);
         let shared = self.order.diffie_hellman(&eph);
@@ -104,6 +123,32 @@ impl EnclaveKeys {
         cipher
             .decrypt(Nonce::from_slice(&env.nonce), Payload { msg: &env.ct, aad })
             .map_err(|_| anyhow::anyhow!("order envelope does not decrypt (wrong key, market or trader, or tampered)"))
+    }
+}
+
+/// One direction of a sealed line. Its messages are numbered, so one that was dropped, repeated or moved does not open.
+pub struct Line {
+    cipher: ChaCha20Poly1305,
+    count: u64,
+}
+
+impl Line {
+    fn next(&mut self) -> Nonce {
+        let mut n = [0u8; 12];
+        n[4..].copy_from_slice(&self.count.to_be_bytes());
+        self.count += 1;
+        n.into()
+    }
+    /// `text` is JSON: spaces after it are still JSON.
+    pub fn seal(&mut self, text: &str) -> String {
+        let mut filled = text.as_bytes().to_vec();
+        filled.resize(filled.len().next_multiple_of(BLOCK), b' ');
+        let n = self.next();
+        hex::encode(self.cipher.encrypt(&n, filled.as_slice()).expect("encrypts"))
+    }
+    pub fn open(&mut self, sealed: &str) -> Option<String> {
+        let n = self.next();
+        String::from_utf8(self.cipher.decrypt(&n, hex::decode(sealed).ok()?.as_slice()).ok()?).ok()
     }
 }
 
