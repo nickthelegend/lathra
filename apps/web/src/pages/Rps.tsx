@@ -4,6 +4,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { Door } from "../components/Door";
 import { Invite } from "../components/Invite";
 import { HANDS, type Hand } from "../components/Minis";
+import { Purse } from "../components/Purse";
 import { CountLink, Drand, HandPic, Trail, Trust, handOf, shownIn } from "../components/Run";
 import { Switch } from "../components/Veil";
 import { AnimatePresence, Btn, BtnLink, EASE, SPRING, motion } from "../motion/kit";
@@ -80,6 +81,7 @@ export function Rps() {
             {!guest && <Switch id="rps-against" label="Against" value={against} onChange={setAgainst} options={[["bot", "A bot"], ["friend", "A friend"]]} />}
             <span className="c4">10 test XLM each</span>
             <div className="rps-trust"><Trust what="it" /></div>
+            <Purse />
           </>
         )}
       </div>

@@ -300,6 +300,9 @@
 .auc-slip .sw { display: flex; }
 .auc-trust { display: flex; align-items: center; gap: 10px 12px; flex-wrap: wrap; }
 .auc-trust .t-why { flex: 1 1 150px; }
+.purse { display: flex; align-items: center; gap: 0 10px; margin: 0; font-size: 15px; line-height: 1.3; color: var(--ink-2); text-align: left; }
+.purse .link4 { flex: none; font-size: 15px; }
+.auc-slip .purse { justify-content: space-between; margin: -8px 0 -10px; }
 .auc .friend { flex-wrap: nowrap; }
 .auc .friend input { flex: 1; width: 0; min-width: 0; }
 .auc .friend .btn4 { flex: none; }
