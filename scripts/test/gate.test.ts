@@ -148,7 +148,7 @@ describe("the gate", { timeout: 30_000 }, () => {
     expect(app).toBe(appAddress("hands", wasm));
     expect(await deploy(wasm, { name: "again", server: url })).toBe(app.replace("hands", "again"));
     await expect(deploy(new Uint8Array(100), { name: "hands", server: url })).rejects.toThrow("not a wasm file");
-    await expect(deploy(new Uint8Array(LARGEST_APP + 1), { name: "hands", server: url })).rejects.toThrow("512 KB at most");
+    await expect(deploy(new Uint8Array(LARGEST_APP + 1), { name: "hands", server: url })).rejects.toThrow("An app has 512 KB at most."); // the gate's word, not the engine's
 
     const ann = person();
     const terms = { opener: ann.address, salt: "cd".repeat(32), players: [ann.address, "free"], stake: "10", token: TESTNET.nativeToken };

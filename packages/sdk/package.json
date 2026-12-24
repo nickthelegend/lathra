@@ -7,7 +7,6 @@
   "license": "MIT",
   "repository": { "type": "git", "url": "git+https://github.com/nickthelegend/lathra.git", "directory": "packages/sdk" },
   "files": ["dist"],
-  "bin": { "lathra": "dist/cli.js" },
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "exports": {
@@ -16,6 +15,7 @@
       "import": "./dist/index.js"
     }
   },
+  "publishConfig": { "bin": { "lathra": "dist/cli.js" } },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc --noEmit -p tsconfig.json",
