@@ -73,29 +73,32 @@ it("an app that breaks: its session ends, both stakes come back", async () => {
   expect((await chain(a.number)).status).toBe("refunded");
 });
 
-/** From here on the players' computers hear something else than the server said, on the sealed line, too. */
-function lies(change: (said: string) => string, url = (u: string) => u) {
+/**
+ * From here on the players' computers hear something else than the server said, on the sealed line, too. A line they ask for under the
+ * false name goes to the real one, so nothing but the SDK's own check is in the way of the lie.
+ */
+function lies(change: (heard: string) => string, name = "", real = "") {
   const [plain, Plain, { read }] = [globalThis.fetch, globalThis.WebSocket, SealedLine.prototype];
   vi.stubGlobal("fetch", async (u: string, init?: RequestInit) => {
     const r = await plain(u, init);
     return String(u).startsWith(server) ? new Response(change(await r.text()), r) : r;
   });
-  vi.stubGlobal("WebSocket", class extends Plain { constructor(u: string) { super(url(u)); } });
+  vi.stubGlobal("WebSocket", class extends Plain { constructor(u: string) { super(u.replace(name, real)); } });
   vi.spyOn(SealedLine.prototype, "read").mockImplementation(function (this: SealedLine, text) {
     return JSON.parse(change(JSON.stringify(read.call(this, text))));
   });
 }
 /** The hash that goes on Stellar, made for the code of `other` instead of `app`. */
-const rebound = (app: string, other: string) => (said: string) => {
-  const seedHash = /"seedHash":"([0-9a-f]{64})"/.exec(said)?.[1];
-  return seedHash ? said.replaceAll(seedCommitment(app, seedHash), seedCommitment(other, seedHash)) : said;
+const rebound = (app: string, other: string) => (heard: string) => {
+  const seedHash = /"seedHash":"([0-9a-f]{64})"/.exec(heard)?.[1];
+  return seedHash ? heard.replaceAll(seedCommitment(app, seedHash), seedCommitment(other, seedHash)) : heard;
 };
 const REFUSED = { code: "NotAgreed", message: expect.stringContaining("nothing was paid") };
 
 it("a server that opens another app than it was asked for", async () => {
   const [asked, other] = [await deploy(HANDS, { name: "hands", server }), await deploy(DIES, { name: "hands", server })];
   const ann = await connect(Keypair.random(), { server });
-  lies((said) => rebound(asked, other)(said).replaceAll(asked, other)); // its hash, too: only the name is not what Ann asked for
+  lies((heard) => rebound(asked, other)(heard).replaceAll(asked, other), other, asked); // its hash, too: only the name is not what Ann asked for
   await expect(ann.open(asked, { players: [ann.address, "free"], stake: 10 })).rejects.toMatchObject(REFUSED);
 });
 
@@ -120,12 +123,12 @@ it("a server that tells who joins of another app than the one that runs", async 
   await a.deposit();
   a.close();
   // the hash it names is the one on Stellar, so it doesn't fit the app
-  lies((heard) => heard.replaceAll(real, said));
+  lies((heard) => heard.replaceAll(real, said), said, real);
   await expect(bob.open(a.id)).rejects.toMatchObject(REFUSED);
   // it fits the app, so it isn't the one on Stellar
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
-  lies((heard) => rebound(real, said)(heard).replaceAll(real, said), (u) => u.replace(said, real));
+  lies((heard) => rebound(real, said)(heard).replaceAll(real, said), said, real);
   const b = await bob.open(a.id);
   expect(b.state.app).toBe(said);
   await expect(b.deposit()).rejects.toMatchObject(REFUSED);
