@@ -415,6 +415,8 @@ export class Gate {
     if (id) {
       const r = this.rounds.get(id);
       if (!r) throw new Refusal(404, "unknown session");
+      // asking picks the drand number, and starts the clock of who opens it
+      if (what === "terms" && r.by !== me) throw new Refusal(403, "Only whoever opens this session asks for its terms.");
       if (this.o.limits && this.minute.add(`${ip} reads`) > this.o.limits.readsPerAddress) throw new Refusal(429, "Too many questions from your network. Try again in a minute.");
       const done = await this.ask("POST", path, JSON.stringify(what === "seat" ? { player: me } : {}));
       await this.look(r).catch(() => undefined);

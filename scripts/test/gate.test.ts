@@ -139,6 +139,10 @@ describe("the gate", { timeout: 30_000 }, () => {
     const seat = await post(`/apps/auction/sessions/${made.body.id}/seat`, { player: ann.address }, bob);
     expect(seat.body.players).toEqual([ann.address, made.body.players[1], bob.address]);
     expect((await get(`/sessions/${made.body.id}`)).body.phase).toBe("opening");
+    // naming the terms picks the drand number, so nobody but Ann can make the server do it
+    expect(await post(`/apps/auction/sessions/${made.body.id}/terms`, {}, bob)).toMatchObject({ status: 403, body: { error: expect.stringContaining("whoever opens") } });
+    expect((await get(`/sessions/${made.body.id}`)).body.beaconRound).toBe(null);
+    expect((await post(`/apps/auction/sessions/${made.body.id}/terms`, {})).body.beaconRound).toBeGreaterThan(35_000_000);
   });
 
   it("says when it is full, and for how long", async () => {
