@@ -392,7 +392,7 @@
   .bids strong small { margin-left: 4px; font-size: 14px; }
   .bids li > i { inset: 42px 8px 8px; border-radius: 12px; }
   .bids li > i::after { background-size: 170px auto; }
-  .rps5 { min-height: calc(100svh - var(--nav)); }
+  .rps5 { height: auto; min-height: calc(100svh - var(--nav)); }
   .rps-say { min-height: 128px; }
   .rps-say h1 { font-size: 15.4vw; }
   .rps5[data-live] .rps-say h1 { font-size: 13vw; }
@@ -400,11 +400,18 @@
   .rps-pick { grid-template-columns: minmax(0, 1fr); gap: 10px; align-items: stretch; padding: 0 16px; }
   .rps-pick button { height: auto; min-height: 112px; border-radius: 26px; }
   .rps-pick img { inset: auto auto auto 0; top: 50%; translate: 0 -53%; width: 70%; height: auto; }
+  /* the paper's thumb stands up to the edge of the card */
+  .rps-pick button:nth-child(2) img { translate: 0 -46%; width: 64%; }
   .rps-pick b { left: 70%; right: 0; bottom: 50%; translate: 0 50%; font-size: 20px; }
   .rps-duel { grid-template-columns: 1fr; gap: 6px; align-content: center; }
   .rps-duel > div { width: min(80%, calc((100svh - 352px) * 0.75)); }
   .rps-foot { gap: 10px; padding: 14px 16px 20px; }
   .rps-trust .t-why { flex: 1; font-size: 14px; }
+}
+/* low phones have low cards */
+@media (max-width: 860px) and (max-height: 800px) {
+  .rps-pick img { width: 52%; }
+  .rps-pick button:nth-child(2) img { width: 48%; }
 }
 @media (prefers-reduced-motion: reduce) {
   .auc-bg, .bids li > i::after { transition: none; }
