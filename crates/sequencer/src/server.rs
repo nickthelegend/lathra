@@ -516,9 +516,12 @@ async fn line(State(s): State<Arc<AppState>>, Path((app, id)): Session, ws: WebS
     }
 }
 
-/// The message a player signs (ed25519, their Stellar key) to join a session's socket.
-pub fn auth_message(id: &str, nonce: &str) -> String {
-    format!("lathra-ws-auth:{id}:{nonce}")
+/// The message a player signs (ed25519, their Stellar key) to join a session's socket; with a key of theirs, this line is sealed.
+pub fn auth_message(id: &str, nonce: &str, key: Option<&str>) -> String {
+    match key {
+        Some(key) => format!("lathra-ws-auth:{id}:{nonce}:{key}"),
+        None => format!("lathra-ws-auth:{id}:{nonce}"),
+    }
 }
 
 /// SEP-53: sha256("Stellar Signed Message:\n" || message), signed with ed25519.
@@ -538,6 +541,9 @@ fn signed_by(address: &str, message: &str, signature: &str) -> bool {
 struct Auth {
     address: String,
     signature: String,
+    /// made for this one line: from here on both sides seal what they say on it, so whoever passes it on can neither read an answer
+    /// nor speak for the player (keys::Line)
+    key: Option<String>,
 }
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "kebab-case")]
@@ -567,16 +573,25 @@ pub(crate) async fn handle_socket(e: Arc<Enclave>, cell: Arc<Mutex<Cell>>, socke
         return;
     }
     // 1. who is it?
-    let (seat, address) = loop {
+    let (seat, address, line) = loop {
         let Some(Ok(Message::Text(t))) = stream.next().await else { return };
         let auth = serde_json::from_str::<Value>(&t).ok().filter(|v| v["type"] == "auth").and_then(|v| serde_json::from_value::<Auth>(v).ok());
-        let Some(Auth { address, signature }) = auth else {
+        let Some(Auth { address, signature, key }) = auth else {
             let _ = sink.send(say(json!({ "type": "error", "message": "authenticate first" }))).await;
             continue;
         };
         let seat = cell.lock().unwrap().seat_of(&address);
-        match seat.filter(|_| signed_by(&address, &auth_message(&id, &nonce), &signature)) {
-            Some(seat) => break (seat, address),
+        match seat.filter(|_| signed_by(&address, &auth_message(&id, &nonce, key.as_deref()), &signature)) {
+            Some(seat) => {
+                let line = match key.map(|k| e.keys.line(&k, &id, &nonce)).transpose() {
+                    Ok(l) => l,
+                    Err(why) => {
+                        let _ = sink.send(say(json!({ "type": "error", "message": why.to_string() }))).await;
+                        return;
+                    }
+                };
+                break (seat, address, line);
+            }
             None => {
                 let who = if market { "not a trader of this market, or a bad signature" } else { "not a player of this session, or a bad signature" };
                 let _ = sink.send(say(json!({ "type": "error", "message": who }))).await;
@@ -597,8 +612,10 @@ pub(crate) async fn handle_socket(e: Arc<Enclave>, cell: Arc<Mutex<Cell>>, socke
         })
         .await;
     }
+    let (mut theirs, mut ours) = line.unzip();
     let writer = tokio::spawn(async move {
         while let Some(m) = rx.recv().await {
+            let m = ours.as_mut().map_or_else(|| m.clone(), |l| l.seal(&m));
             if sink.send(Message::Text(m)).await.is_err() {
                 break;
             }
@@ -606,8 +623,14 @@ pub(crate) async fn handle_socket(e: Arc<Enclave>, cell: Arc<Mutex<Cell>>, socke
     });
     // 3. sealed messages: opened here, inside the TD, and nowhere else
     while let Some(Ok(msg)) = stream.next().await {
-        let Message::Text(t) = msg else { continue };
-        let answer = if t.len() > LONGEST {
+        let Message::Text(mut t) = msg else { continue };
+        let long = t.len() > if theirs.is_some() { 2 * LONGEST + 600 } else { LONGEST };
+        if let (Some(line), false) = (&mut theirs, long) {
+            // not what the player said, or not in the order they said it: this line is worth nothing any more
+            let Some(open) = line.open(&t) else { break };
+            t = open;
+        }
+        let answer = if long {
             Some(json!({ "type": "error", "message": "too long: 4 KB at most" }))
         } else if market {
             markets::on_message(&e, &cell, seat, &address, &t)

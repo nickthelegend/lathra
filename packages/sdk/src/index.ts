@@ -1,6 +1,8 @@
 export { connect, logRoot, settleArgs, Lathra, Session as LiveSession } from "./lathra.js";
 export type { Events, Paid, Phase, Player, Receipt, Result, Settled, State, Terms, Tx, Wallet } from "./lathra.js";
 export * from "./seal.js";
+export * from "./line.js";
+export * from "./machine.js";
 export * from "./amount.js";
 export * from "./networks.js";
 export * from "./errors.js";

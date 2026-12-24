@@ -237,10 +237,10 @@ export class ContractHandle {
   /** Gets the wallet the test XLM it is missing for this fee, or says that it cannot. */
   private async fill(name: string, payer: Keypair, fee: bigint, has: bigint, margin: bigint) {
     const who = payer.publicKey();
-    const short = missing(name, fee, has, await topUpsUsed(who, HORIZON_TESTNET), margin);
+    const short = missing(name, fee, has, await topUpsUsed(who, this.net.horizon ?? HORIZON_TESTNET), margin);
     this.signer?.topUp?.(true);
     try {
-      await topUp(new rpc.Server(this.net.rpcUrl), who, short, { horizon: HORIZON_TESTNET });
+      await topUp(new rpc.Server(this.net.rpcUrl), who, short, { horizon: this.net.horizon ?? HORIZON_TESTNET });
     } finally {
       this.signer?.topUp?.(false);
     }
@@ -403,7 +403,7 @@ export async function onLedger(net: LathraNetwork, hash: string): Promise<boolea
 }
 
 /** Is this account on the ledger, and does Horizon know it too? Asked so that "no" is an ordinary answer and not an HTTP error. */
-export async function hasAccount(net: LathraNetwork, address: string, horizonUrl = HORIZON_TESTNET): Promise<boolean> {
+export async function hasAccount(net: LathraNetwork, address: string, horizonUrl = net.horizon ?? HORIZON_TESTNET): Promise<boolean> {
   const key = xdr.LedgerKey.account(new xdr.LedgerKeyAccount({ accountId: Keypair.fromPublicKey(address).xdrAccountId() }));
   const { entries } = await throttled(() => new rpc.Server(net.rpcUrl).getLedgerEntries(key));
   if (!entries.length) return false;
