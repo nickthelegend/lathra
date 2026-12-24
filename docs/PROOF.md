@@ -15,7 +15,7 @@ Played by wallets the test made, with the SDK's five calls ([`apps.testnet.test.
 | Rock paper scissors for 10 XLM each: paper beats rock, 0 / 20 | [`5ecf1a47…f741`](https://stellar.expert/explorer/testnet/tx/5ecf1a471e9a50eab879c064677a6f7b63ab81891cadbbaa9bdff1494eaff741) | [`rps.rs`](../crates/sequencer/src/apps/rps.rs) |
 | The other player never paid in: after the timeout the stake came back | [`97cd6ea7…aa92`](https://stellar.expert/explorer/testnet/tx/97cd6ea79f4ec8f0e5f7339e6eec670ef20f0b03090cc847cd6717857f28aa92) | [`refund`](../contracts/session-hub/src/lib.rs#L1079) |
 
-What is not a transaction: the same test reads every frame of all four players' lines and the server's public answers. The highest and the lowest bid are only on their own bidder's line, and nothing left a wallet in the clear. Somebody else's signature does not open a player's line.
+What is not a transaction: since version 0.3 the same test records everything on all four players' lines, in both directions, and every other question and answer. No bid is in any of it, and every piece has one size. Opened at each player's end, the highest and the lowest bid are with their own bidder only. Somebody else's signature does not open a player's line.
 
 ## The secure machine, December 23
 

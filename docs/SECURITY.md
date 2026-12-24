@@ -10,7 +10,7 @@ The operator is whoever runs the server. Without a secure machine you trust them
 |---|---|---|
 | Your bid, hand or order | **Yes, if they change the program.** It has no route and no log that shows a message, except private perps: there the operator's window (Peek) shows orders on purpose | No: opened only inside the machine |
 | When you send something | Yes | Yes |
-| How long it is | No: every message is filled up to 256 bytes. Orders of the trading page are not, and differ by a few bytes | The same |
+| How long it is, from outside | No: everything on the line goes in pieces of 4,096 bytes, both ways | The same |
 | Can they use what they read, or tell somebody? | **Yes, if they are dishonest** | Not without changing the program, which changes its measurement |
 | Can they invent a result? | **Yes: a practice key can sign any payouts that add up to the pot.** Your SDK notices a message of yours that is missing from the log, not a rule that was broken | No: only the measured program holds the signing keys |
 | Can they pay anybody outside the session? | No: the contract pays the pot to the session's players only | No: same check |
@@ -38,7 +38,7 @@ What you send is hidden. The money around it is not.
 
 - **On Stellar, for good:** which accounts were in a session, what each paid in, what each was paid, the hash of the log and, for perps, the oracle's price. In an auction the payouts are the winner and the price.
 - **From the server, while it runs:** the session's public state: app, params, players, who has paid in. After the end also the signed result, with the hashes of the messages. A hash of a sealed message says nothing about what is in it.
-- **How long an answer is.** What you send is sealed and filled up to one size. What the app tells you is neither: it is inside TLS, so the network can't read it, but it sees its length. The answer to a bid of `12.3456789` is 9 bytes longer than the one to `1`. And whoever ends the TLS line reads the answer itself; with a secure machine that could be a proxy in front of it.
+- **When something is said.** Both ways everything is sealed inside TLS, in pieces of one size, so whoever ends the TLS line sees neither a bid nor its length. They see that somebody says something and when. Without a secure machine nothing proves that the key it is sealed to is the server's: somebody who runs the line in front of it could put in their own.
 
 In private perps a careful reader can work out much of what a trader did from the payout and the prices, **after** the round is over. **In a round of two, the other side knows your trade as soon as it is filled:** whatever you bought is what the other sold. The curtain then only hides an order until it is matched. More traders in a round hide more: the contract allows up to six.
 
@@ -49,7 +49,7 @@ In private perps a careful reader can work out much of what a trader did from th
 | Whoever runs a server without a secure machine | **Everything the app does:** keeping messages to itself, keeping to the rules, telling each player only what the rules name | Moving funds outside a session, faking the price, choosing the luck |
 | Intel (TDX hardware, QE, PCS) | The quote really comes from a TDX module running the measured image; the enclave's memory is confidential | Nothing else; the root CA is pinned in the contract |
 | The measured image | Keeping to the published rules, keeping messages secret, using the latest oracle record, signing only true results | Moving funds outside a session: the contract only pays the session's own pot to the session's own traders |
-| SessionHub admin | Adding measurements to the allowlist (after an off-chain TCB check), revoking enclaves | Moving funds. The admin has no path to deposits. |
+| SessionHub admin | Adding measurements to the allowlist (after an off-chain TCB check), revoking enclaves | Moving funds, or changing the contract: it has no path to deposits and no function that replaces its code |
 | Reflector (oracle) | The XLM/USD price it records every 5 minutes | Being quoted wrongly: the contract re-reads the feed and requires the exact signed price |
 | drand League of Entropy | Producing rounds at the scheduled time (threshold BLS) | Choosing values: rounds are verified by pairing check, and committed before they exist |
 | Beacon relayer | Liveness only | Anything else: invalid rounds are rejected on chain |
@@ -96,11 +96,12 @@ In private perps a careful reader can work out much of what a trader did from th
 ## The machine
 
 - The ed25519, ML-DSA-65 and X25519 keys are generated in memory at boot; they are never written to disk or logs.
+- **Your SDK pays only what was agreed.** A lying server can't raise the stake, swap the token, the players, the price feed or the drand number, or name another key: the SDK compares each with what you asked for and with the session on Stellar before it signs a deposit. A test plays that server ([`liar.testnet.test.ts`](../packages/sdk/test/testnet/liar.testnet.test.ts)).
 - **What you send can't be used by somebody else.** A sealed message names its session and its sender, so it opens nowhere else. Sent a second time, by you or by anybody, it counts once.
 - **Luck can't be chosen, but it can be ignored or known early.** The operator can't pick the secret or the drand number after the fact, and the SDK checks both. Whether the app kept to them the contract can't see: without a secure machine the operator could sign another winner. And whoever runs a server without a secure machine can work the luck out as soon as drand publishes its number, usually while messages still come in, and could tell a friend or refuse to sign a result they don't like. Then every stake comes back. An app where luck decides everything should run in a secure machine.
 - **The log.** It has the hash of each sealed message, in order, and goes on Stellar as one hash. Your SDK checks that yours are in it before it pays out.
 - **Batch-ordering caveat of private perps:** a batch rations fills with the latest drand round published before it runs. An order sent in the last few seconds before a batch may arrive after that round is public, so its sender could compute its rank. The sequencer still cannot choose the round.
-- WebSocket messages are authenticated by an ed25519 signature over `lathra-ws-auth:<session>:<nonce>`, made with the player's Stellar key. Raw signatures and SEP-53 signed messages are both accepted.
+- WebSocket messages are authenticated by an ed25519 signature over `lathra-ws-auth:<session>:<nonce>:<key>`, made with the player's Stellar key. Raw signatures and SEP-53 signed messages are both accepted.
 - What an app tells one player goes only to that player's own authenticated sockets.
 - **Metadata.** The network sees when somebody sends something, and from which address.
 - **A market order in private perps has no price limit.** It fills against whatever is in the book. In a two-person round the other side can ask far above the oracle price, and at 10x that fill alone can liquidate you. Use a limit order to cap the price. The house bot quotes around the oracle price.

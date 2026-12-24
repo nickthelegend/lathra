@@ -33,10 +33,10 @@ Your own app instead of `rps`: [BUILD.md](BUILD.md).
 ```ts
 connect(wallet: Keypair | Wallet, options?: { server?: string; net?: LathraNetwork }): Promise<Lathra>
 
-interface Wallet {                                     // Freighter and Stellar Wallets Kit fit
+interface Wallet {                                     // Varial (Freighter until October 2026) and Stellar Wallets Kit fit as they are
   address: string;
   signTransaction(xdr: string, o: { networkPassphrase: string; address: string }): Promise<{ signedTxXdr: string }>;
-  signMessage(message: string): Promise<string>;       // SEP-53: hex or base64
+  signMessage(message: string, o: { networkPassphrase: string; address: string }): Promise<{ signedMessage: string } | string>;   // SEP-53: base64, hex or bytes
 }
 interface Lathra {
   address: string;
@@ -48,6 +48,16 @@ interface Lathra {
 }
 ```
 
+```ts
+import * as varial from "@stellar/varial-sdk";         // speaks to the extension
+
+const { address } = await varial.requestAccess();
+const lathra = await connect({ ...varial, address });
+```
+
+A wallet of somebody's own is asked for each signature: about seven times for a whole session you open, three or more for one you join. When
+it says no, or signs with another account, the call throws a `LathraError` with the code `WalletRefused` and the wallet's words.
+
 `server` is Lathra's public one unless you name yours. `connect` refuses a server whose contract is not one of Lathra's two, unless your own
 `net` names it.
 
@@ -55,7 +65,7 @@ interface Lathra {
 
 ```ts
 lathra.open(app: string, terms: Terms): Promise<LiveSession>    // a new session
-lathra.open(id: string): Promise<LiveSession>                   // take a free seat in one, or come back to yours
+lathra.open(id: string, shown?: { stake?, token?, params? }): Promise<LiveSession>    // take a free seat in one, or come back to yours
 
 interface Terms {
   players: (string | "bot" | "free")[];                // 2 to 6 seats, in the app's order. You are one of them.
@@ -69,6 +79,11 @@ interface Terms {
 Sends nothing to Stellar and costs nothing. `s.id` is 16 hex characters: put it in a link. Whoever calls `open(id)` with it takes the next
 free seat. The players are fixed when the last seat is taken, before any money moves. `"bot"` is one of the server's bots, which one the
 server says.
+
+**You pay only what was agreed.** The SDK compares what the server says with what you asked for. For a friend's session that is `s.state` as
+your page showed it, or `shown` if the page had a stake on it before: `open(id, { stake: 20 })`. `deposit` compares once more, with the session
+on Stellar: stake, token, players, app, time, drand number, price feed and the key that will sign. Whatever differs is a `LathraError` with
+the code `NotAgreed`, and nothing was paid.
 
 ```ts
 interface LiveSession {
@@ -122,8 +137,13 @@ interface Sealed { eph: string; nonce: string; ct: string }
 ```
 
 Seals the message to the machine's key (X25519, HKDF-SHA256, ChaCha20-Poly1305), bound to this session and to you: nobody can send it again
-as theirs or elsewhere. It is filled up to 256 bytes first, so that its length tells nothing. The answer is not: it comes back over TLS as it is. Resolves when the app has taken it. Rejects with
+as theirs or elsewhere. It is filled up to 256 bytes first, so that its length tells nothing. Resolves when the app has taken it. Rejects with
 the app's reason when it has not, for example `one bid each`. Called before the stakes are in, it waits for them. At most 4 KB.
+
+The whole line is sealed as well, both ways, with a key your SDK makes for it and your signature covers. Everything on it goes in pieces of
+4,096 bytes: one for an answer to you, one for a message of yours up to 1,792 bytes, up to three for a longer one. So whoever ends TLS in front
+of the server reads neither a bid nor how long it was. They still see when something is said, and without a secure machine nothing proves that
+the server's key is the server's.
 
 ## 4. on
 
@@ -158,6 +178,10 @@ Says that you have nothing more to send, waits for the result, checks it, and pa
 player has called `settle`, or when its time is over. Checked before anything is sent: the payouts add up, both signatures are good, the seed
 fits its hash, and every message of yours is in the log. If somebody else paid it out first, `txHash` is their transaction. If a player never
 paid in, `settle` waits until the time is over and sends the stakes back (`refunded: true`).
+
+It ends without the server, too. It watches the session on Stellar, and two minutes after the last moment for messages the contract gives the
+stakes back to whoever asks: `settle` asks. `result` is null after that, and when somebody paid out what this server never told you. If the page
+is closed as well, `pnpm tsx scripts/refund.ts <id>` does it from a clone of the repository, for anybody's session.
 
 ## What the apps say
 
@@ -234,14 +258,14 @@ const { key, secret } = sealingKeys();                                          
 | `POST /apps/:app/sessions` | `{ opener, salt, players, stake, token, params, seconds }`. The id is the one the contract will give this opener and salt |
 | `GET /apps/:app/sessions/:id` | its public state |
 | `POST /apps/:app/sessions/:id/seat` | takes a free seat |
-| `POST /apps/:app/sessions/:id/terms` | the opener asks right before opening it on Stellar: names the drand number, about 39 seconds away |
+| `POST /apps/:app/sessions/:id/terms` | the opener, and nobody else, asks right before opening it on Stellar: names the drand number, about 39 seconds away |
 | `POST /apps/:app/sessions/:id/settlement` | signs the result again, for the session's current number on Stellar |
-| `GET /apps/:app/sessions/:id/ws` | the players' line: a signed challenge first, then sealed messages |
+| `GET /apps/:app/sessions/:id/ws` | the players' line: a signed challenge first, then sealed pieces of one size. A line without a key is refused |
 
 ### Limits
 
 A page on any address may use these routes, `/status` and `/attestation`. On `pnpm start` and on the public server every `POST` is signed by the
-player who asks; the SDK does that. A server you start with `cargo run` has no limits and asks for no signature on a `POST`.
+player who asks, address, time and content; the SDK does that. A server you start with `cargo run` has no limits and asks for no signature on a `POST`.
 
 The public server, https://lathra-api.201-18-198-162.sslip.io, is there to try things. It is not attested, it runs only our three apps, and it
 starts anew about once a day. It takes:
@@ -257,6 +281,9 @@ starts anew about once a day. It takes:
 
 What is over a limit is refused with a sentence you can show and, where waiting helps, `freeIn` in seconds. Money that is already in a session
 is never affected: it is paid out or given back by the contract.
+
+A server of your own has no limits. On one, ten sessions at once (four auctions of six players, six games) were all paid right, [this one among them](https://stellar.expert/explorer/testnet/tx/f27ca1638122669291087c33c618169dc54be1d7a7da0eecd130afd707f13f21).
+With all 36 wallets on one computer it took 3 to 4½ minutes instead of about one.
 
 # The parts underneath
 
