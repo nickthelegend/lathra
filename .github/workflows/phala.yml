@@ -139,7 +139,11 @@ jobs:
           node_modules/.bin/vitest run --dir deploy/phala
       - run: zstd -dc ci/images.tar.zst | docker load
       - name: Rehearse
-        run: node_modules/.bin/tsx deploy/phala/rehearsal/run.ts
+        env:
+          NODE_EXTRA_CA_CERTS: ${{ runner.temp }}/middle.crt
+        run: |
+          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=localhost -addext subjectAltName=DNS:localhost -out "$RUNNER_TEMP/middle.crt" -keyout "$RUNNER_TEMP/middle.key"
+          node_modules/.bin/tsx deploy/phala/rehearsal/run.ts
       - if: always()
         uses: actions/upload-artifact@v4
         with:

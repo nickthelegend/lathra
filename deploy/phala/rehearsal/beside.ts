@@ -1,7 +1,8 @@
 /** What stands around the machine in the rehearsal: the public server, somebody in the middle, and players at the page. */
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdirSync, readFileSync } from "node:fs";
-import { createServer, request } from "node:http";
+import { request } from "node:http";
+import { createServer } from "node:https";
 import { connect as dial } from "node:net";
 import { chromium, type Browser, type Page } from "playwright-core";
 import { REHEARSAL, ROOT, WORK, containers, end, run, sh, until } from "./tools.js";
@@ -29,7 +30,10 @@ function texts(tell: (text: string) => void, head: boolean) {
   };
 }
 
-/** Another address of the machine, held by somebody who writes down what passes and can change its answers: where our gate stands, and Phala's. */
+/**
+ * Another address of the machine, https like the one Phala gives it, held by somebody who writes down what passes and can change its
+ * answers: where our gate stands, and Phala's. Its certificate is made for this run (phala.yml), and Node is told to trust it.
+ */
 export class Middle {
   /** every request and answer, and every text on a line, both ways */
   passed: { from: "player" | "machine"; line: boolean; text: string }[] = [];
@@ -37,8 +41,10 @@ export class Middle {
   readonly url: string;
   private readonly server;
   constructor(port: number, private readonly to: number) {
-    this.url = `http://localhost:${port}`;
-    this.server = createServer((q, a) => {
+    this.url = `https://localhost:${port}`;
+    const cert = process.env.NODE_EXTRA_CA_CERTS;
+    if (!cert) throw new Error("Setup required: NODE_EXTRA_CA_CERTS, a certificate for localhost, with its key beside it (.key)");
+    this.server = createServer({ cert: readFileSync(cert), key: readFileSync(cert.replace(/crt$/, "key")) }, (q, a) => {
       let asked = "";
       q.on("data", (d) => (asked += d)).on("end", () => this.passed.push({ from: "player", line: false, text: `${q.method} ${q.url} ${asked}` }));
       const up = request({ port: to, path: q.url, method: q.method, headers: q.headers }, (r) => {
