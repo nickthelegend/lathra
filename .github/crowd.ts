@@ -6,7 +6,7 @@ import { TESTNET, askMessage, deploy } from "../packages/sdk/src/index.js";
 
 const [server, files] = process.argv.slice(2);
 const use = (when: string) => {
-  console.log(when, execSync(`docker stats --no-stream --format "{{.MemUsage}}" api`, { encoding: "utf8" }).trim(), execSync("docker top api -eo rss,args", { encoding: "utf8" }).trim().split("\n").slice(1).map((l) => `${Math.round(parseInt(l) / 1024)} MB ${l.trim().split(/\s+/)[1]}`).join(", "));
+  console.log(when, execSync(`docker stats --no-stream --format "{{.MemUsage}}" api`, { encoding: "utf8" }).trim(), execSync("docker top api -eo pid,rss,args", { encoding: "utf8" }).trim().split("\n").slice(1).map((l) => l.trim().split(/\s+/)).map(([, kb, what]) => `${Math.round(Number(kb) / 1024)} MB ${what}`).join(", "));
 };
 const plain = globalThis.fetch;
 let from = 0;
