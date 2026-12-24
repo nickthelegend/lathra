@@ -50,6 +50,8 @@ export interface GateOptions {
   origin: (origin: string) => boolean;
   /** none on your own computer */
   limits?: Limits;
+  /** SDK 0.2 as well, which signs where it asks and not what (LATHRA_OLD_SDK, which the sequencer reads too: its lines are not sealed) */
+  old?: boolean;
   /** more for /health and /status */
   commit?: string;
 }
@@ -231,7 +233,7 @@ export class Gate {
     const ip = (seen || q.socket.remoteAddress || "?").replace(/^::ffff:/, "");
     return isIPv6(ip) ? ip.split(":").slice(0, 4).join(":") : ip;
   }
-  /** The trader who signed this very question within the last minutes. SDK 0.2 signs the path only, 0.3 what it sends as well. */
+  /** The trader who signed this very question, and what it sends, within the last minutes. */
   private who(q: IncomingMessage, path: string, said?: string): string {
     const h = (name: string) => String(q.headers[`x-lathra-${name}`] ?? "");
     const [trader, time, signature] = [h("trader"), Number(h("time")), h("signature")];
@@ -242,11 +244,11 @@ export class Gate {
     try {
       const [key, sig] = [Keypair.fromPublicKey(trader), Buffer.from(signature, "hex")];
       // a throwaway key signs the words, a wallet their SEP-53 hash
-      ok = [askMessage(q.method!, path, time, said), askMessage(q.method!, path, time)].some((asked) => key.verify(Buffer.from(asked), sig) || key.verify(hash(Buffer.from(`Stellar Signed Message:\n${asked}`)), sig));
+      ok = [said, ...(this.o.old ? [undefined] : [])].map((x) => askMessage(q.method!, path, time, x)).some((asked) => key.verify(Buffer.from(asked), sig) || key.verify(hash(Buffer.from(`Stellar Signed Message:\n${asked}`)), sig));
     } catch {
       // not a key, or not a signature
     }
-    if (!ok) throw no("This signature does not fit the address.");
+    if (!ok) throw no("This signature does not fit the address and what was sent.");
     return trader;
   }
 
@@ -413,6 +415,8 @@ export class Gate {
     if (id) {
       const r = this.rounds.get(id);
       if (!r) throw new Refusal(404, "unknown session");
+      // asking picks the drand number, and starts the clock of who opens it
+      if (what === "terms" && r.by !== me) throw new Refusal(403, "Only whoever opens this session asks for its terms.");
       if (this.o.limits && this.minute.add(`${ip} reads`) > this.o.limits.readsPerAddress) throw new Refusal(429, "Too many questions from your network. Try again in a minute.");
       const done = await this.ask("POST", path, JSON.stringify(what === "seat" ? { player: me } : {}));
       await this.look(r).catch(() => undefined);
