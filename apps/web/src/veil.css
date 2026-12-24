@@ -112,6 +112,7 @@
 .unattested { position: absolute; inset: 0 0 auto; z-index: 4; display: flex; justify-content: center; align-items: center; gap: 10px; min-height: 40px; margin: 0; padding: 6px 16px; background: rgba(11, 6, 16, 0.88); font-size: 16px; line-height: 1.25; color: var(--ink-2); }
 .unattested b { flex: none; padding: 1px 10px; border-radius: 999px; background: var(--warn); color: #1d1200; font-size: 14px; line-height: 24px; }
 .unattested.ok b { background: var(--long); color: #02140a; }
+.unattested a { flex: none; }
 .tr:not([data-phase="trading"]) .unattested::after { content: ""; position: absolute; inset: 100% 0 auto; height: 90px; background: linear-gradient(rgba(11, 6, 16, 0.88), rgba(11, 6, 16, 0)); pointer-events: none; }
 .tr-front[data-phase="idle"] { padding-bottom: 96px; }
 .tr-front { position: absolute; inset: 40px 0 0; z-index: 3; display: grid; place-items: center; pointer-events: none; }
