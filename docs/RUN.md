@@ -58,3 +58,4 @@ To run it yourself you need a Phala Cloud account with $5 and the key of a hub's
 | `LATHRA_SEQUENCER_PORT` | 8790 | Port of the server, or the next free one after it. The program behind it takes one 1,000 higher |
 | `LATHRA_BUILD` | checked binary | `source` compiles the program |
 | `LATHRA_SEQUENCER_BIN` | none | Path of a program you built. With your own apps: [BUILD.md](BUILD.md) starts it by itself, without the page and the bots |
+| `LATHRA_APPS_DIR` | none | A folder for the apps you hand in. Without it they are gone when the server stops; handed in again, they have the same address |

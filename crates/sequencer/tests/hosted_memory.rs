@@ -42,6 +42,7 @@ fn worst() -> Vec<u8> {
 #[test]
 fn the_largest_apps_fit_in_the_container() {
     let wasm = worst();
+    std::fs::write("/proc/self/clear_refs", "5").unwrap(); // the most it had until now was for making this file
     let before = memory("VmRSS:");
     let shelf = Shelf::new(None).unwrap();
     let t = std::time::Instant::now();

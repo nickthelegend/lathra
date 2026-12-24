@@ -59,8 +59,8 @@ deploy(wasm: Uint8Array, options: { name: string; server?: string }): Promise<st
 
 Hands a server an app you made ([BUILD.md](BUILD.md)) and answers with its address for `open`: a name, and the sha256 of the file. The same as
 a command: `npx lathra deploy hands.wasm [--name hands] [--server https://…]`. The name is for people, the hash is the app: nobody can put
-other code behind an address. Whoever joins a session finds the address in `s.state.app`, before they pay. `deposit` refuses to pay into a
-session that isn't bound to that code on Stellar.
+other code behind an address. Whoever joins a session finds the address in `s.state.app`, before they pay. The SDK compares
+the code too: whoever opens writes only this app's hash on Stellar, and `deposit` refuses to pay into a session that has another one there.
 
 ## 1. open
 
