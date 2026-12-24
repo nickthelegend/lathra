@@ -1,5 +1,5 @@
 # Deletes the secure machine on the day that `scripts/phala.sh until` set, whatever happens to anybody's computer: docs/PHALA.md, "The brake".
-# Started by hand it only looks, which shows that the key works.
+# Started by hand before that day it only looks, which shows that the key works.
 name: The machine's last day
 
 on:
