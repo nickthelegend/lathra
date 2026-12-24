@@ -331,7 +331,8 @@ export function useRound(venue: Venue, ask: () => Promise<Place>, kp: Keypair, m
       localStorage.setItem(FUNDED, me);
     }
     let bal = await refresh();
-    if (Number(bal?.usdc ?? 0) * 1e7 < Number(STAKE)) {
+    // on the rehearsal's network a round is played with XLM
+    if (NET.usdcToken !== NET.nativeToken && Number(bal?.usdc ?? 0) * 1e7 < Number(STAKE)) {
       track({ usdc: (await buyTestUsdc(NET, kp, SWAP_XLM)).txHash });
       bal = await refresh();
     }

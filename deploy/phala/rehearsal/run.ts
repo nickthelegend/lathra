@@ -394,6 +394,21 @@ async function privatePath(sock: Record<"seeded" | "expired", string>, meanwhile
   must(!safe.machine && safe.server === server.url, "Through the public server, such a player simply plays on the public server, and is told what that means", safe.warning);
   way.lie = null;
 
+  const page = await Players.open(server.url, PAGE);
+  const desk = await page.at("/trade", true), since = Date.now() / 1000 - 10;
+  await desk.getByText("A rehearsal, without a secure machine.").waitFor();
+  await desk.getByRole("button", { name: "Start a round" }).and(desk.locator(":not([disabled])")).click();
+  await desk.locator(".tk4 .go:not([disabled])").waitFor({ timeout: 240_000 });
+  await desk.locator(".tk4 .side").getByText("Long", { exact: true }).click();
+  await desk.locator(".tk4 .go").click();
+  await desk.locator(".pos4", { hasText: "Entry" }).waitFor();
+  proven("The trading page at the machine: a round against its bot, an order sealed in Chrome and matched", await look(desk, "trade-1-running"));
+  await desk.getByRole("button", { name: "Cash out" }).click();
+  await desk.getByRole("link", { name: "Paid on Stellar" }).waitFor({ timeout: 240_000 });
+  const cashed = await look(desk, "trade-2-paid");
+  const paid = (await hub.listSessions(5)).find((x) => x.status === "settled" && x.oracle && x.openedAt > since);
+  must(paid, "and paid out by the machine's contract", `${cashed}; session ${paid?.id}`);
+
   part("The machine ends while people play");
   const doomed = await openRound(net, seq, 660);
   const before = await until("trading in the second round", async () => {
@@ -401,7 +416,6 @@ async function privatePath(sock: Record<"seeded" | "expired", string>, meanwhile
     return m.phase === "trading" && m.batches.length > 0 && m;
   }, 330);
   proven("A round of perps is in the middle of trading", `matches so far: ${before.batches.length}`);
-  const page = await Players.open(server.url, PAGE);
   /** A session at the page against a friend who pays in and then says nothing, so that it is still on when the machine ends. */
   const sits = async (app: "auction" | "rps", wide: boolean) => {
     const p = await page.at(`/demos/${app}`, wide);
