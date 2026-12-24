@@ -75,8 +75,8 @@ export function Auction() {
     <main className={`auc ${over && a.won ? "won" : ""}`} data-live={(live && !p.bad) || undefined}>
       <img className="auc-bg" src="/art/v5/scene-lantern.webp" width={1536} height={1024} alt="A chrome lantern with a glowing pink core, on a plinth before a curtain" />
       <div className="auc-l">
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.h1 key={say} role="status" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.12 } }} transition={{ duration: 0.36, ease: EASE }}>{say}</motion.h1>
+        <AnimatePresence mode="popLayout" initial={false}>
+          <motion.h1 key={say} role="status" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.36, ease: EASE }}>{say}</motion.h1>
         </AnimatePresence>
         {!live && <p>Highest bid wins and pays the second highest.</p>}
         {over && a.sold && <><p className="auc-price">{a.sold.price}<small>XLM</small></p><p>{!a.told ? "What the winner pays." : Number(a.sold.price) > 0 ? "The second highest bid." : "Nobody else bid."}</p></>}

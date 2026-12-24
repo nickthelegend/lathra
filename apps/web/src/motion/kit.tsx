@@ -184,4 +184,9 @@ export function usePulse<T extends HTMLElement>(key: unknown) {
   return scope;
 }
 
+/**
+ * For words that change by themselves use mode="popLayout" and no `exit`: the old ones go at once.
+ * mode="wait" (motion 12.43) keeps a child for good if the next one is there in the moment it comes in,
+ * and leaving takes frames, which a tab in the background doesn't have.
+ */
 export { AnimatePresence, motion, useReducedMotion };

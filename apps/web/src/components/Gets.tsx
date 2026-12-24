@@ -18,9 +18,9 @@ function Cell({ className, title, chip, say, children, foot }: { className: stri
       <header><h3>{title}</h3>{chip}</header>
       <div className="get-obj">{children}</div>
       <footer>
-        <AnimatePresence mode="wait" initial={false}>
+        <AnimatePresence mode="popLayout" initial={false}>
           {say && (
-            <motion.p key={say.word + (say.why ?? "")} className="get-say" role="status" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.1 } }} transition={{ duration: 0.24, ease: EASE }}>
+            <motion.p key={say.word + (say.why ?? "")} className="get-say" role="status" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.24, ease: EASE }}>
               <b>{say.word}</b>{say.why && <span>{say.why}</span>}
             </motion.p>
           )}

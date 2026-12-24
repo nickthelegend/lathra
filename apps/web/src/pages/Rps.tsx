@@ -57,8 +57,8 @@ export function Rps() {
   return (
     <main className={`rps5 ${over && p.you >= 0 ? (winner === p.you ? "won" : winner === null ? "" : "lost") : ""}`} data-live={live ? true : undefined}>
       <div className="rps-say" role="status">
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.h1 key={big} initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, transition: { duration: 0.1 } }} transition={{ duration: 0.3, ease: EASE }}>{big}</motion.h1>
+        <AnimatePresence mode="popLayout" initial={false}>
+          <motion.h1 key={big} initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.3, ease: EASE }}>{big}</motion.h1>
         </AnimatePresence>
         {small && <p>{small}</p>}
       </div>

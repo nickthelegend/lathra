@@ -142,8 +142,8 @@ export function Table({ p, start, again, net = true }: ReturnType<typeof usePlay
   return (
     <div className="table5">
       <div className="t-you">
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.p key={word} className="t-word" role="status" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.1 } }} transition={{ duration: 0.26, ease: EASE }}>{word}</motion.p>
+        <AnimatePresence mode="popLayout" initial={false}>
+          <motion.p key={word} className="t-word" role="status" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.26, ease: EASE }}>{word}</motion.p>
         </AnimatePresence>
         {hand ? (
           <div className="t-duel">

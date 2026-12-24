@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode, type Ref } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import type { V2Name } from "../components/Art";
 import { Curtain } from "../components/Veil";
@@ -60,7 +60,7 @@ export function Trade() {
 
       <div className="tr-front" data-phase={phase}>
         {phase === "idle" && !refund && !opening.cost?.over && <PriceLine prices={prices} />}
-        <AnimatePresence mode="wait" initial={false}>
+        <AnimatePresence mode="popLayout" initial={false}>
           {(phase === "idle" || phase === "lost") && refund && <Front key="refund"><Stopped {...refund} alive={phase === "idle"} opening={opening} onNew={status?.house && !freeAt ? () => round.start(status.house!) : undefined} /></Front>}
           {phase === "idle" && !refund && opening.cost?.over && (
             <Front key="dear">
@@ -142,8 +142,8 @@ function FreeAt({ at }: { at: number }) {
 }
 
 /** `after`: wait that many seconds, so the words come when the curtain has met and never stand on the order book. */
-function Front({ children, after = 0 }: { children: ReactNode; after?: number }) {
-  return <motion.div className="front-in" initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, transition: { duration: 0.12 } }} transition={{ duration: 0.28, ease: EASE, delay: after }}>{children}</motion.div>;
+function Front({ children, after = 0, ref }: { children: ReactNode; after?: number; ref?: Ref<HTMLDivElement> }) {
+  return <motion.div ref={ref} className="front-in" initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.28, ease: EASE, delay: after }}>{children}</motion.div>;
 }
 
 // ------------------------------------------------------------ before and after a round

@@ -78,8 +78,8 @@ export function VerifyPage() {
         {which && !own && <span className="c4 end">{QUOTES[which].label}</span>}
       </div>
       <div className="vf-dock">
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.div key={say} className="vf-say" role="status" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.1 } }} transition={{ duration: 0.26, ease: EASE }}>
+        <AnimatePresence mode="popLayout" initial={false}>
+          <motion.div key={say} className="vf-say" role="status" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.26, ease: EASE }}>
             <p>{say}</p>
             {res && !res.ok && <span>{res.why}</span>}
             {loose && <span>Nobody signs that byte.</span>}
