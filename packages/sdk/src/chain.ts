@@ -376,16 +376,16 @@ export async function hasAccount(net: LathraNetwork, address: string, horizonUrl
   return history_latest_ledger >= (entries[0].lastModifiedLedgerSeq ?? 0);
 }
 
-/** Funds a testnet account with friendbot (retries on network errors). Returns when the RPC knows the account too: it can be a ledger behind. */
+/** Funds a testnet account with friendbot (retries on network errors). */
 export async function friendbot(net: LathraNetwork, address: string): Promise<void> {
   if (!net.friendbot) throw new Error(`${net.name} has no friendbot`);
   let last = "";
   for (let i = 0; i < 4; i++) {
     try {
       const res = await fetch(`${net.friendbot}?addr=${encodeURIComponent(address)}`);
-      if (res.ok) return void (await known(net, address));
+      if (res.ok) return;
       const body = await res.text();
-      if (res.status === 400 && /createAccountAlreadyExist|already funded/i.test(body)) return void (await known(net, address));
+      if (res.status === 400 && /createAccountAlreadyExist|already funded/i.test(body)) return;
       last = `HTTP ${res.status}: ${body.slice(0, 200)}`;
       if (res.status < 500) break;
     } catch (e) {
@@ -394,8 +394,4 @@ export async function friendbot(net: LathraNetwork, address: string): Promise<vo
     await new Promise((r) => setTimeout(r, 1500 * (i + 1)));
   }
   throw new Error(`friendbot could not fund ${address}: ${last}`);
-}
-async function known(net: LathraNetwork, address: string) {
-  const server = new rpc.Server(net.rpcUrl);
-  for (let i = 0; i < 15 && !(await server.getAccount(address).then(() => true, () => false)); i++) await new Promise((r) => setTimeout(r, 1000));
 }
