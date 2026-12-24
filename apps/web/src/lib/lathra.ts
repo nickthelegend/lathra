@@ -1,7 +1,7 @@
 /** The five calls of @lathra/sdk (docs/SDK.md) as the demos use them: one test wallet in this browser, the page's own server. */
 import { connect, type Lathra } from "@lathra/sdk";
 import { Keypair } from "@stellar/stellar-sdk";
-import { SEQUENCER_URL } from "./net";
+import { NET, SEQUENCER_URL } from "./net";
 
 export type { LiveSession as Session, Settled, State, Terms, Tx } from "@lathra/sdk";
 
@@ -20,7 +20,7 @@ export function wallet(): Keypair {
 export async function link(app: string): Promise<Lathra> {
   let l: Lathra;
   try {
-    l = await connect(wallet(), { server: SEQUENCER_URL });
+    l = await connect(wallet(), { server: SEQUENCER_URL, net: NET });
   } catch (e) {
     const why = (e as Error).message;
     throw new NotConnected(why.includes("older than sessions") ? "Our server doesn’t run it yet." : why.includes("does not answer") ? "Our server doesn’t answer." : why);

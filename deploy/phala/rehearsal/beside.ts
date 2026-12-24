@@ -98,6 +98,7 @@ export function publicServer(machine: string, page: string) {
   };
 }
 
+const pages: Page[] = [];
 /** Lathra's page, built for the private network, in Chrome. */
 export class Players {
   private constructor(private readonly browser: Browser, readonly base: string) {}
@@ -112,6 +113,7 @@ export class Players {
   async at(path: string, wide: boolean): Promise<Page> {
     const c = await this.browser.newContext(wide ? { viewport: { width: 1440, height: 900 } } : { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
     const p = await c.newPage();
+    pages.push(p);
     p.setDefaultTimeout(120_000);
     await p.goto(this.base + path);
     return p;
@@ -127,4 +129,6 @@ export async function look(p: Page, name: string): Promise<string> {
   return p.evaluate<string>(`document.querySelector("main").innerText.replace(/\\s+/g, " ").trim()`);
 }
 
+/** What every open page shows when something went wrong. */
+export const lastLooks = () => Promise.all(pages.map((p, i) => look(p, `failed-${i}`).then((words) => `${p.url()}: ${words}`, () => "")));
 export const stopBeside = () => programs.forEach((p) => p.kill());
