@@ -33,7 +33,7 @@ One testnet test changes the live contract's allowlist for a few seconds. It is 
 | What the address of a session leads to: its end, a seat, or neither | `pnpm test` | 6 | CI and M4 |
 | The whole of `pnpm start` next to other apps on its ports | `pnpm test:start` | 4 | M4, and CI by hand. Real sequencer, nothing sent to Stellar |
 | The gate in front of the server | `pnpm test:start` | 15 | M4, and CI by hand. Real sequencer, nothing sent to Stellar |
-| SDK on Stellar testnet | `pnpm test:testnet`, with `pnpm start` running | 47 | M4: 22 of them on Dec 23, 25 on Dec 24: the apps, a server that lies, one that dies, and every refused call. One needs the deployer's key |
+| SDK on Stellar testnet | `pnpm test:testnet`, with `pnpm start` running | 47 | M4, all of them on Dec 24 with this version. One is skipped without the deployer's key |
 | **Total** | | **336** | **all pass** |
 
 CI is [this workflow](https://github.com/nickthelegend/lathra/actions/workflows/ci.yml): it runs on every push to `main`, and all of it when started by hand. The M4 numbers come from a fresh clone.
