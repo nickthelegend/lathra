@@ -17,6 +17,21 @@ One container without root, with a read-only disk and no secret: the sequencer, 
 - **When something is wrong**, `/health` says what (`ok`, `why`) and the log says it once. It still answers with 200: Docker marks a container with a failing check, the proxy then takes it off its address, and the page could no longer tell anybody why. If the sequencer does not answer for a minute, the container ends and Docker starts it again.
 - It starts anew by itself when nobody plays and it is 20 hours old or has had 300 sessions. The sequencer keeps every session in memory.
 
+## A secure machine beside it
+
+When one runs ([docs/PHALA.md](../../docs/PHALA.md)), name its address once, in front of the deploy command below:
+
+```bash
+LATHRA_MACHINE=https://…-8790.….phala.network
+```
+
+The server then passes `/machine` on to it and says so in `/status`. It can't read what passes there. Every player's browser checks the machine itself; this server's word counts for nothing.
+
+- **It looks at the machine every few seconds.** No answer for 20 seconds: new players stay here. It answers again: they go there again.
+- **The machine has new keys** after every start. This server registers them on the attested contract from a throwaway account; anybody could, because the contract checks Intel's quote.
+- **The machine is gone for good:** nothing to do. To take the address out, deploy again with `LATHRA_MACHINE=`.
+- `/health` says what it sees of the machine.
+
 ## Put a commit online
 
 The server first, then the page. Both from a clean checkout.

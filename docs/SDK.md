@@ -40,7 +40,8 @@ interface Wallet {                                     // Freighter and Stellar 
 }
 interface Lathra {
   address: string;
-  attested: boolean;                                   // false on the public server
+  attested: boolean;                                   // true only in a secure machine that this computer has just checked itself
+  machine: Enclave | null;                             // what Stellar has of it: its keys, its program, until when
   warning: string | null;                              // the server's own words when it is not attested
   bots: string[];                                      // addresses of this server's bots. Label them.
   apps: string[];                                      // ["auction", "perps", "rps"]
@@ -50,6 +51,9 @@ interface Lathra {
 
 `server` is Lathra's public one unless you name yours. `connect` refuses a server whose contract is not one of Lathra's two, unless your own
 `net` names it.
+
+While a secure machine runs beside the server, `connect` checks it and uses it; otherwise, or when the check fails, it uses the server itself.
+You change nothing. In a secure machine everything on the line is sealed both ways and has one size ([how](SECURITY.md#the-line-to-a-secure-machine)).
 
 ## 1. open
 

@@ -72,16 +72,24 @@ Everything after the registration is the same code in both. A practice key means
    - It runs the hub's verifier on the quote by simulation and refuses to serve if the quote fails.
    - Anyone then calls `register_enclave(quote, ed25519 key, ML-DSA-65 key)`. The contract checks the quote and that its first half binds **both** signing keys, then stores the ML-DSA key. The SDK checks the second half, so a player seals to the key that is in the quote.
 
+## The secure machine beside the public server
+
+The page and the SDK know one address, the public server's. While a secure machine runs, that server's `/status` names a second path, `/machine`, and passes on what goes there. Every player's program checks the machine itself before it seals anything ([what it checks](SECURITY.md#the-line-to-a-secure-machine)). If the check fails or nobody answers, it stays on the public server. Nobody has to switch anything.
+
+- `apps/house/src/machine.ts` looks at the machine every few seconds, and registers its new keys when it has started anew.
+- The machine takes sealed lines only, and starts anew before the hub forgets its key, after 6 days, at a moment without stakes.
+- A session stays where it was opened. If its machine is gone, every stake comes back when its time is over.
+
 ## The attested build
 
-It keeps the accounts of private perps encrypted in memory too (tfhe-rs, `src/accounts.rs`), with the key in the same machine, so this adds no privacy. It makes a match slow: 266 to 290 s on the rented machine's one core, with 60 s between two. The auction, rock paper scissors and everything that runs today don't have it.
+The same program without the unattested mode: it takes sessions only behind a quote that the hub accepts, and sealed lines only. The one that ran on December 23 also kept the accounts of private perps encrypted in memory (tfhe-rs, `src/accounts.rs`), with the key in the same machine, so this added no privacy and made a match slow: 266 to 290 s on the machine's one core. Today's image keeps them as plain numbers, like every app's.
 
 ## Private perps, the app with a price
 
 XLM-PERP, margined in testnet USDC, marked to the Reflector XLM/USD feed. The rules are in `src/perps.rs`, the app around them in `src/apps/perps.rs`. The trading page speaks to it through `/markets`, the routes from before the engine.
 
 - An order: long or short, market or limit, size in XLM, leverage 1 to 10x. The trading page seals it the older way, with `lathra/order/v1:<market>:<trader>` as associated data.
-- Every batch (6 s, or 60 s in the attested build) the engine:
+- Every batch (6 s) the engine:
   - reads the mark from Reflector (`lastprice`);
   - checks each order's initial margin against the trader's account;
   - clears every crossing order at **one uniform price** (frequent batch auction: the price that maximises volume, ties to the one nearest the mark);

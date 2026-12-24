@@ -10,7 +10,8 @@ The operator is whoever runs the server. Without a secure machine you trust them
 |---|---|---|
 | Your bid, hand or order | **Yes, if they change the program.** It has no route and no log that shows a message, except private perps: there the operator's window (Peek) shows orders on purpose | No: opened only inside the machine |
 | When you send something | Yes | Yes |
-| How long it is | No: every message is filled up to 256 bytes. Orders of the trading page are not, and differ by a few bytes | The same |
+| How long it is | No: every message is filled up to 256 bytes. Orders of the trading page are not, and differ by a few bytes | No: [one size for everything](#the-line-to-a-secure-machine) |
+| What the app answers you | Yes | No: sealed to a key that your program makes for this one line. Without such a key the machine takes nobody |
 | Can they use what they read, or tell somebody? | **Yes, if they are dishonest** | Not without changing the program, which changes its measurement |
 | Can they invent a result? | **Yes: a practice key can sign any payouts that add up to the pot.** Your SDK notices a message of yours that is missing from the log, not a rule that was broken | No: only the measured program holds the signing keys |
 | Can they pay anybody outside the session? | No: the contract pays the pot to the session's players only | No: same check |
@@ -105,8 +106,25 @@ In private perps a careful reader can work out much of what a trader did from th
 - **Metadata.** The network sees when somebody sends something, and from which address.
 - **A market order in private perps has no price limit.** It fills against whatever is in the book. In a two-person round the other side can ask far above the oracle price, and at 10x that fill alone can liquidate you. Use a limit order to cap the price. The house bot quotes around the oracle price.
 - **A few bytes of a quote are not signed.** The length field of the signature block, the newline after the last certificate and the zero padding after it can change without changing the result. In a test of 84 single-bit flips on the Intel sample, 81 were refused; the other three were in these places.
+- **Known gap (an address of its own):** Phala gives the machine a public address, and our gate with its limits can't stand in front of that. A stranger can fill the machine with sessions (it takes 2,000 at a time). New players then use the public server. No stake is in danger.
 - **Known gap (liveness):** if the server goes down in the middle of a session, the session is lost and ends in a refund after the timeout. Funds are safe; the session cannot go on.
 - **Known gap (selective abort):** the enclave image is honest by assumption. A dishonest operator cannot change the image without changing the measurement, but it *can* stop the VM. That forces a refund, not a theft.
+
+## The line to a secure machine
+
+Between your browser and the machine stand Phala's gateway and our own gate, and both can read what TLS protects. So your program and the machine seal everything on the line once more, both ways, to keys that only the two have. Your signature covers your key, and Intel's quote covers the machine's.
+
+**What passes there has one size.** Everything travels in pieces of 4,096 bytes, 8,224 characters once sealed:
+
+| | Pieces |
+|---|---|
+| What you send | 1. A message over 1,792 bytes takes 2 or 3; none of our apps needs that |
+| What the app answers you | always 1. The machine doesn't send an answer of more than 4,000 bytes |
+| What everybody may see: the session's state, a match | as many as it takes |
+
+What it still tells: who is there, when somebody speaks, and how often. An app that answers one move with two messages and another with one tells that difference.
+
+**How your browser knows the machine.** It asks Stellar and the machine, every time and not us: the quote is the one Stellar checked, its keys are the ones in use, debug mode is off, the program is on the contract's list, the key was not revoked and is good for another hour. Only then the page says "Attested". What only the admin checked before that, with `lathra-verifier`: Intel's list of patched machines, and the event log.
 
 ## Reporting
 
