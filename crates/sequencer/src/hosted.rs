@@ -208,10 +208,10 @@ pub struct Shelf {
 
 impl Shelf {
     pub fn new(dir: Option<PathBuf>) -> std::io::Result<Self> {
-        // Otherwise glibc keeps the memory of an app that is gone for the thread it ran on, 4 MB for each of them.
+        // Otherwise every thread has a heap of its own, and each keeps what an app needed that is long gone.
         #[cfg(all(target_os = "linux", target_env = "gnu"))]
         unsafe {
-            libc::mallopt(libc::M_MMAP_THRESHOLD, 1 << 20);
+            libc::mallopt(libc::M_ARENA_MAX, 2);
         }
         let mut found = Vec::new();
         if let Some(dir) = &dir {
