@@ -4,6 +4,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { Door } from "../components/Door";
 import { Invite } from "../components/Invite";
 import { Boil } from "../components/Minis";
+import { Purse } from "../components/Purse";
 import { CountLink, Drand, Trail, Trust } from "../components/Run";
 import { Switch } from "../components/Veil";
 import { AnimatePresence, Btn, BtnLink, EASE, SPRING, motion } from "../motion/kit";
@@ -96,6 +97,7 @@ export function Auction() {
             {!guest && <Switch id="against" label="Against" value={against} onChange={setAgainst} options={[["bots", "Two bots"], ["friend", "A friend"]]} />}
             <Btn className="btn4 hot xl" onClick={go}>Seal my bid</Btn>
             <div className="auc-trust"><Trust what="it" /></div>
+            <Purse />
           </motion.div>
         ) : (p.bad || over) && (
           <div className="row4"><Btn className="btn4 hot xl" onClick={other}>{p.bad ? "Back" : "Another one"}</Btn><BtnLink className="btn4 xl" to="/build">See the code</BtnLink></div>
