@@ -10,7 +10,7 @@ Only a secure machine hides them from who runs it. On December 23 this program r
 [`ec37a2b`](https://github.com/nickthelegend/lathra/tree/ec37a2b)); the version with apps has not run in one yet. [How to rent one](PHALA.md).
 
 ```sh
-npm install @stellar/stellar-sdk https://github.com/nickthelegend/lathra/releases/download/v0.3.0/lathra-sdk-0.3.0.tgz
+npm install @stellar/stellar-sdk https://github.com/nickthelegend/lathra/releases/download/v0.3.1/lathra-sdk-0.3.1.tgz
 ```
 
 ```ts
