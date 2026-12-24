@@ -1,8 +1,9 @@
 /** Fills a public server (deploy/practice, 256 MB) with the most expensive apps there can be and looks whether it lives. Only on the branch `hosted`. */
+import { AsyncLocalStorage } from "node:async_hooks";
 import { execSync } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
 import { Keypair } from "@stellar/stellar-sdk";
-import { TESTNET, askMessage, deploy } from "../packages/sdk/src/index.js";
+import { TESTNET, askMessage, connect, deploy } from "../packages/sdk/src/index.js";
 
 const [server, files] = process.argv.slice(2);
 const use = (when: string) => {
@@ -10,7 +11,8 @@ const use = (when: string) => {
 };
 const plain = globalThis.fetch;
 let from = 0;
-globalThis.fetch = (url, init) => plain(url, { ...init, headers: { ...init?.headers, "x-forwarded-for": `10.0.0.${from}` } });
+const inside = new AsyncLocalStorage<number>();
+globalThis.fetch = (url, init) => (String(url).startsWith(server) ? plain(url, { ...init, headers: { ...init?.headers, "x-forwarded-for": `10.0.0.${inside.getStore() ?? from}` } }) : plain(url, init));
 const open = async (app: string) => {
   const kp = Keypair.random();
   const path = `/apps/${app}/sessions`;
@@ -37,9 +39,33 @@ for (let round = 0; round < 6; round++) {
 use("and 24 more hand-ins:");
 await new Promise((r) => setTimeout(r, 20_000));
 use("20 seconds later:");
-console.log(await (await fetch(`${server}/health`)).text());
+const health = async () => (await (await fetch(`${server}/health`)).json()) as { playing: number };
+while ((await health()).playing) await new Promise((r) => setTimeout(r, 5000));
+use("they are gone:");
+/** Two people pay in, so the app is loaded and stays. */
+const play = (app: string, i: number) => inside.run(50 + i, async () => {
+  const [ann, bob] = await Promise.all([1, 2].map(() => connect(Keypair.random(), { server })));
+  const a = await ann.open(app, { players: [ann.address, "free"], stake: 10, seconds: 900 });
+  const b = await bob.open(a.id);
+  await Promise.all([a.deposit(), b.deposit()]);
+  return [a, b] as const;
+});
+const ids: string[] = [];
+const kinds = ["short steps.wasm", "blocks in blocks.wasm"];
+for (let n = 0; n < 11; ) {
+  const some = await Promise.all(Array.from({ length: Math.min(3, 11 - n) }, () => (n++, play(at.get(kinds[+(n > 8)])!, n))));
+  for (const [a, b] of some) (await a.send({ hello: 1 }), ids.push(a.id), a.close(), b.close());
+  use(`${ids.length} run:`);
+}
+const hands = await deploy(new Uint8Array(readFileSync("apps/web/public/hands.wasm")), { name: "hands", server });
+const [a, b] = await play(hands, 40);
+await Promise.all([a.send({ hand: "rock" }), b.send({ hand: "paper" })]);
+use("and the guide's game beside them:");
+const [end] = await Promise.all([a.settle(), b.settle()]);
+console.log("its payout:", end.payouts.join(" / "), JSON.stringify(a.state.phase));
+const phases = await Promise.all(ids.map(async (id) => ((await (await fetch(`${server}/sessions/${id}`)).json()) as { phase: string }).phase));
+console.log("the others:", phases.join(" "));
+use("at the end:");
 const state = execSync(`docker inspect -f "{{.State.Running}} {{.State.OOMKilled}} {{.RestartCount}}" api`, { encoding: "utf8" }).trim();
 console.log("running, killed for memory, restarts:", state);
-const alive = await Promise.all(got.filter((g) => g.body.id).map(async (g) => (await fetch(`${server}/sessions/${g.body.id}`)).status));
-console.log("its sessions answer:", alive.join(" "));
-if (state !== "true false 0" || alive.length < 12 || alive.some((s) => s !== 200)) process.exit(1);
+process.exit(state === "true false 0" && end.payouts[1] === "20" && phases.every((p) => p === "running") ? 0 : 1);
