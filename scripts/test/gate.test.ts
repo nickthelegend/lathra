@@ -6,7 +6,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { Buffer } from "node:buffer";
 import { Keypair } from "@stellar/stellar-sdk";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { SequencerClient, type OperatorView } from "../../packages/sdk/src/index.js";
+import { SequencerClient, type OperatorView, type ServerMsg } from "../../packages/sdk/src/index.js";
 import { Gate, PUBLIC, cover, type Limits } from "../../apps/house/src/gate.js";
 import { freePort } from "../lib/port.js";
 import { sequencerBinary } from "../lib/sequencer.js";
@@ -220,11 +220,18 @@ describe("the gate", { timeout: 30_000 }, () => {
     const s = venue.connect(m.marketId, ann.address, m.orderKey, ann.sign, (x) => said.push(x.type));
     await expect.poll(() => said, { timeout: 5000 }).toContain("welcome");
     s.close();
+    // sealed both ways, as at a secure machine: any server can do it, and this one also takes a line without
+    const heard: ServerMsg[] = [];
+    const sealed = venue.connect(m.marketId, ann.address, m.orderKey, ann.sign, (x) => heard.push(x), true);
+    await expect.poll(() => heard.map((x) => x.type), { timeout: 5000 }).toContain("welcome");
+    sealed.settle();
+    await expect.poll(() => heard, { timeout: 5000 }).toContainEqual({ type: "error", message: "nothing to settle: trading is not on" });
+    sealed.close();
     const ws = `${url.replace("http", "ws")}/markets/${m.marketId}/ws`;
     const flood = new WebSocket(ws);
     const closed = new Promise((r) => (flood.onclose = r));
     await new Promise((r) => (flood.onopen = r));
-    for (let i = 0; i < 100; i++) flood.send("x".repeat(1000));
+    for (let i = 0; i < 100; i++) flood.send("x".repeat(8224));
     await closed;
     // Node's fetch and WebSocket send no Origin unless asked to
     const other = await fetch(ws.replace("ws", "http"), { headers: { origin: "https://elsewhere.example" } });

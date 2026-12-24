@@ -376,12 +376,13 @@ export class Session {
       const ws = (this.ws = new WebSocket(`${this.l.server.replace(/^http/, "ws")}/apps/${this.raw.app}/sessions/${this.id}/ws`));
       const line = (this.line = this.l.machine && new SealedLine());
       ws.onmessage = async (ev) => {
-        let m: { type: string } & Record<string, unknown>;
+        let m: ({ type: string } & Record<string, unknown>) | null;
         try {
           m = line ? line.read(String(ev.data)) : (JSON.parse(String(ev.data)) as typeof m);
         } catch {
           return ws.close(); // and once more, on a new line
         }
+        if (!m) return; // it goes on
         if (m.type === "challenge") {
           try {
             line?.start(this.l.key, this.id, String(m.nonce));
@@ -436,7 +437,8 @@ export class Session {
     }
   }
   private put(m: object) {
-    if (this.up && this.ws?.readyState === WebSocket.OPEN) this.ws.send(this.line ? this.line.seal(m) : JSON.stringify(m));
+    if (!this.up || this.ws?.readyState !== WebSocket.OPEN) return;
+    for (const piece of this.line?.seal(m) ?? [JSON.stringify(m)]) this.ws.send(piece);
   }
   private update(raw: Raw) {
     const before = this.raw;

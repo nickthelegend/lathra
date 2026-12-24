@@ -30,6 +30,10 @@ use crate::{
 
 pub const MAX_LEVERAGE: u8 = 10;
 pub const MAX_ORDER_XLM: u32 = 50_000;
+/// 1,000 USD for one XLM: size times price stays far inside an i64.
+pub const MAX_LIMIT: i64 = 1_000_000_000;
+/// So many of a trader's orders wait at a time: with more, their account would not fit one answer (`keys::ANSWER`).
+pub const MAX_WAITING: usize = 8;
 /// Maintenance margin 1/20 = 5% of notional.
 pub const MM_DIVISOR: i64 = 20;
 /// Funding per batch is capped at mark / 2000 (0.05%) per XLM.
@@ -75,8 +79,8 @@ impl Order {
             return Err(format!("leverage must be 1..={MAX_LEVERAGE}"));
         }
         match (self.kind, self.limit) {
-            (Kind::Limit, Some(p)) if p > 0 => Ok(()),
-            (Kind::Limit, _) => Err("a limit order needs a positive limit price (micro-USD)".into()),
+            (Kind::Limit, Some(p)) if (1..=MAX_LIMIT).contains(&p) => Ok(()),
+            (Kind::Limit, _) => Err("a limit order needs a positive limit price (micro-USD), up to 1,000 USD".into()),
             (Kind::Market, None) => Ok(()),
             (Kind::Market, Some(_)) => Err("a market order has no limit price".into()),
         }
@@ -255,6 +259,9 @@ impl Market {
         order.validate()?;
         if trader >= self.traders.len() {
             return Err("not a trader of this market".into());
+        }
+        if self.open_orders(trader).len() >= MAX_WAITING {
+            return Err(format!("{MAX_WAITING} of your orders wait already: cancel one first"));
         }
         let id = self.next_order;
         self.next_order += 1;

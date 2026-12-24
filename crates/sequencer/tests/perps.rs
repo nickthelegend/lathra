@@ -41,6 +41,7 @@ fn orders_are_validated() {
     assert!(Order { limit: Some(5), ..mkt(Side::Long, 1) }.validate().is_err());
     assert!(Order { limit: None, ..lim(Side::Long, 1, 5) }.validate().is_err());
     assert!(lim(Side::Short, 10, 120_000).validate().is_ok());
+    assert!(lim(Side::Short, 10, 1_000_000_001).validate().is_err(), "a price that could overflow an account");
 }
 
 #[test]
@@ -172,4 +173,53 @@ fn a_crash_liquidates_the_long_and_deleverages_the_short() {
     assert_eq!(b.equity(108_000), 196_472_000);
     // flat accounts no longer move with the price
     assert_eq!(m.payouts(&fhe, 90_000), vec![35_280_000, 1_964_720_000]);
+}
+
+/// Every answer has to fit one piece of a sealed line, also in the busiest round: eight orders a match, all of them noted twice.
+#[test]
+#[cfg(not(feature = "fhe"))]
+fn a_traders_account_always_fits_one_answer() {
+    use lathra_sequencer::{
+        app::{Tick, To},
+        apps::perps::Perps,
+        json,
+        keys::ANSWER,
+        perps::MAX_WAITING,
+        App, Say, Value,
+    };
+    let mut app = Perps::open(&json!({}), 2, STAKE).unwrap();
+    let account = |say: &Say, seat: usize| -> Value {
+        let mine: Vec<_> = say.messages.iter().filter(|(to, m)| *to == To::One(seat) && m["type"] == "account").collect();
+        assert_eq!(mine.len(), 1, "one for each trader at every match, whatever happened");
+        mine[0].1.clone()
+    };
+    app.on_start(1);
+    let order = |side: &str, kind: &str, size: u32| {
+        let limit = (kind == "limit").then_some(1_000_000_000);
+        json!({ "order": { "side": side, "kind": kind, "size": size, "limit": limit, "leverage": 10 } })
+    };
+    let (mut told, mut longest) = (0, 0);
+    for round in 0..40 {
+        // what is too big is refused, what matches in part is noted twice, and what does not match waits
+        for i in 0..MAX_WAITING {
+            let _ = app.on_message(0, &order("long", "market", if i % 2 == 0 { 30 } else { 50_000 }));
+            let _ = app.on_message(1, &order("short", if round < 20 { "market" } else { "limit" }, 20));
+        }
+        assert!(app.on_message(1, &order("short", "limit", 20)).unwrap_err().contains("wait already"));
+        let t = Tick { mark: mark(119_114), price: 119_114, drand_round: 34_900_000 + round, randomness: [round as u8; 32], last: false };
+        let say = app.on_tick(&t);
+        for seat in 0..2 {
+            let a = account(&say, seat);
+            longest = longest.max(a.to_string().len());
+            if seat == 0 {
+                assert_eq!(a["earlier"], told, "nothing left out");
+                told += a["events"].as_array().unwrap().len();
+            }
+        }
+    }
+    let back = app.on_join(0).unwrap();
+    let a = account(&back, 0);
+    assert_eq!((a["events"].as_array().unwrap().len(), a["earlier"].as_u64().unwrap() as usize), (24, told - 24), "who comes back: the last ones");
+    longest = longest.max(a.to_string().len());
+    assert!(longest <= ANSWER, "{longest}");
 }

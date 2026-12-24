@@ -4,7 +4,7 @@ use lathra_sequencer::{
     app::To,
     apps::{auction::Auction, rps::Rps},
     json,
-    keys::{seal, EnclaveKeys, MESSAGE_INFO},
+    keys::{seal, EnclaveKeys, ANSWER, MESSAGE_INFO},
     session::{adds_up, log_root, Cell, Phase, Terms},
     text, App, Apps, Say, Value,
 };
@@ -215,6 +215,39 @@ fn a_message_counts_once_and_each_player_is_told_only_their_own() {
 }
 
 /// packages/sdk/test/unit/lathra.test.ts has the same two.
+/// Says back what it is told, to that player only.
+struct Echo;
+impl App for Echo {
+    fn open(_: &Value, _: usize, _: i128) -> Result<Self, String> {
+        Ok(Echo)
+    }
+    fn on_message(&mut self, from: usize, msg: &Value) -> Result<Say, String> {
+        Ok(Say::to(from, msg.clone()))
+    }
+    fn finish(&mut self, _: [u8; 32]) -> (Vec<i128>, Say) {
+        (vec![], Say::nothing())
+    }
+}
+/// A longer answer would take a second piece on a sealed line, and whoever passes the line on could count them.
+#[test]
+fn an_answer_too_long_for_one_piece_is_not_sent() {
+    let terms = Terms {
+        id: "00000000000000fe".into(), market: false, name: "echo".into(), params: json!({}), opener: 0, players: vec![Some("ann".into())],
+        stake: T, token: "T".into(), timeout_secs: 420, settle_window: 120,
+    };
+    let mut c = Cell::new(terms, Box::new(Echo));
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    c.sockets[0].push(tx);
+    let mut heard = |letters: usize| {
+        c.act(0, &Value::String("x".repeat(letters))).unwrap();
+        rx.try_recv().unwrap()
+    };
+    let most = heard(ANSWER - 2);
+    assert!(most.contains("xxx") && most.len() < 4096, "with what is put around it: {}", most.len());
+    assert!(!heard(ANSWER - 1).contains("xxx"));
+    assert!(heard(ANSWER).contains("longer than 4000 bytes"));
+}
+
 #[test]
 fn the_log_hashes_to_one_number() {
     assert_eq!(hex::encode(log_root(255, &[])), "b26fcaa629778b9dd4a569a6f56fab19c97debb4b4300b1c25426d72ad0bb53b");

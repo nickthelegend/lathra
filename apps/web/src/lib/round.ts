@@ -485,8 +485,8 @@ export function useRound(venue: Venue, ask: () => Promise<SequencerStatus>, kp: 
         else if (m.type === "batch") setBatch({ record: m.batch, at: Date.now() }), setTaken([]), setState((s) => s && { ...s, batches: [m.batch, ...s.batches].slice(0, 50) });
         else if (m.type === "account") {
           setAccount(m), setTaken([]); // it lists every order that waits, so what was taken before it is in there or matched
-          const news = again ? m.events.slice(told) : m.events;
-          told += news.length;
+          const news = again ? m.events.slice(Math.max(0, told - (m.earlier ?? 0))) : m.events;
+          told = m.earlier === undefined ? told + news.length : m.earlier + m.events.length;
           if (news.length) setEvents((e) => [...[...news].reverse(), ...e].slice(0, 100)), setError(missed(news));
           const fill = news.filter((e) => e.type === "fill").at(-1);
           if (fill) setFilled({ price: fill.price, at: Date.now() });
