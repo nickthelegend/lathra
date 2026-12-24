@@ -17,7 +17,7 @@
  */
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { Keypair } from "@stellar/stellar-sdk";
+import { Config, Keypair } from "@stellar/stellar-sdk";
 import { SequencerClient, type LathraNetwork } from "../packages/sdk/src/index.js";
 import { Gate, PUBLIC } from "../apps/house/src/gate.js";
 import { House } from "../apps/house/src/house.js";
@@ -34,6 +34,7 @@ const INSIDE = Number(process.env.LATHRA_INSIDE_PORT ?? 8791);
 const bin = need("LATHRA_SEQUENCER_BIN");
 const page = need("LATHRA_ORIGIN");
 const net = process.env.LATHRA_NET ? (JSON.parse(readFileSync(process.env.LATHRA_NET, "utf8")) as LathraNetwork) : undefined;
+if (net) Config.setAllowHttp(true); // the rehearsal's network is on this computer
 const elsewhere = net && {
   LATHRA_PRACTICE_HUB: net.practiceHub, LATHRA_BEACON: net.beacon, LATHRA_RPC_URL: net.rpcUrl, LATHRA_NETWORK_PASSPHRASE: net.passphrase,
   LATHRA_READ_ACCOUNT: net.readAccount, LATHRA_TOKEN: net.usdcToken, LATHRA_ORACLE: net.oracle,
