@@ -114,11 +114,17 @@ jobs:
           pnpm exec tsx scripts/online.ts > server.log 2>&1 &
           timeout 120 sh -c 'until grep -q "is open" server.log; do sleep 1; done'
           LATHRA_SEQUENCER_URL=http://localhost:8795 pnpm --filter @lathra/sdk exec vitest run test/testnet/hosted.testnet.test.ts --testTimeout 300000 --reporter=verbose
-      - name: Without the SDK's check of the app the lie goes unnoticed, so the test has to fail
+      - name: Without the SDK's checks the lies go unnoticed, so each test has to fail
         run: |
-          sed -i 's/await this.checkApp();//' packages/sdk/src/lathra.ts
-          ! git diff --quiet packages/sdk/src/lathra.ts
-          ! LATHRA_SEQUENCER_URL=http://localhost:8795 pnpm --filter @lathra/sdk exec vitest run test/testnet/hosted.testnet.test.ts -t "names another app" --testTimeout 300000 --reporter=verbose
+          f=packages/sdk/src/lathra.ts
+          without() {
+            cp $f kept.ts; sed -i "s/$1//" $f; ! cmp --quiet $f kept.ts
+            if LATHRA_SEQUENCER_URL=http://localhost:8795 pnpm --filter @lathra/sdk exec vitest run test/testnet/hosted.testnet.test.ts -t "$2" --testTimeout 120000; then echo "MISSED: $1"; exit 1; fi
+            cp kept.ts $f; echo "fails without it: $1"
+          }
+          without 'if (raw.app !== app) throw new Error("this server opened another app");' "opens another app"
+          without 'this.boundToApp(t.seedCommitment);' "has the opener write"
+          without 'await this.checkApp();' "tells who joins"
       - if: always()
         run: cat server.log
 

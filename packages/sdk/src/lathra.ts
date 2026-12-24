@@ -475,12 +475,13 @@ export class Session {
     }
     return { txHash: await this.found("deposit", address), txs };
   }
-  /** Is this session on Stellar bound to the code of its app? Once the stakes are in, the machine can only run that. */
+  /** Before a stake moves: is the session on Stellar the one of this app's code? Apps of the server's own have a name only. */
   private async checkApp() {
+    if (this.raw.app.includes("@")) this.boundToApp((await this.onStellar()).seedCommitment);
+  }
+  private boundToApp(commitment: string) {
     const { app, seedHash } = this.raw;
-    if (!app.includes("@")) return; // one of the server's own
-    const { seedCommitment: there } = await this.onStellar();
-    if (!seedHash || seedCommitment(app, seedHash) !== there) throw new Error("this session is not bound to its app on Stellar, so your stake stays with you");
+    if (app.includes("@") && (!seedHash || seedCommitment(app, seedHash) !== commitment)) throw new Error("this server binds the session to another app, so your stake stays with you");
   }
   /** Stellar's nodes learn of a new session up to a second apart. */
   private async onStellar() {
@@ -499,6 +500,7 @@ export class Session {
     for (let i = 1; ; i++) {
       // the drand number is fixed now and has to be in the future when the transaction lands
       const t = await this.l.ask<Raw>("POST", `/apps/${this.raw.app}/sessions/${this.id}/terms`, {});
+      this.boundToApp(t.seedCommitment);
       try {
         await this.sent(txs, "opened", () => hub.openSession(address, {
           enclave, token: t.token, players: t.players as string[], stake: toStroops(t.stake), beaconRound: BigInt(t.beaconRound!),
@@ -582,6 +584,7 @@ export class Session {
     if (BigInt(r.sessionId) !== this.number) throw no("it belongs to another session");
     const chain = await hub.getSession(this.number);
     const seed = hexToBytes(r.seed);
+    if (seed.length !== 32) throw no("its secret is none"); // a longer one could hide another app's code in the hash
     if (seedCommitment(this.raw.app, bytesToHex(sha256(seed))) !== chain.seedCommitment) throw no("the secret or the app does not fit the hash on Stellar");
     if (bytesToHex(sha256(new Uint8Array([...seed, ...hexToBytes(r.drand)]))) !== r.randomness) throw no("the randomness was not made from the secret and drand's number");
     if (this.raw.app !== "perps") {

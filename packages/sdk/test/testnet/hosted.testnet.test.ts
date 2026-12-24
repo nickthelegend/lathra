@@ -1,6 +1,6 @@
 /**
  * Apps from outside, on Stellar testnet: the guide's app is handed in, opened by its address and paid out; one that breaks gives every
- * stake back; and a server that names another app than the one it runs gets no stake.
+ * stake back; and a server that swaps the app, for whoever opens or for whoever joins, gets no stake.
  *
  * Needs a running server: `pnpm start` in another terminal, or LATHRA_SEQUENCER_URL.
  */
@@ -72,28 +72,49 @@ it("an app that breaks: its session ends, both stakes come back", async () => {
   expect((await chain(a.number)).status).toBe("refunded");
 });
 
-it("a server that names another app than the one it runs gets no stake", async () => {
-  const real = await deploy(DIES, { name: "hands", server });
-  const said = appAddress("hands", HANDS);
+/** From here on the players' computers hear something else than the server said. */
+function lies(change: (said: string) => string, url = (u: string) => u) {
+  const [plain, Plain] = [globalThis.fetch, globalThis.WebSocket];
+  vi.stubGlobal("fetch", async (u: string, init?: RequestInit) => {
+    const r = await plain(u, init);
+    return String(u).startsWith(server) ? new Response(change(await r.text()), r) : r;
+  });
+  vi.stubGlobal("WebSocket", class extends Plain { constructor(u: string) { super(url(u)); } });
+}
+const REFUSED = "binds the session to another app, so your stake stays with you";
+
+it("a server that opens another app than it was asked for", async () => {
+  const [asked, other] = [await deploy(HANDS, { name: "hands", server }), await deploy(DIES, { name: "hands", server })];
+  const ann = await connect(Keypair.random(), { server });
+  lies((said) => said.replaceAll(asked, other));
+  await expect(ann.open(asked, { players: [ann.address, "free"], stake: 10 })).rejects.toThrow("this server opened another app");
+});
+
+it("a server that has the opener write another app's code on Stellar: nothing is opened", async () => {
+  const [asked, other] = [await deploy(HANDS, { name: "hands", server }), await deploy(DIES, { name: "hands", server })];
+  const [a, b] = await two(asked);
+  lies((said) => {
+    const seedHash = /"seedHash":"([0-9a-f]{64})"/.exec(said)?.[1];
+    return seedHash ? said.replaceAll(seedCommitment(asked, seedHash), seedCommitment(other, seedHash)) : said;
+  });
+  await expect(a.deposit()).rejects.toThrow(REFUSED);
+  await expect(chain(a.number)).rejects.toMatchObject({ code: "UnknownSession" });
+  [a, b].forEach((s) => s.close());
+});
+
+it("a server that tells who joins of another app than the one that runs", async () => {
+  const [real, said] = [await deploy(DIES, { name: "hands", server }), appAddress("hands", HANDS)];
   const ann = await connect(Keypair.random(), { server });
   const a = await ann.open(real, { players: [ann.address, "free"], stake: 10, seconds: 30 });
   keep("a server that lies", a);
-  const kp = Keypair.random();
-  const bob = await connect(kp, { server });
+  const bob = await connect(Keypair.random(), { server });
   (await bob.open(a.id)).close(); // Bob's seat
-  // from here on Bob's computer hears of the other app only
-  const [plain, Plain] = [globalThis.fetch, globalThis.WebSocket];
-  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
-    const r = await plain(url, init);
-    return String(url).startsWith(server) ? new Response((await r.text()).replaceAll(real, said), r) : r;
-  });
-  vi.stubGlobal("WebSocket", class extends Plain { constructor(url: string) { super(url.replace(said, real)); } });
+  lies((heard) => heard.replaceAll(real, said), (u) => u.replace(said, real));
   const b = await bob.open(a.id);
-  expect(b.state.app).toBe(said);
   const paid = a.deposit();
-  await expect(b.deposit()).rejects.toThrow("not bound to its app on Stellar");
+  await expect(b.deposit()).rejects.toThrow(REFUSED);
+  expect(b.state.app).toBe(said); // the line names the real one now: too late
   await paid;
-  const s = await chain(a.number);
-  expect(s.deposited).toEqual([true, false]);
+  expect((await chain(a.number)).deposited).toEqual([true, false]);
   a.close();
 });
