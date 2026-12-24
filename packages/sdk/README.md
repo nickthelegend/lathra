@@ -16,7 +16,7 @@ console.log(await s.settle());                         // checked, then paid out
 
 Stellar testnet only, unaudited. Lathra's public server is not attested: whoever runs it can read what the players send.
 
-- [All of it](https://github.com/nickthelegend/lathra/blob/v0.2.1/docs/SDK.md)
-- [Your own private app in ten minutes](https://github.com/nickthelegend/lathra/blob/v0.2.1/docs/BUILD.md)
+- [All of it](https://github.com/nickthelegend/lathra/blob/v0.3.0/docs/SDK.md)
+- [Your own private app in ten minutes](https://github.com/nickthelegend/lathra/blob/v0.3.0/docs/BUILD.md)
 
 MIT, Copyright (c) 2026 Nivesh Gajengi.

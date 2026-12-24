@@ -15,7 +15,7 @@ shows a hand: both send it sealed.
 ```sh
 cargo new hands
 cd hands
-cargo add lathra-sequencer --rename lathra --git https://github.com/nickthelegend/lathra --tag v0.2.1 --no-default-features --features practice
+cargo add lathra-sequencer --rename lathra --git https://github.com/nickthelegend/lathra --tag v0.3.0 --no-default-features --features practice
 ```
 
 Three functions are an app: how it opens, what a message does, how it ends. Put this in `src/main.rs`:
@@ -110,7 +110,7 @@ In a second terminal, in another empty folder:
 
 ```sh
 npm init -y
-npm install @stellar/stellar-sdk https://github.com/nickthelegend/lathra/releases/download/v0.2.1/lathra-sdk-0.2.1.tgz
+npm install @stellar/stellar-sdk https://github.com/nickthelegend/lathra/releases/download/v0.3.0/lathra-sdk-0.3.0.tgz
 ```
 
 Two wallets, ten test XLM each. Put this in `play.mjs`:
