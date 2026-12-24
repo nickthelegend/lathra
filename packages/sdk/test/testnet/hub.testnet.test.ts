@@ -56,7 +56,8 @@ describe("attestation on testnet", () => {
     await expect(hub.checkAttestation(q)).rejects.toThrow();
   });
 
-  it("refuses to register a key the quote does not commit to, even with its measurement allowed", async () => {
+  // changes the live contract's allowlist for five seconds, so it runs only for who names the key to do it with
+  it.skipIf(!process.env.LATHRA_ADMIN)("refuses to register a key the quote does not commit to, even with its measurement allowed", async () => {
     const hub = await SessionHub.connect(TESTNET);
     const m = "8ef444fda246f7e0d5f9a3ba0a2822ae0be7dbec5e321277d03b73b198fa2545";
     const { keys } = hybridKeygen();

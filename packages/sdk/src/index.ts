@@ -2,6 +2,8 @@ export { connect, deploy, settleArgs, Lathra, Session as LiveSession } from "./l
 export type { Events, Paid, Phase, Player, Receipt, Result, Settled, State, Terms, Tx, Wallet } from "./lathra.js";
 export * from "./apps.js";
 export * from "./seal.js";
+export * from "./line.js";
+export * from "./machine.js";
 export * from "./amount.js";
 export * from "./networks.js";
 export * from "./errors.js";
@@ -9,6 +11,7 @@ export * from "./chain.js";
 export { SentError } from "./fee-bump.js";
 export { EACH, MOST, topUp, topUpsFor, topUpsUsed } from "./top-up.js";
 export * from "./digest.js";
+export * from "./agreed.js";
 export * from "./quote.js";
 export * from "./beacon.js";
 export * from "./beacon-chain.js";

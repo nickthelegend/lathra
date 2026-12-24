@@ -2,7 +2,7 @@
 
 Nothing that touches a chain uses a mock client or a stub RPC: the testnet suites send real transactions to Stellar testnet, and the unit suites use real Intel-signed TDX quotes, real drand rounds and the real Reflector feed.
 
-Without keys, `pnpm verify` runs the SDK, bot and contract tests and checks the live contracts and the transactions in the README and in [docs/PROOF.md](docs/PROOF.md). `pnpm verify --all` adds the engine with its apps and the verifier: 232 of the tests below, one less on a Mac. [How long that takes on a clean machine](#from-a-fresh-clone).
+Without keys, `pnpm verify` runs the SDK, bot and contract tests and checks the live contracts and the transactions in the README and in [docs/PROOF.md](docs/PROOF.md). `pnpm verify --all` adds the engine with its apps and the verifier: 257 of the tests below, one less on a Mac. [How long that takes on a clean machine](#from-a-fresh-clone).
 
 ```bash
 pnpm verify               # everything that needs no keys, but not the engine
@@ -10,10 +10,10 @@ pnpm verify --all         # the engine, its apps and the quote checker too
 pnpm test:guide           # docs/BUILD.md, word for word, from an empty folder: write, build, deploy and play your own app on testnet
 pnpm test:start           # the whole start next to other apps that hold its ports, and the gate; sends nothing
 pnpm test:pages --round   # the main pages in Chrome, and a real round; needs `pnpm start` in another terminal
-pnpm test:testnet         # real testnet transactions; needs `pnpm start` too, and the deployer's key for one test
+pnpm test:testnet         # real testnet transactions; needs `pnpm start` too, and skips one test without the deployer's key
 ```
 
-The testnet suite's admin steps sign with the stellar CLI identity named in `LATHRA_ADMIN` (default `lathra-deployer`). Its key lives in the stellar CLI's config, never in this repository.
+One testnet test changes the live contract's allowlist for a few seconds. It is skipped unless `LATHRA_ADMIN` names the stellar CLI identity to sign with. Its key lives in the stellar CLI's config, never in this repository.
 
 ## Counts (Dec 24 2026)
 
@@ -22,20 +22,20 @@ The testnet suite's admin steps sign with the stellar CLI identity named in `LAT
 | Beacon contract | `cd contracts && cargo test --release -p lathra-beacon` | 13 | CI |
 | SessionHub, attested build | `cd contracts && cargo test --release -p lathra-session-hub` | 41 | CI |
 | SessionHub, practice build | `cd contracts && cargo test --release -p lathra-session-hub --features practice` | 5 | CI |
-| The engine and its apps, practice build | `cd crates && cargo test -p lathra-sequencer --no-default-features --features practice` | 81 | CI |
+| The engine and its apps, practice build | `cd crates && cargo test -p lathra-sequencer --no-default-features --features practice` | 84 | CI |
 | What an app is written with | `cd crates && cargo test -p lathra-app` | 3 | CI |
 | Off-chain verifier (dcap-qvl) | `cd crates && cargo test -p lathra-verifier` | 13 | CI |
-| SDK unit | `pnpm --filter @lathra/sdk test` | 69 | CI and an Apple M4 |
+| SDK unit | `pnpm --filter @lathra/sdk test` | 91 | CI and an Apple M4 |
 | What the bots send | `pnpm --filter @lathra/house test` | 7 | CI and M4 |
 | Checks before a machine is registered | `pnpm exec vitest run deploy/phala` | 10 | CI and M4 |
 | The ports `pnpm start` takes | `pnpm test` | 5 | CI and M4 |
 | How long the page waits for a silent server | `pnpm test` | 3 | CI and M4 |
-| What the page says: orders that arrived, a round's result and its reason, the proofs, the version in the install lines | `pnpm test` | 14 | CI and M4 |
+| What the page says: orders that arrived, a round's result and its reason, the proofs, the runs called refused, the version in the install lines | `pnpm test` | 15 | CI and M4 |
 | What the address of a session leads to: its end, a seat, or neither | `pnpm test` | 6 | CI and M4 |
 | The whole of `pnpm start` next to other apps on its ports | `pnpm test:start` | 4 | M4, and CI by hand. Real sequencer, nothing sent to Stellar |
-| The gate in front of the server | `pnpm test:start` | 16 | M4, and CI by hand. Real sequencer, nothing sent to Stellar |
-| SDK on Stellar testnet | `pnpm test:testnet`, with `pnpm start` running | 35 | M4, one file after another: 22 of them on Dec 23, and the 8 that send a refused call or belong to one on Dec 24, 4 of these against the public server. One needs the deployer's key. The 5 about apps that are handed in on Dec 24, and in CI |
-| **Total** | | **325** | **all pass** |
+| The gate in front of the server | `pnpm test:start` | 17 | M4, and CI by hand. Real sequencer, nothing sent to Stellar |
+| SDK on Stellar testnet | `pnpm test:testnet`, with `pnpm start` running | 52 | M4, all of them on Dec 24; the 5 about apps that are handed in also in CI. One is skipped without the deployer's key |
+| **Total** | | **369** | **all pass** |
 
 CI is [this workflow](https://github.com/nickthelegend/lathra/actions/workflows/ci.yml): it runs on every push to `main`, and all of it when started by hand. The M4 numbers come from a fresh clone.
 
@@ -70,18 +70,24 @@ SessionHub (41 + 5):
 - **Practice build:** it says it is the practice venue, a practice key needs both halves of the pair, cannot be re-pointed at another key and expires after a day, and a practice session settles through the same checks as an attested one.
 - Settle, refund, nonce, deadline, replay across sessions, payouts that do not sum, revoked and expired enclaves, and admin-only allowlisting are all tested.
 
-The gate (16), which stands in front of the server:
+The gate (17), which stands in front of the server:
 - a round, its operator window and the list of a trader's rounds are given only to that trader, who signs the question; a signature for one address, trader or time does not open another;
 - in the operator's window the other person's orders stay covered;
 - the trading page's routes answer that page only; a session's routes answer a page on any address;
-- a session is opened by who signs for it, gets different bots, and is held to the limits on stake, token and time; a free seat goes to who signs for it;
+- a session is opened by who signs for it, gets different bots, and is held to the limits on stake, token and time; a free seat goes to who signs for it; its terms, which pick the drand number, go to its opener only;
+- the signature covers what is sent, not only where to. SDK 0.2, which signed the address only, gets in while a switch is on, and a line without a key gets a refusal in words;
 - an app is taken from anybody, up to its size and so many an hour, and no bot ever sits down in it;
 - every limit answers with its reason, and a full venue also says when a place is free;
 - a round nobody pays into gives its place up;
 - before the server is replaced it takes no new rounds, and lets the open ones end;
 - its health answer asks the sequencer, so a quiet hour does not look like a broken server, and it says what is wrong.
 
-The engine (81 in the practice build):
+The SDK (91), besides the parts underneath:
+- `agreed.test.ts` (6): whatever a server changes about a session, from the app's code and the stake to the drand number and the key that signs, is refused before anything is signed;
+- `wallet.test.ts` (11): the answers of Varial (Freighter until October 2026) and Stellar Wallets Kit as their packages declare them, base64, hex or bytes; a wallet's no, and a signature by another account;
+- `line.test.ts`: a sealed line gives the bytes that Rust expects, opens in its order only, and every piece has one size.
+
+The engine (84 in the practice build):
 - `hosted.rs` (17): apps that somebody hands in, most of them written by hand in WebAssembly to do harm. They run twice, the second time compiled the way `pnpm start` does it.
   - The guide's app plays a whole game.
   - A file with any import is refused: a clock, a printed line, a memory from outside.
@@ -94,21 +100,24 @@ The engine (81 in the practice build):
   - rock paper scissors: every pair of hands, who never plays loses, a hand is not told before both are in;
   - a result that doesn't add up to the pot is never signed;
   - each player gets only their own messages, a message sent twice counts once, and who comes back hears their own again;
-  - the log and the randomness are what the SDK computes too.
-- `perps.rs` (9): the matching engine.
+  - the log and the randomness are what the SDK computes too;
+  - an answer too long for one piece of a sealed line is not sent.
+- `perps.rs` (10): the matching engine.
   - Market orders clear at the oracle mark; limits clear at one uniform price nearest the mark.
   - The oversubscribed side is rationed in drand order.
   - Payouts are zero-sum and clamp a negative account.
+  - What a trader is told fits one piece of a sealed line, also in the busiest round.
   - In the attested build three of these run on its encrypted accounts:
     - accounts follow fills and pay PnL;
     - margin rejects an over-leveraged order by one decrypted bit;
     - a crash liquidates the long and deleverages the short.
-- `keys_orders.rs` (7):
+- `keys_orders.rs` (8):
   - the ML-DSA-65 key equals `@noble/post-quantum`'s for the same seed;
   - hybrid signatures verify with both keys;
   - report_data binds all three keys;
   - a sealed order opens only for its own market and trader;
   - a sealed order and a sealed message from the SDK open byte for byte in Rust;
+  - a sealed line from the SDK opens piece by piece, in order only, and a player's message takes three pieces at most;
   - a session gets the number the contract will give it.
 - `digest_drand_tee.rs` (10):
   - settle and checkpoint digests and the binding match the SDK vectors;
@@ -121,7 +130,7 @@ The engine (81 in the practice build):
 
 Verifier (13): Intel's samples pass the TCB and CRL checks or fail for the named reason, and the program's hash is read from a machine's event log only if the log adds up to the signed register.
 
-SDK on testnet (35), every transaction recorded in `deployments/testnet-runs.jsonl`:
+SDK on testnet (52), every transaction recorded in `deployments/testnet-runs.jsonl`:
 - beacon:
   - live quicknet rounds are submitted and verified on chain by pairing;
   - commit to a future round, then reveal.
@@ -143,15 +152,17 @@ SDK on testnet (35), every transaction recorded in `deployments/testnet-runs.jso
 - PQ and oracle:
   - **ML-DSA-65 + ed25519 verified in a real transaction**;
   - **`verify_mark` matched Reflector on chain**.
-- the apps (7), with the five calls and wallets made for the test:
+- the apps (8), with the five calls and wallets made for the test:
   - **a sealed auction with four wallets, from the open seats to one payout**;
-  - **nobody can read another player's bid**: every frame of all four lines and the public answers are searched for it, and a stranger's signature doesn't open a player's line;
+  - **nobody can read another player's bid**: every frame of all four lines, both ways, and every HTTP question and answer are searched for each bid, and every sealed piece has one size. A stranger's signature doesn't open a player's line;
   - **the contract refuses that auction's result with one stroop too much and without the ML-DSA-65 signature**: both are real failed transactions;
-  - one person against two bots; a game of rock paper scissors; a stake given back when the other player never pays in.
+  - one person against two bots; a game of rock paper scissors; a stake given back when the other player never pays in; a server that claims to be a secure machine whose key is not on Stellar any more is refused.
 - apps that are handed in (5), with the public server's limits in front:
   - **the guide's app is handed in, opened by its address, played and paid out**, and its code is in both hashes on Stellar;
   - an app that dies of the first message ends its session, and the contract gives both stakes back;
-  - **a server that swaps the app gets no stake**: when it opens another one than it was asked for, when it has the opener write another one's code on Stellar, and when it tells whoever joins of another one. Each of the three was seen to fail without the SDK's check.
+  - **a server that swaps the app gets no stake**: when it opens another one than it was asked for, when it has the opener write another one's code on Stellar, and when it tells whoever joins of another one. The lie is told on the sealed line, too.
+- a server that lies (14): a real server whose words are changed before the player hears them. Another stake, token, app, item, player, opener, time, salt, drand number or key is refused with `NotAgreed`, by who opens and by who joins, and Stellar shows that nothing was paid;
+- a server that dies (2): killed in the middle of a game, for good and to come back knowing nothing. Both players' `settle()` ends, with one refund for both, and nothing but fees is missing;
 - Perps margin: two traders buy testnet USDC on the DEX, open a Reflector-oracle session, deposit 5 USDC each and are refunded after the timeout.
 
 ## On-chain costs

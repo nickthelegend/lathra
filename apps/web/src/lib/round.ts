@@ -357,6 +357,9 @@ export function useRound(venue: Venue, ask: () => Promise<SequencerStatus>, kp: 
   }, [kp, me, refresh, track]);
 
   const deposit = useCallback(async (hub: SessionHub, s: Stake) => {
+    // the round comes from the server; what is paid into is on Stellar, and it has to be what this page says
+    const on = await hub.newSession(BigInt(s.sessionId));
+    if (on.stake !== STAKE || on.token !== NET.usdcToken || on.oracle?.contract !== NET.oracle || on.players.length !== 2 || !on.players.includes(me) || on.timeoutAt - on.openedAt > 3600) throw new Error("On Stellar this round is not the one shown here. Nothing was paid.");
     remember({ ...s, sentAt: Date.now() });
     try {
       track({ deposits: { [me]: (await hub.deposit(BigInt(s.sessionId), me)).txHash } });
@@ -482,8 +485,8 @@ export function useRound(venue: Venue, ask: () => Promise<SequencerStatus>, kp: 
         else if (m.type === "batch") setBatch({ record: m.batch, at: Date.now() }), setTaken([]), setState((s) => s && { ...s, batches: [m.batch, ...s.batches].slice(0, 50) });
         else if (m.type === "account") {
           setAccount(m), setTaken([]); // it lists every order that waits, so what was taken before it is in there or matched
-          const news = again ? m.events.slice(told) : m.events;
-          told += news.length;
+          const news = again ? m.events.slice(Math.max(0, told - (m.earlier ?? 0))) : m.events;
+          told = m.earlier === undefined ? told + news.length : m.earlier + m.events.length;
           if (news.length) setEvents((e) => [...[...news].reverse(), ...e].slice(0, 100)), setError(missed(news));
           const fill = news.filter((e) => e.type === "fill").at(-1);
           if (fill) setFilled({ price: fill.price, at: Date.now() });

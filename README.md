@@ -23,12 +23,14 @@ Everything here is on testnet. The [public server](https://lathra-stellar.vercel
 
 ## What your app gets
 
-- **Sealed messages.** What a player sends is encrypted in their browser and filled up to one size, so that not even its length tells anything. Answers come back over TLS, [not sealed and not filled up](docs/SECURITY.md#what-stays-public).
+- **Sealed messages.** What a player sends is encrypted in their browser and filled up to one size, so that not even its length tells anything. What your app answers comes back [the same way](docs/SECURITY.md#what-stays-public).
 - **No server of yours.** Hand in one wasm file and it is live. Its address is its sha256, so everybody knows which code they play.
 - **Your rules decide who sees what.** Only what your code names goes out, and only to whom it names. It has no other way out: no network, no disk, no clock.
 - **Luck nobody can choose.** A secret committed on Stellar before the start, hashed with a drand number that did not exist yet. Your SDK checks both with every result. That the app then kept to it, only a secure machine proves: a server without one could still sign another winner.
 - **One settlement, signed twice:** ed25519 and the post-quantum ML-DSA-65. The contract checks both, and that the payouts are exactly the pot.
-- **A way out.** If nobody settles in time, anybody can send every stake back.
+- **You get paid with the laptop closed.** Anybody can hand in the signed result, and it pays everybody. If there is none in time, anybody can send every stake back. The SDK does both by itself, and needs no server for the second.
+- **You pay only what you agreed to.** Before a deposit the SDK compares the app, the stake, the players, the time and the price feed with what you asked for, and with the session on Stellar.
+- **Nobody can change the contracts,** not even we: they have no function for it.
 - **Made for a secure machine.** In Intel TDX not even who runs the program can read the messages, and the contract itself checks Intel's proof. On December 23 this program [ran in such a machine](docs/proof/2026-12-23/README.md) with private perps, and Stellar checked its proof (commit [`ec37a2b`](https://github.com/nickthelegend/lathra/tree/ec37a2b)). The version with apps has not run in one yet, and our public server never has.
 
 ## Built on Lathra

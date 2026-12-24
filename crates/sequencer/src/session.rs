@@ -17,7 +17,7 @@ use crate::{
     digest::{self, Mark},
     drand,
     hosted::{Broke, Code},
-    keys::OrderEnvelope,
+    keys::{OrderEnvelope, ANSWER},
     perps::price_to_micro,
     server::{now, AppState, Enclave},
 };
@@ -195,6 +195,10 @@ impl Cell {
         for (to, mut msg) in say.messages {
             if self.market && msg["type"] == "batch" {
                 msg["checkpoint"] = json!(self.checkpoint);
+            }
+            // it would take a second piece on a sealed line, and that shows to whoever passes the line on
+            if matches!(to, To::One(_)) && msg.to_string().len() > ANSWER {
+                msg = json!({ "type": "error", "message": format!("the app's answer is longer than {ANSWER} bytes") });
             }
             let seats = match to {
                 To::All => 0..self.players.len(),

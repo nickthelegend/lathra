@@ -21,6 +21,7 @@ impl Say {
     pub fn all(msg: Value) -> Self {
         Say::nothing().and_all(msg)
     }
+    /// For one player only. At most 4,000 bytes of JSON: then every answer looks the same on its way.
     pub fn to(player: usize, msg: Value) -> Self {
         Say::nothing().and_to(player, msg)
     }

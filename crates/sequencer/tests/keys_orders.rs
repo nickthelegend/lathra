@@ -2,7 +2,7 @@
 //! and sealed orders (cross-checked with @lathra/sdk's sealOrder).
 use lathra_sequencer::{
     digest,
-    keys::{message_aad, order_aad, seal, seal_order, EnclaveKeys, MESSAGE_INFO, PQ_CONTEXT},
+    keys::{message_aad, order_aad, seal, seal_order, EnclaveKeys, Line, MESSAGE_INFO, PQ_CONTEXT},
     perps::{Kind, Order, Side},
 };
 use ml_dsa::{EncodedSignature, EncodedVerifyingKey, MlDsa65, Signature, VerifyingKey};
@@ -109,4 +109,43 @@ fn a_sealed_message_matches_the_sdk_and_opens_only_where_it_belongs() {
 #[test]
 fn a_session_has_the_number_the_contract_will_give_it() {
     assert_eq!(format!("{:016x}", digest::session_id(TRADER, &[1; 32]).unwrap()), "94a94c5ee2a833bc");
+}
+
+// The same inputs as packages/sdk/test/unit/seal.test.ts "a line".
+#[test]
+fn a_line_matches_the_sdk_and_opens_in_order_only() {
+    let k = keys();
+    let mine = x25519_dalek::PublicKey::from(&x25519_dalek::StaticSecret::from([4; 32]));
+    let line = || k.line(&hex::encode(mine.as_bytes()), "00000000000000aa", "0f0f").unwrap();
+    let (mut player, mut machine) = line();
+    let said = r#"{"type":"taken","bid":"12.5"}"#;
+    let one = |line: &mut Line, text: &str| {
+        let mut pieces = line.seal(text);
+        assert_eq!(pieces.len(), 1);
+        pieces.remove(0)
+    };
+    let first = one(&mut machine, said);
+    let second = one(&mut machine, r#"{"type":"bidder"}"#);
+    assert_eq!((first.len(), second.len()), (8224, 8224), "a longer answer looks the same");
+    assert_eq!(hex::encode(digest::sha256(&[first.as_bytes()])), "fd352109edbf92787688365f829a1a0e331d980566b676c25fb505a102dade7a");
+    let (mut p, mut m) = line();
+    assert!(m.open(&second).is_err(), "one that comes too early");
+    assert_eq!(line().1.open(&first).unwrap().unwrap().trim_end(), said);
+    assert!(p.open(&first).is_err(), "each side has its own key, so nothing can be sent back");
+    let up = one(&mut player, "{}");
+    assert_eq!(line().0.open(&up).unwrap().unwrap().trim_end(), "{}");
+    assert!(k.line(&hex::encode(mine.as_bytes()), "00000000000000aa", "0f0e").unwrap().0.open(&up).is_err(), "another socket has another key");
+    // a long text in several pieces of the same size, whatever letter they part; and never more than three from a player
+    let long = "é".repeat(5000);
+    let pieces = line().0.seal(&long);
+    assert!(pieces.len() == 3 && pieces.iter().all(|p| p.len() == 8224));
+    let mut p = line().0;
+    let heard: Vec<_> = pieces.iter().map(|x| p.open(x).unwrap()).collect();
+    assert!(heard[0].is_none() && heard[1].is_none());
+    assert_eq!(heard[2].as_deref().unwrap().trim_end(), long);
+    let mut p = line().0;
+    assert!(line().0.seal(&"x".repeat(12_286)).iter().map(|x| p.open(x)).last().unwrap().is_err(), "a fourth piece");
+    assert!(line().0.open("00").is_err(), "a piece has one size");
+    assert!(k.line(&"00".repeat(32), "00000000000000aa", "0f0f").is_err());
+    assert!(k.line("abc", "00000000000000aa", "0f0f").is_err());
 }

@@ -54,6 +54,8 @@ export interface GateOptions {
   origin: (origin: string) => boolean;
   /** none on your own computer */
   limits?: Limits;
+  /** SDK 0.2 as well, which signs where it asks and not what (LATHRA_OLD_SDK, which the sequencer reads too: its lines are not sealed) */
+  old?: boolean;
   /** more for /health and /status */
   commit?: string;
 }
@@ -92,9 +94,9 @@ const SEAT_MS = 15 * 60_000;
 /** Rounds older than this are over, whatever happened. */
 const OVER_MS = 25 * 60_000;
 const CLOCK_SECS = 300;
-/** Bytes one socket may send: an order is about 600. */
-const BURST = 64_000;
-const PER_SEC = 2_000;
+/** Bytes one socket may send: 60 pieces of a sealed line at once and then two a second (8,224 bytes each, packages/sdk/src/line.ts). */
+const BURST = 500_000;
+const PER_SEC = 16_500;
 /** The operator's window shows the last orders only. */
 const SHOWN = 200;
 
@@ -239,23 +241,26 @@ export class Gate {
     const ip = (seen || q.socket.remoteAddress || "?").replace(/^::ffff:/, "");
     return isIPv6(ip) ? ip.split(":").slice(0, 4).join(":") : ip;
   }
-  /** The trader who signed this very question within the last minutes. */
-  private who(q: IncomingMessage, path: string): string {
+  /** The trader who signed this very question, and what it sends, within the last minutes. */
+  private who(q: IncomingMessage, path: string, said?: string): string {
     const h = (name: string) => String(q.headers[`x-lathra-${name}`] ?? "");
     const [trader, time, signature] = [h("trader"), Number(h("time")), h("signature")];
     const no = (why: string) => new Refusal(401, why, { now: now() });
     if (!trader) throw no("Only for the trader it belongs to: sign with your key.");
     if (!(Math.abs(time - now()) <= CLOCK_SECS)) throw no("This signature is too old. Check your computer's clock.");
-    let ok = false;
-    try {
-      const [key, asked, sig] = [Keypair.fromPublicKey(trader), askMessage(q.method!, path, time), Buffer.from(signature, "hex")];
-      // a throwaway key signs the words, a wallet their SEP-53 hash
-      ok = key.verify(Buffer.from(asked), sig) || key.verify(hash(Buffer.from(`Stellar Signed Message:\n${asked}`)), sig);
-    } catch {
-      // not a key, or not a signature
-    }
-    if (!ok) throw no("This signature does not fit the address.");
-    return trader;
+    const fits = (asked: string) => {
+      try {
+        const [key, sig] = [Keypair.fromPublicKey(trader), Buffer.from(signature, "hex")];
+        // a throwaway key signs the words, a wallet their SEP-53 hash
+        return key.verify(Buffer.from(asked), sig) || key.verify(hash(Buffer.from(`Stellar Signed Message:\n${asked}`)), sig);
+      } catch {
+        return false; // not a key, or not a signature
+      }
+    };
+    if (fits(askMessage(q.method!, path, time, said))) return trader;
+    if (!fits(askMessage(q.method!, path, time))) throw no("This signature does not fit the address and what was sent.");
+    if (this.o.old) return trader;
+    throw no("Reload the page, or take @lathra/sdk 0.3: your signature has to cover what you send.");
   }
 
   // ------------------------------------------------------------ answers
@@ -318,7 +323,10 @@ export class Gate {
     }
     if (what === "GET /attestation" || what === "GET /apps") return this.ask("GET", path);
     if (what === "POST /apps") return this.takeApp(q, ip);
-    if (what === "POST /markets") return this.make(this.who(q, path), ip, await text(q));
+    if (what === "POST /markets") {
+      const said = await text(q);
+      return this.make(this.who(q, path, said), ip, said);
+    }
     if (what === "GET /practice/markets") {
       const me = this.who(q, path);
       return { status: 200, body: { markets: [...this.rounds.values()].filter((r) => r.by === me && r.state).map((r) => r.state) } };
@@ -427,11 +435,13 @@ export class Gate {
 
   /** What an app's players ask for (docs/SDK.md). Whoever asks has signed. */
   private async session(q: IncomingMessage, path: string, ip: string, app: string, id?: string, what?: string) {
-    const me = this.who(q, path);
     const said = await text(q);
+    const me = this.who(q, path, said);
     if (id) {
       const r = this.rounds.get(id);
       if (!r) throw new Refusal(404, "unknown session");
+      // asking picks the drand number, and starts the clock of who opens it
+      if (what === "terms" && r.by !== me) throw new Refusal(403, "Only whoever opens this session asks for its terms.");
       if (this.o.limits && this.minute.add(`${ip} reads`) > this.o.limits.readsPerAddress) throw new Refusal(429, "Too many questions from your network. Try again in a minute.");
       const done = await this.ask("POST", path, JSON.stringify(what === "seat" ? { player: me } : {}));
       await this.look(r).catch(() => undefined);

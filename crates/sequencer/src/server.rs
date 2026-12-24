@@ -91,6 +91,17 @@ pub enum Proof {
     #[cfg(feature = "practice")]
     Practice(crate::practice::Practice),
 }
+impl Proof {
+    /// Does this server refuse a line that is not sealed? Always: whoever ends TLS in front of it could read the rest. Only a practice
+    /// venue can be told to take the lines of SDK 0.2 too, for the hour in which its page changes.
+    fn sealed_only(&self) -> bool {
+        match self {
+            Proof::Tdx { .. } => true,
+            #[cfg(feature = "practice")]
+            Proof::Practice(_) => std::env::var_os("LATHRA_OLD_SDK").is_none(),
+        }
+    }
+}
 
 pub struct Enclave {
     pub keys: EnclaveKeys,
@@ -538,9 +549,12 @@ async fn line(State(s): State<Arc<AppState>>, Path((app, id)): Session, ws: WebS
     }
 }
 
-/// The message a player signs (ed25519, their Stellar key) to join a session's socket.
-pub fn auth_message(id: &str, nonce: &str) -> String {
-    format!("lathra-ws-auth:{id}:{nonce}")
+/// The message a player signs (ed25519, their Stellar key) to join a session's socket; with a key of theirs, this line is sealed.
+pub fn auth_message(id: &str, nonce: &str, key: Option<&str>) -> String {
+    match key {
+        Some(key) => format!("lathra-ws-auth:{id}:{nonce}:{key}"),
+        None => format!("lathra-ws-auth:{id}:{nonce}"),
+    }
 }
 
 /// SEP-53: sha256("Stellar Signed Message:\n" || message), signed with ed25519.
@@ -560,6 +574,9 @@ fn signed_by(address: &str, message: &str, signature: &str) -> bool {
 struct Auth {
     address: String,
     signature: String,
+    /// made for this one line: from here on both sides seal what they say on it, so whoever passes it on can neither read an answer
+    /// nor speak for the player (keys::Line)
+    key: Option<String>,
 }
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "kebab-case")]
@@ -589,16 +606,30 @@ pub(crate) async fn handle_socket(e: Arc<Enclave>, cell: Arc<Mutex<Cell>>, socke
         return;
     }
     // 1. who is it?
-    let (seat, address) = loop {
+    let (seat, address, line) = loop {
         let Some(Ok(Message::Text(t))) = stream.next().await else { return };
         let auth = serde_json::from_str::<Value>(&t).ok().filter(|v| v["type"] == "auth").and_then(|v| serde_json::from_value::<Auth>(v).ok());
-        let Some(Auth { address, signature }) = auth else {
+        let Some(Auth { address, signature, key }) = auth else {
             let _ = sink.send(say(json!({ "type": "error", "message": "authenticate first" }))).await;
             continue;
         };
+        if key.is_none() && e.proof.sealed_only() {
+            let why = "this server takes sealed lines only: send a key for this line under your signature, as @lathra/sdk does since 0.3";
+            let _ = sink.send(say(json!({ "type": "error", "message": why }))).await;
+            return;
+        }
         let seat = cell.lock().unwrap().seat_of(&address);
-        match seat.filter(|_| signed_by(&address, &auth_message(&id, &nonce), &signature)) {
-            Some(seat) => break (seat, address),
+        match seat.filter(|_| signed_by(&address, &auth_message(&id, &nonce, key.as_deref()), &signature)) {
+            Some(seat) => {
+                let line = match key.map(|k| e.keys.line(&k, &id, &nonce)).transpose() {
+                    Ok(l) => l,
+                    Err(why) => {
+                        let _ = sink.send(say(json!({ "type": "error", "message": why.to_string() }))).await;
+                        return;
+                    }
+                };
+                break (seat, address, line);
+            }
             None => {
                 let who = if market { "not a trader of this market, or a bad signature" } else { "not a player of this session, or a bad signature" };
                 let _ = sink.send(say(json!({ "type": "error", "message": who }))).await;
@@ -619,17 +650,32 @@ pub(crate) async fn handle_socket(e: Arc<Enclave>, cell: Arc<Mutex<Cell>>, socke
         })
         .await;
     }
+    let (mut theirs, mut ours) = line.unzip();
     let writer = tokio::spawn(async move {
         while let Some(m) = rx.recv().await {
-            if sink.send(Message::Text(m)).await.is_err() {
-                break;
+            let pieces = match &mut ours {
+                Some(line) => line.seal(&m),
+                None => vec![m],
+            };
+            for piece in pieces {
+                if sink.send(Message::Text(piece)).await.is_err() {
+                    return;
+                }
             }
         }
     });
     // 3. sealed messages: opened here, inside the TD, and nowhere else
     while let Some(Ok(msg)) = stream.next().await {
-        let Message::Text(t) = msg else { continue };
-        let answer = if t.len() > LONGEST {
+        let Message::Text(mut t) = msg else { continue };
+        if let Some(line) = &mut theirs {
+            match line.open(&t) {
+                Ok(Some(whole)) => t = whole,
+                Ok(None) => continue,
+                // not what the player said, or not in the order they said it: this line is worth nothing any more
+                Err(_) => break,
+            }
+        }
+        let answer = if t.trim_end().len() > LONGEST {
             Some(json!({ "type": "error", "message": "too long: 4 KB at most" }))
         } else if market {
             markets::on_message(&e, &cell, seat, &address, &t)
@@ -658,7 +704,7 @@ fn on_message(e: &Enclave, cell: &Mutex<Cell>, seat: usize, address: &str, text:
                 .and_then(|msg| c.message(seat, &envelope, &msg));
             Some(match taken {
                 Ok(hash) => json!({ "type": "taken", "ref": r#ref, "hash": hex::encode(hash) }),
-                Err(why) => json!({ "type": "refused", "ref": r#ref, "error": why }),
+                Err(why) => json!({ "type": "refused", "ref": r#ref, "error": format!("{why:.500}") }),
             })
         }
         Ok(FromPlayer::Done) => {

@@ -6,6 +6,7 @@ services:
     image: hk-lathra-api:${LATHRA_COMMIT:?run deploy.sh}
     environment:
       LATHRA_ORIGIN: ${LATHRA_ORIGIN:?the page that may use it, such as https://lathra-stellar.vercel.app}
+      LATHRA_OLD_SDK: ${LATHRA_OLD_SDK:-}
     restart: unless-stopped
     init: true
     read_only: true

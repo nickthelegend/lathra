@@ -2,12 +2,14 @@
  * Client for the Lathra sequencer (the TEE side) running private XLM-PERP
  * markets. Orders are sealed to the enclave's order key before they leave the
  * browser (orders.ts); the socket only ever carries ciphertext and the
- * trader's own decrypted account.
+ * trader's own account, sealed to them (line.ts).
  */
+import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import { enclaveBinding } from "./digest.js";
 import { orderKeyBinding, sealOrder, type OrderEnvelope, type PerpOrder, type Side } from "./orders.js";
 import type { PracticeRegistration, Venue } from "./hub.js";
+import { SealedLine } from "./line.js";
 import { parseTdxQuote } from "./quote.js";
 
 export const SETUP_REQUIRED = "Setup required: no TDX quote (run on Phala Cloud TDX)";
@@ -47,11 +49,13 @@ export interface SequencerStatus {
   warning?: string;
   /** practice only: the key pair's proof for `register_practice_key` */
   registration?: PracticeRegistration;
-  /** practice only: name this address to play against a bot, if one is running. The market says which bot it is. */
+  /** where this server's secure machine is, while one runs: a path on this server. Check it (machine.ts) before you believe it. */
+  machine?: string | null;
+  /** from the gate: name this address to play against a bot, if one is running. The market says which bot it is. */
   house?: string | null;
-  /** practice only: every bot of the venue */
+  /** from the gate: every bot of the venue */
   houses?: string[];
-  /** practice only: no new round can start now; one can within `freeIn` seconds */
+  /** from the gate: no new round can start now; one can within `freeIn` seconds */
   busy?: { why: string; freeIn: number } | null;
   /** how accounts are kept in memory */
   accounts?: { scheme: string; keygenMs: number };
@@ -168,7 +172,10 @@ export interface AccountMsg {
   equity: number | null;
   markMicro: number | null;
   openOrders: RestingOrder[];
+  /** new since the last one; after a new line, the last 24 */
   events: PrivateEvent[];
+  /** so many events came before these */
+  earlier?: number;
 }
 
 export type ServerMsg =
@@ -194,16 +201,17 @@ export class SequencerError extends Error {
   }
 }
 
-/** The message a trader signs to join a market's socket. */
-export const authMessage = (marketId: string, nonce: string) => `lathra-ws-auth:${marketId}:${nonce}`;
+/** The message a trader signs to join a market's socket. `key`: theirs for this socket, to seal it with (line.ts). */
+export const authMessage = (marketId: string, nonce: string, key: string) => `lathra-ws-auth:${marketId}:${nonce}:${key}`;
 
 /** Who asks, proved with the key that also signs on the market's socket. */
 export interface Asker {
   address: string;
   sign: (message: string) => Promise<string> | string;
 }
-/** The message a trader signs to ask for what is theirs alone. `time` is in unix seconds. */
-export const askMessage = (method: string, path: string, time: number) => `lathra-ask:${method} ${path}:${time}`;
+/** The message a trader signs to ask for what is theirs alone. `time` is in unix seconds. What is asked is signed too, so nobody on the way can change it. */
+export const askMessage = (method: string, path: string, time: number, body?: string) =>
+  `lathra-ask:${method} ${path}:${time}${body ? `:${bytesToHex(sha256(new TextEncoder().encode(body)))}` : ""}`;
 
 export interface MarketSocket {
   /** The venue has let this trader in and the line is up. Before `welcome`, and after the line is lost, nothing below reaches it. */
@@ -226,7 +234,7 @@ export class SequencerClient {
     const proof = who && {
       "x-lathra-trader": who.address,
       "x-lathra-time": String(time),
-      "x-lathra-signature": await who.sign(askMessage(init?.method ?? "GET", path, time)),
+      "x-lathra-signature": await who.sign(askMessage(init?.method ?? "GET", path, time, init?.body as string | undefined)),
     };
     let res: Response;
     try {
@@ -286,7 +294,7 @@ export class SequencerClient {
   /**
    * Opens the market socket. `sign` returns a hex ed25519 signature of the
    * message bytes (a burner Keypair) or of its SEP-53 digest (a wallet).
-   * Orders are sealed to `orderKey` here, so only ciphertext is sent.
+   * Orders are sealed to `orderKey` here, and so is everything else, both ways.
    */
   connect(
     marketId: string,
@@ -295,12 +303,20 @@ export class SequencerClient {
     sign: (message: string) => Promise<string> | string,
     onMessage: (m: ServerMsg) => void,
   ): MarketSocket {
+    const line = new SealedLine();
     const ws = new WebSocket(this.url.replace(/^http/, "ws").replace(/\/$/, "") + `/markets/${marketId}/ws`);
     ws.onmessage = async (ev) => {
-      const m = JSON.parse(String(ev.data)) as ServerMsg;
+      let m: ServerMsg | null;
+      try {
+        m = line.read(String(ev.data)) as ServerMsg | null;
+      } catch {
+        return ws.close();
+      }
+      if (!m) return; // it goes on in the next piece
       if (m.type === "challenge") {
-        const signature = await sign(authMessage(marketId, m.nonce));
-        ws.send(JSON.stringify({ type: "auth", address, signature }));
+        line.start(orderKey, marketId, m.nonce);
+        const signature = await sign(authMessage(marketId, m.nonce, line.key));
+        ws.send(JSON.stringify({ type: "auth", address, signature, key: line.key }));
         return;
       }
       if (m.type === "welcome") welcome = true;
@@ -311,7 +327,9 @@ export class SequencerClient {
     ws.onclose = () => {
       if (!closing) onMessage({ type: "error", message: "connection to the sequencer closed" });
     };
-    const send = (o: unknown) => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify(o));
+    const send = (o: object) => {
+      if (ws.readyState === WebSocket.OPEN) for (const piece of line.seal(o)) ws.send(piece);
+    };
     return {
       get ready() {
         return welcome && ws.readyState === WebSocket.OPEN;

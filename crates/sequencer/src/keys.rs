@@ -21,6 +21,13 @@ pub const PQ_CONTEXT: &[u8] = b"lathra/v2";
 pub const ORDER_INFO: &[u8] = b"lathra/order/v1";
 /// HKDF info string of a message to an app's session.
 pub const MESSAGE_INFO: &[u8] = b"lathra/message/v1";
+/// HKDF info strings of one player's line, by who speaks: `lathra/line/v1/player:<session>:<nonce>`, `…/machine:…`.
+pub const LINE_INFO: &str = "lathra/line/v1";
+/// Everything on a sealed line travels in pieces of this one size, both ways, so a length tells nothing about what was said. A piece is
+/// `+` if the text goes on in the next one and `.` if not, then the text, filled up with spaces: JSON stays JSON with them.
+const PIECE: usize = 4096;
+/// The longest answer an app gives one player, in bytes of JSON. With what the engine puts around it that is one piece, always.
+pub const ANSWER: usize = 4000;
 
 pub struct EnclaveKeys {
     ed: SigningKey,
@@ -93,6 +100,21 @@ impl EnclaveKeys {
             .map_err(|_| anyhow::anyhow!("this message does not open: it was sealed for another key, session or player, or changed on the way"))
     }
 
+    /// The two directions of one player's socket: what they say, and what they are told. `key` is an X25519 key they made for this
+    /// socket and signed together with its `nonce`, so nobody on the way can put another in its place.
+    pub fn line(&self, key: &str, session: &str, nonce: &str) -> anyhow::Result<(Line, Line)> {
+        let theirs: [u8; 32] = hex::decode(key).ok().and_then(|b| b.try_into().ok()).ok_or_else(|| anyhow::anyhow!("a line's key is 32 bytes in hex"))?;
+        let shared = self.order.diffie_hellman(&XPublic::from(theirs));
+        if !shared.was_contributory() {
+            anyhow::bail!("a low-order line key");
+        }
+        let of = |who: &str| {
+            let info = format!("{LINE_INFO}/{who}:{session}:{nonce}");
+            Line { cipher: ChaCha20Poly1305::new(&envelope_key(shared.as_bytes(), &theirs, &self.order_public, info.as_bytes()).into()), count: 0, heard: Vec::new() }
+        };
+        Ok((of("player"), of("machine")))
+    }
+
     fn open(&self, env: &OrderEnvelope, info: &[u8], aad: &[u8]) -> anyhow::Result<Vec<u8>> {
         let eph = XPublic::from(env.eph);
         let shared = self.order.diffie_hellman(&eph);
@@ -104,6 +126,48 @@ impl EnclaveKeys {
         cipher
             .decrypt(Nonce::from_slice(&env.nonce), Payload { msg: &env.ct, aad })
             .map_err(|_| anyhow::anyhow!("order envelope does not decrypt (wrong key, market or trader, or tampered)"))
+    }
+}
+
+/// One direction of a sealed line. Its messages are numbered, so one that was dropped, repeated or moved does not open.
+pub struct Line {
+    cipher: ChaCha20Poly1305,
+    count: u64,
+    /// the pieces so far of a text that goes on
+    heard: Vec<u8>,
+}
+
+impl Line {
+    fn next(&mut self) -> Nonce {
+        let mut n = [0u8; 12];
+        n[4..].copy_from_slice(&self.count.to_be_bytes());
+        self.count += 1;
+        n.into()
+    }
+    /// The pieces of one text, in order.
+    pub fn seal(&mut self, text: &str) -> Vec<String> {
+        let parts: Vec<&[u8]> = text.as_bytes().chunks(PIECE - 1).collect();
+        let mut pieces = Vec::with_capacity(parts.len());
+        for (i, part) in parts.iter().enumerate() {
+            let mut piece = vec![if i + 1 < parts.len() { b'+' } else { b'.' }];
+            piece.extend_from_slice(part);
+            piece.resize(PIECE, b' ');
+            let n = self.next();
+            pieces.push(hex::encode(self.cipher.encrypt(&n, piece.as_slice()).expect("encrypts")));
+        }
+        pieces
+    }
+    /// The next piece. `None`: its text goes on. A player's text has three pieces at most.
+    pub fn open(&mut self, sealed: &str) -> anyhow::Result<Option<String>> {
+        anyhow::ensure!(sealed.len() == 2 * (PIECE + 16), "a piece has one size");
+        let n = self.next();
+        let piece = self.cipher.decrypt(&n, hex::decode(sealed)?.as_slice()).map_err(|_| anyhow::anyhow!("not the next piece of this line"))?;
+        self.heard.extend_from_slice(&piece[1..]);
+        anyhow::ensure!(self.heard.len() < 3 * PIECE, "too long");
+        match piece[0] {
+            b'+' => Ok(None),
+            _ => Ok(Some(String::from_utf8(std::mem::take(&mut self.heard))?)),
+        }
     }
 }
 

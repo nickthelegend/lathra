@@ -35,7 +35,7 @@ export async function buyTestUsdc(
   net: LathraNetwork,
   kp: Keypair,
   xlm: string,
-  horizonUrl = HORIZON_TESTNET,
+  horizonUrl = net.horizon ?? HORIZON_TESTNET,
 ): Promise<{ txHash: string; received: string }> {
   const server = new Horizon.Server(horizonUrl);
   const paths = await server.strictSendPaths(Asset.native(), xlm, [usdc]).call();

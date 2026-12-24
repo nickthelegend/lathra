@@ -4,6 +4,9 @@
  *
  * Needs a running server: `pnpm start` in another terminal, or LATHRA_SEQUENCER_URL.
  */
+import { readFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { Keypair } from "@stellar/stellar-sdk";
 import { beforeAll, describe, expect, it } from "vitest";
 import { Lathra, LiveSession, balances, connect, fromStroops, settleArgs, toStroops, type Result, type Settled, type Terms } from "../../src/index.js";
@@ -11,8 +14,9 @@ import { record, sleep } from "./helpers.js";
 
 const server = process.env.LATHRA_SEQUENCER_URL ?? "http://localhost:8790";
 
-/** Every frame that crossed any player's line: what the network sees, if it could look inside TLS. */
+/** Every frame that crossed any player's line, and every question and answer beside it: what somebody sees who ends TLS in front of the server. */
 const wire: { line: number; out: boolean; text: string }[] = [];
+const web: string[] = [];
 let lines = 0;
 const Plain = globalThis.WebSocket;
 class Watched extends Plain {
@@ -52,6 +56,12 @@ async function table(app: string, n: number, terms: Omit<Terms, "players">): Pro
 
 beforeAll(async () => {
   globalThis.WebSocket = Watched as typeof WebSocket;
+  const plain = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    const r = await plain(url, init);
+    if (String(url).startsWith(server)) web.push(`${url} ${init?.body ?? ""}`, await r.clone().text());
+    return r;
+  };
   const ok = await fetch(`${server}/apps`).then((r) => r.ok, () => false);
   if (!ok) throw new Error(`no server with apps at ${server}: run \`pnpm start\` first`);
 });
@@ -83,12 +93,17 @@ describe("a sealed auction with four wallets", () => {
 
   it("a player cannot read somebody else's bid", async () => {
     const [seller, one, two] = seats;
-    // 1. what each line carried: nothing that left a wallet was readable, and nobody was told a bid that is not theirs
+    // 1. on the way: no bid in anything, in either direction, and nothing to tell from a size. Only the greeting is in the clear
+    for (const bid of BIDS) expect([...wire.map((f) => f.text), ...web].filter((x) => x.includes(bid) || x.includes(Buffer.from(bid).toString("hex")))).toEqual([]);
+    const clear = wire.filter((f) => f.text.startsWith("{")).map((f) => (JSON.parse(f.text) as { type: string }).type);
+    expect([...new Set(clear)].sort()).toEqual(["auth", "challenge"]);
+    const sealed = wire.filter((f) => !f.text.startsWith("{"));
+    for (const out of [true, false]) expect([...new Set(sealed.filter((f) => f.out === out).map((f) => f.text.length))]).toEqual([8224]);
+    expect(sealed.length).toBeGreaterThan(20);
+    // and at the end of each line: nobody was told a bid that is not theirs. 7.1234567 is the price, so everybody learns the number, not whose it is
     for (const [i, bid] of BIDS.entries()) {
-      expect(wire.filter((f) => f.out && f.text.includes(bid)), "sent in the clear").toEqual([]);
-      const told = new Set(wire.filter((f) => !f.out && f.text.includes(bid)).map((f) => f.line));
-      // 7.1234567 is the price, so everybody learns the number at the end, not whose it is
-      expect([...told].sort((x, y) => x - y)).toEqual(i === 0 ? seats.map((s) => s.line) : [seats[i + 1].line]);
+      const told = seats.filter((s) => JSON.stringify(s.said).includes(bid));
+      expect(told.map((s) => s.line)).toEqual(i === 0 ? seats.map((s) => s.line) : [seats[i + 1].line]);
     }
     expect(two.said.find((m) => m.type === "yours")).toEqual({ type: "yours", won: true, bid: "11.7654321", price: "7.1234567" });
     expect(one.said.find((m) => m.type === "yours")).toEqual({ type: "yours", won: false, bid: "7.1234567", price: null });
@@ -99,14 +114,14 @@ describe("a sealed auction with four wallets", () => {
     expect(BIDS.filter((b) => b !== "7.1234567" && state.includes(b))).toEqual([]);
     expect((await fetch(`${server}/practice/operator/${seller.s.id}`)).status).not.toBe(200);
     // 3. somebody else's line: it opens for their key only
-    const spy = Keypair.random();
+    const spy = Keypair.random(), key = Buffer.alloc(32, 9).toString("hex");
     const ws = new Plain(`${server.replace(/^http/, "ws")}/apps/auction/sessions/${seller.s.id}/ws`);
     const answer = await new Promise<string>((ok) => {
       ws.onmessage = (e) => {
         const m = JSON.parse(String(e.data)) as { type: string; nonce: string; message: string };
         if (m.type !== "challenge") return ok(m.message ?? m.type);
-        const signature = spy.sign(Buffer.from(`lathra-ws-auth:${seller.s.id}:${m.nonce}`)).toString("hex");
-        ws.send(JSON.stringify({ type: "auth", address: two.l.address, signature }));
+        const signature = spy.sign(Buffer.from(`lathra-ws-auth:${seller.s.id}:${m.nonce}:${key}`)).toString("hex");
+        ws.send(JSON.stringify({ type: "auth", address: two.l.address, signature, key }));
       };
     });
     ws.close();
@@ -163,6 +178,20 @@ describe("alone, with this server's bots", () => {
     expect(result!.log).toHaveLength(2);
     record(`auction ${s.id}: settle, one person and two bots`, txHash, payouts);
   }, 240_000);
+});
+
+describe("a machine that says it is secure", () => {
+  it("is looked up on Stellar by a player who has no account yet, and refused: the one of December 23 was taken off", async () => {
+    const file = (name: string) => readFileSync(new URL(`../../../../${name}`, import.meta.url), "utf8");
+    const status = JSON.stringify({ ...JSON.parse(file("scripts/test/answers/status-machine.json")), apps: ["rps"] });
+    const old = createServer((q, a) => a.end(q.url === "/status" ? status : file("docs/proof/2026-12-23/attestation.json"))).listen(0, "127.0.0.1");
+    await new Promise((up) => old.once("listening", up));
+    try {
+      await expect(connect(Keypair.random(), { server: `http://127.0.0.1:${(old.address() as AddressInfo).port}` })).rejects.toThrow("its key is not registered on Stellar");
+    } finally {
+      old.close();
+    }
+  });
 });
 
 describe("rock paper scissors", () => {

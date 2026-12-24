@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { connect } from "node:net";
 import { Keypair } from "@stellar/stellar-sdk";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { SequencerClient, TESTNET, appAddress, askMessage, deploy, type OperatorView } from "../../packages/sdk/src/index.js";
+import { SequencerClient, TESTNET, appAddress, askMessage, deploy, type OperatorView, type ServerMsg } from "../../packages/sdk/src/index.js";
 import { Gate, LARGEST_APP, PUBLIC, cover, type Limits } from "../../apps/house/src/gate.js";
 import { freePort } from "../lib/port.js";
 import { sequencerBinary } from "../lib/sequencer.js";
@@ -39,17 +39,17 @@ afterEach(() => {
   gate.close();
   for (const b of bots) b.trouble = false;
 });
-async function openGate(limits?: Partial<Limits>, behind = inside) {
+async function openGate(limits?: Partial<Limits>, behind = inside, old = false) {
   port = (await freePort((port ?? inside) + 1, 500))!;
-  gate = new Gate({ port: behind, bots, origin: (o) => o === PAGE, commit: "abc", limits: limits && { ...PUBLIC, ...limits } });
+  gate = new Gate({ port: behind, bots, origin: (o) => o === PAGE, commit: "abc", old, limits: limits && { ...PUBLIC, ...limits } });
   await gate.listen(port, "127.0.0.1");
   url = `http://127.0.0.1:${port}`;
   venue = new SequencerClient(url);
 }
 /** A question somebody signed. */
-const post = (path: string, body: object, by: ReturnType<typeof person>) => {
+const post = (path: string, body: object, by: ReturnType<typeof person>, signed = JSON.stringify(body)) => {
   const time = Math.floor(Date.now() / 1000);
-  const headers = { "content-type": "application/json", "x-lathra-trader": by.address, "x-lathra-time": String(time), "x-lathra-signature": by.sign(askMessage("POST", path, time)) };
+  const headers = { "content-type": "application/json", "x-lathra-trader": by.address, "x-lathra-time": String(time), "x-lathra-signature": by.sign(askMessage("POST", path, time, signed)) };
   return get(path, { method: "POST", body: JSON.stringify(body), headers });
 };
 const get = (path: string, init?: RequestInit) => fetch(url + path, init).then(async (r) => ({ status: r.status, allowed: r.headers.get("access-control-allow-origin"), body: await r.json() }));
@@ -103,7 +103,7 @@ describe("the gate", { timeout: 30_000 }, () => {
     expect((await get("/status")).body.warning).toContain("operator could see your orders");
     for (const path of ["/", "/practice/operator", "/markets", "/markets/zz"]) expect((await get(path)).status).toBe(404);
     const long = await get("/markets", { method: "POST", body: "x".repeat(5000), headers: { "x-lathra-trader": "?" } });
-    expect(long.status).toBe(401); // it reads nothing from strangers
+    expect(long.status).toBe(413); // it reads 4 KB from anybody, and no more
   });
 
   it("gives each person the bot with the least to do, and none that is in trouble", async () => {
@@ -125,6 +125,8 @@ describe("the gate", { timeout: 30_000 }, () => {
     const terms = { opener: ann.address, salt: "ab".repeat(32), players: [ann.address, "bot", "free"], stake: "10", token: TESTNET.nativeToken, params: { item: "A lighthouse" } };
     expect((await get("/apps/auction/sessions", { method: "POST", body: JSON.stringify(terms) })).status).toBe(401);
     expect((await post("/apps/auction/sessions", terms, bob)).status).toBe(403);
+    // the signature covers what is sent: neither another stake nor SDK 0.2's, which covers the address only
+    for (const [signed, why] of [[JSON.stringify({ ...terms, stake: "1" }), "does not fit"], ["", "Reload the page"]]) expect(await post("/apps/auction/sessions", terms, ann, signed)).toMatchObject({ status: 401, body: { error: expect.stringContaining(why) } });
     for (const [bad, why] of [
       [{ ...terms, stake: "100.5" }, /at most/],
       [{ ...terms, token: TESTNET.sessionHub }, /XLM and USDC/],
@@ -139,6 +141,21 @@ describe("the gate", { timeout: 30_000 }, () => {
     const seat = await post(`/apps/auction/sessions/${made.body.id}/seat`, { player: ann.address }, bob);
     expect(seat.body.players).toEqual([ann.address, made.body.players[1], bob.address]);
     expect((await get(`/sessions/${made.body.id}`)).body.phase).toBe("opening");
+    // naming the terms picks the drand number, so nobody but Ann can make the server do it
+    expect(await post(`/apps/auction/sessions/${made.body.id}/terms`, {}, bob)).toMatchObject({ status: 403, body: { error: expect.stringContaining("whoever opens") } });
+    expect((await get(`/sessions/${made.body.id}`)).body.beaconRound).toBe(null);
+    expect((await post(`/apps/auction/sessions/${made.body.id}/terms`, {}, ann)).body.beaconRound).toBeGreaterThan(35_000_000);
+  });
+
+  it("takes SDK 0.2's signature for the hour in which the page changes, and only when told to", async () => {
+    const ann = person(), path = "/apps/rps/sessions", time = Math.floor(Date.now() / 1000);
+    const body = JSON.stringify({ opener: ann.address, salt: "ab".repeat(32), players: [ann.address, "free"], stake: "10", token: TESTNET.nativeToken, params: {} });
+    const headers = { "content-type": "application/json", "x-lathra-trader": ann.address, "x-lathra-time": String(time), "x-lathra-signature": ann.sign(askMessage("POST", path, time)) };
+    await openGate(PUBLIC);
+    expect((await get(path, { method: "POST", body, headers })).status).toBe(401);
+    gate.close();
+    await openGate(PUBLIC, inside, true);
+    expect((await get(path, { method: "POST", body, headers })).status).toBe(200);
   });
 
   it("takes an app from anybody, and opens it by its address", async () => {
@@ -258,15 +275,25 @@ describe("the gate", { timeout: 30_000 }, () => {
     await openGate(PUBLIC);
     const ann = person();
     const m = await venue.createMarket([ann.address, bots[0].address], STAKE, ann);
-    const said: string[] = [];
-    const s = venue.connect(m.marketId, ann.address, m.orderKey, ann.sign, (x) => said.push(x.type));
-    await expect.poll(() => said, { timeout: 5000 }).toContain("welcome");
-    s.close();
+    const heard: ServerMsg[] = [];
+    const sealed = venue.connect(m.marketId, ann.address, m.orderKey, ann.sign, (x) => heard.push(x));
+    await expect.poll(() => heard.map((x) => x.type), { timeout: 5000 }).toContain("welcome");
+    sealed.settle();
+    await expect.poll(() => heard, { timeout: 5000 }).toContainEqual({ type: "error", message: "nothing to settle: trading is not on" });
+    sealed.close();
     const ws = `${url.replace("http", "ws")}/markets/${m.marketId}/ws`;
+    // SDK 0.2 made no key for its line
+    const plain = new WebSocket(ws);
+    const told = await new Promise<{ message: string }>((ok) => (plain.onmessage = async (e) => {
+      const x = JSON.parse(String(e.data));
+      if (x.type !== "challenge") return ok(x);
+      plain.send(JSON.stringify({ type: "auth", address: ann.address, signature: await ann.sign(`lathra-ws-auth:${m.marketId}:${x.nonce}`) }));
+    }));
+    expect(told.message).toContain("sealed lines only");
     const flood = new WebSocket(ws);
     const closed = new Promise((r) => (flood.onclose = r));
     await new Promise((r) => (flood.onopen = r));
-    for (let i = 0; i < 100; i++) flood.send("x".repeat(1000));
+    for (let i = 0; i < 100; i++) flood.send("x".repeat(8224));
     await closed;
     // Node's fetch and WebSocket send no Origin unless asked to
     const other = await fetch(ws.replace("ws", "http"), { headers: { origin: "https://elsewhere.example" } });

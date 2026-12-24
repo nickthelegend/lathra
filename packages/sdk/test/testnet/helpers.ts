@@ -28,7 +28,7 @@ export async function feesPaid(address: string): Promise<bigint> {
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
- * Runs an operator call through the stellar CLI with the deployer identity,
+ * Runs an operator call through the stellar CLI with the identity in LATHRA_ADMIN,
  * so its secret never enters this process. Returns the tx hash.
  */
 export function adminInvokeTx(fn: string, args: string[]): string {
@@ -36,7 +36,7 @@ export function adminInvokeTx(fn: string, args: string[]): string {
     "stellar",
     [
       "contract", "invoke", "--id", TESTNET.sessionHub,
-      "--source", process.env.LATHRA_ADMIN ?? "lathra-deployer",
+      "--source", process.env.LATHRA_ADMIN!,
       "--network", "testnet", "--", fn, ...args,
     ],
     { encoding: "utf8", env: { ...process.env, STELLAR_NO_UPDATE_CHECK: "1" } },
