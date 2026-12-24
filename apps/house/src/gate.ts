@@ -176,7 +176,7 @@ export class Gate {
   }
   /** Seconds until the first of these rounds is over, at the latest. */
   private freeIn(rounds: Round[]) {
-    const ends = rounds.map((r) => (r.state?.tradingEndsAt ? r.state.tradingEndsAt + 10 : r.session?.endsAt ? r.session.endsAt + 45 : (r.madeAt + OPEN_MS) / 1000));
+    const ends = rounds.map((r) => (r.state?.tradingEndsAt ? r.state.tradingEndsAt + 10 : r.session?.endsAt ? r.session.endsAt + 45 : (r.madeAt + (r.path.startsWith("/apps") ? SEAT_MS : OPEN_MS)) / 1000));
     const t = Date.now() / 1000;
     return Math.max(5, Math.ceil(Math.min(...ends, t + 60 * 15) - t));
   }
