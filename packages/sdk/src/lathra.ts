@@ -173,9 +173,10 @@ export class Lathra {
   static async connect(wallet: Keypair | Wallet, o: { server?: string; net?: LathraNetwork } = {}): Promise<Lathra> {
     const server = (o.server ?? PUBLIC_SERVER).replace(/\/$/, "");
     const s = await ask<Status>(server, "GET", "/status");
-    const at = await secure(server, s, (url) => Lathra.at(wallet, url, o.net));
-    if (at) at.beside = () => Lathra.at(wallet, server, o.net);
-    return at ?? Lathra.at(wallet, server, o.net, s);
+    const at = s.machine?.startsWith("/") ? await Lathra.at(wallet, server + s.machine, o.net).catch(() => null) : null;
+    if (!at?.machine) return Lathra.at(wallet, server, o.net, s);
+    at.beside = () => Lathra.at(wallet, server, o.net);
+    return at;
   }
   private static async at(wallet: Keypair | Wallet, server: string, trusted: LathraNetwork = TESTNET, s?: Status): Promise<Lathra> {
     s ??= await ask<Status>(server, "GET", "/status");
@@ -266,11 +267,6 @@ export class Lathra {
       if (toStroops(received) < stake) throw new Error("the testnet DEX gave too little USDC for this stake");
     }
   }
-}
-
-/** The secure machine this server names, if it passes `check`. */
-async function secure<T>(server: string, s: SequencerStatus, check: (url: string) => Promise<T>): Promise<T | null> {
-  return s.machine?.startsWith("/") ? check(server + s.machine).catch(() => null) : null;
 }
 
 /** Connects a player to a server: Lathra's public one unless you name yours. */

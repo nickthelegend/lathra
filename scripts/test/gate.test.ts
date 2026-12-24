@@ -6,7 +6,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { Buffer } from "node:buffer";
 import { Keypair } from "@stellar/stellar-sdk";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { SequencerClient, type OperatorView } from "../../packages/sdk/src/index.js";
+import { SequencerClient, connect, type OperatorView } from "../../packages/sdk/src/index.js";
 import { Gate, PUBLIC, cover, type Limits } from "../../apps/house/src/gate.js";
 import { freePort } from "../lib/port.js";
 import { sequencerBinary } from "../lib/sequencer.js";
@@ -37,9 +37,9 @@ afterEach(() => {
   gate.close();
   for (const b of bots) b.trouble = false;
 });
-async function openGate(limits?: Partial<Limits>, behind = inside) {
+async function openGate(limits?: Partial<Limits>, behind = inside, machine?: Gate) {
   port = (await freePort((port ?? inside) + 1, 500))!;
-  gate = new Gate({ url: `http://127.0.0.1:${behind}`, bots, origin: (o) => o === PAGE, commit: "abc", limits: limits && { ...PUBLIC, ...limits } });
+  gate = new Gate({ url: `http://127.0.0.1:${behind}`, bots, origin: (o) => o === PAGE, commit: "abc", machine, limits: limits && { ...PUBLIC, ...limits } });
   await gate.listen(port, "127.0.0.1");
   url = `http://127.0.0.1:${port}`;
   venue = new SequencerClient(url);
@@ -47,6 +47,28 @@ async function openGate(limits?: Partial<Limits>, behind = inside) {
 const get = (path: string, init?: RequestInit) => fetch(url + path, init).then(async (r) => ({ status: r.status, allowed: r.headers.get("access-control-allow-origin"), body: await r.json() }));
 
 describe("the gate", { timeout: 30_000 }, () => {
+  it("names the secure machine beside it only while it is there, and the SDK takes nobody's word for it", async () => {
+    // an ordinary server in the machine's place: it has no proof to show
+    const machine = new Gate({ url: `http://127.0.0.1:${inside}`, bots: [bots[1]], origin: (o) => o === PAGE });
+    await openGate(undefined, inside, machine);
+    expect((await get("/status")).body).toMatchObject({ machine: null, houses: bots.map((b) => b.address) });
+    machine.here = true;
+    expect((await get("/status")).body.machine).toBe("/machine");
+    expect((await get("/machine/status")).body).toMatchObject({ ready: true, machine: null, houses: [bots[1].address] });
+    expect((await get("/health")).body).toMatchObject({ ok: true, machine: true });
+    const player = await connect(Keypair.random(), { server: url });
+    expect(player).toMatchObject({ server: url, machine: null, attested: false });
+  });
+
+  it("goes on by itself when the secure machine is gone", async () => {
+    const machine = new Gate({ url: `https://127.0.0.1:${await freePort(port + 200, 500)}`, bots: [], origin: () => true });
+    await openGate(undefined, inside, machine);
+    machine.here = true; // for the seconds until somebody notices (machine.ts)
+    expect(await get("/machine/status")).toMatchObject({ status: 503, body: { error: "The secure machine does not answer. Try again in a minute." } });
+    expect((await get("/health")).body.ok).toBe(true);
+    expect(await connect(Keypair.random(), { server: url })).toMatchObject({ server: url, machine: null });
+  });
+
   it("tells a trader's rounds to that trader only", async () => {
     await openGate();
     const [ann, bob] = [person(), person()];
