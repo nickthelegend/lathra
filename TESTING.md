@@ -41,10 +41,10 @@ CI is [this workflow](https://github.com/nickthelegend/lathra/actions/workflows/
 
 Three more suites are started by hand in the same workflow ("Run workflow"):
 - **The attested build**: the program as it would go into a secure machine, whose private perps keep their accounts encrypted in memory (tfhe-rs). 52 tests passed on Dec 23. Three of them trade on such accounts; the rest repeat the tests above, so they are not added to the total.
-- **The guide**: follows `docs/BUILD.md` from an empty folder on a clean Linux machine. On Dec 24, from the source of v0.3.0 and against a server with the public one's limits, 80 seconds went by from the empty folder to [the payout of the app it had just written](https://stellar.expert/explorer/testnet/tx/f58c22aef8d94a44463b3b10657fa39741eb0b1a03c1779a9e671e284f099b00). The guide's second half, the same file on a server of one's own, took two more minutes with compiling and paid out [there too](https://stellar.expert/explorer/testnet/tx/e27aa8be6fc46b4c6bb8d7266ecc0bd3a5fc3b6e1c8110ffc515b339771c2d5d).
+- **The guide**: follows `docs/BUILD.md` from an empty folder on a clean Linux machine. On Dec 24, from the source of v0.3.0 and against a server with the public one's limits, 73 seconds went by from the empty folder to [the payout of the app it had just written](https://stellar.expert/explorer/testnet/tx/5cc030c661510a1f93e0dc6d75fb870e33b2d728b6ab0770dad078686df42d95). The guide's second half, the same file on a server of one's own, took 105 more seconds with compiling and paid out [there too](https://stellar.expert/explorer/testnet/tx/b4f96e84d6110baddff97679292f9b8092ca5225617a9077f9f9fca4de52f837).
 - **Container**: builds `docker compose` on a clean Linux machine, waits for "Lathra is running" and plays real sessions of all three apps and of handed-in ones on testnet against it.
 
-On Dec 24 the public server's container (`deploy/practice`, 256 MB) was filled [on a machine of GitHub's](https://github.com/nickthelegend/lathra/actions/runs/51562995797): 11 sessions of the most expensive apps we could make ran at once, and the guide's game was played and paid out beside them. All of it took 128 MB, nothing was killed, and the apps were still there after a restart.
+On Dec 24 the public server's container (`deploy/practice`, 256 MB) was filled [on a machine of GitHub's](https://github.com/nickthelegend/lathra/actions/runs/51568648272): 11 sessions of the most expensive apps we could make ran at once, and the guide's game was played and paid out beside them. All of it took 129 MB, nothing was killed, and the apps were still there after a restart.
 
 On the public server, played from outside with throwaway wallets on Dec 23: [an auction with two bots](https://stellar.expert/explorer/testnet/tx/e0028afa6b13afebeb0adbd822d20f2c30ee828cdc1b8031e941fe89398c068e) and [a game of rock paper scissors](https://stellar.expert/explorer/testnet/tx/d1afaf60266d5bae208bb5b19f07bfbb60a21076908b565806e3b23b40ac23cb), both paid. That server is not attested.
 
@@ -95,7 +95,7 @@ The engine (84 in the practice build):
   - An app that traps, calls itself for ever or answers nonsense ends its own session. The one beside it plays on.
   - Apps in a folder are there after a restart, and a file that was changed is not.
 - `hosted_memory.rs` (1, on Linux): five kinds of files that are made to cost as much as they can. 12 sessions of any of them take less than 100 MB, and 32 that are opened at the same moment less than 25 MB.
-- `apps.rs` (13, and the example in `app.rs`):
+- `apps.rs` (14, and the example in `app.rs`):
   - the auction: the highest bid pays the second highest, the reserve holds, a draw is decided by the randomness, and nobody is told a bid that isn't theirs;
   - rock paper scissors: every pair of hands, who never plays loses, a hand is not told before both are in;
   - a result that doesn't add up to the pot is never signed;
