@@ -7,6 +7,7 @@ Without keys, `pnpm verify` runs the SDK, bot and contract tests and checks the 
 ```bash
 pnpm verify               # everything that needs no keys, but not the engine
 pnpm verify --all         # the engine, its apps and the quote checker too
+pnpm promises             # each promise tried on testnet, on our public server or on --server <address>; exit code 1 if one is not kept
 pnpm test:guide           # docs/BUILD.md, word for word, from an empty folder: write, build, deploy and play your own app on testnet
 pnpm test:start           # the whole start next to other apps that hold its ports, and the gate; sends nothing
 pnpm test:pages --round   # the main pages in Chrome, and a real round; needs `pnpm start` in another terminal
@@ -42,6 +43,8 @@ CI is [this workflow](https://github.com/nickthelegend/lathra/actions/workflows/
 Two more suites are started by hand in the same workflow ("Run workflow"):
 - **The guide**: follows `docs/BUILD.md` from an empty folder on a clean Linux machine. On Dec 24, from the source of v0.3.0 and against a server with the public one's limits, 73 seconds went by from the empty folder to [the payout of the app it had just written](https://stellar.expert/explorer/testnet/tx/5cc030c661510a1f93e0dc6d75fb870e33b2d728b6ab0770dad078686df42d95). The guide's second half, the same file on a server of one's own, took 105 more seconds with compiling and paid out [there too](https://stellar.expert/explorer/testnet/tx/b4f96e84d6110baddff97679292f9b8092ca5225617a9077f9f9fca4de52f837).
 - **Container**: builds `docker compose` on a clean Linux machine, waits for "Lathra is running" and plays real sessions of all three apps and of handed-in ones on testnet against it.
+
+`pnpm promises` is not in the count: it tries 17 promises live. On Dec 24, against a server on this computer with the public one's limits, all were kept, in 200 seconds. Against one that claims a secure machine it doesn't have, it said so and ended with exit code 1.
 
 On Dec 24 the public server's container (`deploy/practice`, 256 MB) was filled [on a machine of GitHub's](https://github.com/nickthelegend/lathra/actions/runs/51579984463): 11 sessions of the most expensive apps we could make ran at once, and the guide's game was played and paid out beside them. All of it took 129 MB, nothing was killed, and the apps were still there after a restart. In [another run](https://github.com/nickthelegend/lathra/actions/runs/51577371048) 11 sessions of an app that never stops all worked up to the last allowed step at once: a bid in an auction beside them was answered in 42 ms, and the slowest of its messages in 0.9 s. Our own server's processor is another one.
 

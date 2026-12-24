@@ -38,4 +38,4 @@ What they did: [docs/PROOF.md](PROOF.md#on-contracts-since-replaced).
 | `apps/house` | The bots, and the gate in front of the server |
 | `deploy/phala` | The attested sequencer's image and the steps behind `scripts/phala.sh` ([guide](PHALA.md)) |
 | `deploy/practice` | The practice venue on a public server ([how](../deploy/practice/README.md)) |
-| `scripts` | `pnpm start`, `pnpm verify`, testnet deploy, storage rent (`pnpm extend:storage`), beacon relayer (`pnpm relayer`), refunds, cost reader |
+| `scripts` | `pnpm start`, `pnpm verify`, `pnpm promises`, testnet deploy, storage rent (`pnpm extend:storage`), beacon relayer (`pnpm relayer`), refunds, cost reader |

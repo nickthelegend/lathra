@@ -76,6 +76,8 @@ The first three come from our test, with wallets made for it, on a server that i
 
 **Check it yourself.** `pnpm verify` asks the live contracts, looks up these transactions and runs the unit and contract tests. It sends nothing and needs no keys. The first time it takes a few minutes, because the contract tests need [Rust](https://rustup.rs); without Rust the rest still runs, and it says what it left out. `pnpm proof` checks what the secure machine left behind.
 
+`pnpm promises` tries what we promise, on our public server and Stellar testnet, with wallets it makes and throws away: one line for each promise with its transaction, in about four minutes.
+
 ## More
 
 | | |
