@@ -165,10 +165,10 @@ Paid: https://stellar.expert/explorer/testnet/tx/…
 
 It waits three times:
 - about 10 seconds before the first line: Stellar's testnet gives both wallets their XLM, and Ann opens the session;
-- 20 to 30 seconds after the hands: the app's luck needs a drand number that comes out only then, so nobody can know it while they play;
+- 20 to 30 seconds after the hands: the app's luck is made with a drand number that was named when the session opened and comes out only then;
 - a few seconds after `settled`: Ann's program sent the payout, and Bob's looks it up on Stellar.
 
-Sometimes a line `key:` comes first. Then the server has started anew, and the first who opens a session puts its new signing key on Stellar.
+Sometimes a line `key:` comes first: the server has a new signing key, and whoever opens the next session puts it on Stellar.
 
 That was a real settlement: a contract on Stellar held both stakes, checked two signatures over your app's result, one of them post-quantum,
 and paid.
