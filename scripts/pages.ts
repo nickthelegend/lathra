@@ -30,9 +30,9 @@ page.on("pageerror", (e) => errors.push(`${new URL(page.url()).pathname}: ${e.me
 
 /**
  * Whatever can be pressed gets the press itself: in its middle and just inside its four corners. A picture that lies over a button
- * looks like nothing and swallows the click. In two wide, low windows, as a laptop has them; what is further down is scrolled to.
+ * looks like nothing and swallows the click. In low windows, as two laptops and a small phone have them; what is further down is scrolled to.
  */
-const LOW = [{ width: 1536, height: 800 }, { width: 1366, height: 650 }];
+const LOW = [{ width: 1536, height: 800 }, { width: 1366, height: 650 }, { width: 375, height: 667 }];
 const COVERED = `(() => {
   const bad = [], open = [...document.querySelectorAll("[aria-modal=true]")].pop() ?? document; // behind an open sheet nothing is meant to be pressed
   let n = 0;

@@ -26,7 +26,7 @@ It asks the live contracts on testnet, looks up every transaction in the README 
 
 `pnpm promises` is the one that sends: it plays an auction, a game and an app it hands in, lies to a player, cuts two others off, and prints a line for each promise that was kept or not. It uses our public server, or yours: `pnpm promises --server http://localhost:8790`.
 
-With `pnpm start` in another terminal, `pnpm test:pages` opens the main pages in Chrome. `pnpm test:pages --round` also plays a real round. `--apps` also plays an auction and a game. On every page, each button and link must get the press itself, in two low laptop windows.
+With `pnpm start` in another terminal, `pnpm test:pages` opens the main pages in Chrome. `pnpm test:pages --round` also plays a real round. `--apps` also plays an auction and a game. On every page, each button and link must get the press itself, in two low laptop windows and on a small phone.
 
 ## The demos
 
