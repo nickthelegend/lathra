@@ -295,6 +295,8 @@ if (process.argv.includes("--apps")) {
       meanwhile = await screen(other);
       await reach(other);
       await picture(other, `${name}-stranger-meanwhile`);
+      await p.locator(".trail a").first().waitFor(); // and the player's own page, with the first transaction on it
+      await reach(p);
       await paid(p).waitFor({ timeout: 180_000 });
       href = await paid(p).getAttribute("href");
       await p.waitForTimeout(1_000);
