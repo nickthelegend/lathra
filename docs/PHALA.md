@@ -421,7 +421,7 @@ Our script never opens the file; it hands the path to Phala's program, which enc
 
 ## What the rehearsal proves
 
-GitHub ran all of this on 24 December 2026 ([the run](https://github.com/nickthelegend/lathra/actions/runs/51566619358)): the image that ships, dstack's own simulator in place of the machine, and a private Stellar network for the parts the real hub must refuse. No secure machine was there, so **nothing in it is attested**.
+GitHub ran all of this on 24 December 2026 ([the run](https://github.com/nickthelegend/lathra/actions/runs/51571742811)): the image that ships, dstack's own simulator in place of the machine, and a private Stellar network for the parts the real hub must refuse. No secure machine was there, so **nothing in it is attested**.
 
 **Shown, with nothing pretended:**
 
@@ -440,9 +440,10 @@ GitHub ran all of this on 24 December 2026 ([the run](https://github.com/nickthe
 | What | Result |
 |---|---|
 | Steps `attest`, `allow`, `register`, `round`, `status` and `refund`. `allow` and `register` also twice; `register` and `refund` also too early | They work, say it is already done, or name what is missing |
-| An auction, a game and a round of perps, each opened, paid in, played with sealed messages and paid out | Done in 2.3 minutes, with one core and 7 MB of memory |
+| An auction, a game and a round of perps, each opened, paid in, played with sealed messages and paid out | Done in 2.2 minutes, with one core and 7 MB of memory. A match of perps needed about a second |
 | What registering stores | 7,836 bytes the first time. The second registration cost half as much |
 | The public server with the machine beside it | Told only the machine's address, it sends players there. Their own programs check the machine and play there |
+| The trading page in Chrome, at the machine | A whole round against its bot: opened, paid in, an order sealed and matched, paid out |
 | Everything that passes our server and Phala's during an auction, both ways, searched | The bid is nowhere. After the login every piece on the lines has 8,224 characters |
 | Somebody on the way puts in a key of their own, also with a quote over it that is signed as well as ours | Refused in the player's program before anything is sent. The player plays on the public server |
 | A program that brings no key for its line | Refused, and told what to do |
