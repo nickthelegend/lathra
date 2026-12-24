@@ -1,6 +1,7 @@
 /**
  * A server that lies about a session, or somebody between it and the player: every term it could change, for the one who opens and for the
- * one who joins. Real server, real Stellar; what the player hears is changed on its way. No lie may cost a stake.
+ * one who joins. Real server, real Stellar; what the player hears is changed: an answer on its way, and on the sealed line, where only the
+ * server itself could, after it was opened. No lie may cost a stake.
  *
  * Needs a running server without limits: `pnpm start` in another terminal, or LATHRA_SEQUENCER_URL.
  */
@@ -8,6 +9,7 @@ import { Keypair } from "@stellar/stellar-sdk";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { SessionHub, TESTNET, balances, connect, practiceNet, roundAt, toStroops, type Lathra } from "../../src/index.js";
 import type { Told } from "../../src/agreed.js";
+import { SealedLine } from "../../src/line.js";
 import { feesPaid, record } from "./helpers.js";
 
 const server = process.env.LATHRA_SEQUENCER_URL ?? "http://localhost:8790";
@@ -22,22 +24,25 @@ type Lie = (t: Told) => Partial<Record<keyof Told, unknown>>;
 let ear: { lie?: Lie; only?: string } = {};
 beforeAll(() => {
   const { fetch: plain, WebSocket: Plain } = globalThis;
-  const change = (text: string, { lie }: typeof ear) => {
-    const said = JSON.parse(text) as Told & { state?: Told };
-    if (lie && said.state) said.state = { ...said.state, ...(lie(said.state) as object) };
-    return JSON.stringify(lie && said.salt ? { ...said, ...lie(said) } : said);
-  };
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
-    const [r, mine] = [await plain(url, init), ear];
-    return mine.lie && String(url).startsWith(server) && String(url).endsWith(mine.only ?? "") ? new Response(change(await r.text(), mine), r) : r;
+    const [r, { lie, only }] = [await plain(url, init), ear];
+    if (!lie || !String(url).startsWith(server) || !String(url).endsWith(only ?? "")) return r;
+    const said = (await r.json()) as Told;
+    return new Response(JSON.stringify(said.salt ? { ...said, ...lie(said) } : said), r);
   });
+  let hears = ear;
   vi.stubGlobal("WebSocket", class extends Plain {
     private readonly mine = ear;
     set onmessage(f: (e: MessageEvent) => void) {
-      super.onmessage = (e: MessageEvent) => f({ data: this.mine.only ? e.data : change(String(e.data), this.mine) } as MessageEvent);
+      super.onmessage = (e: MessageEvent) => ((hears = this.mine), f(e));
     }
   });
-  return () => vi.unstubAllGlobals();
+  const { read } = SealedLine.prototype;
+  vi.spyOn(SealedLine.prototype, "read").mockImplementation(function (this: SealedLine, text) {
+    const said = read.call(this, text), state = said?.state as Told | undefined;
+    return hears.lie && !hears.only && state ? { ...said!, state: { ...state, ...hears.lie(state) } } : said;
+  });
+  return () => (vi.unstubAllGlobals(), vi.restoreAllMocks());
 });
 afterEach(() => void (ear = {}));
 /** Whoever opens may have paid Stellar's fee for the server's key; nothing else left the account. */
