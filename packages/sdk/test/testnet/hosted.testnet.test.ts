@@ -95,7 +95,7 @@ const REFUSED = { code: "NotAgreed", message: expect.stringContaining("nothing w
 it("a server that opens another app than it was asked for", async () => {
   const [asked, other] = [await deploy(HANDS, { name: "hands", server }), await deploy(DIES, { name: "hands", server })];
   const ann = await connect(Keypair.random(), { server });
-  lies((said) => said.replaceAll(asked, other));
+  lies((said) => rebound(asked, other)(said).replaceAll(asked, other)); // its hash, too: only the name is not what Ann asked for
   await expect(ann.open(asked, { players: [ann.address, "free"], stake: 10 })).rejects.toMatchObject(REFUSED);
 });
 
