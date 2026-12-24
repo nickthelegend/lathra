@@ -357,6 +357,9 @@ export function useRound(venue: Venue, ask: () => Promise<SequencerStatus>, kp: 
   }, [kp, me, refresh, track]);
 
   const deposit = useCallback(async (hub: SessionHub, s: Stake) => {
+    // the round comes from the server; what is paid into is on Stellar, and it has to be what this page says
+    const on = await hub.newSession(BigInt(s.sessionId));
+    if (on.stake !== STAKE || on.token !== NET.usdcToken || on.oracle?.contract !== NET.oracle || on.players.length !== 2 || !on.players.includes(me) || on.timeoutAt - on.openedAt > 3600) throw new Error("On Stellar this round is not the one shown here. Nothing was paid.");
     remember({ ...s, sentAt: Date.now() });
     try {
       track({ deposits: { [me]: (await hub.deposit(BigInt(s.sessionId), me)).txHash } });

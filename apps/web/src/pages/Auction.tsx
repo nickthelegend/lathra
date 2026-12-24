@@ -17,7 +17,8 @@ const MIN = 1;
 type Against = "bots" | "friend";
 
 /** Seat 0 sells and is a bot. Then you, then whoever bids against you. */
-const seats = (against: Against, me: string): Terms => ({ players: against === "bots" ? ["bot", me, "bot", "bot"] : ["bot", me, "free", "bot"], stake: STAKE, params: { item: ITEM } });
+const TERMS = { stake: STAKE, params: { item: ITEM } };
+const seats = (against: Against, me: string): Terms => ({ players: against === "bots" ? ["bot", me, "bot", "bot"] : ["bot", me, "free", "bot"], ...TERMS });
 
 /** What the page can say about this auction, from the app's own messages. */
 function read(p: Play) {
@@ -45,7 +46,7 @@ function paid(p: Play): { winner: number; price: string } | undefined {
 export function Auction() {
   const { id } = useParams();
   const nav = useNavigate();
-  const { p, found, start, join, again } = usePlay("auction", id);
+  const { p, found, start, join, again } = usePlay("auction", TERMS, id);
   const [bid, setBid] = useState("12");
   const [against, setAgainst] = useState<Against>("bots");
   const a = read(p);
