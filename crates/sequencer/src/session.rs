@@ -16,6 +16,7 @@ use crate::{
     chain::OnChainSession,
     digest::{self, Mark},
     drand,
+    hosted::{Broke, Code},
     keys::OrderEnvelope,
     perps::price_to_micro,
     server::{now, AppState, Enclave},
@@ -49,6 +50,8 @@ pub struct Cell {
     pub market: bool,
     pub name: String,
     pub app: Box<dyn App>,
+    /// of an app that was handed in
+    code: Option<Code>,
     pub params: Value,
     pub opener: usize,
     pub players: Vec<Option<String>>,
@@ -73,8 +76,8 @@ pub struct Cell {
     drand: Option<[u8; 32]>,
     /// the hash of every message the app took, in order
     pub log: Vec<[u8; 32]>,
-    /// what each player was told, for when they come back
-    told: Vec<Vec<Value>>,
+    /// what each player was told, for when they come back, as text
+    told: Vec<Vec<Arc<str>>>,
     /// players with nothing more to send
     pub votes: Vec<bool>,
     over: bool,
@@ -109,6 +112,7 @@ impl Cell {
             id: t.id,
             market: t.market,
             name: t.name,
+            code: app.code(),
             app,
             params: t.params,
             opener: t.opener,
@@ -151,19 +155,22 @@ impl Cell {
     fn finished(&self) -> bool {
         self.over || self.votes.iter().all(|v| *v)
     }
+    pub fn seed_hash(&self) -> [u8; 32] {
+        digest::sha256(&[&self.seed])
+    }
+    /// What the opener puts on Stellar before the stakes move: the secret's hash and, for an app that was handed in, its code.
     pub fn seed_commitment(&self) -> String {
-        hex::encode(digest::sha256(&[&self.seed]))
+        hex::encode(commitment(&self.seed_hash(), self.code.as_ref()))
     }
 
-    pub fn send(&self, seat: usize, msg: &Value) {
-        let text = msg.to_string();
+    fn send(&self, seat: usize, text: &str) {
         for tx in &self.sockets[seat] {
-            let _ = tx.send(text.clone());
+            let _ = tx.send(text.into());
         }
     }
     pub fn broadcast(&self, msg: &Value) {
         for seat in 0..self.players.len() {
-            self.send(seat, msg);
+            self.send(seat, &msg.to_string());
         }
     }
     /// The state goes to everybody, in the words of whoever listens.
@@ -179,6 +186,7 @@ impl Cell {
     fn fail(&mut self, why: impl Into<String>) {
         self.phase = Phase::Failed;
         self.error = Some(why.into());
+        self.wake.notify_one();
         self.tell_state();
     }
 
@@ -193,6 +201,7 @@ impl Cell {
                 To::One(seat) if seat < self.players.len() => seat..seat + 1,
                 To::One(_) => 0..0,
             };
+            let msg: Arc<str> = msg.to_string().into();
             for seat in seats {
                 self.send(seat, &self.wrap(&msg, false));
                 if self.app.every().is_none() {
@@ -205,10 +214,10 @@ impl Cell {
             self.wake.notify_one();
         }
     }
-    fn wrap(&self, msg: &Value, replay: bool) -> Value {
+    fn wrap(&self, msg: &str, replay: bool) -> String {
         match self.market {
-            true => msg.clone(),
-            false => json!({ "type": "said", "message": msg, "replay": replay }),
+            true => msg.into(),
+            false => format!(r#"{{"type":"said","message":{msg},"replay":{replay}}}"#),
         }
     }
 
@@ -241,8 +250,16 @@ impl Cell {
     /// The same for what a player says in the clear: a market's `cancel`.
     pub fn act(&mut self, seat: usize, msg: &Value) -> Result<(), String> {
         let app = &mut self.app;
-        let say = guard(|| app.on_message(seat, msg))??;
-        self.deliver(say);
+        match guard(|| app.on_message(seat, msg)) {
+            Ok(said) => self.deliver(said?),
+            Err(why) => {
+                // the machine of an app that was handed in is gone now; one that is compiled in goes on
+                if self.code.is_some() {
+                    self.fail(why.clone());
+                }
+                return Err(why);
+            }
+        }
         Ok(())
     }
 
@@ -256,9 +273,9 @@ impl Cell {
     }
 }
 
-/// An app that panics ends its own session, not the server.
+/// An app that panics or breaks can end its own session, not the server.
 fn guard<T>(f: impl FnOnce() -> T) -> Result<T, String> {
-    catch_unwind(AssertUnwindSafe(f)).map_err(|_| "the app broke on this".to_string())
+    catch_unwind(AssertUnwindSafe(f)).map_err(|why| why.downcast::<Broke>().map_or_else(|_| "the app broke on this".into(), |b| b.0))
 }
 
 /// Is the session on Stellar the one agreed on here?
@@ -466,16 +483,24 @@ pub fn final_randomness(seed: &[u8; 32], drand: &[u8; 32]) -> [u8; 32] {
     digest::sha256(&[seed, drand])
 }
 
-/// What a session commits to on Stellar: r0 = H(domain, session), r(i+1) = H(r(i), log(i)).
-pub fn log_root(session: u64, log: &[[u8; 32]]) -> [u8; 32] {
-    let first = digest::sha256(&[b"lathra/log/v1", &session.to_be_bytes()]);
+/// What a session commits to on Stellar before the stakes move: s = H(secret), or H(domain, s, code) for an app that was handed in.
+pub fn commitment(seed_hash: &[u8; 32], code: Option<&Code>) -> [u8; 32] {
+    code.map_or(*seed_hash, |code| digest::sha256(&[b"lathra/seed/v2", seed_hash, code]))
+}
+
+/// And at the end: r0 = H(domain, session), r(i+1) = H(r(i), log(i)). An app that was handed in has its code in r0.
+pub fn log_root(session: u64, code: Option<&Code>, log: &[[u8; 32]]) -> [u8; 32] {
+    let first = match code {
+        None => digest::sha256(&[b"lathra/log/v1", &session.to_be_bytes()]),
+        Some(code) => digest::sha256(&[b"lathra/log/v2", &session.to_be_bytes(), code]),
+    };
     log.iter().fold(first, |r, h| digest::sha256(&[&r, h]))
 }
 
 /// The contract refuses anything else, so nothing else is ever signed.
 pub fn adds_up(payouts: &[i128], players: usize, stake: i128) -> Result<(), String> {
     let pot = stake * players as i128;
-    if payouts.len() != players || payouts.iter().any(|p| *p < 0) || payouts.iter().sum::<i128>() != pot {
+    if payouts.len() != players || payouts.iter().any(|p| !(0..=pot).contains(p)) || payouts.iter().sum::<i128>() != pot {
         return Err("the app's payouts do not add up to the pot, so nothing is signed: the stakes go back when the time is over".into());
     }
     Ok(())
@@ -502,7 +527,7 @@ async fn number_of(s: &AppState, cell: &Arc<Mutex<Cell>>, round: u64) {
 }
 
 fn root(c: &Cell) -> [u8; 32] {
-    c.app.state_root().unwrap_or_else(|| log_root(c.number.unwrap(), &c.log))
+    c.app.state_root().unwrap_or_else(|| log_root(c.number.unwrap(), c.code.as_ref(), &c.log))
 }
 
 /// Every batch of a market yields a checkpoint anybody may post, at the chain's next nonce.
