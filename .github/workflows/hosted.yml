@@ -4,12 +4,13 @@ name: Hosted apps
 on:
   push:
     branches: [hosted]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: hosted-${{ github.ref }}
+  group: hosted-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 env:
@@ -136,3 +137,53 @@ jobs:
           key: practice-${{ runner.os }}-${{ hashFiles('crates/**') }}
       - run: pnpm install --frozen-lockfile
       - run: pnpm test:guide --local
+
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.94.0
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target/crates
+          key: mac-${{ hashFiles('crates/**') }}
+          restore-keys: mac-
+      - run: cargo build --locked --profile practice -p lathra-sequencer --bin lathra-sequencer --no-default-features --features practice
+        working-directory: crates
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac
+          path: target/crates/practice/lathra-sequencer
+
+  # takes away one limit after another: each time its test has to fail
+  without:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.94.0
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target/crates
+            target/hands
+          key: hosted-${{ runner.os }}-${{ github.sha }}
+          restore-keys: hosted-${{ runner.os }}-
+      - run: pnpm install --frozen-lockfile
+      - run: python3 .github/without.py
