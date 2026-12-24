@@ -72,8 +72,8 @@ deploy(wasm: Uint8Array, options: { name: string; server?: string }): Promise<st
 ```
 
 Hands a server an app you made ([BUILD.md](BUILD.md)) and answers with its address for `open`: a name, and the sha256 of the file. The same as
-a command: `npx lathra deploy hands.wasm [--name hands] [--server https://…]`. The name is for people, the hash is the app: nobody can put
-other code behind an address. Whoever joins a session finds the address in `s.state.app`, before they pay. The SDK compares
+a command: `npx lathra deploy hands.wasm [--name hands] [--server https://…]`. The name is for people, the hash is the app: no
+other file has this address. That a server really runs it is its operator's word. Whoever joins a session finds the address in `s.state.app`, before they pay. The SDK compares
 the code too: whoever opens writes only this app's hash on Stellar, and `deposit` refuses to pay into a session that has another one there.
 A secure machine beside the server gets the app from it when somebody opens it there. If neither has it any more, `open` says so: hand it in
 once more, its address stays the same.
@@ -143,13 +143,13 @@ interface Tx { what: "key" | "opened" | "deposit" | "random" | "settled" | "refu
 ```
 
 Waits until every seat is taken. The opener's call then opens the session on Stellar (`opened`) and pays in; everybody else's waits for that
-and pays in. A server that started less than a day ago may need its key registered first (`key`).
+and pays in. A server whose key is new or nearly a day old needs it registered first (`key`).
 
 ## 3. send
 
 ```ts
 s.send(message: object): Promise<Receipt>
-interface Receipt { sealed: Sealed; hash: string }      // `sealed` is exactly what left this computer
+interface Receipt { sealed: Sealed; hash: string }      // `sealed` is your message as the machine gets it; the line seals it once more
 interface Sealed { eph: string; nonce: string; ct: string }
 ```
 
@@ -283,10 +283,10 @@ const { key, secret } = sealingKeys();                                          
 ### Limits
 
 A page on any address may use these routes, `/status` and `/attestation`. On `pnpm start` and on the public server every `POST` about a session is signed
-by the player who asks, address, time and content; the SDK does that. A server you start with `cargo run` has no limits and asks for no signature on a `POST`.
+by the player who asks, address, time and content; the SDK does that. A server you start with `cargo run` has no limits on stakes and sessions, only those on apps, and asks for no signature on a `POST`.
 
 The public server, https://lathra-api.201-18-198-162.sslip.io, is there to try things. It is not attested, and it
-starts anew about once a day. The apps you handed in stay. It takes:
+starts anew about once a day. The 32 apps that were used last stay. It takes:
 
 | | At most |
 |---|---|
@@ -312,7 +312,7 @@ Every server holds an app that was handed in to these:
 What is over a limit is refused with a sentence you can show and, where waiting helps, `freeIn` in seconds. Money that is already in a session
 is never affected: it is paid out or given back by the contract.
 
-A server of your own has no limits. On one, ten sessions at once (four auctions of six players, six games) were all paid right, [this one among them](https://stellar.expert/explorer/testnet/tx/f27ca1638122669291087c33c618169dc54be1d7a7da0eecd130afd707f13f21).
+A server of your own has no limits on stakes and sessions; those on apps still hold. On one, ten sessions at once (four auctions of six players, six games) were all paid right, [this one among them](https://stellar.expert/explorer/testnet/tx/f27ca1638122669291087c33c618169dc54be1d7a7da0eecd130afd707f13f21).
 With all 36 wallets on one computer it took 3 to 4½ minutes instead of about one.
 
 # The parts underneath
@@ -323,7 +323,7 @@ import { SessionHub, BeaconContract, SequencerClient, PriceFeed, TESTNET, keypai
 
 Contract calls go through `@stellar/stellar-sdk`'s contract client:
 - **reads** are simulations, with no fee and no signer;
-- **writes** are signed and sent, with room for rent on top of the simulated fee (25% plus 1 XLM; what is not used is refunded). A plain transaction's fee field stops at about 429 XLM. When the offer is bigger, a signer made with `keypairSigner` puts the call inside a fee bump, whose field is 64 bits. If the wallet cannot pay, or the signer cannot make a fee bump, the call throws `FeeTooHigh` before anything is sent. If the network stops answering after a fee bump went out, it throws `SentError` with the hash: read that with `onLedger(net, hash)`, and do not send the call again before you know. `hub.openCost(creator, args)` gives the fee without sending.
+- **writes** are signed and sent, with room for rent on top of the simulated fee (1 XLM or 5%, whichever is more; what is not used is refunded). A plain transaction's fee field stops at about 429 XLM. When the offer is bigger, a signer made with `keypairSigner` puts the call inside a fee bump, whose field is 64 bits. If the wallet cannot pay, or the signer cannot make a fee bump, the call throws `FeeTooHigh` before anything is sent. If the network stops answering after a fee bump went out, it throws `SentError` with the hash: read that with `onLedger(net, hash)`, and do not send the call again before you know. `hub.openCost(creator, args)` gives the fee without sending.
 
 A refused call throws a `LathraError` whose `code` is the contract's error name (for example `BeaconRoundNotInFuture`). The SDK parses the code from the simulation error, because the contract spec carries only doc text.
 

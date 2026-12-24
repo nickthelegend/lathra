@@ -10,13 +10,13 @@ The operator is whoever runs the server. Without a secure machine you trust them
 |---|---|---|
 | Your bid, hand or order | **Yes, if they change the program.** It has no route and no log that shows a message, except private perps: there the operator's window (Peek) shows orders on purpose | No: opened only inside the machine |
 | When you send something | Yes | Yes |
-| How long it is, from outside | No: everything on the line goes in pieces of 4,096 bytes, both ways | The same |
+| How long it is, from outside | No: everything on the line goes in pieces of 4,096 bytes, both ways. Only a message over 1,792 bytes takes two or three, and what everybody may see as many as it needs | The same |
 | What the app answers you | Yes | No: sealed to a key that your program makes for this one line |
 | Can they use what they read, or tell somebody? | **Yes, if they are dishonest** | Not without changing the program, which changes its measurement |
 | Can they run other code than the app they were handed? | **Yes.** The SDK only makes them put the app's sha256 into the session's hash on Stellar. It can't see what runs | Not without changing the program, which changes its measurement |
 | Can they invent a result? | **Yes: a practice key can sign any payouts that add up to the pot.** Your SDK notices a message of yours that is missing from the log, not a rule that was broken | No: only the measured program holds the signing keys |
 | Can they pay anybody outside the session? | No: the contract pays the pot to the session's players only | No: same check |
-| Can they fake a price? | No: the contract reads Reflector itself at the end | No: same check |
+| Can they fake a price? | They can't invent one: the contract asks Reflector. They could sign an older real one | Not without changing the program, which changes its measurement |
 | Can they stop the service? | Yes: everybody gets their stake back after the timeout | Yes: same refund |
 | Contract | `practiceHub`: `venue()` returns `practice` | `sessionHub`: `venue()` returns `attested` |
 
@@ -34,7 +34,7 @@ Only what the app's rules name for them, and the rules are short enough to read:
 
 With two bidders the winner and the price tell a little more: if you lost with 7 and the price is 7, the price is yours.
 
-**Somebody else's app** has an address like `hands@3f2a…`, and the part after the @ is the sha256 of its program. The address says which program it is, not whether it is a fair one: play it if you trust who gave you the address, or read the source and build it yourself. The program can pass on what it reads only through what it tells the players, because it has no way to anything else ([how](ARCHITECTURE.md#an-app-is-three-functions)). A player who is in league with its author can be told everything.
+**Somebody else's app** has an address like `hands@3f2a…`, and the part after the @ is the sha256 of its program. The address says which program it is, not whether it is a fair one: play it if you trust who gave you the address, or read the source and build it yourself, with the same paths and the same compiler as they did. The program can pass on what it reads only through what it tells the players, because it has no way to anything else ([how](ARCHITECTURE.md#an-app-is-three-functions)). A player who is in league with its author can be told everything.
 
 The [limits](SDK.md#limits) that keep such an app inside its session are tested by us. Nobody outside has reviewed them yet.
 
@@ -54,7 +54,7 @@ In private perps a careful reader can work out much of what a trader did from th
 
 | Party | Trusted for | Not trusted for |
 |---|---|---|
-| Whoever runs a server without a secure machine | **Everything the app does:** keeping messages to itself, keeping to the rules, telling each player only what the rules name | Moving funds outside a session, faking the price, choosing the luck |
+| Whoever runs a server without a secure machine | **Everything the app does:** keeping messages to itself, keeping to the rules, telling each player only what the rules name | Moving funds outside a session, inventing a price, choosing the luck |
 | Intel (TDX hardware, QE, PCS) | The quote really comes from a TDX module running the measured image; the enclave's memory is confidential | Nothing else; the root CA is pinned in the contract |
 | The measured image | Keeping to the published rules, keeping messages secret, using the latest oracle record, signing only true results | Moving funds outside a session: the contract only pays the session's own pot to the session's own traders |
 | SessionHub admin | Adding measurements to the allowlist (after an off-chain TCB check), revoking enclaves | Moving funds, or changing the contract: it has no path to deposits and no function that replaces its code |
@@ -107,15 +107,15 @@ In private perps a careful reader can work out much of what a trader did from th
 - **Your SDK pays only what was agreed.** A lying server can't raise the stake, swap the token, the players, the price feed or the drand number, or name another key: the SDK compares each with what you asked for and with the session on Stellar before it signs a deposit. A test plays that server ([`liar.testnet.test.ts`](../packages/sdk/test/testnet/liar.testnet.test.ts)).
 - **What you send can't be used by somebody else.** A sealed message names its session and its sender, so it opens nowhere else. Sent a second time, by you or by anybody, it counts once.
 - **Luck can't be chosen, but it can be ignored or known early.** The operator can't pick the secret or the drand number after the fact, and the SDK checks both. Whether the app kept to them the contract can't see: without a secure machine the operator could sign another winner. And whoever runs a server without a secure machine can work the luck out as soon as drand publishes its number, usually while messages still come in, and could tell a friend or refuse to sign a result they don't like. Then every stake comes back. An app where luck decides everything should run in a secure machine.
-- **Nobody can be shown another app than the one named on Stellar.** For an app that was handed in, the SDK refuses to open or to pay when the hash on Stellar is not of the code this player was shown, and to pay out when the signed log is not. So two players can't be told of two different apps. What the server then runs it can't see. A server's own apps have a name there and no code: whoever runs a server without a secure machine could run something else under `rps`, as they could under any address.
+- **Another app's hash can't go on Stellar unnoticed.** For an app that was handed in, the SDK refuses to open or to pay when the hash on Stellar is not of the code this player was shown, and to pay out when the signed log is not. So two players can't be told of two different apps. What the server then runs it can't see. A server's own apps have a name there and no code: whoever runs a server without a secure machine could run something else under `rps`, as they could under any address.
 - **The log.** It has the hash of each sealed message, in order, and goes on Stellar as one hash. Your SDK checks that yours are in it before it pays out.
 - **Batch-ordering caveat of private perps:** a batch rations fills with the latest drand round published before it runs. An order sent in the last few seconds before a batch may arrive after that round is public, so its sender could compute its rank. The sequencer still cannot choose the round.
 - WebSocket messages are authenticated by an ed25519 signature over `lathra-ws-auth:<session>:<nonce>:<key>`, made with the player's Stellar key. Raw signatures and SEP-53 signed messages are both accepted.
 - What an app tells one player goes only to that player's own authenticated sockets.
 - **Metadata.** The network sees when somebody sends something, and from which address.
 - **A market order in private perps has no price limit.** It fills against whatever is in the book. In a two-person round the other side can ask far above the oracle price, and at 10x that fill alone can liquidate you. Use a limit order to cap the price. The house bot quotes around the oracle price.
-- **A few bytes of a quote are not signed.** The length field of the signature block, the newline after the last certificate and the zero padding after it can change without changing the result. In a test of 84 single-bit flips on the Intel sample, 81 were refused; the other three were in these places.
-- **Known gap (an address of its own):** Phala gives the machine a public address, and our gate with its limits can't stand in front of that. A stranger can fill the machine with sessions (it takes 2,000 at a time). New players then use the public server. No stake is in danger.
+- **A few bytes of a quote are not signed.** The length field of the signature block, the newline after the last certificate and the zero padding after it can change without changing the result.
+- **Known gap (an address of its own):** Phala gives the machine a public address, and our gate with its limits can't stand in front of that. A stranger can fill the machine with sessions (it takes 2,000 at a time), and new players then use the public server. A stranger can also hand it so many apps that it forgets the others; our server hands those over again when somebody opens them. No stake is in danger.
 - **Known gap (liveness):** if the server goes down in the middle of a session, the session is lost and ends in a refund after the timeout. Funds are safe; the session cannot go on.
 - **Known gap (selective abort):** the enclave image is honest by assumption. A dishonest operator cannot change the image without changing the measurement, but it *can* stop the VM. That forces a refund, not a theft.
 

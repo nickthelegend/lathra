@@ -7,7 +7,7 @@
  */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sequencerBinary } from "./lib/sequencer.js";
@@ -51,6 +51,8 @@ async function follow(text: string) {
       for (const line of body.trim().split("\n")) {
         const command = here(line).replace("hands@…", address);
         say(`$ ${command}`);
+        const file = /^npx lathra deploy (\S+)$/.exec(command)?.[1];
+        if (file && readFileSync(join(at, file)).includes(homedir())) throw new Error(`${file} names this computer's home folder`);
         const set = /^export (\w+)=(\S+)$/.exec(command);
         if (line.startsWith("cd ")) at = join(at, line.slice(3));
         else if (set) env[set[1]] = set[2];

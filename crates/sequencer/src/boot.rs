@@ -163,7 +163,7 @@ async fn serve(apps: Apps) -> anyhow::Result<()> {
     let app = router(state).merge(evidence);
     #[cfg(feature = "rehearsal")]
     let app = if trust == Trust::TestRoot { tee::rehearsal::label(app) } else { app };
-    let listener = tokio::net::TcpListener::bind(addr).await?;
+    let listener = tokio::net::TcpListener::bind(addr).await.map_err(|e| anyhow::anyhow!("can't listen on {addr}: {e}. PORT names another port, as in PORT=8791"))?;
     tracing::info!("listening on {addr}");
     axum::serve(listener, app)
         .with_graceful_shutdown(async {

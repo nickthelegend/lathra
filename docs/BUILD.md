@@ -95,11 +95,12 @@ app!(Hands);
 
 ```sh
 rustup target add wasm32-unknown-unknown
-cargo rustc --release --target wasm32-unknown-unknown --crate-type cdylib
+CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$HOME=~" cargo rustc --release --target wasm32-unknown-unknown --crate-type cdylib
 cd ..
 ```
 
 That is one file, `hands.wasm`. It has no imports: no clock, no network, no disk. What your functions answer is all that ever leaves it.
+A compiler writes the path of your home folder into such a file, and with it your user name. The flag puts `~` there.
 
 ## 3. Deploy
 
@@ -148,7 +149,7 @@ Start it with the address from before:
 node play.mjs hands@…
 ```
 
-After about a minute and a half:
+After a bit more than a minute:
 
 ```text
 opened: https://stellar.expert/explorer/testnet/tx/…
@@ -161,6 +162,13 @@ settled: https://stellar.expert/explorer/testnet/tx/…
 Ann gets 0 and Bob gets 20
 Paid: https://stellar.expert/explorer/testnet/tx/…
 ```
+
+It waits three times:
+- about 10 seconds before the first line: Stellar's testnet gives both wallets their XLM, and Ann opens the session;
+- 20 to 30 seconds after the hands: the app's luck is made with a drand number that was named when the session opened and comes out only then;
+- a few seconds after `settled`: Ann's program sent the payout, and Bob's looks it up on Stellar.
+
+Sometimes a line `key:` comes first: the server has a new signing key, and whoever opens the next session puts it on Stellar.
 
 That was a real settlement: a contract on Stellar held both stakes, checked two signatures over your app's result, one of them post-quantum,
 and paid.
@@ -223,7 +231,7 @@ whoever runs it could read the hands. It is ready when it says `listening on 127
 cargo run -- --unattested-dev
 ```
 
-Leave it running. In a second terminal, in the same folder:
+If something else has port 8790, it says so: start it with `PORT=8791` in front, and use that number below. Leave it running. In a second terminal, in the same folder:
 
 ```sh
 cd ../players
