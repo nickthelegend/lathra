@@ -22,8 +22,10 @@ RUN node -e 'const { createHash } = require("crypto"), { readFileSync } = requir
 FROM node:22-bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
 COPY --from=build /out /lathra
+# the apps people hand in; compose.yaml keeps this folder
+RUN mkdir /apps && chown node:node /apps
 ARG LATHRA_COMMIT
-ENV LATHRA_COMMIT=$LATHRA_COMMIT LATHRA_SEQUENCER_BIN=/lathra/lathra-sequencer PORT=8790 NODE_OPTIONS=--max-old-space-size=140
+ENV LATHRA_COMMIT=$LATHRA_COMMIT LATHRA_SEQUENCER_BIN=/lathra/lathra-sequencer LATHRA_APPS_DIR=/apps PORT=8790 NODE_OPTIONS=--max-old-space-size=140
 USER node
 EXPOSE 8790
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s CMD ["node", "-e", "fetch('http://127.0.0.1:8790/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]

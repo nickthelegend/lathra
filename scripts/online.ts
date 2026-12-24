@@ -6,9 +6,10 @@
  * sequencer key is registered on the practice contract by the first visitor's page; a key counts for 24 hours there.
  *
  * It ends itself when nobody plays and it is a day old or has had many rounds, or when a part of it breaks, and Docker starts it
- * anew: the sequencer keeps every round in memory, and a new bot has new test money.
+ * anew: the sequencer keeps every round in memory, and a new bot has new test money. Only the apps people handed in stay.
  *
- * Environment: PORT (8790), LATHRA_SEQUENCER_BIN, LATHRA_ORIGIN (the page that may use it), LATHRA_COMMIT, LATHRA_BOTS (4).
+ * Environment: PORT (8790), LATHRA_SEQUENCER_BIN, LATHRA_ORIGIN (the page that may use it), LATHRA_COMMIT, LATHRA_BOTS (4),
+ * LATHRA_APPS_DIR (where the apps people hand in stay; without it they are gone after a start).
  * `kill -USR2`: takes no new rounds, so that it can be replaced when /health says `playing: 0`.
  */
 import { spawn } from "node:child_process";
@@ -30,7 +31,8 @@ const page = need("LATHRA_ORIGIN");
 const say = (line: string) => console.log(`${new Date().toISOString().slice(0, 19)}Z ${line}`);
 
 const stopping = new AbortController();
-const sequencer = spawn(bin, ["--unattested-dev"], { env: { PATH: process.env.PATH, PORT: String(INSIDE), LATHRA_BIND: "127.0.0.1", RUST_LOG: "warn" }, stdio: ["ignore", "inherit", "inherit"] });
+const apps = process.env.LATHRA_APPS_DIR;
+const sequencer = spawn(bin, ["--unattested-dev"], { env: { PATH: process.env.PATH, PORT: String(INSIDE), LATHRA_BIND: "127.0.0.1", RUST_LOG: "warn", ...(apps && { LATHRA_APPS_DIR: apps }) }, stdio: ["ignore", "inherit", "inherit"] });
 function stop(code: number, why: string) {
   if (stopping.signal.aborted) return;
   say(why);

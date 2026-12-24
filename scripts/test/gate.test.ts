@@ -4,10 +4,12 @@
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import { Buffer } from "node:buffer";
+import { readFileSync } from "node:fs";
+import { connect } from "node:net";
 import { Keypair } from "@stellar/stellar-sdk";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { SequencerClient, type OperatorView } from "../../packages/sdk/src/index.js";
-import { Gate, PUBLIC, cover, type Limits } from "../../apps/house/src/gate.js";
+import { SequencerClient, TESTNET, appAddress, askMessage, deploy, type OperatorView } from "../../packages/sdk/src/index.js";
+import { Gate, LARGEST_APP, PUBLIC, cover, type Limits } from "../../apps/house/src/gate.js";
 import { freePort } from "../lib/port.js";
 import { sequencerBinary } from "../lib/sequencer.js";
 
@@ -44,6 +46,12 @@ async function openGate(limits?: Partial<Limits>, behind = inside) {
   url = `http://127.0.0.1:${port}`;
   venue = new SequencerClient(url);
 }
+/** A question somebody signed. */
+const post = (path: string, body: object, by: ReturnType<typeof person>) => {
+  const time = Math.floor(Date.now() / 1000);
+  const headers = { "content-type": "application/json", "x-lathra-trader": by.address, "x-lathra-time": String(time), "x-lathra-signature": by.sign(askMessage("POST", path, time)) };
+  return get(path, { method: "POST", body: JSON.stringify(body), headers });
+};
 const get = (path: string, init?: RequestInit) => fetch(url + path, init).then(async (r) => ({ status: r.status, allowed: r.headers.get("access-control-allow-origin"), body: await r.json() }));
 
 describe("the gate", { timeout: 30_000 }, () => {
@@ -113,13 +121,7 @@ describe("the gate", { timeout: 30_000 }, () => {
 
   it("opens a session for who signs, gives it different bots, and holds it to the limits", async () => {
     await openGate(PUBLIC);
-    const { TESTNET, askMessage } = await import("../../packages/sdk/src/index.js");
     const [ann, bob] = [person(), person()];
-    const post = (path: string, body: object, by = ann) => {
-      const time = Math.floor(Date.now() / 1000);
-      const headers = { "content-type": "application/json", "x-lathra-trader": by.address, "x-lathra-time": String(time), "x-lathra-signature": by.sign(askMessage("POST", path, time)) };
-      return get(path, { method: "POST", body: JSON.stringify(body), headers });
-    };
     const terms = { opener: ann.address, salt: "ab".repeat(32), players: [ann.address, "bot", "free"], stake: "10", token: TESTNET.nativeToken, params: { item: "A lighthouse" } };
     expect((await get("/apps/auction/sessions", { method: "POST", body: JSON.stringify(terms) })).status).toBe(401);
     expect((await post("/apps/auction/sessions", terms, bob)).status).toBe(403);
@@ -128,8 +130,8 @@ describe("the gate", { timeout: 30_000 }, () => {
       [{ ...terms, token: TESTNET.sessionHub }, /XLM and USDC/],
       [{ ...terms, seconds: 901 }, /15 minutes/],
       [{ ...terms, players: [ann.address, "bot", "bot", "bot"] }, /has 2 bots/],
-    ] as const) expect(await post("/apps/auction/sessions", bad)).toMatchObject({ status: 400, body: { error: expect.stringMatching(why) } });
-    const made = await post("/apps/auction/sessions", terms);
+    ] as const) expect(await post("/apps/auction/sessions", bad, ann)).toMatchObject({ status: 400, body: { error: expect.stringMatching(why) } });
+    const made = await post("/apps/auction/sessions", terms, ann);
     expect(made).toMatchObject({ status: 200, body: { app: "auction", phase: "seats", players: [ann.address, expect.any(String), null] } });
     expect(bots.map((b) => b.address)).toContain(made.body.players[1]);
     expect(gate.sessions().map((s) => s.id)).toEqual([made.body.id]);
@@ -137,6 +139,41 @@ describe("the gate", { timeout: 30_000 }, () => {
     const seat = await post(`/apps/auction/sessions/${made.body.id}/seat`, { player: ann.address }, bob);
     expect(seat.body.players).toEqual([ann.address, made.body.players[1], bob.address]);
     expect((await get(`/sessions/${made.body.id}`)).body.phase).toBe("opening");
+  });
+
+  it("takes an app from anybody, and opens it by its address", async () => {
+    await openGate(PUBLIC);
+    const wasm = new Uint8Array(readFileSync(new URL("../../apps/web/public/hands.wasm", import.meta.url)));
+    const app = await deploy(wasm, { name: "hands", server: url });
+    expect(app).toBe(appAddress("hands", wasm));
+    expect(await deploy(wasm, { name: "again", server: url })).toBe(app.replace("hands", "again"));
+    await expect(deploy(new Uint8Array(100), { name: "hands", server: url })).rejects.toThrow("not a wasm file");
+    await expect(deploy(new Uint8Array(LARGEST_APP + 1), { name: "hands", server: url })).rejects.toThrow("512 KB at most");
+
+    const ann = person();
+    const terms = { opener: ann.address, salt: "cd".repeat(32), players: [ann.address, "free"], stake: "10", token: TESTNET.nativeToken };
+    const made = await post(`/apps/${app}/sessions`, terms, ann);
+    expect(made).toMatchObject({ status: 200, body: { app, phase: "seats" } });
+    expect((await get(`/apps/${app}/sessions/${made.body.id}`)).body.id).toBe(made.body.id);
+    // the bots play what they know. An app of somebody's own could take their stake every time
+    for (const bot of ["bot", bots[0].address]) {
+      expect(await post(`/apps/${app}/sessions`, { ...terms, players: [ann.address, bot] }, ann)).toMatchObject({ status: 400, body: { error: expect.stringMatching(/bots here don't know/) } });
+    }
+    const gone = `hands@${"00".repeat(32)}`;
+    expect(await post(`/apps/${gone}/sessions`, terms, ann)).toMatchObject({ status: 404, body: { error: expect.stringMatching(/hand it in once more/) } });
+  });
+
+  it("takes so many apps from one network, and so many at once", async () => {
+    await openGate({ appsPerHour: 2 });
+    const hand = () => get("/apps", { method: "POST", body: "hello" }).then((r) => r.status);
+    expect([await hand(), await hand(), await hand()]).toEqual([400, 400, 429]);
+    gate.close();
+    await openGate({ appsAtOnce: 1 });
+    // one that never sends the rest
+    const slow = connect(port, "127.0.0.1", () => slow.write("POST /apps HTTP/1.1\r\nhost: x\r\ncontent-length: 1000\r\n\r\nhello"));
+    await vi.waitFor(async () => expect(await hand()).toBe(503), 5000);
+    slow.destroy();
+    await vi.waitFor(async () => expect(await hand()).toBe(400), 5000);
   });
 
   it("says when it is full, and for how long", async () => {
