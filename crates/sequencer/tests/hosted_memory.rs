@@ -7,10 +7,10 @@ use lathra_sequencer::{
 };
 use serde_json::json;
 
-/// MB this process has in memory.
-fn resident() -> usize {
+/// MB this process has in memory (`VmRSS:`), or had at the most (`VmHWM:`).
+fn memory(which: &str) -> usize {
     let status = std::fs::read_to_string("/proc/self/status").unwrap();
-    let kb = status.lines().find_map(|l| l.strip_prefix("VmRSS:")).unwrap();
+    let kb = status.lines().find_map(|l| l.strip_prefix(which)).unwrap();
     kb.trim().trim_end_matches(" kB").parse::<usize>().unwrap() >> 10
 }
 
@@ -42,17 +42,22 @@ fn worst() -> Vec<u8> {
 #[test]
 fn the_largest_apps_fit_in_the_container() {
     let wasm = worst();
-    let before = resident();
+    let before = memory("VmRSS:");
     let shelf = Shelf::new(None).unwrap();
     let t = std::time::Instant::now();
     let code = shelf.hand_in(&wasm).unwrap();
     println!("the largest app: {:?} to look at", t.elapsed());
+    // many people at the same moment: one after another, or each of them would take the memory of a session
+    std::thread::scope(|s| (0..32).for_each(|_| drop(s.spawn(|| shelf.open(code, &json!({}), 6, 1).unwrap()))));
+    let more = memory("VmHWM:") - before;
+    println!("32 opened at once: {more} MB more at the most");
+    assert!(more < 25, "{more} MB");
+
     let mut all: Vec<_> = (0..RUNNING).map(|_| shelf.open(code, &json!({}), 6, 1).unwrap()).collect();
-    println!("opened, not running: {} MB more", resident() - before);
     for app in &mut all {
         app.on_start(7);
     }
-    let more = resident() - before;
+    let more = memory("VmRSS:") - before;
     println!("{RUNNING} running: {more} MB more");
     assert!(more < 90, "{more} MB");
 }

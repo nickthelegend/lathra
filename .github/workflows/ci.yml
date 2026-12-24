@@ -94,7 +94,7 @@ jobs:
         run: pnpm example
 
   start:
-    name: pnpm start next to other apps, the gate, and apps from outside on testnet
+    name: pnpm start next to other apps, and the gate
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -107,14 +107,6 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm test:start
-      - name: The guide's app, one that breaks, and a server that lies, on testnet with the public server's limits
-        run: |
-          export LATHRA_SEQUENCER_BIN=$PWD/target/crates/practice/lathra-sequencer LATHRA_ORIGIN=http://localhost LATHRA_BOTS=0 PORT=8795 LATHRA_INSIDE_PORT=8796 LATHRA_APPS_DIR=$RUNNER_TEMP/apps
-          pnpm exec tsx scripts/online.ts > server.log 2>&1 &
-          timeout 120 sh -c 'until grep -q "is open" server.log; do sleep 1; done'
-          LATHRA_SEQUENCER_URL=http://localhost:8795 pnpm --filter @lathra/sdk exec vitest run test/testnet/hosted.testnet.test.ts --testTimeout 300000 --reporter=verbose
-      - if: always()
-        run: cat server.log
 
   fhe:
     name: The attested build
@@ -137,7 +129,7 @@ jobs:
         working-directory: crates
 
   container:
-    name: docker compose up, then real sessions of all three apps on testnet
+    name: docker compose up, then real sessions of all three apps and of handed-in ones on testnet
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -157,6 +149,8 @@ jobs:
         run: pnpm --filter @lathra/sdk exec vitest run test/testnet/practice.testnet.test.ts --testTimeout 300000
       - name: An auction with four wallets, one with bots, a game, and a stake given back
         run: pnpm --filter @lathra/sdk exec vitest run test/testnet/apps.testnet.test.ts --testTimeout 300000 --reporter=verbose
+      - name: Apps from outside, one that is paid out, one that breaks, and a server that lies about one
+        run: pnpm --filter @lathra/sdk exec vitest run test/testnet/hosted.testnet.test.ts --testTimeout 300000 --reporter=verbose
       - if: always()
         run: docker compose logs --tail 60
 

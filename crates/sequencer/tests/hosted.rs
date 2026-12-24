@@ -248,22 +248,6 @@ fn session(app: Box<dyn App>) -> Cell {
 
 /// Nobody plays on with an app that broke, nothing is signed, and the stakes go back (`refund`, on Stellar).
 #[test]
-fn apps_are_opened_one_after_another() {
-    // counts to three million before it answers
-    let count = "(local.set 0 (i32.const 3000000)) (loop (br_if 0 (local.tee 0 (i32.sub (local.get 0) (i32.const 1)))))";
-    let slow = wat("1", "{}", &format!("(local i32) {count} (call $say (i32.const 1024) (i32.const 2))"));
-    let shelf = shelf();
-    let code = shelf.hand_in(&slow).unwrap();
-    let time = |n: usize| {
-        let t = std::time::Instant::now();
-        std::thread::scope(|s| (0..n).for_each(|_| drop(s.spawn(|| shelf.open(code, &json!({}), 2, STAKE).unwrap()))));
-        t.elapsed()
-    };
-    let one = time(1).min(time(1));
-    assert!(time(4) > one * 3, "four at once took {:?}, one {one:?}", time(4));
-}
-
-#[test]
 fn an_app_that_breaks_ends_its_session_and_no_other() {
     let mut bad = session(Box::new(open(&on_message("1", "", "unreachable"))));
     let mut good = session(Box::new(open(HANDS)));
