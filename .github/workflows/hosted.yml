@@ -30,7 +30,7 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
         with:
           path: |
             ~/.cargo/registry
@@ -53,8 +53,17 @@ jobs:
             apps/web/public/hands.wasm
             crates/Cargo.lock
       - name: Tests
-        run: cargo test -p lathra-app -p lathra-sequencer -p lathra-verifier --no-default-features --features lathra-sequencer/practice -- --nocapture
+        run: cargo test -p lathra-app -p lathra-sequencer -p lathra-verifier --no-default-features --features lathra-sequencer/practice --no-fail-fast -- --nocapture
         working-directory: crates
+      - if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target/crates
+            target/hands
+          key: hosted-${{ runner.os }}-${{ github.sha }}
 
   web:
     runs-on: ubuntu-latest

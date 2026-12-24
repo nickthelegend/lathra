@@ -39,7 +39,7 @@ fn every_question_has_its_answer() {
         ask(&mut app, json!({ "message": { "from": 1, "msg": "hello" } })),
         json!({ "say": [[null, "hello"], [1, "yours"]], "over": true, "pay": [] })
     );
-    let end = ask(&mut app, json!({ "finish": [7; 32] }));
+    let end = ask(&mut app, json!({ "finish": vec![7; 32] }));
     assert_eq!((&end["pay"], &end["say"]), (&json!(["340282366920938463463374607431768210", "0"]), &json!([[null, 7]])));
 }
 
