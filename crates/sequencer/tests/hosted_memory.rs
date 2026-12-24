@@ -55,7 +55,6 @@ fn worst() -> [(&'static str, Vec<u8>); 5] {
 fn the_largest_apps_fit_in_the_container() {
     let shelf = Shelf::new(None).unwrap();
     for (what, wasm) in worst() {
-        if let Ok(dir) = std::env::var("LOOK") { std::fs::write(format!("{dir}/{what}.wasm"), &wasm).unwrap(); }
         // what was freed so far goes back first, or the next file would be measured in memory this process still has
         unsafe { libc::malloc_trim(0) };
         let before = memory("VmRSS:");
@@ -70,6 +69,6 @@ fn the_largest_apps_fit_in_the_container() {
         all.iter_mut().for_each(|app| drop(app.on_start(7)));
         let running = memory("VmRSS:").saturating_sub(before) >> 10;
         println!("{what}: {took:?} to look at, {opened} MB for 32 opened at once, {running} MB for {RUNNING} running");
-        if std::env::var("LOOK").is_err() { assert!(took < Duration::from_secs(1) && opened < 25 && running < 100, "{what}"); }
+        assert!(took < Duration::from_secs(1) && opened < 25 && running < 100, "{what}");
     }
 }
