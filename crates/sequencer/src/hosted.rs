@@ -58,18 +58,6 @@ struct Machine {
     memory: Memory,
     room: TypedFunc<u32, u32>,
     call: TypedFunc<(), u64>,
-    _last: GiveBack,
-}
-
-/// glibc keeps what a thread frees for that thread: 32 of them held on to 209 MB of apps that were gone. Dropped after everything else.
-struct GiveBack;
-impl Drop for GiveBack {
-    fn drop(&mut self) {
-        #[cfg(all(target_os = "linux", target_env = "gnu"))]
-        unsafe {
-            libc::malloc_trim(0);
-        }
-    }
 }
 
 #[derive(Deserialize)]
@@ -99,7 +87,6 @@ impl Machine {
         if !wasm.starts_with(b"\0asm") {
             return Err("this is not a wasm file".into());
         }
-        let _last = GiveBack;
         let mut config = Config::default();
         config.consume_fuel(true).wasm_multi_memory(false).enforced_limits(EnforcedLimits::strict());
         let engine = Engine::new(&config);
@@ -116,7 +103,7 @@ impl Machine {
         let memory = app.get_memory(&store, "memory").ok_or("it has no memory")?;
         let room = app.get_typed_func(&store, "lathra_room").map_err(no)?;
         let call = app.get_typed_func(&store, "lathra_v1").map_err(no)?;
-        Ok(Machine { store, memory, room, call, _last })
+        Ok(Machine { store, memory, room, call })
     }
 
     /// Asks the app (`lathra_app::wire`). Also says how many steps and bytes the answer took.
@@ -221,6 +208,11 @@ pub struct Shelf {
 
 impl Shelf {
     pub fn new(dir: Option<PathBuf>) -> std::io::Result<Self> {
+        // Otherwise glibc keeps the memory of an app that is gone for the thread it ran on, 4 MB for each of them.
+        #[cfg(all(target_os = "linux", target_env = "gnu"))]
+        unsafe {
+            libc::mallopt(libc::M_MMAP_THRESHOLD, 1 << 20);
+        }
         let mut found = Vec::new();
         if let Some(dir) = &dir {
             fs::create_dir_all(dir)?;

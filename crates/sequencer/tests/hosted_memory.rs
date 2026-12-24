@@ -47,7 +47,7 @@ fn the_largest_apps_fit_in_the_container() {
     let shelf = Shelf::new(None).unwrap();
     let t = std::time::Instant::now();
     let code = shelf.hand_in(&wasm).unwrap();
-    println!("the largest app: {:?} to look at", t.elapsed());
+    println!("the largest app: {:?} to look at, {} MB more at the most", t.elapsed(), memory("VmHWM:") - before);
     // many people at the same moment: one after another, or each of them would take the memory of a session
     std::thread::scope(|s| (0..32).for_each(|_| drop(s.spawn(|| shelf.open(code, &json!({}), 6, 1).unwrap()))));
     let more = memory("VmHWM:") - before;
