@@ -178,7 +178,9 @@ await step("Build", async (p) => {
   const install = await text(".b5-bar code");
   await p.locator(".b5-top").getByText("Your rules", { exact: true }).click();
   await p.locator(".rust", { hasText: "impl App for Hands" }).waitFor();
-  return `"${install}", and three functions of rules`;
+  await p.locator(".b5-top").getByText("Deploy", { exact: true }).click();
+  await p.getByRole("button", { name: "Try our example" }).waitFor();
+  return `"${install}", three functions of rules, and "${await text(".b5-bar code")}"`;
 });
 await step("Demos", async (p) => {
   await open("/demos");
@@ -272,6 +274,20 @@ await step("Docs", async (p) => {
 
 if (process.argv.includes("--apps")) {
   const paid = (p: Page) => p.locator('a[href*="/tx/"]', { hasText: "1 payout" });
+  await step("A real app, handed in on the page", async (p) => {
+    await open("/build");
+    await p.locator(".b5-top").getByText("Deploy", { exact: true }).click();
+    // something else first, dropped the way a file is
+    await p.locator(".drop5 input").setInputFiles({ name: "notes.wasm", mimeType: "application/wasm", buffer: Buffer.from("not a program") });
+    const no = await p.locator(".drop5 [role=alert]").innerText();
+    await p.getByRole("button", { name: "Try our example" }).click();
+    const bar = p.locator(".b5-bar code", { hasText: /^hands@[0-9a-f]{64}$/ });
+    await bar.waitFor();
+    await p.getByRole("button", { name: "rock", exact: true }).click();
+    const pay = p.locator('.counts a[href*="/tx/"]');
+    await pay.waitFor({ timeout: 240_000 });
+    return `${await bar.innerText()}: ${await p.locator(".t-word").innerText()}, ${await pay.getAttribute("href")}. A file that is no app: "${no}"`;
+  });
   /** Who won and what, in words and by the colour of the page, as this player sees it. */
   const outcome = (p: Page) => p.evaluate<string>(`[document.querySelector("main").className.trim(), ...[...document.querySelectorAll("main h1, .auc-price, .rps-say p, .bids strong, .bids b, .rps-duel img, main a[href*='/tx/']")].map((x) => x.alt ?? x.innerText)].join(" | ").replace(/\\s+/g, " ")`);
   /** A session against bots. Somebody else opens its address meanwhile, and the player reloads it when it is over. */

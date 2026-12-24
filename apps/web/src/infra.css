@@ -158,6 +158,13 @@
 .rust .f { color: #ff7cc0; font-weight: 600; }
 .rust .s { color: #ffd9a8; }
 .rust .c { color: var(--ink-3); }
+/* one place for the file */
+.drop5 { position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px; margin: 16px; padding: 24px; border: 2px dashed var(--hair-3); border-radius: 24px; text-align: center; transition: background 200ms var(--ease), border-color 200ms var(--ease); }
+.drop5:is(.over, :hover, :focus-within) { border-color: var(--accent); }
+.drop5.over { background: rgba(255, 45, 149, 0.13); }
+.drop5 label { font-size: 38px; line-height: 1.1; letter-spacing: -0.035em; font-weight: 600; cursor: pointer; }
+.drop5 label::before { content: ""; position: absolute; inset: 0; }
+.drop5 > :is(.btn4, .t-why) { position: relative; flex: none; margin: 0; }
 .b5-end { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 28px; margin-top: 26px; padding: 34px; border-top: 1px solid var(--hair); }
 .b5-end dl { display: flex; gap: 44px; margin: 0; }
 .b5-end dt { font-size: 16px; color: var(--ink-2); }

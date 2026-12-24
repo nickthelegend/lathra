@@ -25,6 +25,6 @@ export async function link(app: string): Promise<Lathra> {
     const why = (e as Error).message;
     throw new NotConnected(why.includes("older than sessions") ? "Our server doesn’t run it yet." : why.includes("does not answer") ? "Our server doesn’t answer." : why);
   }
-  if (!l.apps.includes(app)) throw new NotConnected("Our server doesn’t run it yet.");
+  if (!app.includes("@") && !l.apps.includes(app)) throw new NotConnected("Our server doesn’t run it yet.");
   return l;
 }
