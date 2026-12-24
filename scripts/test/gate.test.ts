@@ -124,7 +124,7 @@ describe("the gate", { timeout: 30_000 }, () => {
     expect((await get("/apps/auction/sessions", { method: "POST", body: JSON.stringify(terms) })).status).toBe(401);
     expect((await post("/apps/auction/sessions", terms, bob)).status).toBe(403);
     // the signature covers what is sent: neither another stake nor SDK 0.2's, which covers the address only
-    for (const signed of [JSON.stringify({ ...terms, stake: "1" }), ""]) expect(await post("/apps/auction/sessions", terms, ann, signed)).toMatchObject({ status: 401, body: { error: expect.stringContaining("does not fit") } });
+    for (const [signed, why] of [[JSON.stringify({ ...terms, stake: "1" }), "does not fit"], ["", "Reload the page"]]) expect(await post("/apps/auction/sessions", terms, ann, signed)).toMatchObject({ status: 401, body: { error: expect.stringContaining(why) } });
     for (const [bad, why] of [
       [{ ...terms, stake: "100.5" }, /at most/],
       [{ ...terms, token: TESTNET.sessionHub }, /XLM and USDC/],

@@ -240,16 +240,19 @@ export class Gate {
     const no = (why: string) => new Refusal(401, why, { now: now() });
     if (!trader) throw no("Only for the trader it belongs to: sign with your key.");
     if (!(Math.abs(time - now()) <= CLOCK_SECS)) throw no("This signature is too old. Check your computer's clock.");
-    let ok = false;
-    try {
-      const [key, sig] = [Keypair.fromPublicKey(trader), Buffer.from(signature, "hex")];
-      // a throwaway key signs the words, a wallet their SEP-53 hash
-      ok = [said, ...(this.o.old ? [undefined] : [])].map((x) => askMessage(q.method!, path, time, x)).some((asked) => key.verify(Buffer.from(asked), sig) || key.verify(hash(Buffer.from(`Stellar Signed Message:\n${asked}`)), sig));
-    } catch {
-      // not a key, or not a signature
-    }
-    if (!ok) throw no("This signature does not fit the address and what was sent.");
-    return trader;
+    const fits = (asked: string) => {
+      try {
+        const [key, sig] = [Keypair.fromPublicKey(trader), Buffer.from(signature, "hex")];
+        // a throwaway key signs the words, a wallet their SEP-53 hash
+        return key.verify(Buffer.from(asked), sig) || key.verify(hash(Buffer.from(`Stellar Signed Message:\n${asked}`)), sig);
+      } catch {
+        return false; // not a key, or not a signature
+      }
+    };
+    if (fits(askMessage(q.method!, path, time, said))) return trader;
+    if (!fits(askMessage(q.method!, path, time))) throw no("This signature does not fit the address and what was sent.");
+    if (this.o.old) return trader;
+    throw no("Reload the page, or take @lathra/sdk 0.3: your signature has to cover what you send.");
   }
 
   // ------------------------------------------------------------ answers
