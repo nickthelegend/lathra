@@ -122,7 +122,7 @@ interface Sealed { eph: string; nonce: string; ct: string }
 ```
 
 Seals the message to the machine's key (X25519, HKDF-SHA256, ChaCha20-Poly1305), bound to this session and to you: nobody can send it again
-as theirs or elsewhere. It is filled up to 256 bytes first, so that its length tells nothing. Resolves when the app has taken it. Rejects with
+as theirs or elsewhere. It is filled up to 256 bytes first, so that its length tells nothing. The answer is not: it comes back over TLS as it is. Resolves when the app has taken it. Rejects with
 the app's reason when it has not, for example `one bid each`. Called before the stakes are in, it waits for them. At most 4 KB.
 
 ## 4. on
@@ -190,7 +190,7 @@ const s = await lathra.open("auction", {
 | `{ type: "yours", won: true, bid: "7.5", price: "7" }` | each bidder, at the end | `won: false`, `price: null` when you lost |
 
 With one bidder and no reserve the price is 0, so set a reserve. The session ends when every bidder has sent something, or when the time is over. The winner gets the stake minus the price, the seller the stake plus the
-price, everybody else the stake. Two equal highest bids: drand's number picks the winner, who then pays that bid. The other bids are never told
+price, everybody else the stake. Two equal highest bids: drand's number picks the winner, who then pays that bid. Whose bid the price was, and every other bid, is never told
 to anybody, not even after the end. What everybody can see: who won and the price, which is somebody's bid, not whose.
 
 ### rps

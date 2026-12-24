@@ -17,13 +17,15 @@ await s.send({ bid: "7.5" });                // sealed in the browser
 const { you, txHash } = await s.settle();    // checked, then paid out on Stellar
 ```
 
+Everything here is on testnet. The [public server](https://lathra-stellar.vercel.app) runs our three apps, for test money; an app of your own needs a server that you run.
+
 **[Build your own private app in ten minutes](docs/BUILD.md)** · [The five calls](docs/SDK.md) · [How it works](docs/ARCHITECTURE.md)
 
 ## What your app gets
 
-- **Sealed messages.** Each one is encrypted in the player's browser and filled up to one size, so that not even its length tells anything.
+- **Sealed messages.** What a player sends is encrypted in their browser and filled up to one size, so that not even its length tells anything. Answers come back over TLS, [not sealed and not filled up](docs/SECURITY.md#what-stays-public).
 - **Your rules decide who sees what.** Only what your code names goes out, and only to whom it names.
-- **Luck nobody can steer.** A secret committed on Stellar before the start, hashed with a drand number that did not exist yet.
+- **Luck nobody can choose.** A secret committed on Stellar before the start, hashed with a drand number that did not exist yet. Your SDK checks both with every result. That the app then kept to it, only a secure machine proves: a server without one could still sign another winner.
 - **One settlement, signed twice:** ed25519 and the post-quantum ML-DSA-65. The contract checks both, and that the payouts are exactly the pot.
 - **A way out.** If nobody settles in time, anybody can send every stake back.
 - **Made for a secure machine.** In Intel TDX not even who runs the program can read the messages, and the contract itself checks Intel's proof. On December 23 this program [ran in such a machine](docs/proof/2026-12-23/README.md) with private perps, and Stellar checked its proof (commit [`ec37a2b`](https://github.com/nickthelegend/lathra/tree/ec37a2b)). The version with apps has not run in one yet, and our public server never has.
@@ -34,7 +36,7 @@ const { you, txHash } = await s.settle();    // checked, then paid out on Stella
 
 | | What stays secret | The rules |
 |---|---|---|
-| [**Sealed auction**](https://lathra-stellar.vercel.app/demos/auction) | Every bid, also after the end. The highest wins and pays the second highest | [`auction.rs`](crates/sequencer/src/apps/auction.rs) |
+| [**Sealed auction**](https://lathra-stellar.vercel.app/demos/auction) | Who bid what. The price is the second highest bid: whose it was, and every other bid, is never told | [`auction.rs`](crates/sequencer/src/apps/auction.rs) |
 | [**Private perps**](https://lathra-stellar.vercel.app/trade) | Each order until it is matched: XLM with up to 10x, against the Reflector price | [`perps.rs`](crates/sequencer/src/apps/perps.rs) |
 | [**Rock paper scissors**](https://lathra-stellar.vercel.app/demos/rps) | Both hands, until both are in | [`rps.rs`](crates/sequencer/src/apps/rps.rs) |
 

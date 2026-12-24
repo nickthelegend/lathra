@@ -1,6 +1,4 @@
-# Lathra: Stellar Hacks: Full Orbit submission (draft)
-
-> Draft. Rewrite it in your own words before you submit. Deadline: December 29, 2026, 20:00 UTC on DoraHacks.
+# Lathra: Stellar Hacks: Full Orbit submission
 
 ## Project name
 
@@ -15,8 +13,8 @@ Private sessions for any Stellar app.
 A smart contract can't keep a secret: whatever it reads, everybody reads. So sealed bids, hidden orders and secret hands don't work on Stellar by themselves. Lathra (Greek for "in secret") is infrastructure for them. It runs the secret part of an app off chain, in a session of two to six players, and settles on Stellar.
 
 - **For developers:** an app is three functions in Rust, its page needs five calls: `open`, `deposit`, `send`, `on`, `settle`. `docs/BUILD.md` goes from an empty folder to a private app on testnet in about ten minutes, and CI follows it word for word.
-- **What an app gets:** messages sealed in the browser, rules that decide who sees what, luck nobody can steer, one payout signed twice, and every stake back if nobody settles.
-- **Three apps run on it:** a sealed auction (second price; the losing bids are never told), private perps on XLM with up to 10x, and rock paper scissors.
+- **What an app gets:** messages sealed in the browser, rules that decide who sees what, luck nobody can choose, one payout signed twice, and every stake back if nobody settles.
+- **Three apps run on it:** a sealed auction (the price is the second highest bid; whose it was, and every other bid, is never told), private perps on XLM with up to 10x, and rock paper scissors.
 
 ## How it uses Stellar
 
@@ -37,9 +35,11 @@ Every one is on the contracts that are live now. More, with the code behind each
 
 ## What is live, and what is not
 
-- **The engine and its three apps are live** at https://lathra-stellar.vercel.app, against bots that are labelled as bots, or against a friend. Other people's apps can use the same server from their own page.
+- **The engine and its three apps are live** at https://lathra-stellar.vercel.app, against bots that are labelled as bots, or against a friend. Other people's pages can use these three on the same server; an app of your own needs a server that you run.
 - **That server is not attested, and never was.** Other players can't see what you send. We run the server, so we could. The page says so.
 - **No secure machine runs now.** The one of December 23 settled two rounds of private perps with our own test accounts and was deleted after about 70 minutes. The auction and rock paper scissors have never run in one.
+- **What the app answers is not sealed yet**, only inside TLS, so the network sees its length.
+- **Without a secure machine you trust whoever runs the server** to keep to the app's rules: the contract checks that the payouts are the pot, not that the right player won.
 - **Payouts are public.** In an auction they show the winner and the price.
 - Testnet only. No audit.
 

@@ -167,7 +167,7 @@ That was a real settlement: a contract on Stellar held both stakes, checked your
 - **Sealing.** `send` encrypts in the player's own browser, for this session and this player only.
 - **Who may see what.** Only what your `Say` names goes out, and only to whom it names.
 - **Luck.** `finish` gets 32 random bytes that no player knew before the end: a secret committed on Stellar at the start, hashed with a drand
-  number.
+  number. The contract doesn't check what your app made of them: for that your players trust whoever runs the server, or a secure machine.
 - **The payout.** Payouts that don't add up to the pot are never signed, and the contract would refuse them.
 
 ## Next
