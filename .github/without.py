@@ -9,7 +9,7 @@ LIMITS = [
     ("size of the file", H, "wasm.len() > LARGEST", "wasm.len() > 2 * LARGEST", "hosted", "one_that_is_too_large_is_refused"),
     ("size of the upload", V, "DefaultBodyLimit::max(hosted::LARGEST)", "DefaultBodyLimit::max(2 * hosted::LARGEST)", "practice", "what_is_no_app_is_not_taken"),
     ("memory", H, "memory_size(MEMORY)", "memory_size(2 * MEMORY)", "hosted", "memory_ends"),
-    ("steps", H, "        self.store.set_fuel(STEPS).unwrap();", "        self.store.set_fuel(u64::MAX / 2).unwrap();", "hosted", "a_loop_ends"),
+    ("steps", H, "pub const STEPS: u64 = 20_000_000;", "pub const STEPS: u64 = u64::MAX / 2;", "hosted", "a_loop_ends"),
     ("steps at the start", H, "        store.set_fuel(STEPS).unwrap();", "        store.set_fuel(u64::MAX / 2).unwrap();", "hosted", "a_loop_ends"),
     ("the plain loop", "crates/sequencer/Cargo.toml", '"portable-dispatch"', '"auto-dispatch"', "hosted --profile practice", "a_loop_ends"),
     ("bytes of an answer", H, "len > SAYS", "len > 2 * SAYS", "hosted", "an_answer_has_an_end"),
