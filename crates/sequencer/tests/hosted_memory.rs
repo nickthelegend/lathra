@@ -14,14 +14,14 @@ fn memory(which: &str) -> usize {
     kb.trim().trim_end_matches(" kB").parse::<usize>().unwrap() >> 10
 }
 
-/// Uses all its memory, a full table and a deep stack, and is as long as a file may be: 9,900 functions full of loops, which the
-/// interpreter turns into the most code of its own.
+/// Uses all its memory, a full table and a deep stack, and is as long as a file may be: 9,900 functions full of the shortest step that
+/// the interpreter turns into a long one of its own.
 fn worst() -> Vec<u8> {
-    let filled = |loops: usize| {
-        let body = "loop end ".repeat(loops);
+    let filled = |steps: usize| {
+        let body = "i32.const 7 global.set 0 ".repeat(steps);
         let functions = format!("(func {body})").repeat(9_900);
         wat::parse_str(format!(
-            r#"(module (memory (export "memory") {pages}) (table 10000 funcref) (data (i32.const 1024) "{{}}")
+            r#"(module (memory (export "memory") {pages}) (table 10000 funcref) (global (mut i32) (i32.const 0)) (data (i32.const 1024) "{{}}")
             (func $deep (param i32) (local i64 i64 i64 i64 i64 i64 i64 i64)
                 (if (local.get 0) (then (call $deep (i32.sub (local.get 0) (i32.const 1))))))
             (func $start (memory.fill (i32.const 4096) (i32.const 1) (i32.const {rest})) (call $deep (i32.const 900)))
@@ -34,7 +34,7 @@ fn worst() -> Vec<u8> {
         ))
         .unwrap()
     };
-    let wasm = filled(15);
+    let wasm = filled(11);
     assert!(wasm.len() <= LARGEST && wasm.len() > LARGEST * 9 / 10, "{}", wasm.len());
     wasm
 }
