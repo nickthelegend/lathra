@@ -436,3 +436,15 @@
 {"at":"2026-12-23T19:22:42.479Z","label":"beacon.submit: session #16952248239967835930's drand round 35083461","tx":"40fb48eb8fbf5fe521610245a68fd74b67f7f5fbc91cc04e6508994a9e14ca23","result":"c303d09695d9fbccf339ec80c1f0dff1778bdf4bb444a1505f00f740a9b9810b"}
 {"at":"2026-12-23T19:22:50.624Z","label":"settle #16952248239967835930 REFUSED by the attested hub (UnknownEnclave): a valid hybrid signature from a key without attestation","tx":"22a670fb2e0a6cb1590306e4bbadfeeaeb14efb4a506e46d6d491e4840a3696a","result":"FAILED on chain"}
 {"at":"2026-12-23T19:23:25.300Z","label":"refund #16952248239967835930: timeout passed with no attested settle; both deposits returned","tx":"e07d59246617d65a9fd5500eee35e001b5b07e58ac08173c279d1cd951104f09","result":"20000000"}
+{"at":"2026-12-24T09:30:20.322Z","label":"hands f3c7b9701f156132: key","tx":"5beaa4a54f39ca947d4ff11f45e354aec0c57b148c936335b2d48a2f57e420ae","result":null}
+{"at":"2026-12-24T09:30:31.697Z","label":"hands f3c7b9701f156132: opened","tx":"f720ced39f5825fb758f881709aeefaeebcc7c4801161576ba7a6d3323977918","result":null}
+{"at":"2026-12-24T09:30:34.825Z","label":"hands f3c7b9701f156132: deposit","tx":"7fc2f9d12ecd3e4407cc1689d012e0e648720fb889e6cf745a8fa1662e5e7ebc","result":null}
+{"at":"2026-12-24T09:30:42.202Z","label":"hands f3c7b9701f156132: deposit","tx":"9f3ac066bd81d5fdfc9c35aedd8fb6109095d0caa3e72a9db2a10457c9ac7967","result":null}
+{"at":"2026-12-24T09:31:15.415Z","label":"hands f3c7b9701f156132: random","tx":"f562c0559128e863b55e22bb7b8ca6660eea41848e3856213a4b4e8a5915cb8a","result":null}
+{"at":"2026-12-24T09:31:20.250Z","label":"hands f3c7b9701f156132: settled","tx":"d8926e3795c5ab8a5c842eb5bb9fe6b2de1f951d1dfbd1b1baf5730ba3f0fecb","result":null}
+{"at":"2026-12-24T09:31:46.220Z","label":"an app that breaks f360fd4ec19e6bbe: opened","tx":"106d886da00850e1056143de43c3126dc80afc7f413ee61980ac30ba2256d07a","result":null}
+{"at":"2026-12-24T09:31:54.784Z","label":"an app that breaks f360fd4ec19e6bbe: deposit","tx":"b76b93d6d7893e140627c10887fdd91de203aff894a881d9703010b6c919824c","result":null}
+{"at":"2026-12-24T09:32:00.396Z","label":"an app that breaks f360fd4ec19e6bbe: deposit","tx":"c92d2621631b4a2506e52daf9aeb2052908eca2dd6495ca712b9226af92fb169","result":null}
+{"at":"2026-12-24T09:34:30.677Z","label":"an app that breaks f360fd4ec19e6bbe: refunded","tx":"340e7d2749d4f401bc88be0abbf64fb4595c04fb1b11105060dc9a6b74d24447","result":null}
+{"at":"2026-12-24T09:34:54.759Z","label":"a server that lies 278b54a2f64a6c58: opened","tx":"c2596f7d4a89743e33ecce8300f239151f3ff8839f8e59818ec5844788eed1dc","result":null}
+{"at":"2026-12-24T09:35:02.085Z","label":"a server that lies 278b54a2f64a6c58: deposit","tx":"6f1aba7fee615266d67ca9ed6610e3a3bbc3ca1f9b0f6ec14fd05334011b3958","result":null}
