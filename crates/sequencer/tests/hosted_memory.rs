@@ -1,6 +1,6 @@
 //! As many sessions as a server runs at once, each with the largest app there can be: they fit in the public server's container
 //! (deploy/practice/compose.yaml) next to the gate and the bots. Alone in its file, because it measures the whole process.
-#![cfg(target_os = "linux")]
+#![cfg(all(target_os = "linux", target_env = "gnu"))]
 use std::time::{Duration, Instant};
 
 use lathra_sequencer::{
@@ -55,6 +55,8 @@ fn worst() -> [(&'static str, Vec<u8>); 5] {
 fn the_largest_apps_fit_in_the_container() {
     let shelf = Shelf::new(None).unwrap();
     for (what, wasm) in worst() {
+        // what was freed so far goes back first, or the next file would be measured in memory this process still has
+        unsafe { libc::malloc_trim(0) };
         let before = memory("VmRSS:");
         let t = Instant::now();
         let code = shelf.hand_in(&wasm).unwrap();
