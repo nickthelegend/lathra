@@ -26,9 +26,14 @@ import { balances, buyTestUsdc } from "./usdc.js";
 /** Freighter and Stellar Wallets Kit fit this. */
 export interface Wallet {
   address: string;
-  signTransaction(xdr: string, o: { networkPassphrase: string; address: string }): Promise<{ signedTxXdr: string }>;
-  /** SEP-53: hex or base64 */
-  signMessage(message: string): Promise<string>;
+  signTransaction(xdr: string, o: { networkPassphrase: string; address: string }): Promise<{ signedTxXdr: string } & Said>;
+  /** SEP-53. The signature is hex, base64 or bytes, by itself or as `signedMessage`. */
+  signMessage(message: string, o: { networkPassphrase: string; address: string }): Promise<string | Uint8Array | ({ signedMessage: string | Uint8Array | null } & Said)>;
+}
+/** Freighter says no inside its answer, others throw. */
+interface Said {
+  signerAddress?: string;
+  error?: unknown;
 }
 export type Phase = "seats" | "opening" | "deposits" | "running" | "drawing" | "signed" | "failed";
 export interface Player {
@@ -182,7 +187,7 @@ export class Lathra {
     if (!net) throw new Error("this server names a contract that is not Lathra's: pass its network as `net` if you trust it");
     const address = "address" in wallet ? wallet.address : wallet.publicKey();
     const signer: Signer = "address" in wallet
-      ? { publicKey: address, signTransaction: async (xdr) => wallet.signTransaction(xdr, { networkPassphrase: net.passphrase, address }) }
+      ? { publicKey: address, signTransaction: async (xdr) => ({ signedTxXdr: (await byWallet(address, () => wallet.signTransaction(xdr, { networkPassphrase: net.passphrase, address }))).signedTxXdr }) }
       : keypairSigner(wallet, net.passphrase, () => undefined);
     const [hub, beacon] = await Promise.all([SessionHub.connect(net, signer), BeaconContract.connect(net, signer)]);
     // a rehearsal of a secure machine passes the same check, on its own contract, and is never called attested
@@ -235,9 +240,13 @@ export class Lathra {
 
   /** @internal signs a message like a throwaway key, or like a wallet (SEP-53) */
   async sign(message: string): Promise<string> {
-    if (!("address" in this.wallet)) return bytesToHex(new Uint8Array(this.wallet.sign(Buffer.from(message))));
-    const s = await this.wallet.signMessage(message);
-    return /^[0-9a-f]{128}$/i.test(s) ? s : bytesToHex(Uint8Array.from(atob(s), (c) => c.charCodeAt(0)));
+    const { wallet, address, net } = this;
+    if (!("address" in wallet)) return bytesToHex(new Uint8Array(wallet.sign(Buffer.from(message))));
+    const said = await byWallet(address, () => wallet.signMessage(message, { networkPassphrase: net.passphrase, address }));
+    const s = typeof said === "object" && "signedMessage" in said ? said.signedMessage : said;
+    const bytes = typeof s !== "string" ? Buffer.from((s ?? []) as Uint8Array) : Buffer.from(s, /^[0-9a-f]{128}$/i.test(s) ? "hex" : "base64");
+    if (bytes.length !== 64) throw new LathraError("WalletRefused", "the wallet's answer is not a signature");
+    return bytes.toString("hex");
   }
 
   /** @internal a question to the server; a body that changes something is signed */
@@ -284,6 +293,16 @@ async function secure<T>(server: string, s: SequencerStatus, check: (url: string
 
 /** Connects a player to a server: Lathra's public one unless you name yours. */
 export const connect = (wallet: Keypair | Wallet, options?: { server?: string; net?: LathraNetwork }): Promise<Lathra> => Lathra.connect(wallet, options);
+
+/** What a wallet answers, or a LathraError `WalletRefused` with its reason. */
+async function byWallet<T>(address: string, asked: () => Promise<T>): Promise<T> {
+  const no = (e: unknown) => new LathraError("WalletRefused", typeof e === "string" ? e : ((e as Error)?.message ?? "the wallet said no"));
+  const said = await asked().catch((e) => Promise.reject(no(e)));
+  const { error, signerAddress: by } = (said ?? {}) as Said;
+  if (error) throw no(error);
+  if (by && by !== address) throw no(`the wallet signed as ${by}, not as ${address}`);
+  return said;
+}
 
 class ServerError extends Error {
   constructor(message: string, readonly status: number, readonly now?: number, readonly freeIn?: number) {
