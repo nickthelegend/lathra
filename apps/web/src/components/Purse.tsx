@@ -12,7 +12,7 @@ export function Purse() {
   };
   return (
     <p className="purse" role="status">
-      {why ?? (own ? `You play as ${own.slice(0, 4)}…${own.slice(-4)}.` : "We made you a throwaway wallet.")}
+      {why ?? (own ? `You play as ${own.slice(0, 4)}…${own.slice(-4)}.` : "You have a throwaway wallet.")}
       <button type="button" className="link4" onClick={swap}>{own ? "Use a throwaway" : "Use my wallet"}</button>
     </p>
   );

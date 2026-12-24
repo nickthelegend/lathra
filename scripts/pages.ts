@@ -4,12 +4,15 @@
  *   pnpm start          in one terminal
  *   pnpm test:pages     in another; needs Google Chrome. Reads only: nothing is sent to Stellar
  *   pnpm test:pages --round     also plays a real round of perps against the bot: start, order, peek, cash out
- *   pnpm test:pages --apps      also bids in a real auction and plays a real hand of rock paper scissors, against bots
+ *   pnpm test:pages --apps      also bids in a real auction and plays a real hand of rock paper scissors, against bots; once more with
+ *                               a wallet that stands in for the extension, and a key made here
  *
  * BASE (default http://localhost:5180), SHOTS (a folder for screenshots), CHROME (path of another Chrome)
  */
 import { mkdirSync } from "node:fs";
+import { Keypair, TransactionBuilder, hash } from "@stellar/stellar-sdk";
 import { chromium, type Page } from "playwright-core";
+import { SessionHub, TESTNET, practiceNet } from "../packages/sdk/src/index.js";
 
 const BASE = process.env.BASE ?? "http://localhost:5180";
 const SHOTS = process.env.SHOTS;
@@ -354,6 +357,38 @@ if (process.argv.includes("--apps")) {
     const copied = await p.evaluate<string>("window.copied");
     if (copied !== (await link.inputValue()) || !/\/demos\/rps\/[0-9a-f]{16}$/.test(copied)) throw new Error(`copied "${copied}"`);
     return `${await text("h1")}, and the link can be copied`;
+  });
+  await step("A hand with a wallet of my own", async () => {
+    const p = await stranger("/"), kp = Keypair.random(), me = kp.publicKey();
+    const asked: string[] = [];
+    // Stands in for the extension. The page's package, the real one, asks it by window messages, and the first time it says no.
+    const networkDetails = { network: "TESTNET", networkUrl: TESTNET.horizon, networkPassphrase: TESTNET.passphrase };
+    await p.exposeFunction("extension", (q: { type: string; blob: string; transactionXdr: string; networkPassphrase: string }) => {
+      if (!q.type.startsWith("SUBMIT_")) return { isConnected: true, isAllowed: true, publicKey: me, networkDetails };
+      if (asked.push(q.type) === 1) return { apiError: { code: -4, message: "The user rejected this request." } };
+      if (q.type === "SUBMIT_BLOB") return { signedBlob: Buffer.from(kp.sign(hash(Buffer.from(`Stellar Signed Message:\n${q.blob}`)))).toString("base64"), signerAddress: me };
+      const tx = TransactionBuilder.fromXDR(q.transactionXdr, q.networkPassphrase);
+      tx.sign(kp);
+      return { signedTransaction: tx.toXDR(), signerAddress: me };
+    });
+    await p.addInitScript(`addEventListener("message", async ({ data: q }) => q?.source === "FREIGHTER_EXTERNAL_MSG_REQUEST" && postMessage({ ...(await extension(q)), source: "FREIGHTER_EXTERNAL_MSG_RESPONSE", messagedId: q.messageId }, "*"))`);
+    await p.goto(`${BASE}/demos/rps`, { waitUntil: "domcontentloaded" });
+    const line = p.locator(".purse"), hand = p.locator(".rps-pick button").first();
+    await line.getByText("You have a throwaway wallet.").waitFor();
+    await line.getByRole("button", { name: "Use my wallet" }).click();
+    await line.getByText(`You play as ${me.slice(0, 4)}…${me.slice(-4)}.`).waitFor();
+    await picture(p, "own-wallet");
+    await phone(p, "own-wallet");
+    await reach(p);
+    await hand.click();
+    await p.getByText("The user rejected this request.").waitFor();
+    await p.getByRole("button", { name: "Back" }).click();
+    await hand.click();
+    await paid(p).waitFor({ timeout: 240_000 });
+    const s = await (await SessionHub.connect(practiceNet(TESTNET))).getSession(BigInt(`0x${p.url().split("/").at(-1)}`));
+    if (s.players[0] !== me || !s.deposited[0] || s.status !== "settled") throw new Error("on Stellar it was not this wallet that played");
+    await p.context().close();
+    return `it said no once, then signed ${asked.length - 1} times and played; on Stellar the player is ${me.slice(0, 4)}…${me.slice(-4)}`;
   });
 }
 
