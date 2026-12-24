@@ -1,0 +1,72 @@
+# Only on the branch `hosted`, while it is being built.
+name: Hosted apps
+
+on:
+  push:
+    branches: [hosted]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hosted-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.94.0
+          targets: wasm32-unknown-unknown
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target/crates
+            target/hands
+          key: hosted-${{ runner.os }}-${{ github.sha }}
+          restore-keys: hosted-${{ runner.os }}-
+      - run: pnpm install --frozen-lockfile
+      - name: The page's example is the guide's app
+        id: example
+        continue-on-error: true
+        run: pnpm example
+      - if: steps.example.outcome == 'failure'
+        run: pnpm example --write
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hands
+          path: |
+            apps/web/public/hands.wasm
+            crates/Cargo.lock
+      - name: Tests
+        run: cargo test -p lathra-app -p lathra-sequencer -p lathra-verifier --no-default-features --features lathra-sequencer/practice -- --nocapture
+        working-directory: crates
+
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
