@@ -52,9 +52,9 @@ export function useRival(play: ReturnType<typeof usePlay>): ReturnType<typeof us
     ...play,
     p: bad && !play.p.end && !play.p.bad ? { ...play.p, now: null, bad: { why: bad, soft: false } } : play.p,
     start: (terms, message) => {
-      const kp = (rival.current = Keypair.random());
+      rival.current = Keypair.random();
       setBad(null);
-      return play.start((me): Terms => ({ ...terms(me), players: [me, kp.publicKey()] }), message);
+      return play.start((me): Terms => ({ ...terms(me), players: [me, "free"] }), message);
     },
     again: () => (setBad(null), play.again()),
   };

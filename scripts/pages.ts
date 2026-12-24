@@ -286,7 +286,9 @@ if (process.argv.includes("--apps")) {
     await p.getByRole("button", { name: "rock", exact: true }).click();
     const pay = p.locator('.counts a[href*="/tx/"]');
     await pay.waitFor({ timeout: 240_000 });
-    return `${await bar.innerText()}: ${await p.locator(".t-word").innerText()}, ${await pay.getAttribute("href")}. A file that is no app: "${no}"`;
+    const word = p.locator(".t-word", { hasText: /win|draw/ });
+    await word.waitFor();
+    return `${await bar.innerText()}: ${await word.innerText()}, ${await pay.getAttribute("href")}. A file that is no app: "${no}"`;
   });
   /** Who won and what, in words and by the colour of the page, as this player sees it. */
   const outcome = (p: Page) => p.evaluate<string>(`[document.querySelector("main").className.trim(), ...[...document.querySelectorAll("main h1, .auc-price, .rps-say p, .bids strong, .bids b, .rps-duel img, main a[href*='/tx/']")].map((x) => x.alt ?? x.innerText)].join(" | ").replace(/\\s+/g, " ")`);
