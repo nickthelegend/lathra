@@ -1,6 +1,6 @@
 /** Thin wrapper over @stellar/stellar-sdk's contract client: reads simulate, writes sign + send. */
 import { throttled } from "./throttle.js";
-import { Address, BASE_FEE, Contract, Keypair, SorobanDataBuilder, TransactionBuilder, contract, rpc, xdr } from "@stellar/stellar-sdk";
+import { Address, BASE_FEE, Contract, Keypair, SorobanDataBuilder, TransactionBuilder, contract, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
 import { explain, LathraError } from "./errors.js";
 import { payWith, sendOnce, spendable, SentError } from "./fee-bump.js";
 import { HORIZON_TESTNET } from "./usdc.js";
@@ -30,8 +30,29 @@ export interface Sent<T> {
 export interface Refused {
   txHash: string;
   ledger: number;
-  /** the contract's error, from the simulation of the same call */
+  /** the contract's error, from the ledger's record of this transaction */
   code: string;
+}
+
+/**
+ * Why a transaction failed, from the events the network recorded while it ran: the name of the contract's own error, or `Rpc` with the
+ * network's words. A failed transaction has one last word (`host_fn_failed`); the others say how it came to that.
+ */
+export function reasonOf(events: xdr.DiagnosticEvent[], errors: Record<number, string>): LathraError {
+  const words: string[] = [];
+  let last: string | undefined;
+  for (const { event } of events) {
+    const { topics, data } = event.body.v0;
+    const error = topics.find((t) => t.type === "scvError");
+    if (error?.type !== "scvError") continue;
+    const e = error.error;
+    const said = e.type === "sceContract" ? `Error(Contract, #${e.contractCode})` : `Error(${e.type.slice(3)}, ${e.code.name.replace(/^scec/, "")})`;
+    const first = data.type === "scvVec" ? data.vec?.[0] : data;
+    if (first?.type === "scvString") words.push(String(scValToNative(first)));
+    if (topics[0]?.type === "scvSymbol" && String(scValToNative(topics[0])) === "host_fn_failed") last = said;
+  }
+  if (!last) throw new Error("the node kept no reason for this failure");
+  return explain(`${last} ${words.join("; ")}`, errors);
 }
 
 /** A persistent storage key written as a Rust enum variant with one value, e.g. `Key::Session(id)`. */
@@ -156,6 +177,13 @@ export class ContractHandle {
     }
   }
 
+  /** Everything a call reads and writes on the ledger, from its simulation. */
+  async footprint(name: string, args?: object): Promise<xdr.LedgerKey[]> {
+    const sim = (await throttled(() => this.simulated(name, args))).simulation;
+    if (!sim || !rpc.Api.isSimulationSuccess(sim)) throw new Error(`the simulation of ${name} gave no footprint`);
+    return [...sim.transactionData.getReadOnly(), ...sim.transactionData.getReadWrite()];
+  }
+
   /** The call with its simulation. A contract error surfaces here: before anyone signs. */
   private async simulated(name: string, args?: object): Promise<contract.AssembledTransaction<unknown>> {
     const tx = await this.method(name)(args, { simulate: false });
@@ -244,9 +272,11 @@ export class ContractHandle {
    * Sends a call that the contract refuses, so the refusal lands on the ledger.
    * Wallet libraries stop at the failed simulation, and a failed simulation
    * returns no footprint, so the storage the call touches before it is refused
-   * is passed in. Throws if the simulation does NOT refuse the call.
+   * is passed in: this contract's own keys, and `others` as they are. Throws if
+   * the simulation does NOT refuse the call, and if the ledger's reason is
+   * another one: a transaction that lacks a key fails too, and proves nothing.
    */
-  async sendRefused(name: string, args: object, touches: { reads?: StorageKey[]; writes?: StorageKey[] }): Promise<Refused> {
+  async sendRefused(name: string, args: object, touches: { reads?: StorageKey[]; writes?: StorageKey[]; others?: xdr.LedgerKey[] }): Promise<Refused> {
     if (!this.signer) throw new Error("a signer is needed to send a transaction");
     const code = await this.read(name, args).then(
       () => {
@@ -265,9 +295,12 @@ export class ContractHandle {
     if (executable?.type !== "contractExecutableWasm") throw new Error(`contract ${this.contractId} was not found`);
     const wasm = xdr.LedgerKey.contractCode(new xdr.LedgerKeyContractCode({ hash: executable.wasmHash }));
     const keys = (list: StorageKey[] = []) => list.map((k) => storageKey(this.contractId, k));
+    const writes = keys(touches.writes);
+    const seen = new Set(writes.map((k) => k.toXDR("base64")));
+    const reads = [target.getFootprint(), wasm, ...keys(touches.reads), ...(touches.others ?? [])].filter((k) => !seen.has(k.toXDR("base64")) && seen.add(k.toXDR("base64")));
     const data = new SorobanDataBuilder()
-      .setReadOnly([target.getFootprint(), wasm, ...keys(touches.reads)])
-      .setReadWrite(keys(touches.writes))
+      .setReadOnly(reads)
+      .setReadWrite(writes)
       .setResources(60_000_000, 0, touches.writes?.length ? 4_000 : 0)
       .setResourceFee(12_000_000)
       .build();
@@ -283,7 +316,9 @@ export class ContractHandle {
     const done = await server.pollTransaction(sent.hash, { attempts: 40 });
     if (done.status === rpc.Api.GetTransactionStatus.SUCCESS) throw new Error(`${name} was expected to fail but succeeded (tx ${sent.hash})`);
     if (done.status !== rpc.Api.GetTransactionStatus.FAILED) throw new LathraError("Rpc", `transaction ${sent.hash} did not reach a ledger in time`);
-    return { txHash: sent.hash, ledger: done.ledger, code };
+    const why = reasonOf(done.diagnosticEventsXdr ?? [], this.errors);
+    if (why.code !== code) throw new Error(`transaction ${sent.hash} failed, but for another reason than ${code}: ${why.message}`);
+    return { txHash: sent.hash, ledger: done.ledger, code: why.code };
   }
 }
 

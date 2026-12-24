@@ -17,9 +17,9 @@ export interface Claim {
 export const MAIN = 6;
 
 export const CLAIMS: Claim[] = [
-  { say: "A sealed auction, paid: 27.12\u00a0/\u00a020\u00a0/\u00a012.88\u00a0/\u00a020", art: "feat-order", chip: ["Not attested", "warn"], tx: "82855d32a304f569d6bd4234f7c052aa0fc1dcde9d18914f22f19959373c91e1", note: "6.1M instructions · 1.5% of the limit" },
-  { say: "0.0000001 XLM too much? Refused", art: "seen-veil", chip: ["Failed on purpose", "plain"], tx: "cde73e167351b869167e0eb3350a540f745bcd6ed4580c5eb28001acd0ae9c06" },
-  { say: "No post-quantum signature? Refused", art: "feat-pq", chip: ["Failed on purpose", "plain"], tx: "61cafdf6eb54789d57509b2b59a7c9baaf0b49901d27831b2fcb73d87d773130" },
+  { say: "A sealed auction, paid: 27.12\u00a0/\u00a020\u00a0/\u00a012.88\u00a0/\u00a020", art: "feat-order", chip: ["Not attested", "warn"], tx: "fb0a28cc6f773902cc8e8463b4d8ae4a241238ed9c75f27dcaa2982160608e56", note: "6.1M instructions · 1.5% of the limit" },
+  { say: "0.0000001 XLM too much? Refused", art: "seen-veil", chip: ["Failed on purpose", "plain"], tx: "0f333bf30382ee653ba43b77345c3001cf2e7a3e44eca443238393ba055ef6db" },
+  { say: "No post-quantum signature? Refused", art: "feat-pq", chip: ["Failed on purpose", "plain"], tx: "6efe51a57db0f990a1661665b6284d818f6dae727671c2ef49f74640a0686cc5" },
   { say: "A secure machine's key, taken on Intel's proof", art: "feat-tee", chip: ["Dec 23, private perps only", "plain"], tx: "459f02ac8bbd92e9a7f14c2a74abf540ce8aa4dff904f07611b33b6308b48199", note: "22.0M instructions · 5.5% of the limit" },
   { say: "Private perps on it, paid: 98.80\u00a0/\u00a0101.20", art: "feat-settle", chip: ["Dec 23, since deleted", "plain"], tx: "70d42d63420bd58ca558c36e46d90b8c8bfba5c2c35bee1901e2012cb57ec72a", note: "6.7M instructions · 1.7% of the limit" },
   { say: "Unattested signature? Refused", art: "seen-veil", chip: ["Failed on purpose", "plain"], tx: "8cf4d9e646d0733ba1083aaa20c5083879c09e74a217f49cd1a76a9e36a1f670" },

@@ -2,7 +2,7 @@
 
 Nothing that touches a chain uses a mock client or a stub RPC: the testnet suites send real transactions to Stellar testnet, and the unit suites use real Intel-signed TDX quotes, real drand rounds and the real Reflector feed.
 
-Without keys, `pnpm verify` runs the SDK, bot and contract tests and checks the live contracts and the transactions in the README and in [docs/PROOF.md](docs/PROOF.md). `pnpm verify --all` adds the engine with its apps and the verifier: 229 of the tests below, one less on a Mac. [How long that takes on a clean machine](#from-a-fresh-clone).
+Without keys, `pnpm verify` runs the SDK, bot and contract tests and checks the live contracts and the transactions in the README and in [docs/PROOF.md](docs/PROOF.md). `pnpm verify --all` adds the engine with its apps and the verifier: 232 of the tests below, one less on a Mac. [How long that takes on a clean machine](#from-a-fresh-clone).
 
 ```bash
 pnpm verify               # everything that needs no keys, but not the engine
@@ -25,17 +25,17 @@ The testnet suite's admin steps sign with the stellar CLI identity named in `LAT
 | The engine and its apps, practice build | `cd crates && cargo test -p lathra-sequencer --no-default-features --features practice` | 81 | CI |
 | What an app is written with | `cd crates && cargo test -p lathra-app` | 3 | CI |
 | Off-chain verifier (dcap-qvl) | `cd crates && cargo test -p lathra-verifier` | 13 | CI |
-| SDK unit | `pnpm --filter @lathra/sdk test` | 66 | CI and an Apple M4 |
+| SDK unit | `pnpm --filter @lathra/sdk test` | 69 | CI and an Apple M4 |
 | What the bots send | `pnpm --filter @lathra/house test` | 7 | CI and M4 |
 | Checks before a machine is registered | `pnpm exec vitest run deploy/phala` | 10 | CI and M4 |
 | The ports `pnpm start` takes | `pnpm test` | 5 | CI and M4 |
 | How long the page waits for a silent server | `pnpm test` | 3 | CI and M4 |
-| What the page says: orders that arrived, a round's result and its reason, the proofs, the version in the install lines | `pnpm test` | 13 | CI and M4 |
+| What the page says: orders that arrived, a round's result and its reason, the proofs, the version in the install lines | `pnpm test` | 14 | CI and M4 |
 | What the address of a session leads to: its end, a seat, or neither | `pnpm test` | 6 | CI and M4 |
 | The whole of `pnpm start` next to other apps on its ports | `pnpm test:start` | 4 | M4, and CI by hand. Real sequencer, nothing sent to Stellar |
 | The gate in front of the server | `pnpm test:start` | 16 | M4, and CI by hand. Real sequencer, nothing sent to Stellar |
-| SDK on Stellar testnet | `pnpm test:testnet`, with `pnpm start` running | 35 | M4, one file after another: 29 of them on Dec 23, the one that needs the deployer's key on Dec 22. The 5 about apps that are handed in: CI, Dec 24 |
-| **Total** | | **321** | **all pass** |
+| SDK on Stellar testnet | `pnpm test:testnet`, with `pnpm start` running | 35 | M4, one file after another: 22 of them on Dec 23, and the 8 that send a refused call or belong to one on Dec 24, 4 of these against the public server. One needs the deployer's key. The 5 about apps that are handed in on Dec 24, and in CI |
+| **Total** | | **325** | **all pass** |
 
 CI is [this workflow](https://github.com/nickthelegend/lathra/actions/workflows/ci.yml): it runs on every push to `main`, and all of it when started by hand. The M4 numbers come from a fresh clone.
 
@@ -237,7 +237,7 @@ The page was also walked in a browser with every simulated fee raised to 4,000 X
 | `pnpm start`: packages installed, sequencer downloaded and checked, app open | 10 s |
 | Seven pages in Chrome (`pnpm test:pages`), Verify and a past round included | 9 s |
 | A round against the bot on testnet: start, order, Peek, cash out | 62 s |
-| `pnpm verify` without Rust: it checks the rest and says what is missing | 14 s |
+| `pnpm verify` without Rust: it checks the rest and says what it left out | 14 s |
 | Rust, with rustup | 8 s |
 | `pnpm verify`, the first time, compiling | 211 s |
 | `pnpm verify`, again | 16 s |

@@ -55,7 +55,7 @@ The contract knows nothing about apps. It takes payouts that add up, one mark (a
    Then it pays every player in the same transaction.
 8. **Refund.** If nothing settles before the timeout, anyone can call `refund`, and every stake goes back to its player.
 
-Luck: nobody can choose it. The secret is fixed before the opening, and the drand number does not exist until after it. The players learn the secret with the result. The machine can work the luck out as soon as drand publishes its number, usually while messages still come in ([what that means](SECURITY.md#the-machine)).
+Luck: nobody can choose it. The secret is fixed before the opening, and the drand number does not exist until after it. The players learn the secret with the result. The contract doesn't check that the winner follows from it, so a server without attestation could still sign another one. The machine can work the luck out as soon as drand publishes its number, usually while messages still come in ([what that means](SECURITY.md#the-machine)).
 
 ## With and without a secure machine
 

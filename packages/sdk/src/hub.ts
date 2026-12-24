@@ -230,13 +230,16 @@ const hybridArgs = (a: HybridCheck) => ({
   pq_signature: a.pqSignature ? buf(a.pqSignature) : undefined,
 });
 
-const settleArgs = (a: SettleArgs) => ({
+const digestArgs = (a: Omit<SettleArgs, "signature" | "pqSignature">) => ({
   id: a.id,
   payouts: a.payouts,
   state_root: buf(a.stateRoot),
   nonce: a.nonce,
   deadline: a.deadline,
   mark: markArg(a.mark),
+});
+const settleArgs = (a: SettleArgs) => ({
+  ...digestArgs(a),
   signature: buf(a.signature),
   pq_signature: a.pqSignature ? buf(a.pqSignature) : undefined,
 });
@@ -332,15 +335,7 @@ export class SessionHub {
   }
   /** The digest the contract expects the enclave to sign for this result. */
   async settleDigest(a: Omit<SettleArgs, "signature" | "pqSignature">): Promise<string> {
-    const d = await this.h.read<Uint8Array>("settle_digest", {
-      id: a.id,
-      payouts: a.payouts,
-      state_root: buf(a.stateRoot),
-      nonce: a.nonce,
-      deadline: a.deadline,
-      mark: markArg(a.mark),
-    });
-    return bytesToHex(d);
+    return bytesToHex(await this.h.read<Uint8Array>("settle_digest", digestArgs(a)));
   }
   /** The ML-DSA-65 public key an enclave registered with, hex, or null. */
   async getPqKey(sessionKey: string): Promise<string | null> {
@@ -401,9 +396,14 @@ export class SessionHub {
   }
   /** Sends a settle the contract will refuse; resolves with the failed transaction. */
   async refusedSettle(a: SettleArgs, enclave: string): Promise<Refused> {
+    // what settle asks other contracts before it looks at the signatures: drand's number from the beacon, and the oracle's price.
+    // Two views ask the same. One that is refused itself (no number yet) says that settle doesn't get further either.
+    const asks = [this.h.footprint("settle_digest", digestArgs(a)), this.h.footprint("verify_mark", { id: a.id, mark: markArg(a.mark) })];
+    const others = (await Promise.all(asks.map((x) => x.catch(() => [])))).flat();
     return this.h.sendRefused("settle", settleArgs(a), {
-      reads: [["Enclave", scBytes(enclave)]],
+      reads: [["Enclave", scBytes(enclave)], ["PqKey", scBytes(enclave)]],
       writes: [["Session", xdr.ScVal.scvU64(a.id)]],
+      others,
     });
   }
   /** The hybrid check as a real transaction (it stores nothing; useful to prove the PQ verify on chain). */

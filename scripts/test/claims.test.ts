@@ -33,6 +33,12 @@ it("no claim uses a transaction from before the live contracts were deployed", (
   expect(CLAIMS.filter((c) => runs.find((r) => r.tx === c.tx)!.at < live).map((c) => c.say)).toEqual([]);
 });
 
+it("a short hash in the text is the hash it links to", () => {
+  const wrong = ["README.md", "docs/PROOF.md"].flatMap((path) => [...read(path).matchAll(/\[`([0-9a-f]+)…([0-9a-f]+)`\]\([^)]*\/tx\/([0-9a-f]{64})\)/g)])
+    .filter(([, from, to, hash]) => !hash!.startsWith(from!) || !hash!.endsWith(to!));
+  expect(wrong.map((m) => m[0])).toEqual([]);
+});
+
 it("no transaction is used for two claims", () => {
   expect(new Set(CLAIMS.map((c) => c.tx)).size).toBe(CLAIMS.length);
 });

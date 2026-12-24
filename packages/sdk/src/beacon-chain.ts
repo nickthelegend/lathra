@@ -98,5 +98,3 @@ export class BeaconContract {
 export function futureRound(leadSeconds: number, nowMs = Date.now()): bigint {
   return BigInt(roundAt(Math.floor(nowMs / 1000) + Math.ceil(leadSeconds)));
 }
-
-export { hexToBytes };
