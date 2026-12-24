@@ -39,7 +39,7 @@ Every one is on the contracts that are live now. More, with the code behind each
 - **That server is not attested, and never was.** Other players can't see what you send. We run the server, so we could. The page says so.
 - **No secure machine runs now.** The one of December 23 settled two rounds of private perps with our own test accounts and was deleted after about 70 minutes. The auction and rock paper scissors have never run in one.
 - **What the app answers is sealed too**: the network sees only when something is said.
-- **Without a secure machine you trust whoever runs the server** to keep to the app's rules: the contract checks that the payouts are the pot, not that the right player won.
+- **Without a secure machine you trust whoever runs the server** to run the app it was handed, and to keep to its rules: the contract checks that the payouts are the pot, not that the right player won.
 - **Payouts are public.** In an auction they show the winner and the price.
 - Testnet only. No audit.
 
