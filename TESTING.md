@@ -145,6 +145,7 @@ SDK on testnet (52), every transaction recorded in `deployments/testnet-runs.jso
   - a fresh venue's key is registered by whoever opens the first round, and only once;
   - a fee too big for a plain transaction goes inside a fee bump, and what was not used comes back;
   - a wallet that cannot pay the fee sends nothing;
+  - a wallet whose account Stellar's RPC does not know yet waits for it;
   - a whole round against the house, from open to settle, on the practice hub;
   - the orders that wait: one that filled is no longer among them;
   - the round's transactions, found again by the contract's own events;

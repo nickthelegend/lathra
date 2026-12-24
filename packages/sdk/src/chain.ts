@@ -185,8 +185,16 @@ export class ContractHandle {
   }
 
   /** The call with its simulation. A contract error surfaces here: before anyone signs. */
-  private async simulated(name: string, args?: object): Promise<contract.AssembledTransaction<unknown>> {
-    const tx = await this.method(name)(args, { simulate: false });
+  private async simulated(name: string, args?: object, tries = 6): Promise<contract.AssembledTransaction<unknown>> {
+    let tx: contract.AssembledTransaction<unknown>;
+    try {
+      tx = await this.method(name)(args, { simulate: false });
+    } catch (e) {
+      // the RPC is many machines: one can be behind and not know a new account yet
+      if (!tries || !/^Account not found/.test((e as Error).message)) throw e;
+      await new Promise((r) => setTimeout(r, 1000));
+      return this.simulated(name, args, tries - 1);
+    }
     let failed: unknown;
     // a fee over the limit does not fit the transaction being built here, so simulate() throws after it learned the fee
     await tx.simulate().catch((e: unknown) => (failed = e));

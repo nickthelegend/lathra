@@ -16,6 +16,8 @@ import {
   balances,
   beaconTx,
   buyTestUsdc,
+  friendbot,
+  keypairSigner,
   practiceNet,
   roundTime,
   roundTxs,
@@ -93,6 +95,13 @@ describe("the unattested practice venue on testnet", () => {
     expect(BigInt(t.fee_charged)).toBeLessThan(5_000_000_000n);
     expect(await feesPaid(kp.publicKey())).toBe(BigInt(t.fee_charged));
     record("practice hub: register_practice_key again, inside a fee bump", txHash, { offered: t.max_fee, charged: t.fee_charged });
+  });
+
+  it("waits for an account that Stellar's RPC does not know yet", async () => {
+    const kp = Keypair.random();
+    const hub = await SessionHub.connect(practiceNet(TESTNET), keypairSigner(kp, TESTNET.passphrase));
+    const [venue] = await Promise.all([hub.venue(), sleep(1500).then(() => friendbot(TESTNET, kp.publicKey()))]);
+    expect(venue).toBe("practice");
   });
 
   it("sends nothing when the wallet cannot pay the fee", async () => {
