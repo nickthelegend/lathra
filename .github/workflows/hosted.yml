@@ -54,7 +54,7 @@ jobs:
             apps/web/public/hands.wasm
             crates/Cargo.lock
       - name: Tests
-        env: { LOOK: "1" }
+        env: { LOOK: "${{ runner.temp }}" }
         run: cargo test -p lathra-app -p lathra-sequencer -p lathra-verifier --no-default-features --features lathra-sequencer/practice --no-fail-fast -- --nocapture
         working-directory: crates
       - name: The apps from outside once more, compiled the way `pnpm start` compiles
@@ -69,6 +69,48 @@ jobs:
             target/crates
             target/hands
           key: hosted-${{ runner.os }}-${{ github.sha }}
+
+  crowd:
+    name: The public server's own container, filled with the worst apps
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.94.0
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target/crates
+          key: crowd-${{ hashFiles('crates/**') }}
+          restore-keys: |
+            crowd-
+            practice-${{ runner.os }}-
+      - run: pnpm install --frozen-lockfile
+      - run: |
+          mkdir $RUNNER_TEMP/files
+          cd crates
+          cargo build --locked --profile practice -p lathra-sequencer --bin lathra-sequencer --no-default-features --features practice
+          LOOK=$RUNNER_TEMP/files cargo test --profile practice -p lathra-sequencer --no-default-features --features practice --test hosted_memory -- --nocapture
+      - name: The image of deploy/practice, with this branch's program in it
+        run: |
+          cp target/crates/practice/lathra-sequencer lathra-sequencer
+          node -e 'const f = "scripts/lib/prebuilt.json", p = JSON.parse(fs.readFileSync(f)); p.files["linux-x64"].sha256 = crypto.createHash("sha256").update(fs.readFileSync("lathra-sequencer")).digest("hex"); fs.writeFileSync(f, JSON.stringify(p))'
+          sed 's/bookworm/trixie/' deploy/practice/Dockerfile > Dockerfile.crowd
+          docker build --quiet --build-arg LATHRA_COMMIT=$GITHUB_SHA -t api -f Dockerfile.crowd .
+          docker run --detach --name api --init --read-only --volume apps:/apps --cap-drop ALL --security-opt no-new-privileges:true --memory 256m --memory-swap 256m --cpus 0.75 --pids-limit 128 --env LATHRA_ORIGIN=http://localhost --publish 8790:8790 api
+          timeout 120 sh -c 'until docker logs api 2>&1 | grep -q "is open"; do sleep 1; done'
+      - run: pnpm exec tsx .github/crowd.ts http://localhost:8790 $RUNNER_TEMP/files
+      - if: always()
+        run: docker logs api 2>&1 | tail -30; docker inspect -f '{{json .State}}' api
 
   web:
     runs-on: ubuntu-latest

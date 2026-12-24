@@ -55,6 +55,7 @@ fn worst() -> [(&'static str, Vec<u8>); 5] {
 fn the_largest_apps_fit_in_the_container() {
     let shelf = Shelf::new(None).unwrap();
     for (what, wasm) in worst() {
+        if let Ok(dir) = std::env::var("LOOK") { std::fs::write(format!("{dir}/{what}.wasm"), &wasm).unwrap(); }
         // what was freed so far goes back first, or the next file would be measured in memory this process still has
         unsafe { libc::malloc_trim(0) };
         let before = memory("VmRSS:");
