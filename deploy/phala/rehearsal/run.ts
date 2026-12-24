@@ -467,7 +467,8 @@ async function privatePath(sock: Record<"seeded" | "expired", string>, meanwhile
   // it is away for less than a second, so the public server has to see the new key first: until then a player's check fails, and they play there
   await until("a player at the machine with its new keys", async () => (await player()).machine, 90);
   must(third, "When its keys get old it starts again by itself, at a moment when nobody plays (here after 4 minutes; as it ships after 6 of the 7 days)", `${s.enclaveKey!.slice(0, 16)}…, ${second.enclaveKey!.slice(0, 16)}…, ${third.enclaveKey!.slice(0, 16)}…`);
-  proven("What the public server's own program needed for both of its gates and eight bots", `${server.megabytes().toFixed(0)} MB at most, with the tool that runs TypeScript; the container has 256 MB`);
+  const [most, now] = server.megabytes().map((n) => n.toFixed(0));
+  proven("What the public server's own program needed for both of its gates and eight bots", `${most} MB at most, ${now} MB now; the container has 256 MB`);
 
   const soon = phala("refund", env, String(doomed.id));
   must(soon.code !== 0 && soon.all.includes("Not yet"), "The deposits cannot be taken back while a session's time runs", said(soon));

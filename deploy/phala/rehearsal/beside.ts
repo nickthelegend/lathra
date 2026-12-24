@@ -94,13 +94,16 @@ export function publicServer(machine: string, page: string) {
   containers.add("look");
   run("docker", ["cp", "look:/usr/local/bin/lathra-practice", `${WORK}/lathra-practice`]);
   end("look");
-  const it = beside(process.execPath, ["--import", "tsx", "scripts/online.ts"], {
+  // one file, as deploy/practice/Dockerfile makes it
+  run("node_modules/.bin/esbuild", ["scripts/online.ts", "--bundle", "--platform=node", "--format=esm", "--target=node22", `--outfile=${WORK}/online.mjs`,
+    '--banner:js=import { createRequire } from "node:module"; const require = createRequire(import.meta.url);']);
+  const it = beside(process.execPath, [`${WORK}/online.mjs`], {
     PORT: "8780", LATHRA_SEQUENCER_BIN: `${WORK}/lathra-practice`, LATHRA_ORIGIN: page, LATHRA_MACHINE: machine, LATHRA_NET: `${WORK}/network.json`, NODE_OPTIONS: "--max-old-space-size=140",
   });
   return {
     url: "http://localhost:8780",
     get said() { return it.said; },
-    megabytes: () => Number(/VmHWM:\s+(\d+)/.exec(readFileSync(`/proc/${it.pid}/status`, "utf8"))![1]) / 1000,
+    megabytes: () => ["VmHWM", "VmRSS"].map((what) => (Number(new RegExp(`${what}:\\s+(\\d+)`).exec(readFileSync(`/proc/${it.pid}/status`, "utf8"))![1]) * 1024) / 1e6),
   };
 }
 
