@@ -166,12 +166,12 @@ export function Table({ p, start, again, net = true }: ReturnType<typeof usePlay
 }
 
 /** What Stellar has of this machine: Intel's quote, the program, the key. */
-export const CheckLink = ({ machine }: { machine: Enclave }) => <Link className="link4" to={`/explorer/attestation/${machine.quoteHash}`}>Check it</Link>;
+export const CheckLink = ({ machine, say = "Check it" }: { machine: Enclave; say?: string }) => <Link className="link4" to={`/explorer/attestation/${machine.quoteHash}`}>{say}</Link>;
 
 /** Said where somebody decides to send something. `attested`: of the place this session runs at, when it runs already. */
 export function Trust({ what, attested }: { what: string; attested?: boolean }) {
   const at = usePlace();
-  if (at?.machine && (attested ?? at.attested)) return <><span className="c4">Attested</span><span className="t-why">Only the machine opens {what}. <CheckLink machine={at.machine} /></span></>;
+  if (at?.machine && (attested ?? at.attested)) return <><span className="c4">Attested</span><span className="t-why">Checked just now. <CheckLink machine={at.machine} say="The proof" /></span></>;
   return <><span className="c4 warn">Not attested</span><span className="t-why">{OWN_SERVER ? `You run it and could read ${what}.` : `We run it and could read ${what}.`}</span></>;
 }
 
