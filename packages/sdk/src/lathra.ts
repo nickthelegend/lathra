@@ -7,6 +7,7 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import type { Keypair } from "@stellar/stellar-sdk";
 import { Buffer } from "buffer";
+import { holdAsked, holdOnStellar, holdRound, holdSame, type Told } from "./agreed.js";
 import { fromStroops, toStroops } from "./amount.js";
 import { BeaconContract } from "./beacon-chain.js";
 import { friendbot, keypairSigner, type Signer } from "./chain.js";
@@ -92,14 +93,10 @@ export interface State {
   /** when drand publishes this session's number, unix seconds */
   randomAt: number | null;
 }
-interface Raw extends Omit<State, "players"> {
+interface Raw extends Omit<State, "players">, Told {
   players: (string | null)[];
   deposited: boolean[];
   done: boolean[];
-  timeoutSecs: number;
-  salt: string;
-  seedCommitment: string;
-  beaconRound: number | null;
   result: Signed | null;
 }
 export interface Tx {
@@ -186,20 +183,30 @@ export class Lathra {
     return new Lathra(server, net, address, attested, attested ? null : (s.warning ?? "Not attested: whoever runs this server can read what you send."), s.houses ?? [], s.apps, s.orderKey!, s.enclaveKey!, s.registration ?? null, hub, beacon, wallet);
   }
 
-  /** A new session of `app`, or, with an id alone, a seat in one that exists. Sends nothing to Stellar. */
-  async open(app: string, terms?: Terms): Promise<Session> {
-    if (terms) {
-      const token = terms.token ?? "XLM";
-      const raw = await this.ask<Raw>("POST", `/apps/${app}/sessions`, {
-        opener: this.address, salt: newSalt(), players: terms.players, stake: fromStroops(toStroops(terms.stake)),
-        token: token === "XLM" ? this.net.nativeToken : token === "USDC" ? this.net.usdcToken : token,
-        params: terms.params ?? {}, ...(terms.seconds && { seconds: terms.seconds }),
-      });
+  /**
+   * A new session of `app`, or, with an id, a seat in one that exists. Sends nothing to Stellar. A new one has your terms, or this throws.
+   * In somebody else's, `state` has the terms: show them before you call `deposit`, which pays into no other. If your page has
+   * shown a stake or anything else already, name it here (`open(id, { stake: 20 })`): a session with another one is refused.
+   */
+  async open(app: string, terms: Terms): Promise<Session>;
+  async open(id: string, shown?: Pick<Partial<Terms>, "stake" | "token" | "params">): Promise<Session>;
+  async open(app: string, terms?: Partial<Terms>): Promise<Session> {
+    const name = terms?.token ?? "XLM";
+    const token = name === "XLM" ? this.net.nativeToken : name === "USDC" ? this.net.usdcToken : name;
+    if (terms?.players) {
+      const asked = { opener: this.address, salt: newSalt(), players: terms.players, stake: fromStroops(toStroops(terms.stake!)), token, params: terms.params ?? {}, seconds: terms.seconds ?? 300 };
+      const raw = await this.ask<Raw>("POST", `/apps/${app}/sessions`, asked);
+      holdAsked(raw, { app, ...asked }, this.bots);
       return Session.start(this, raw);
     }
     if (!isId(app)) throw new Error("open needs an app's name and its terms, or the id of a session: 16 hex characters");
     let raw = await this.ask<Raw>("GET", `/sessions/${app}`);
-    if (!raw.players.includes(this.address)) raw = await this.ask<Raw>("POST", `/apps/${raw.app}/sessions/${app}/seat`, { player: this.address });
+    holdSame(raw, { ...raw, id: app, ...(terms?.stake !== undefined && { stake: fromStroops(toStroops(terms.stake)), token }), ...(terms?.params && { params: terms.params }) });
+    if (!raw.players.includes(this.address)) {
+      const seated = await this.ask<Raw>("POST", `/apps/${raw.app}/sessions/${app}/seat`, { player: this.address });
+      holdSame(seated, raw);
+      raw = seated;
+    }
     return Session.start(this, raw);
   }
 
@@ -221,11 +228,12 @@ export class Lathra {
   /** @internal a question to the server; a body that changes something is signed */
   async ask<T>(method: "GET" | "POST", path: string, body?: object): Promise<T> {
     if (!body) return ask<T>(this.server, method, path);
+    const text = JSON.stringify(body);
     for (let again = true; ; again = false) {
       const time = Math.floor(now()) + this.behind;
-      const signed = { "x-lathra-trader": this.address, "x-lathra-time": String(time), "x-lathra-signature": await this.sign(askMessage(method, path, time)) };
+      const signed = { "x-lathra-trader": this.address, "x-lathra-time": String(time), "x-lathra-signature": await this.sign(askMessage(method, path, time, text)) };
       try {
-        return await ask<T>(this.server, method, path, JSON.stringify(body), signed);
+        return await ask<T>(this.server, method, path, text, signed);
       } catch (e) {
         const theirs = (e as ServerError).now;
         if (!again || !theirs) throw e;
@@ -296,6 +304,8 @@ export class Session {
   private settling: Promise<Settled> | null = null;
   private waiters: (() => void)[] = [];
   private asked = false;
+  /** the server changed the terms before this player had paid */
+  private lied: Error | null = null;
 
   private constructor(private readonly l: Lathra, raw: Raw) {
     this.raw = raw;
@@ -393,6 +403,13 @@ export class Session {
   }
   private update(raw: Raw) {
     const before = this.raw;
+    try {
+      holdSame(raw, before);
+    } catch (e) {
+      if (before.deposited[this.you]) return this.tell("error", e as Error); // the money is in what was agreed, and the end is checked against that
+      raw = { ...before, phase: "failed", error: (e as Error).message };
+      this.lied = e as Error;
+    }
     this.raw = raw;
     this.tell("state", this.state);
     if (raw.result && !before.result) this.tell("result", raw.result);
@@ -446,14 +463,19 @@ export class Session {
   private async pay(): Promise<Paid> {
     const txs: Tx[] = [];
     const { hub, address } = this.l;
-    const ready = this.l.fund(this.raw.token, toStroops(this.raw.stake));
+    const opens = this.raw.opener === this.you;
+    const bring = (token: string) => this.l.fund(token, toStroops(this.raw.stake));
+    // whoever joins buys nothing before the session on Stellar is seen to be the one they were shown
+    const ready = bring(opens ? this.raw.token : this.l.net.nativeToken);
     ready.catch(() => undefined);
     await this.until((s) => s.phase !== "seats");
     await ready;
-    if (this.raw.phase === "opening" && this.raw.opener === this.you) await this.openOnStellar(txs);
+    if (this.raw.phase === "opening" && opens) await this.openOnStellar(txs);
     const s = await this.until((s) => s.phase !== "opening" || (txs.some((t) => t.what === "opened") && s.opener === this.you));
-    if (s.phase === "failed") throw new Error(s.error ?? "the session failed");
+    if (s.phase === "failed") throw this.lied ?? new Error(s.error ?? "the session failed");
     if (!s.deposited[this.you]) {
+      holdOnStellar(await hub.newSession(this.number), this.raw, this.l.enclave, this.oracle);
+      if (!opens) await bring(this.raw.token);
       try {
         return { txHash: await this.sent(txs, "deposit", () => hub.deposit(this.number, address)), txs };
       } catch (e) {
@@ -462,17 +484,24 @@ export class Session {
     }
     return { txHash: await this.found("deposit", address), txs };
   }
+  /** The private perps are the one app with a price. */
+  private get oracle() {
+    return this.raw.app === "perps" ? { contract: this.l.net.oracle, asset: "XLM" } : null;
+  }
   private async openOnStellar(txs: Tx[]) {
-    const { hub, net, enclave, registration, address } = this.l;
+    const { hub, enclave, registration, address } = this.l;
     if (registration && !(await hub.practiceKeyReady(enclave))) await this.sent(txs, "key", () => hub.registerPracticeKey(registration));
     for (let i = 1; ; i++) {
       // the drand number is fixed now and has to be in the future when the transaction lands
       const t = await this.l.ask<Raw>("POST", `/apps/${this.raw.app}/sessions/${this.id}/terms`, {});
+      holdSame(t, this.raw);
+      holdRound(t, now());
+      this.update(t);
       try {
         await this.sent(txs, "opened", () => hub.openSession(address, {
           enclave, token: t.token, players: t.players as string[], stake: toStroops(t.stake), beaconRound: BigInt(t.beaconRound!),
           seedCommitment: t.seedCommitment, timeoutSecs: t.timeoutSecs, salt: t.salt,
-          oracle: t.app === "perps" ? { contract: net.oracle, asset: "XLM" } : null,
+          oracle: this.oracle,
         }));
         return;
       } catch (e) {

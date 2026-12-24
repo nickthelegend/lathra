@@ -8,6 +8,7 @@ export * from "./chain.js";
 export { SentError } from "./fee-bump.js";
 export { EACH, MOST, topUp, topUpsFor, topUpsUsed } from "./top-up.js";
 export * from "./digest.js";
+export * from "./agreed.js";
 export * from "./quote.js";
 export * from "./beacon.js";
 export * from "./beacon-chain.js";

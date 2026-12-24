@@ -4,6 +4,7 @@
  * browser (orders.ts); the socket only ever carries ciphertext and the
  * trader's own decrypted account.
  */
+import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import { enclaveBinding } from "./digest.js";
 import { orderKeyBinding, sealOrder, type OrderEnvelope, type PerpOrder, type Side } from "./orders.js";
@@ -202,8 +203,9 @@ export interface Asker {
   address: string;
   sign: (message: string) => Promise<string> | string;
 }
-/** The message a trader signs to ask for what is theirs alone. `time` is in unix seconds. */
-export const askMessage = (method: string, path: string, time: number) => `lathra-ask:${method} ${path}:${time}`;
+/** The message a trader signs to ask for what is theirs alone. `time` is in unix seconds. What is asked is signed too, so nobody on the way can change it. */
+export const askMessage = (method: string, path: string, time: number, body?: string) =>
+  `lathra-ask:${method} ${path}:${time}${body ? `:${bytesToHex(sha256(new TextEncoder().encode(body)))}` : ""}`;
 
 export interface MarketSocket {
   /** The venue has let this trader in and the line is up. Before `welcome`, and after the line is lost, nothing below reaches it. */
@@ -226,7 +228,7 @@ export class SequencerClient {
     const proof = who && {
       "x-lathra-trader": who.address,
       "x-lathra-time": String(time),
-      "x-lathra-signature": await who.sign(askMessage(init?.method ?? "GET", path, time)),
+      "x-lathra-signature": await who.sign(askMessage(init?.method ?? "GET", path, time, init?.body as string | undefined)),
     };
     let res: Response;
     try {

@@ -231,8 +231,8 @@ export class Gate {
     const ip = (seen || q.socket.remoteAddress || "?").replace(/^::ffff:/, "");
     return isIPv6(ip) ? ip.split(":").slice(0, 4).join(":") : ip;
   }
-  /** The trader who signed this very question within the last minutes. */
-  private who(q: IncomingMessage, path: string): string {
+  /** The trader who signed this very question within the last minutes. SDK 0.2 signs the path only, 0.3 what it sends as well. */
+  private who(q: IncomingMessage, path: string, said?: string): string {
     const h = (name: string) => String(q.headers[`x-lathra-${name}`] ?? "");
     const [trader, time, signature] = [h("trader"), Number(h("time")), h("signature")];
     const no = (why: string) => new Refusal(401, why, { now: now() });
@@ -240,9 +240,9 @@ export class Gate {
     if (!(Math.abs(time - now()) <= CLOCK_SECS)) throw no("This signature is too old. Check your computer's clock.");
     let ok = false;
     try {
-      const [key, asked, sig] = [Keypair.fromPublicKey(trader), askMessage(q.method!, path, time), Buffer.from(signature, "hex")];
+      const [key, sig] = [Keypair.fromPublicKey(trader), Buffer.from(signature, "hex")];
       // a throwaway key signs the words, a wallet their SEP-53 hash
-      ok = key.verify(Buffer.from(asked), sig) || key.verify(hash(Buffer.from(`Stellar Signed Message:\n${asked}`)), sig);
+      ok = [askMessage(q.method!, path, time, said), askMessage(q.method!, path, time)].some((asked) => key.verify(Buffer.from(asked), sig) || key.verify(hash(Buffer.from(`Stellar Signed Message:\n${asked}`)), sig));
     } catch {
       // not a key, or not a signature
     }
@@ -309,7 +309,10 @@ export class Gate {
       return { status: 200, body: { ...s, house: houses[0] ?? null, houses, busy: this.busy(), commit: this.o.commit } };
     }
     if (what === "GET /attestation" || what === "GET /apps") return this.ask("GET", path);
-    if (what === "POST /markets") return this.make(this.who(q, path), ip, await text(q));
+    if (what === "POST /markets") {
+      const said = await text(q);
+      return this.make(this.who(q, path, said), ip, said);
+    }
     if (what === "GET /practice/markets") {
       const me = this.who(q, path);
       return { status: 200, body: { markets: [...this.rounds.values()].filter((r) => r.by === me && r.state).map((r) => r.state) } };
@@ -405,8 +408,8 @@ export class Gate {
 
   /** What an app's players ask for (docs/SDK.md). Whoever asks has signed. */
   private async session(q: IncomingMessage, path: string, ip: string, app: string, id?: string, what?: string) {
-    const me = this.who(q, path);
     const said = await text(q);
+    const me = this.who(q, path, said);
     if (id) {
       const r = this.rounds.get(id);
       if (!r) throw new Refusal(404, "unknown session");

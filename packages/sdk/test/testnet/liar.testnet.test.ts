@@ -1,0 +1,126 @@
+/**
+ * A server that lies about a session, or somebody between it and the player: every term it could change, for the one who opens and for the
+ * one who joins. Real server, real Stellar; what the player hears is changed on its way. No lie may cost a stake.
+ *
+ * Needs a running server without limits: `pnpm start` in another terminal, or LATHRA_SEQUENCER_URL.
+ */
+import { Keypair } from "@stellar/stellar-sdk";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { SessionHub, TESTNET, balances, connect, practiceNet, roundAt, toStroops, type Lathra } from "../../src/index.js";
+import type { Told } from "../../src/agreed.js";
+import { feesPaid, record } from "./helpers.js";
+
+const server = process.env.LATHRA_SEQUENCER_URL ?? "http://localhost:8790";
+const player = () => connect(Keypair.random(), { server });
+const STRANGER = Keypair.random().publicKey();
+const REFUSED = { code: "NotAgreed", message: expect.stringContaining("nothing was paid") };
+let hub: SessionHub;
+beforeAll(async () => void (hub = await SessionHub.connect(practiceNet(TESTNET))));
+
+type Lie = (t: Told) => Partial<Record<keyof Told, unknown>>;
+/** What a player hears: the server's answers, with this lie in them. `only`: just in the answers to this question. A socket keeps the ear it was opened with. */
+let ear: { lie?: Lie; only?: string } = {};
+beforeAll(() => {
+  const { fetch: plain, WebSocket: Plain } = globalThis;
+  const change = (text: string, { lie }: typeof ear) => {
+    const said = JSON.parse(text) as Told & { state?: Told };
+    if (lie && said.state) said.state = { ...said.state, ...(lie(said.state) as object) };
+    return JSON.stringify(lie && said.salt ? { ...said, ...lie(said) } : said);
+  };
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    const [r, mine] = [await plain(url, init), ear];
+    return mine.lie && String(url).startsWith(server) && String(url).endsWith(mine.only ?? "") ? new Response(change(await r.text(), mine), r) : r;
+  });
+  vi.stubGlobal("WebSocket", class extends Plain {
+    private readonly mine = ear;
+    set onmessage(f: (e: MessageEvent) => void) {
+      super.onmessage = (e: MessageEvent) => f({ data: this.mine.only ? e.data : change(String(e.data), this.mine) } as MessageEvent);
+    }
+  });
+  return () => vi.unstubAllGlobals();
+});
+afterEach(() => void (ear = {}));
+/** Whoever opens may have paid Stellar's fee for the server's key; nothing else left the account. */
+const paidNothing = async (l: Lathra) => expect(toStroops((await balances(l.address)).xlm) + (await feesPaid(l.address))).toBe(toStroops(10_000));
+
+describe("the one who opens", () => {
+  const terms = (l: Lathra) => ({ players: [l.address, STRANGER, "free", "bot"], stake: 10, params: { item: "A lantern" }, seconds: 60 });
+
+  it.each<[string, Lie]>([
+    ["another app", () => ({ app: "rps" })],
+    ["ten times the stake", () => ({ stake: "100" })],
+    ["another token", () => ({ token: TESTNET.usdcToken })],
+    ["another thing for sale", () => ({ params: { item: "A brick" } })],
+    ["a stranger on a friend's seat", (t) => ({ players: t.players.with(1, Keypair.random().publicKey()) })],
+    ["a stranger on a bot's seat", (t) => ({ players: t.players.with(3, Keypair.random().publicKey()) })],
+    ["a player more", (t) => ({ players: [...t.players, Keypair.random().publicKey()] })],
+    ["somebody else as the opener", () => ({ opener: 1 })],
+    ["another session", () => ({ id: "00000000000000ff" })],
+    ["another salt", () => ({ salt: "ab".repeat(32) })],
+    ["a whole day", () => ({ timeoutSecs: 86_400 })],
+  ])("asks for one session and is answered with %s", async (_what, lie) => {
+    const ann = await player();
+    ear = { lie };
+    await expect(ann.open("auction", terms(ann))).rejects.toMatchObject(REFUSED);
+  });
+
+  it("is told other terms when it comes to signing them: nothing gets onto Stellar", async () => {
+    const ann = await player();
+    const lies: Lie[] = [
+      () => ({ stake: "100" }), () => ({ token: TESTNET.usdcToken }), (t) => ({ players: t.players.with(1, STRANGER) }), () => ({ timeoutSecs: 86_400 }),
+      () => ({ seedCommitment: "ab".repeat(32) }), () => ({ beaconRound: roundAt(Date.now() / 1000) - 10 }), () => ({ beaconRound: roundAt(Date.now() / 1000) + 100_000 }),
+    ];
+    for (const lie of lies) {
+      const s = await ann.open("rps", { players: [ann.address, "bot"], stake: 10 });
+      ear = { lie, only: "/terms" };
+      await expect(s.deposit(), String(lie)).rejects.toMatchObject(REFUSED);
+      ear = {};
+      await expect(hub.getSession(s.number)).rejects.toMatchObject({ code: "UnknownSession" });
+      s.close();
+    }
+    await paidNothing(ann);
+  });
+
+  it("has its question changed on the way: the server doesn't take it", async () => {
+    const ann = await player();
+    const hears = globalThis.fetch;
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) => hears(url, { ...init, ...(init?.body && { body: String(init.body).replace('"stake":"10"', '"stake":"100"') }) }));
+    try {
+      await expect(ann.open("rps", { players: [ann.address, "bot"], stake: 10 })).rejects.toThrow("signature does not fit");
+    } finally {
+      vi.stubGlobal("fetch", hears);
+    }
+  });
+});
+
+describe("the one who joins", () => {
+  it("is shown a session that is not the one on Stellar, and pays into none", async () => {
+    const [ann, bob] = [await player(), await player()];
+    // the examiner's attack: 100 XLM on Stellar, 10 on Bob's screen
+    const a = await ann.open("rps", { players: [ann.address, "free"], stake: 100, seconds: 30 });
+    await expect(bob.open(a.id, { stake: 10 })).rejects.toMatchObject(REFUSED); // his page had said 10
+    // it changes after he has seen it
+    const late: typeof ear = (ear = {});
+    const seen = await bob.open(a.id);
+    ear = {};
+    late.lie = () => ({ stake: "1000" });
+    const [paid, { txHash }] = await Promise.all([seen.deposit().catch((e) => e), a.deposit()]);
+    expect(paid).toMatchObject(REFUSED);
+    seen.close();
+    // it was never the one he sees
+    const lies: Lie[] = [
+      () => ({ stake: "10" }), () => ({ token: TESTNET.usdcToken }), (t) => ({ players: t.players.with(0, STRANGER) }),
+      () => ({ seedCommitment: "ab".repeat(32) }), (t) => ({ beaconRound: t.beaconRound! + 1 }), () => ({ timeoutSecs: 600 }),
+    ];
+    for (const lie of lies) {
+      ear = { lie };
+      const b = await bob.open(a.id);
+      await expect(b.deposit(), String(lie)).rejects.toMatchObject(REFUSED);
+      b.close();
+    }
+    expect((await hub.getSession(a.number)).deposited).toEqual([true, false]);
+    await paidNothing(bob);
+    record(`a server that lies: session ${a.id} holds 100 XLM a player, the friend was shown 10 and paid nothing`, txHash, null);
+    a.close();
+  });
+});

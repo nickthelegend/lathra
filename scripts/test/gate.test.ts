@@ -95,7 +95,7 @@ describe("the gate", { timeout: 30_000 }, () => {
     expect((await get("/status")).body.warning).toContain("operator could see your orders");
     for (const path of ["/", "/practice/operator", "/markets", "/markets/zz"]) expect((await get(path)).status).toBe(404);
     const long = await get("/markets", { method: "POST", body: "x".repeat(5000), headers: { "x-lathra-trader": "?" } });
-    expect(long.status).toBe(401); // it reads nothing from strangers
+    expect(long.status).toBe(413); // it reads 4 KB from anybody, and no more
   });
 
   it("gives each person the bot with the least to do, and none that is in trouble", async () => {
@@ -115,21 +115,23 @@ describe("the gate", { timeout: 30_000 }, () => {
     await openGate(PUBLIC);
     const { TESTNET, askMessage } = await import("../../packages/sdk/src/index.js");
     const [ann, bob] = [person(), person()];
-    const post = (path: string, body: object, by = ann) => {
+    const post = (path: string, body: object, by = ann, signed?: string) => {
       const time = Math.floor(Date.now() / 1000);
-      const headers = { "content-type": "application/json", "x-lathra-trader": by.address, "x-lathra-time": String(time), "x-lathra-signature": by.sign(askMessage("POST", path, time)) };
+      const headers = { "content-type": "application/json", "x-lathra-trader": by.address, "x-lathra-time": String(time), "x-lathra-signature": by.sign(askMessage("POST", path, time, signed)) };
       return get(path, { method: "POST", body: JSON.stringify(body), headers });
     };
     const terms = { opener: ann.address, salt: "ab".repeat(32), players: [ann.address, "bot", "free"], stake: "10", token: TESTNET.nativeToken, params: { item: "A lighthouse" } };
     expect((await get("/apps/auction/sessions", { method: "POST", body: JSON.stringify(terms) })).status).toBe(401);
     expect((await post("/apps/auction/sessions", terms, bob)).status).toBe(403);
+    // SDK 0.3 signs what it sends, 0.2 (every other line here) only where to
+    expect(await post("/apps/auction/sessions", { ...terms, stake: "20" }, ann, JSON.stringify(terms))).toMatchObject({ status: 401, body: { error: expect.stringContaining("does not fit") } });
     for (const [bad, why] of [
       [{ ...terms, stake: "100.5" }, /at most/],
       [{ ...terms, token: TESTNET.sessionHub }, /XLM and USDC/],
       [{ ...terms, seconds: 901 }, /15 minutes/],
       [{ ...terms, players: [ann.address, "bot", "bot", "bot"] }, /has 2 bots/],
     ] as const) expect(await post("/apps/auction/sessions", bad)).toMatchObject({ status: 400, body: { error: expect.stringMatching(why) } });
-    const made = await post("/apps/auction/sessions", terms);
+    const made = await post("/apps/auction/sessions", terms, ann, JSON.stringify(terms));
     expect(made).toMatchObject({ status: 200, body: { app: "auction", phase: "seats", players: [ann.address, expect.any(String), null] } });
     expect(bots.map((b) => b.address)).toContain(made.body.players[1]);
     expect(gate.sessions().map((s) => s.id)).toEqual([made.body.id]);
