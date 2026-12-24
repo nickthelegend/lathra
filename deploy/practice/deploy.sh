@@ -31,7 +31,8 @@ rm "$work/$file"
 COPYFILE_DISABLE=1 tar --no-xattrs -C "$work" -cz . | ssh "$@" "$to" "set -e; mkdir -p $dir/build-$commit; tar -xz -C $dir/build-$commit
   [ \$(df --output=avail -k / | tail -1) -gt 10485760 ] || { echo 'Less than 10 GB free on the server: not building.' >&2; exit 1; }
   cd $dir/build-$commit
-  flock -w 3600 /opt/hk/.build.lock nice -n 15 docker build --quiet --build-arg LATHRA_COMMIT=$commit -t hk-lathra-api:$commit -f deploy/practice/Dockerfile .
+  # the same commit once more (another setting) keeps its image, and 'before' stays the version before it
+  docker image inspect hk-lathra-api:$commit >/dev/null 2>&1 || flock -w 3600 /opt/hk/.build.lock nice -n 15 docker build --quiet --build-arg LATHRA_COMMIT=$commit -t hk-lathra-api:$commit -f deploy/practice/Dockerfile .
   cp deploy/practice/compose.yaml $dir/compose.yaml
   printf 'LATHRA_COMMIT=%s\nLATHRA_HOST=%s\nLATHRA_ORIGIN=%s\nLATHRA_OLD_SDK=%s\n' '$commit' '$LATHRA_HOST' '$LATHRA_ORIGIN' '${LATHRA_OLD_SDK:-}' > $dir/.env
   cd $dir; rm -rf $dir/build-$commit
