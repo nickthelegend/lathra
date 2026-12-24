@@ -14,6 +14,8 @@ export function record(label: string, tx: string | null, result: unknown) {
 export async function fundedAccount() {
   const kp = Keypair.random();
   await friendbot(TESTNET, kp.publicKey());
+  // Horizon can be a ledger behind Friendbot
+  for (let i = 0; i < 20 && !(await fetch(`https://horizon-testnet.stellar.org/accounts/${kp.publicKey()}`)).ok; i++) await sleep(1000);
   return { kp, signer: keypairSigner(kp, TESTNET.passphrase) };
 }
 
