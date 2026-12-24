@@ -17,7 +17,7 @@ LIMITS = [
     ("one player's share", H, "self.left[from] == 0", "false", "hosted", "a_player_can_only_use_up_their_own_steps"),
     ("sessions that run, in memory", H, "RUNNING: usize = 16", "RUNNING: usize = 32", "hosted_memory", "the_largest_apps_fit_in_the_container"),
     ("sessions that run", H, "Semaphore::new(RUNNING)", "Semaphore::new(2 * RUNNING)", "hosted", "only_so_many_run_at_once"),
-    ("memory goes back", H, "libc::mallopt(libc::M_MMAP_THRESHOLD, 1 << 20);", "", "hosted_memory", "the_largest_apps_fit_in_the_container"),
+    ("memory goes back", H, "libc::malloc_trim(0);", "", "hosted_memory", "the_largest_apps_fit_in_the_container"),
     ("opened one after another", H, "        let _one = self.one.lock().unwrap_or_else(PoisonError::into_inner);\n        let (answer", "        let (answer", "hosted_memory", "the_largest_apps_fit_in_the_container"),
     ("apps kept", H, "apps.len() > KEPT", "apps.len() > 2 * KEPT", "hosted", "a_server_keeps_the_apps_that_are_used"),
     ("a changed file", H, "path.file_name() == Some(file(&code).as_ref())", "true", "hosted", "apps_in_a_folder_are_there_after_a_restart"),
