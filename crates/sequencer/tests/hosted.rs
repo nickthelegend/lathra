@@ -187,18 +187,18 @@ fn answers_that_make_no_sense_end_the_session() {
 #[test]
 fn an_answer_has_an_end() {
     // 4096 is where questions go, so a long answer has to be behind it
-    let long = |n: usize| {
-        let text = format!(r#"{{"say":[[null,"{}"]]}}"#, "x".repeat(n - 19));
+    let behind = |text: String| {
         let data = format!("{}{text}", " ".repeat(8190));
-        on_message("2", &data, &format!("(call $say (i32.const {}) (i32.const {n}))", 1024 + 2 + 8190))
+        on_message("2", &data, &format!("(call $say (i32.const {}) (i32.const {}))", 1024 + 2 + 8190, text.len()))
     };
+    let long = |n: usize| behind(format!(r#"{{"say":[[null,"{}"]]}}"#, "x".repeat(n - 19)));
     assert!(started(&long(SAYS)).on_message(0, &json!({})).is_ok());
     assert_eq!(breaks(&long(SAYS + 1)), "the app broke: it said more than 32 KB at once");
     let many = |n: usize| say(&format!(r#"{{"say":[{}]}}"#, vec!["[0,1]"; n].join(",")));
     assert_eq!(started(&many(MESSAGES)).on_message(0, &json!({})).unwrap().messages.len(), MESSAGES);
     assert_eq!(breaks(&many(MESSAGES + 1)), "the app broke: it said more than 32 things at once");
     // to one player only: more would take a second piece on their sealed line, and whoever passes the line on would see that
-    let secret = |n: usize| say(&format!(r#"{{"say":[[null,1],[1,"{}"]]}}"#, "x".repeat(n - 2)));
+    let secret = |n: usize| behind(format!(r#"{{"say":[[null,1],[1,"{}"]]}}"#, "x".repeat(n - 2)));
     assert_eq!(started(&secret(ANSWER)).on_message(0, &json!({})).unwrap().messages.len(), 2);
     assert_eq!(breaks(&secret(ANSWER + 1)), "the app broke: it told one player more than 4000 bytes");
 }
