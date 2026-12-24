@@ -356,7 +356,7 @@ async function privatePath(sock: Record<"seeded" | "expired", string>, meanwhile
   const one = await player();
   must(one.machine && one.server === `${server.url}/machine` && !one.attested, "A player's SDK checks the machine's proof by itself and plays there. A rehearsal is not called attested", `quote ${one.machine?.quoteHash.slice(0, 16)}…; ${one.warning}`);
   const BID = "12.7654321";
-  way.heard = "";
+  way.passed = [];
   const bids = await one.open("auction", { players: ["bot", one.address, "bot", "bot"], stake: 20, params: { item: "The Lathra lantern" } });
   const told: string[] = [];
   bids.on("message", (m) => told.push(JSON.stringify(m)));
@@ -365,7 +365,20 @@ async function privatePath(sock: Record<"seeded" | "expired", string>, meanwhile
   const sold = await bids.settle();
   bids.close();
   must(!sold.refunded && (await hub.getSession(bids.number)).status === "settled", "An auction against three bots, through the public server, paid out by the machine's contract", `${sold.payouts.join(", ")} XLM, ${sold.txHash}`);
-  must(told.some((m) => m.includes(BID)) && way.heard.includes("challenge") && !way.heard.includes(BID) && !way.heard.includes('"said"'), "The machine told the player their own bid again. On the way, where our server stands, nobody could read that", `${way.heard.length} bytes passed; the player heard ${told.join(" ").slice(0, 200)}`);
+  // whoever passes the line on, our gate or Phala's: neither the bid nor a length that says something about it
+  const spoken = way.passed.filter((x) => x.line && !/^{.*"type":"(challenge|auth)"/.test(x.text));
+  const of = (from: string) => spoken.filter((x) => x.from === from).length;
+  must(told.some((m) => m.includes(BID)) && of("player") > 0 && of("machine") > 0 && way.passed.every((x) => !x.text.includes(BID)),
+    "The machine told the player their own bid again. On the way, where our server and Phala's stand, it is in nothing that passed", `${way.passed.length} requests, answers and pieces; the player heard ${told.join(" ").slice(0, 200)}`);
+  must(new Set(spoken.map((x) => x.text.length)).size === 1 && /^[0-9a-f]+$/.test(spoken.map((x) => x.text).join("")),
+    "Everything on the lines after the login was sealed, and had one and the same size", `${of("player")} pieces from players and ${of("machine")} from the machine, each ${spoken[0].text.length} characters`);
+  const open = new WebSocket(`ws://localhost:8790/apps/auction/sessions/${bids.id}/ws`);
+  const unsealed = await new Promise<string>((done) => {
+    let last = "";
+    open.onmessage = (m) => ((last = String(m.data)), last.includes("challenge") && open.send(JSON.stringify({ type: "auth", address: one.address, signature: "" })));
+    open.onclose = () => done(last);
+  });
+  must(unsealed.includes("sealed lines only"), "A player's program that brings no key for its line is refused, and told why", unsealed);
 
   // somebody on the way with a key of their own, who could then read everything
   const mine = randomBytes(32).toString("hex");

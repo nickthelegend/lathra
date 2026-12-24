@@ -6,20 +6,45 @@ import { connect as dial } from "node:net";
 import { chromium, type Browser, type Page } from "playwright-core";
 import { REHEARSAL, ROOT, WORK, containers, end, run, sh, until } from "./tools.js";
 
-/** Another address of the machine, held by somebody who writes down what passes and can change its answers. */
+/** The texts in one direction of a WebSocket, out of its bytes. */
+function texts(tell: (text: string) => void, head: boolean) {
+  let b: Buffer = Buffer.alloc(0);
+  return (d: Buffer) => {
+    b = Buffer.concat([b, d]);
+    if (head) {
+      const end = b.indexOf("\r\n\r\n");
+      if (end < 0) return;
+      [b, head] = [b.subarray(end + 4), false];
+    }
+    while (b.length >= 2) {
+      const [kind, masked, short] = [b[0] & 15, b[1] >> 7, b[1] & 127];
+      const wide = short === 126 ? 2 : short === 127 ? 8 : 0, at = 2 + wide + 4 * masked;
+      if (b.length < at) return;
+      const n = wide === 2 ? b.readUInt16BE(2) : wide ? Number(b.readBigUInt64BE(2)) : short;
+      if (b.length < at + n) return;
+      const mask = b.subarray(at - 4, at), data = Buffer.from(b.subarray(at, at + n)).map((x, i) => (masked ? x ^ mask[i % 4] : x));
+      b = b.subarray(at + n);
+      if (kind === 1) tell(Buffer.from(data).toString());
+    }
+  };
+}
+
+/** Another address of the machine, held by somebody who writes down what passes and can change its answers: where our gate stands, and Phala's. */
 export class Middle {
-  /** everything the machine sent, headers of lines included */
-  heard = "";
+  /** every request and answer, and every text on a line, both ways */
+  passed: { from: "player" | "machine"; line: boolean; text: string }[] = [];
   lie: ((answer: string) => string) | null = null;
   readonly url: string;
   private readonly server;
   constructor(port: number, private readonly to: number) {
     this.url = `http://localhost:${port}`;
     this.server = createServer((q, a) => {
+      let asked = "";
+      q.on("data", (d) => (asked += d)).on("end", () => this.passed.push({ from: "player", line: false, text: `${q.method} ${q.url} ${asked}` }));
       const up = request({ port: to, path: q.url, method: q.method, headers: q.headers }, (r) => {
         let text = "";
         r.setEncoding("utf8").on("data", (d) => (text += d)).on("end", () => {
-          this.heard += text;
+          this.passed.push({ from: "machine", line: false, text });
           a.writeHead(r.statusCode!, { "content-type": r.headers["content-type"] ?? "application/json" }).end(this.lie ? this.lie(text) : text);
         });
       });
@@ -32,7 +57,11 @@ export class Middle {
         up.write(head);
         player.pipe(up).pipe(player);
       });
-      up.on("data", (d) => (this.heard += d.toString("latin1")));
+      const note = (from: "player" | "machine") => texts((text) => this.passed.push({ from, line: true, text }), from === "machine");
+      const [out, back] = [note("player"), note("machine")];
+      out(head);
+      player.on("data", out);
+      up.on("data", back);
       for (const [x, y] of [[up, player], [player, up]]) x.on("error", () => y.destroy()).on("close", () => y.destroy());
     });
     this.server.listen(port);
