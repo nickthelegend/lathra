@@ -37,9 +37,9 @@ afterEach(() => {
   gate.close();
   for (const b of bots) b.trouble = false;
 });
-async function openGate(limits?: Partial<Limits>, behind = inside) {
+async function openGate(limits?: Partial<Limits>, behind = inside, old = false) {
   port = (await freePort((port ?? inside) + 1, 500))!;
-  gate = new Gate({ port: behind, bots, origin: (o) => o === PAGE, commit: "abc", limits: limits && { ...PUBLIC, ...limits } });
+  gate = new Gate({ port: behind, bots, origin: (o) => o === PAGE, commit: "abc", old, limits: limits && { ...PUBLIC, ...limits } });
   await gate.listen(port, "127.0.0.1");
   url = `http://127.0.0.1:${port}`;
   venue = new SequencerClient(url);
@@ -143,6 +143,18 @@ describe("the gate", { timeout: 30_000 }, () => {
     expect(await post(`/apps/auction/sessions/${made.body.id}/terms`, {}, bob)).toMatchObject({ status: 403, body: { error: expect.stringContaining("whoever opens") } });
     expect((await get(`/sessions/${made.body.id}`)).body.beaconRound).toBe(null);
     expect((await post(`/apps/auction/sessions/${made.body.id}/terms`, {})).body.beaconRound).toBeGreaterThan(35_000_000);
+  });
+
+  it("takes SDK 0.2's signature for the hour in which the page changes, and only when told to", async () => {
+    const { TESTNET, askMessage } = await import("../../packages/sdk/src/index.js");
+    const ann = person(), path = "/apps/rps/sessions", time = Math.floor(Date.now() / 1000);
+    const body = JSON.stringify({ opener: ann.address, salt: "ab".repeat(32), players: [ann.address, "free"], stake: "10", token: TESTNET.nativeToken, params: {} });
+    const headers = { "content-type": "application/json", "x-lathra-trader": ann.address, "x-lathra-time": String(time), "x-lathra-signature": ann.sign(askMessage("POST", path, time)) };
+    await openGate(PUBLIC);
+    expect((await get(path, { method: "POST", body, headers })).status).toBe(401);
+    gate.close();
+    await openGate(PUBLIC, inside, true);
+    expect((await get(path, { method: "POST", body, headers })).status).toBe(200);
   });
 
   it("says when it is full, and for how long", async () => {
