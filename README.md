@@ -24,7 +24,7 @@ Everything here is on testnet. The [public server](https://lathra-stellar.vercel
 ## What your app gets
 
 - **Sealed messages.** What a player sends is encrypted in their browser and filled up to one size, so that not even its length tells anything. What your app answers comes back [the same way](docs/SECURITY.md#what-stays-public).
-- **No server of yours.** Hand in one wasm file and it is live. Its address is its sha256, so everybody knows which code they play.
+- **No server of yours.** Hand in one wasm file and it is live. Its address is its sha256, and your SDK pays only into a session whose hash on Stellar is made of it. That our server then runs this code is our word: it is not attested.
 - **Your rules decide who sees what.** Only what your code names goes out, and only to whom it names. It has no other way out: no network, no disk, no clock.
 - **Luck nobody can choose.** A secret committed on Stellar before the start, hashed with a drand number that did not exist yet. Your SDK checks both with every result. That the app then kept to it, only a secure machine proves: a server without one could still sign another winner.
 - **One settlement, signed twice:** ed25519 and the post-quantum ML-DSA-65. The contract checks both, and that the payouts are exactly the pot.
@@ -57,7 +57,7 @@ pnpm start
 
 When it says "Lathra is running" (10 to 25 seconds on our machines), open the link it prints.
 
-> **Neither is attested.** Whoever runs the server can read what the players send: on our page that is us, on your computer it is you. Only a secure machine hides it from them, and none runs now. [What is real, and what is not](docs/WHAT-IS-REAL.md).
+> **Neither is attested.** Whoever runs the server can read what the players send, and could run other code than the app it was handed: on our page that is us, on your computer it is you. The SDK only makes them put the app's sha256 into the session's hash on Stellar. Only a secure machine rules out both, and none runs now. [What is real, and what is not](docs/WHAT-IS-REAL.md).
 
 ## Proof
 
