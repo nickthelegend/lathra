@@ -171,7 +171,7 @@ export const CheckLink = ({ machine }: { machine: Enclave }) => <Link className=
 /** Said where somebody decides to send something. `attested`: of the place this session runs at, when it runs already. */
 export function Trust({ what, attested }: { what: string; attested?: boolean }) {
   const at = usePlace();
-  if (at?.machine && (attested ?? at.attested)) return <><span className="c4">Attested</span><span className="t-why">We can’t read {what}. <CheckLink machine={at.machine} /></span></>;
+  if (at?.machine && (attested ?? at.attested)) return <><span className="c4">Attested</span><span className="t-why">Only the machine opens {what}. <CheckLink machine={at.machine} /></span></>;
   return <><span className="c4 warn">Not attested</span><span className="t-why">{OWN_SERVER ? `You run it and could read ${what}.` : `We run it and could read ${what}.`}</span></>;
 }
 
