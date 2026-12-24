@@ -37,6 +37,9 @@ export const TESTNET: LathraNetwork = {
 /** Lathra's public server. Not attested: whoever runs it can read what the players send. */
 export const PUBLIC_SERVER = "https://lathra-api.201-18-198-162.sslip.io";
 
+/** The server when you name none: LATHRA_SERVER on your own computer, or else the public one. */
+export const usualServer = (): string => (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.LATHRA_SERVER || PUBLIC_SERVER;
+
 /** The same network with the unattested practice hub in place of the attested one. */
 export const practiceNet = (n: LathraNetwork): LathraNetwork => ({ ...n, sessionHub: n.practiceHub });
 

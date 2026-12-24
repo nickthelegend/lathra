@@ -8,12 +8,13 @@ import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import type { Keypair } from "@stellar/stellar-sdk";
 import { Buffer } from "buffer";
 import { fromStroops, toStroops } from "./amount.js";
+import { appAddress, logRoot, seedCommitment } from "./apps.js";
 import { BeaconContract } from "./beacon-chain.js";
 import { friendbot, keypairSigner, type Signer } from "./chain.js";
-import { settleDigest, u64be } from "./digest.js";
+import { settleDigest } from "./digest.js";
 import { LathraError } from "./errors.js";
 import { SessionHub, newSalt, type PracticeRegistration, type SettleArgs } from "./hub.js";
-import { PUBLIC_SERVER, TESTNET, practiceNet, type LathraNetwork } from "./networks.js";
+import { TESTNET, practiceNet, usualServer, type LathraNetwork } from "./networks.js";
 import { verifyHybrid } from "./pq.js";
 import { roundTxs, type RoundTx } from "./round-txs.js";
 import { seal, sealedHash, type Sealed } from "./seal.js";
@@ -77,6 +78,7 @@ interface Signed extends Result {
 }
 export interface State {
   id: string;
+  /** `name@code` when somebody handed it in: look at it before you put in a stake */
   app: string;
   params: Record<string, unknown>;
   phase: Phase;
@@ -98,6 +100,7 @@ interface Raw extends Omit<State, "players"> {
   done: boolean[];
   timeoutSecs: number;
   salt: string;
+  seedHash?: string;
   seedCommitment: string;
   beaconRound: number | null;
   result: Signed | null;
@@ -164,7 +167,7 @@ export class Lathra {
 
   /** @internal */
   static async connect(wallet: Keypair | Wallet, o: { server?: string; net?: LathraNetwork } = {}): Promise<Lathra> {
-    const server = (o.server ?? PUBLIC_SERVER).replace(/\/$/, "");
+    const server = (o.server ?? usualServer()).replace(/\/$/, "");
     const s = await ask<SequencerStatus & { apps?: string[] }>(server, "GET", "/status");
     if (!s.ready) throw new Error(s.reason ?? "this server takes no sessions");
     if (!s.apps) throw new Error("this server is older than sessions");
@@ -195,6 +198,7 @@ export class Lathra {
         token: token === "XLM" ? this.net.nativeToken : token === "USDC" ? this.net.usdcToken : token,
         params: terms.params ?? {}, ...(terms.seconds && { seconds: terms.seconds }),
       });
+      if (raw.app !== app) throw new Error("this server opened another app");
       return Session.start(this, raw);
     }
     if (!isId(app)) throw new Error("open needs an app's name and its terms, or the id of a session: 16 hex characters");
@@ -254,8 +258,16 @@ export class Lathra {
   }
 }
 
-/** Connects a player to a server: Lathra's public one unless you name yours. */
+/** Connects a player to a server: Lathra's public one unless you name yours, here or as LATHRA_SERVER. */
 export const connect = (wallet: Keypair | Wallet, options?: { server?: string; net?: LathraNetwork }): Promise<Lathra> => Lathra.connect(wallet, options);
+
+/** Hands a server an app you made, and answers with its address for `open`. The same file has the same address on every server. */
+export async function deploy(wasm: Uint8Array, o: { name: string; server?: string }): Promise<string> {
+  const [address, server] = [appAddress(o.name, wasm), (o.server ?? usualServer()).replace(/\/$/, "")];
+  const { code } = await ask<{ code: string }>(server, "POST", "/apps", wasm as Uint8Array<ArrayBuffer>, { "content-type": "application/wasm" });
+  if (!address.endsWith(`@${code}`)) throw new Error("this server took another app than you gave it");
+  return address;
+}
 
 class ServerError extends Error {
   constructor(message: string, readonly status: number, readonly now?: number, readonly freeIn?: number) {
@@ -263,7 +275,7 @@ class ServerError extends Error {
     this.name = "ServerError";
   }
 }
-async function ask<T>(server: string, method: string, path: string, body?: string, headers: Record<string, string> = {}): Promise<T> {
+async function ask<T>(server: string, method: string, path: string, body?: string | Uint8Array<ArrayBuffer>, headers: Record<string, string> = {}): Promise<T> {
   let res: Response;
   try {
     res = await fetch(server + path, { method, body, signal: AbortSignal.timeout(20_000), headers: { ...(body && { "content-type": "application/json" }), ...headers } });
@@ -311,7 +323,7 @@ export class Session {
   }
 
   get state(): State {
-    const { result: _r, players, deposited, done, timeoutSecs: _t, salt: _n, seedCommitment: _s, beaconRound: _b, ...rest } = this.raw;
+    const { result: _r, players, deposited, done, timeoutSecs: _t, salt: _n, seedHash: _h, seedCommitment: _s, beaconRound: _b, ...rest } = this.raw;
     const { nativeToken, usdcToken } = this.l.net;
     return {
       ...rest,
@@ -393,7 +405,7 @@ export class Session {
   }
   private update(raw: Raw) {
     const before = this.raw;
-    this.raw = raw;
+    this.raw = { ...raw, app: before.app }; // for good
     this.tell("state", this.state);
     if (raw.result && !before.result) this.tell("result", raw.result);
     if (raw.phase === "failed" && before.phase !== "failed") this.tell("error", new Error(raw.error ?? "the session failed"));
@@ -454,6 +466,7 @@ export class Session {
     const s = await this.until((s) => s.phase !== "opening" || (txs.some((t) => t.what === "opened") && s.opener === this.you));
     if (s.phase === "failed") throw new Error(s.error ?? "the session failed");
     if (!s.deposited[this.you]) {
+      await this.checkApp();
       try {
         return { txHash: await this.sent(txs, "deposit", () => hub.deposit(this.number, address)), txs };
       } catch (e) {
@@ -461,6 +474,24 @@ export class Session {
       }
     }
     return { txHash: await this.found("deposit", address), txs };
+  }
+  /** Is this session on Stellar bound to the code of its app? Once the stakes are in, the machine can only run that. */
+  private async checkApp() {
+    const { app, seedHash } = this.raw;
+    if (!app.includes("@")) return; // one of the server's own
+    const { seedCommitment: there } = await this.onStellar();
+    if (!seedHash || seedCommitment(app, seedHash) !== there) throw new Error("this session is not bound to its app on Stellar, so your stake stays with you");
+  }
+  /** Stellar's nodes learn of a new session up to a second apart. */
+  private async onStellar() {
+    for (let i = 1; ; i++) {
+      try {
+        return await this.l.hub.getSession(this.number);
+      } catch (e) {
+        if ((e as LathraError).code !== "UnknownSession" || i === 6) throw e;
+        await sleep(1500);
+      }
+    }
   }
   private async openOnStellar(txs: Tx[]) {
     const { hub, net, enclave, registration, address } = this.l;
@@ -551,10 +582,10 @@ export class Session {
     if (BigInt(r.sessionId) !== this.number) throw no("it belongs to another session");
     const chain = await hub.getSession(this.number);
     const seed = hexToBytes(r.seed);
-    if (bytesToHex(sha256(seed)) !== chain.seedCommitment) throw no("the secret does not fit the hash on Stellar");
+    if (seedCommitment(this.raw.app, bytesToHex(sha256(seed))) !== chain.seedCommitment) throw no("the secret or the app does not fit the hash on Stellar");
     if (bytesToHex(sha256(new Uint8Array([...seed, ...hexToBytes(r.drand)]))) !== r.randomness) throw no("the randomness was not made from the secret and drand's number");
     if (this.raw.app !== "perps") {
-      if (logRoot(this.number, r.log) !== r.stateRoot) throw no("the log is not the one that was signed");
+      if (logRoot(this.number, r.log, this.raw.app) !== r.stateRoot) throw no("the log is not the one that was signed");
       if (this.mine.some((h) => !r.log.includes(h))) throw no("a message of yours is missing");
     }
     const a = settleArgs(r);
@@ -581,13 +612,6 @@ export class Session {
     const payouts = s.deposited.map((d) => (d ? this.raw.stake : "0"));
     return { payouts, you: payouts[this.you], txHash: txHash ?? (await this.found("refunded")), txs, refunded: true, result: null };
   }
-}
-
-/** sha256 over the log, from the front (`log_root` in crates/sequencer/src/session.rs). */
-export function logRoot(session: bigint, log: string[]): string {
-  let r = sha256(new Uint8Array([...new TextEncoder().encode("lathra/log/v1"), ...u64be(session)]));
-  for (const h of log) r = sha256(new Uint8Array([...r, ...hexToBytes(h)]));
-  return bytesToHex(r);
 }
 
 /** A signed result as the contract takes it. */

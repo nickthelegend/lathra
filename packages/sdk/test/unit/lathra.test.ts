@@ -1,6 +1,6 @@
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { describe, expect, it } from "vitest";
-import { fromStroops, logRoot, openSealed, seal, sealedHash, sealingKeys, toStroops } from "../../src/index.js";
+import { appAddress, fromStroops, logRoot, openSealed, seal, sealedHash, sealingKeys, seedCommitment, toStroops } from "../../src/index.js";
 
 const PLAYER = "GA2GRZXGXXQJBMD7TENHF2OXRJ5ZOIHZ7KZRR26ODKREYZIQM6FDONAS";
 const SESSION = "00000000000000ff";
@@ -51,4 +51,17 @@ it("hashes a session's log like the machine does", () => {
   // crates/sequencer/tests/apps.rs has the same two
   expect(logRoot(255n, [])).toBe("b26fcaa629778b9dd4a569a6f56fab19c97debb4b4300b1c25426d72ad0bb53b");
   expect(logRoot(255n, [bytesToHex(new Uint8Array(32).fill(1)), bytesToHex(new Uint8Array(32).fill(2))])).toBe("9a04618d70ee71a23e673d7464b2b33a0226387c4c82dda405872aafcf1fff03");
+});
+
+it("binds an app that was handed in to its session, like the machine does", () => {
+  // crates/sequencer/tests/apps.rs has the same three
+  const fill = (n: number) => bytesToHex(new Uint8Array(32).fill(n));
+  const app = `hands@${fill(7)}`;
+  expect(logRoot(255n, [], app)).toBe("0ad0a89b09dd0985f1bc2d3180c4d524d4b94b34e4cc7b37f02255487acf6cf3");
+  expect(logRoot(255n, [fill(1), fill(2)], app)).toBe("03c70c47e12ac2852481db5249cd04c79326c212e4a968f452a81196f7a5bd95");
+  const seed = "8c0cc17a04942cc4f8e0fe0b302606d3108860c126428ba2ceeb5f9ed41c2b05";
+  expect(seedCommitment(app, seed)).toBe("e442def4986e66163580c0cf747ec5fe721036ebf52c1f29bff4eba27033b18c");
+  expect([logRoot(255n, [], "rps"), seedCommitment("rps", seed)]).toEqual([logRoot(255n, []), seed]);
+  expect(appAddress("hands", new Uint8Array())).toBe("hands@e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+  for (const name of ["", "Hands", "a/b", "x".repeat(41)]) expect(() => appAddress(name, new Uint8Array())).toThrow("an app's name");
 });

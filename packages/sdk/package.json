@@ -1,12 +1,13 @@
 {
   "name": "@lathra/sdk",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "private": true,
   "description": "Private sessions for any Stellar app: open, deposit, send, on, settle",
   "type": "module",
   "license": "MIT",
   "repository": { "type": "git", "url": "git+https://github.com/nickthelegend/lathra.git", "directory": "packages/sdk" },
   "files": ["dist"],
+  "bin": { "lathra": "dist/cli.js" },
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "exports": {

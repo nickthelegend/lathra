@@ -3,6 +3,7 @@
  * through here, on `pnpm start` as well as on a public server:
  *
  *   - only the routes there are; the trading page's (`/markets`) only for that page, a session's (`/apps`) for anybody's page;
+ *   - an app somebody made (`POST /apps`) from anybody, because its address is its code: nobody can change another's;
  *   - what belongs to one player (opening a round, taking a seat, the operator's window) needs that player's signature;
  *   - in the operator's window another person's orders stay covered. The operator can read them. Nobody else can;
  *   - whoever asks for "the bot" gets the least busy one;
@@ -32,9 +33,12 @@ export interface Limits {
   sockets: number;
   /** most each trader may put in, in stroops */
   stake: bigint;
+  /** apps handed in from one address in an hour, and handed in by everybody at this moment */
+  appsPerHour: number;
+  appsAtOnce: number;
 }
 export const PUBLIC: Limits = {
-  seats: 12, perTrader: 2, perAddress: 5, opensPerHour: 20, asksPerAddress: 600, asks: 6000, readsPerAddress: 20, socketsPerAddress: 12, sockets: 80, stake: 1_000_000_000n,
+  seats: 12, perTrader: 2, perAddress: 5, opensPerHour: 20, asksPerAddress: 600, asks: 6000, readsPerAddress: 20, socketsPerAddress: 12, sockets: 80, stake: 1_000_000_000n, appsPerHour: 20, appsAtOnce: 4,
 };
 
 export interface Bot {
@@ -76,6 +80,8 @@ export interface AppSession {
   token: string;
   endsAt: number | null;
 }
+/** Bytes of an app: LARGEST in crates/sequencer/src/hosted.rs. */
+export const LARGEST_APP = 512 * 1024;
 /** The apps the bots know how to play. */
 export const PLAYED = ["auction", "rps"];
 
@@ -124,6 +130,8 @@ export class Gate {
   private readonly hour = new Counter(3_600_000);
   private readonly sockets = new Map<string, number>();
   private open = 0;
+  /** apps on their way in */
+  private arriving = 0;
   private status: { at: number; body: Promise<SequencerStatus> } | null = null;
   /** rounds since the start */
   made = 0;
@@ -187,7 +195,7 @@ export class Gate {
   }
 
   /** Asks the sequencer. */
-  private ask(method: string, path: string, body?: string): Promise<{ status: number; body: unknown }> {
+  private ask(method: string, path: string, body?: string | Buffer): Promise<{ status: number; body: unknown }> {
     return new Promise((ok, no) => {
       const q = request({ host: "127.0.0.1", port: this.o.port, method, path, timeout: 15_000, headers: body ? { "content-type": "application/json", "content-length": Buffer.byteLength(body) } : {} }, (a) => {
         const parts: Buffer[] = [];
@@ -309,13 +317,14 @@ export class Gate {
       return { status: 200, body: { ...s, house: houses[0] ?? null, houses, busy: this.busy(), commit: this.o.commit } };
     }
     if (what === "GET /attestation" || what === "GET /apps") return this.ask("GET", path);
+    if (what === "POST /apps") return this.takeApp(q, ip);
     if (what === "POST /markets") return this.make(this.who(q, path), ip, await text(q));
     if (what === "GET /practice/markets") {
       const me = this.who(q, path);
       return { status: 200, body: { markets: [...this.rounds.values()].filter((r) => r.by === me && r.state).map((r) => r.state) } };
     }
-    if (/^GET (\/apps\/[a-z0-9-]{1,40})?\/sessions\/[0-9a-f]{16}$/.test(what)) return this.ask("GET", path);
-    const app = /^POST \/apps\/([a-z0-9-]{1,40})\/sessions(?:\/([0-9a-f]{16})\/(seat|terms|settlement))?$/.exec(what);
+    if (/^GET (\/apps\/[a-z0-9-]{1,40}(@[0-9a-f]{64})?)?\/sessions\/[0-9a-f]{16}$/.test(what)) return this.ask("GET", path);
+    const app = /^POST \/apps\/([a-z0-9-]{1,40}(?:@[0-9a-f]{64})?)\/sessions(?:\/([0-9a-f]{16})\/(seat|terms|settlement))?$/.exec(what);
     if (app) return this.session(q, path, ip, app[1], app[2], app[3]);
     let m = /^GET \/practice\/operator\/([0-9a-f]{16})$/.exec(what);
     if (m) return this.window(m[1], this.who(q, path));
@@ -331,6 +340,19 @@ export class Gate {
       return done;
     }
     throw new Refusal(404, "There is nothing here.");
+  }
+
+  /** Hands the sequencer an app somebody made. */
+  private async takeApp(q: IncomingMessage, ip: string) {
+    const { limits } = this.o;
+    if (limits && this.hour.add(`${ip} apps`) > limits.appsPerHour) throw new Refusal(429, "That was a lot of apps from your network. Try again in an hour.", { freeIn: 3600 });
+    if (limits && this.arriving >= limits.appsAtOnce) throw new Refusal(503, "Others are handing in apps right now. Try again in a few seconds.", { freeIn: 5 });
+    this.arriving++;
+    try {
+      return await this.ask("POST", "/apps", await bytes(q, LARGEST_APP, `An app has ${LARGEST_APP / 1024} KB at most.`));
+    } finally {
+      this.arriving--;
+    }
   }
 
   private async make(me: string, ip: string, text: string) {
@@ -424,7 +446,8 @@ export class Gate {
     }
     if (ask.opener !== me) throw new Refusal(403, "Only you can open a session in your name.");
     const wanted = ask.players.filter((p) => p === "bot").length;
-    if (wanted && !PLAYED.includes(app)) throw new Refusal(400, `The bots here don't know how to play ${app}.`);
+    // by its address neither: an app of somebody's own could take its stake every time
+    if ((wanted || ask.players.some((p) => this.o.bots.some((b) => b.address === p))) && !PLAYED.includes(app)) throw new Refusal(400, `The bots here don't know how to play ${app}.`);
     const { limits } = this.o;
     if (limits) {
       if (![TESTNET.nativeToken, TESTNET.usdcToken].includes(ask.token)) throw new Refusal(400, "This server takes XLM and USDC only.");
@@ -456,7 +479,7 @@ export class Gate {
     const { limits, origin } = this.o;
     const mine = this.sockets.get(ip) ?? 0;
     const url = q.url ?? "";
-    if (!/^\/(markets|apps\/[a-z0-9-]{1,40}\/sessions)\/[0-9a-f]{16}\/ws$/.test(url)) return refuse("404 Not Found");
+    if (!/^\/(markets|apps\/[a-z0-9-]{1,40}(@[0-9a-f]{64})?\/sessions)\/[0-9a-f]{16}\/ws$/.test(url)) return refuse("404 Not Found");
     if (q.headers.origin !== undefined && !forEverybody(url) && !origin(q.headers.origin)) return refuse("403 Forbidden");
     if (limits && (mine >= limits.socketsPerAddress || this.open >= limits.sockets)) return refuse("429 Too Many Requests");
     this.open++;
@@ -502,9 +525,16 @@ export const cover = (v: OperatorView, mayRead: string[]): OperatorView => {
   };
 };
 
-/** A request's body, up to 4 KB. */
-async function text(q: IncomingMessage): Promise<string> {
-  let s = "";
-  for await (const b of q) if ((s += b).length > 4096) throw new Refusal(413, "That is too long.");
-  return s;
+/** A request's body. */
+async function bytes(q: IncomingMessage, most: number, tooLong: string): Promise<Buffer> {
+  // said before it is sent, so that the answer still arrives
+  if (Number(q.headers["content-length"]) > most) throw new Refusal(413, tooLong);
+  const parts: Buffer[] = [];
+  let n = 0;
+  for await (const b of q as AsyncIterable<Buffer>) {
+    if ((n += b.length) > most) throw new Refusal(413, tooLong);
+    parts.push(b);
+  }
+  return Buffer.concat(parts);
 }
+const text = async (q: IncomingMessage) => (await bytes(q, 4096, "That is too long.")).toString();
