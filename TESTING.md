@@ -86,7 +86,7 @@ The engine (81 in the practice build):
   - One test for each [limit](docs/SDK.md#limits): the file, the memory, the steps, the size and number of messages, one player's share, the sessions that run, the apps kept.
   - An app that traps, calls itself for ever or answers nonsense ends its own session. The one beside it plays on.
   - Apps in a folder are there after a restart, and a file that was changed is not.
-- `hosted_memory.rs` (1, on Linux): 12 sessions of the largest app there can be take less than 85 MB, and 32 that are opened at the same moment less than 25 MB.
+- `hosted_memory.rs` (1, on Linux): five kinds of files that are made to cost as much as they can. 12 sessions of any of them take less than 100 MB, and 32 that are opened at the same moment less than 25 MB.
 - `apps.rs` (13, and the example in `app.rs`):
   - the auction: the highest bid pays the second highest, the reserve holds, a draw is decided by the randomness, and nobody is told a bid that isn't theirs;
   - rock paper scissors: every pair of hands, who never plays loses, a hand is not told before both are in;

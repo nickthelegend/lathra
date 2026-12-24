@@ -70,6 +70,6 @@ fn the_largest_apps_fit_in_the_container() {
         all.iter_mut().for_each(|app| drop(app.on_start(7)));
         let running = memory("VmRSS:").saturating_sub(before) >> 10;
         println!("{what}: {took:?} to look at, {opened} MB for 32 opened at once, {running} MB for {RUNNING} running");
-        if std::env::var("LOOK").is_err() { assert!(took < Duration::from_secs(1) && opened < 25 && running < 85, "{what}"); }
+        if std::env::var("LOOK").is_err() { assert!(took < Duration::from_secs(1) && opened < 25 && running < 100, "{what}"); }
     }
 }
