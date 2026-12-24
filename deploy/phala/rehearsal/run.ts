@@ -393,6 +393,15 @@ async function privatePath(sock: Record<"seeded" | "expired", string>, meanwhile
   });
   must(unsealed.includes("sealed lines only"), "A player's program that brings no key for its line is refused, and told why", unsealed);
 
+  // not `sh`: the way to the machine runs in this very program
+  const tries = await new Promise<{ code: number | null; all: string }>((done) => {
+    const p = spawn("node_modules/.bin/tsx", ["scripts/promises.ts", "--server", server.url], { cwd: ROOT, env: { ...process.env, LATHRA_NET: `${WORK}/network.json` } });
+    let all = "";
+    for (const out of [p.stdout, p.stderr]) out.on("data", (d) => (all += d));
+    p.on("close", (code) => done({ code, all }));
+  });
+  must(tries.code === 0 && /ok .*The secure machine passes the check/.test(tries.all), "`pnpm promises` finds the machine, checks its proof, and finds every promise kept there", tries.all);
+
   // somebody on the way with a key of their own, who could then read everything
   const mine = randomBytes(32).toString("hex");
   way.lie = (t) => t.replaceAll(att.orderKey, mine);

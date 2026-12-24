@@ -80,6 +80,9 @@ jobs:
           exit $code
         env:
           SHOTS: ${{ github.workspace }}/shots
+      - name: pnpm promises, on the server that pnpm start runs
+        working-directory: lathra
+        run: timed "pnpm promises" pnpm promises --server http://localhost:8790
       - uses: actions/upload-artifact@v4
         if: always()
         with:
