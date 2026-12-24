@@ -22,6 +22,8 @@ import {
   TESTNET,
   buyTestUsdc,
   checkAttestationKeys,
+  checkMachine,
+  connect,
   friendbot,
   explain,
   keypairSigner,
@@ -45,7 +47,7 @@ const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const REPO = "nickthelegend/lathra";
 const IMAGE = "ghcr.io/nickthelegend/lathra-sequencer";
 const NAME = process.env.LATHRA_PHALA_NAME ?? "lathra-sequencer";
-const TYPE = process.env.LATHRA_PHALA_TYPE ?? "tdx.large";
+const TYPE = process.env.LATHRA_PHALA_TYPE ?? "tdx.small";
 const DISK_GB = 20;
 const TEMPLATE = `${ROOT}deploy/phala/docker-compose.yml`;
 /** The newest production system on https://cloud.phala.com/reference-values/os-images on 22 December 2026. */
@@ -54,6 +56,9 @@ const OS_IMAGE = process.env.LATHRA_PHALA_OS ?? "dstack-0.6.7";
 const DISK_USD_PER_GB_HOUR = 0.000139;
 const PHALA_API = "https://cloud-api.phala.com/api/v1";
 const ADMIN = process.env.LATHRA_ADMIN ?? "lathra-deployer";
+/** The variable of the repository that holds the machine's last hour, and the workflow that deletes the machine then. */
+const UNTIL = "LATHRA_PHALA_UNTIL";
+const BRAKE = "phala-end.yml";
 const STAKE = 1_000_000_000n; // 100 USDC each
 const SIZE = 1000; // XLM
 
@@ -109,8 +114,6 @@ interface State {
   image?: { ref: string; source: string };
   url?: string;
   attested?: { measurement: string; sessionKey: string; at: string };
-  /** every key registered from this computer: a restarted machine forgets its rounds, the hub does not */
-  keys?: string[];
 }
 const DIR = process.env.LATHRA_PHALA_STATE ?? `${ROOT}.lathra`;
 const STATE = `${DIR}/${rehearsal ? "phala-rehearsal" : "phala"}.json`;
@@ -163,6 +166,7 @@ function ask<T>(args: string[]): T | null {
   return stop(`Phala refused "phala ${args.join(" ")}": ${String(j.error ?? r.err).slice(0, 400)}`);
 }
 const machine = (compose = false) => ask<Machine>(["cvms", "get", NAME, ...(compose ? ["--include-compose"] : [])]);
+const addressOf = (m: Machine) => (m.endpoints?.map((e) => e.app).find((u) => u.includes("-8790.")) ?? (m.gateway.base_domain ? `https://${m.app_id}-8790.${m.gateway.base_domain}` : undefined))?.replace(/\/$/, "");
 const composeOf = (m: Machine) => (typeof m.compose_file === "string" ? m.compose_file : (m.compose_file?.docker_compose_file ?? ""));
 
 interface Price {
@@ -178,6 +182,54 @@ async function price(): Promise<{ type: Price; hour: number; disk: number }> {
   const type = items.find((t) => t.id === TYPE) ?? stop(`Phala has no machine called ${TYPE}. It has: ${items.map((t) => t.id).join(", ")}`);
   const disk = DISK_GB * DISK_USD_PER_GB_HOUR;
   return { type, hour: Number(type.hourly_rate) + disk, disk };
+}
+
+// ------------------------------------------------------------ the brake
+
+/** The machine's last hour, as GitHub has it. null: none is set, or it is over. */
+function lastHour(): number | null {
+  const at = Date.parse(run("gh", ["variable", "get", UNTIL, "--repo", REPO]).out.trim());
+  return at > Date.now() ? at : null;
+}
+const noEnd = () => missing("the machine's last day", "scripts/phala.sh until 2026-12-30     (or another day; costs nothing by itself)");
+const HOUR = 3_600_000;
+
+async function until() {
+  say("Sets the day on which GitHub deletes the machine, whatever happens to this computer. Costs nothing.\n");
+  const day = process.argv[3] ?? "";
+  const end = /^\d{4}-\d\d-\d\d$/.test(day) ? Date.parse(`${day}T23:00:00Z`) : NaN;
+  if (!(end > Date.now() && end < Date.now() + 31 * 24 * HOUR)) stop("Until which day? Within a month from now, like this: scripts/phala.sh until 2026-12-30");
+  const { type, hour } = await price();
+  say(`  From now until ${day}, 23:00 UTC, a ${type.id} costs ${usd((hour * (end - Date.now())) / HOUR)}.`);
+  if (!run("gh", ["auth", "status"]).ok) missing("GitHub's program, signed in", "https://cli.github.com, then: gh auth login");
+  // names only: GitHub shows nobody what is in a secret
+  if (!run("gh", ["secret", "list", "--repo", REPO, "--json", "name", "--jq", ".[].name"]).out.split("\n").includes("PHALA_CLOUD_API_KEY"))
+    missing("Phala's key at GitHub, so that GitHub can delete the machine", `Make a key for this at https://cloud.phala.com/dashboard (API Tokens), then run this and paste the key when it asks:\ngh secret set PHALA_CLOUD_API_KEY --repo ${REPO}`);
+  await agree("Set it?");
+  const set = run("gh", ["variable", "set", UNTIL, "--repo", REPO, "--body", new Date(end).toISOString()]);
+  if (!set.ok) stop(`GitHub did not take it: ${set.err.trim()}`);
+  ok(`the machine ends at ${utc(end / 1000)}`);
+  const page = await github(BRAKE, [], "main");
+  ok(`GitHub has just asked Phala about the machine with that key: ${page}`);
+  say("\nIt looks twice an hour. Next: scripts/phala.sh deploy");
+}
+
+/** Starts a workflow and waits for its good end. Gives its page. */
+async function github(workflow: string, fields: string[], ref: string): Promise<string> {
+  const before = Date.now() - 5000;
+  const start = run("gh", ["workflow", "run", workflow, "--repo", REPO, "--ref", ref, ...fields.flatMap((f) => ["-f", f])]);
+  if (!start.ok) stop(`GitHub did not start ${workflow}: ${start.err.trim()}`);
+  let id = "";
+  for (let i = 0; !id && i < 20; i++) {
+    await sleep(3000);
+    const runs = JSON.parse(run("gh", ["run", "list", "--repo", REPO, "--workflow", workflow, "--event", "workflow_dispatch", "--limit", "5", "--json", "databaseId,createdAt"]).out || "[]") as { databaseId: number; createdAt: string }[];
+    id = String(runs.filter((r) => Date.parse(r.createdAt) >= before).at(-1)?.databaseId ?? "");
+  }
+  if (!id) stop(`It was started but cannot be found. Look at https://github.com/${REPO}/actions/workflows/${workflow}`);
+  const page = `https://github.com/${REPO}/actions/runs/${id}`;
+  note(`GitHub works on it: ${page}`);
+  if (!run("gh", ["run", "watch", id, "--repo", REPO, "--exit-status", "--interval", "20"]).ok) stop(`It failed. Its log: ${page}`);
+  return page;
 }
 
 // ------------------------------------------------------------ the image
@@ -330,6 +382,7 @@ async function check() {
     phala(["cvms", "list"]);
     ok("Phala's program is signed in");
   });
+  await attempt(() => ok(`GitHub deletes the machine at ${utc((lastHour() ?? noEnd()) / 1000)}`));
   await attempt(async () => {
     const { type, hour, disk } = await price();
     ok(`${type.id} (${type.vcpu} vCPU, ${type.memory_mb / 1024} GB) with ${DISK_GB} GB of disk costs ${usd(hour)} an hour, ${usd(hour * 24)} a day; stopped, ${usd(disk * 24)} a day`);
@@ -363,18 +416,7 @@ async function image() {
   const ref = run("git", ["branch", "--show-current"]).out.trim() || "main";
   if (run("gh", ["api", `repos/${REPO}/commits/${ref}`, "--jq", ".sha"]).out.trim() !== head) stop(`GitHub's ${ref} is not the commit you have here. Push or pull first, so the image is built from what you see.`);
   await agree("Start the build?");
-  const before = Date.now() - 5000;
-  const start = run("gh", ["workflow", "run", "phala.yml", "--repo", REPO, "--ref", ref, "-f", "job=image"]);
-  if (!start.ok) stop(`GitHub did not start the build: ${start.err.trim()}`);
-  let id = "";
-  for (let i = 0; !id && i < 20; i++) {
-    await sleep(3000);
-    const runs = JSON.parse(run("gh", ["run", "list", "--repo", REPO, "--workflow", "phala.yml", "--event", "workflow_dispatch", "--limit", "5", "--json", "databaseId,createdAt,headSha"]).out || "[]") as { databaseId: number; createdAt: string; headSha: string }[];
-    id = String(runs.find((r) => r.headSha === head && Date.parse(r.createdAt) >= before)?.databaseId ?? "");
-  }
-  if (!id) stop(`The build was started but cannot be found. Look at https://github.com/${REPO}/actions/workflows/phala.yml`);
-  say(`  building: https://github.com/${REPO}/actions/runs/${id}`);
-  if (!run("gh", ["run", "watch", id, "--repo", REPO, "--exit-status", "--interval", "20"]).ok) stop(`The build failed. Its log: https://github.com/${REPO}/actions/runs/${id}`);
+  const id = (await github("phala.yml", ["job=image"], ref)).split("/").at(-1)!;
   mkdirSync(DIR, { recursive: true });
   const got = run("gh", ["run", "download", id, "--repo", REPO, "--name", "image", "--dir", `${DIR}/image-${id}`]);
   if (!got.ok) stop(`The image was built, but its name could not be downloaded: ${got.err.trim()}`);
@@ -394,7 +436,7 @@ async function imageNext(ref: string) {
 }
 
 async function waitForSequencer(url: string) {
-  say(`  waiting for ${url} (it makes its encryption keys first, a minute or two)`);
+  say(`  waiting for ${url} (the machine starts, then the program makes its keys)`);
   const c = new SequencerClient(url);
   let last = "";
   for (let i = 0; i < 60; i++) {
@@ -410,7 +452,6 @@ async function deploy() {
   const { type, hour, disk } = await price();
   say(`Starts one secure machine at Phala (${type.id}, ${type.vcpu} vCPU, ${type.memory_mb / 1024} GB, ${DISK_GB} GB disk, ${OS_IMAGE}) with our image.`);
   say(`Costs ${usd(hour)} an hour from now until you stop it: ${usd(hour * 24)} a day. Stopped but kept: ${usd(disk * 24)} a day. Deleted: nothing.\n`);
-  if (type.vcpu < 4) say(`  NOTE    ${type.id} has only ${type.vcpu} vCPU, so matching takes longer. docs/PHALA.md, "Which machine", has the measured times.`);
   const img = state.image ?? missing("the image", "scripts/phala.sh image");
   const pull = await anyoneCanPull(img.ref);
   if (pull === "absent") stop(`The registry does not have ${img.ref}.\n  Nothing was started. Build it again: scripts/phala.sh image`);
@@ -426,6 +467,8 @@ async function deploy() {
   const size = now?.resource.instance_type;
   if (size && size !== TYPE) stop(`"${NAME}" is a ${size}, and this step is set to ${TYPE}. Nothing was changed.\n  To keep it:   LATHRA_PHALA_TYPE=${size} scripts/phala.sh deploy\n  To change it: scripts/phala.sh delete, then deploy again`);
   const same = now && composeOf(now).trim() === compose.trim();
+  const end = lastHour() ?? noEnd();
+  ok(`GitHub deletes it at ${utc(end / 1000)}: ${usd((hour * (end - Date.now())) / HOUR)} until then`);
   if (now?.status !== "running") affordable("register", await registerPrice(), "Nothing was started. A machine would only cost money while you wait.");
   if (now && same && now.status === "running") ok(`"${NAME}" already runs this image; nothing to start`);
   else if (now && same) {
@@ -445,29 +488,18 @@ async function deploy() {
     ok("the machine runs");
   }
   const m = machine() ?? stop(`Phala started something, but "phala cvms get ${NAME}" does not find it. Look at https://cloud.phala.com/dashboard`);
-  const url = m.endpoints?.map((e) => e.app).find((u) => u.includes("-8790.")) ?? (m.gateway.base_domain ? `https://${m.app_id}-8790.${m.gateway.base_domain}` : undefined);
+  const url = addressOf(m);
   if (!url) return stop(`The machine runs, but Phala's answer has no web address.\n  Copy the address of port 8790 from https://cloud.phala.com/dashboard and set it: export LATHRA_SEQUENCER_URL=https://…`);
-  remember({ url: url.replace(/\/$/, ""), attested: undefined });
+  remember({ url, attested: undefined });
   await waitForSequencer(state.url!);
   say(`\nAddress: ${state.url}\nNext: scripts/phala.sh attest`);
 }
 
 /** dstack's own verifier recomputes the operating system's measurements. It runs in GitHub Actions: it needs Linux and downloads the system image. */
 async function osCheck(url: string, reportData: string) {
-  const start = Date.now() - 5000;
-  const r = run("gh", ["workflow", "run", "phala.yml", "--repo", REPO, "-f", "job=os-check", "-f", `url=${url}`, "-f", `report-data=${reportData}`]);
-  if (!r.ok) return stop(`GitHub did not start the check of the operating system: ${r.err.trim()}`);
   note("dstack's verifier runs in GitHub Actions: 2 minutes, or up to 30 if it has to be compiled first");
-  for (const end = Date.now() + 45 * 60_000; Date.now() < end; ) {
-    await sleep(10_000);
-    const runs = JSON.parse(run("gh", ["run", "list", "--repo", REPO, "--workflow", "phala.yml", "--event", "workflow_dispatch", "--limit", "3", "--json", "databaseId,createdAt,status,conclusion,displayTitle"]).out || "[]") as { databaseId: number; createdAt: string; status: string; conclusion: string; displayTitle: string }[];
-    const mine = runs.find((x) => Date.parse(x.createdAt) >= start && x.displayTitle.includes("os-check"));
-    if (mine?.status !== "completed") continue;
-    const page = `https://github.com/${REPO}/actions/runs/${mine.databaseId}`;
-    if (mine.conclusion !== "success") stop(`dstack's verifier does not accept the machine's operating system. Its reasons: ${page}`);
-    return ok(`dstack's own verifier recomputed the operating system's measurements and they match (${page})`);
-  }
-  stop("The check of the operating system did not finish in 45 minutes. Run this step again.");
+  const page = await github("phala.yml", ["job=os-check", `url=${url}`, `report-data=${reportData}`], "main");
+  ok(`dstack's own verifier recomputed the operating system's measurements and they match (${page})`);
 }
 
 async function attest() {
@@ -567,9 +599,8 @@ async function register() {
   affordable("register", cost, "Nothing was sent. The machine still costs money while you wait.");
   const kp = await freshAccount();
   const r = await (await hubFor(kp)).registerEnclave(quote, att.sessionKey, att.pqKey);
-  remember({ keys: [...new Set([...(state.keys ?? []), att.sessionKey])] });
   ok(`registered until ${utc(r.result.expiresAt)}: ${shown(r.txHash)}`);
-  say("\nNext: scripts/phala.sh round");
+  say(`\nNext: scripts/phala.sh round${rehearsal ? "" : `\nThen the public server, which sends players there and registers the keys of every later start by itself (deploy/practice/README.md):\n  LATHRA_MACHINE=${sequencerUrl()} deploy/practice/deploy.sh …`}`);
 }
 
 /** Collects a trader's messages and waits for the one that fits. */
@@ -590,7 +621,7 @@ function inbox() {
           if (r) return r;
         }
       }
-      return stop(`No ${what} after ${seconds} s. The last message was: ${JSON.stringify(all.at(-1)).slice(0, 300)}\n  The deposits are safe: after the round's hour anyone can return them (scripts/phala.sh refund <round number>).`);
+      return stop(`No ${what} after ${seconds} s. The last message was: ${JSON.stringify(all.at(-1)).slice(0, 300)}\n  The deposits are safe: after the round's time anyone can return them (scripts/phala.sh refund <round number>).`);
     },
   };
 }
@@ -606,11 +637,45 @@ async function trader() {
   return kp;
 }
 
+/**
+ * One session of each app, by seat: what everybody says, and what the payout has to be. Stakes are in XLM.
+ * An app that somebody handed in (POST /apps) is played like these two, by its name: give it a line here.
+ */
+const TABLES: Record<string, { stake: number; params?: Record<string, unknown>; says: (object | null)[]; pays: string[] }> = {
+  // seat 0 sells; the highest bid wins and pays the second highest
+  auction: { stake: 20, params: { item: "The Lathra lantern" }, says: [null, { bid: "12" }, { bid: "9" }], pays: ["29", "11", "20"] },
+  rps: { stake: 10, says: [{ hand: "rock" }, { hand: "scissors" }], pays: ["20", "0"] },
+};
+
 async function round() {
-  say("Plays one whole private round between two throwaway accounts: open, deposit, trade, settle.");
+  say("Plays every app once between throwaway accounts: open, pay in, sealed messages, one payout. Costs only test money. Takes about 6 minutes.\n");
   const s = await liveStatus();
-  const hub = await hubFor();
-  if (!(await hub.getEnclave(s.enclaveKey!))) missing("the machine's keys at the hub", "scripts/phala.sh register");
+  const on = await checkMachine(await hubFor(), s, await client().attestation()).catch((e: Error) => missing("the machine's keys at the hub", `scripts/phala.sh register\n(${e.message})`));
+  ok(`${rehearsal ? "the rehearsal's machine" : "a secure machine"}, checked the way a player's page does it: its keys are in the quote ${short(on.quoteHash)} that the hub registered`);
+  const { apps } = await connect(Keypair.random(), { server: sequencerUrl(), net });
+  for (const app of apps) {
+    if (app === "perps") await perps(s);
+    else if (TABLES[app]) await table(app, TABLES[app]);
+    else note(`${app}: not played, this step has no line for it`);
+  }
+  say(rehearsal ? "\nThis was a rehearsal on a private network. Nothing about it is attested." : "\nThose were real private sessions. The app shows them at /explorer.");
+}
+
+async function table(app: string, { stake, params, says, pays }: (typeof TABLES)[string]) {
+  const people = await Promise.all(says.map(() => connect(Keypair.random(), { server: sequencerUrl(), net })));
+  const first = await people[0].open(app, { players: [people[0].address, ...says.slice(1).map(() => "free")], stake, params });
+  const seats = [first];
+  for (const l of people.slice(1)) seats.push(await l.open(first.id));
+  const [opener] = await Promise.all(seats.map((x) => x.deposit()));
+  ok(`${app}: open on Stellar with ${says.length} stakes of ${stake} XLM: ${shown(opener.txHash)}`);
+  await Promise.all(says.map((m, i) => m && seats[i].send(m)));
+  const [end] = await Promise.all(seats.map((x) => x.settle()));
+  seats.forEach((x) => x.close());
+  if (end.refunded || end.payouts.join() !== pays.join()) stop(`${app}: ${end.refunded ? "it failed, and the stakes went back" : `it paid ${end.payouts.join(", ")} and not ${pays.join(", ")}`}: ${shown(end.txHash)}`);
+  ok(`${app}: ${says.filter(Boolean).length} sealed messages, one payout of ${pays.join(", ")} XLM: ${shown(end.txHash)}`);
+}
+
+async function perps(s: SequencerStatus) {
   const [a, b] = await Promise.all([trader(), trader()]);
   const who = [a.publicKey(), b.publicKey()];
   const seq = client();
@@ -621,16 +686,15 @@ async function round() {
     seedCommitment: m.seedCommitment, timeoutSecs: m.timeoutSecs, oracle: m.oracle,
   };
   const coin = rehearsal ? "XLM" : "USDC";
-  say(`Costs about ${xlm(await ha.openCost(who[0], terms))} of ${rehearsal ? "play" : "testnet"} money, paid by the throwaway accounts. Takes about 6 minutes.\n`);
   const open = await ha.openSession(who[0], terms);
   const id = open.result;
-  ok(`round ${id} is open: ${shown(open.txHash)}`);
+  ok(`perps: round ${id} is open: ${shown(open.txHash)}`);
   await seq.bindSession(m.marketId, id);
   const dep = [await ha.deposit(id, who[0]), await hb.deposit(id, who[1])];
   ok(`both deposited 100 ${coin}: ${dep.map((d) => shown(d.txHash)).join(" ")}`);
 
   const boxes = [inbox(), inbox()];
-  const tables = [a, b].map((kp, i) => seq.connect(m.marketId, who[i], m.orderKey, (msg) => Buffer.from(kp.sign(Buffer.from(msg))).toString("hex"), boxes[i].push));
+  const tables = [a, b].map((kp, i) => seq.connect(m.marketId, who[i], m.orderKey, (msg) => Buffer.from(kp.sign(Buffer.from(msg))).toString("hex"), boxes[i].push, true));
   const inState = (f: (x: MarketState) => boolean) => (x: ServerMsg) => "state" in x && f(x.state) && x.state;
   await boxes[0].until("start of trading", inState((x) => x.phase === "trading"), 420);
   const posted = await (await BeaconContract.connect(net, signer(a))).submit(m.beaconRound);
@@ -646,7 +710,7 @@ async function round() {
   const holds = (p: number) => (x: ServerMsg): AccountMsg | false => x.type === "account" && x.position === p && x;
   await Promise.all([boxes[0].until("fill for the buyer", holds(SIZE), 1500), boxes[1].until("fill for the seller", holds(-SIZE), 1500)]);
   ok(`matched: ${SIZE} XLM at $${(limit / 1e6).toFixed(5)}; each trader sees only their own side`);
-  ok(`the machine needed about ${boxes[0].matches.find((x) => x.cleared)?.seconds} s for that match, on ${s.accounts?.scheme ?? "plain numbers"}`);
+  ok(`the machine matches every ${s.market.batchSecs} s and needed about ${boxes[0].matches.find((x) => x.cleared)?.seconds} s for that match`);
 
   tables.forEach((t) => t.settle());
   const done = await boxes[0].until("signed result", inState((x) => x.settlement !== null), 600);
@@ -657,15 +721,16 @@ async function round() {
     id, payouts, stateRoot: r.stateRoot, nonce: BigInt(r.nonce), deadline: BigInt(r.deadline),
     mark: { price: BigInt(r.mark.price), timestamp: BigInt(r.mark.timestamp) }, signature: r.signature, pqSignature: r.pqSignature,
   });
-  if ((await hub.getSession(id)).status !== "settled") stop("The transaction went through, but the hub does not call the round settled.");
+  if ((await ha.getSession(id)).status !== "settled") stop("The transaction went through, but the hub does not call the round settled.");
   ok(`settled: ${payouts.map((p) => (Number(p) / 1e7).toFixed(2)).join(" and ")} ${coin} paid out: ${shown(settled.txHash)}`);
-  say(rehearsal ? "\nThis was a rehearsal on a private network. Nothing about it is attested." : "\nThat was a real private round. The app shows it at /explorer.");
 }
 
 /** Open rounds with money in them: those the machine can still settle, and those whose keys are gone. */
 async function openRounds(key: string | undefined) {
-  const ours = new Set([...(state.keys ?? []), ...(key ? [key] : [])]);
-  const open = ours.size ? (await (await hubFor()).listSessions(48)).filter((r) => r.status === "open" && ours.has(r.enclave) && r.deposited.some(Boolean)) : [];
+  const hub = await hubFor();
+  // every start of the machine had keys of its own, and the public server registered most of them
+  const ours = new Set([key, ...(await hub.listEnclaves()).filter((e) => e.measurement === state.attested?.measurement).map((e) => e.sessionKey)]);
+  const open = (await hub.listSessions(48)).filter((r) => r.status === "open" && ours.has(r.enclave) && r.deposited.some(Boolean));
   return { live: open.filter((r) => r.enclave === key), lost: open.filter((r) => r.enclave !== key) };
 }
 const utc = (seconds: number) => `${new Date(seconds * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC`;
@@ -683,6 +748,10 @@ async function status() {
       if (kind === type.id) note(m.status === "stopped" ? `the kept disk costs ${usd(disk * 24)} a day` : `${usd(hour)} an hour, ${usd(hour * 24)} a day`);
     }
     if (!m) return;
+    const end = lastHour();
+    if (end) note(`GitHub deletes it at ${utc(end / 1000)}`);
+    else say("  NOTE    it has no last day: scripts/phala.sh until 2026-12-30");
+    state.url ??= addressOf(m);
   }
   const url = sequencerUrl();
   const s = await client().status().catch((e: Error) => void say(`  program ${e.message}`));
@@ -713,6 +782,7 @@ async function refund() {
 
 /** Shared by stop and delete: names what is lost. */
 async function beforeEnding() {
+  state.url ??= addressOf(machine()!);
   const s = await client().status().catch(() => null);
   const { live } = await openRounds(s?.enclaveKey);
   if (!live.length) return;
@@ -742,17 +812,19 @@ async function deleteMachine() {
   for (const end = Date.now() + 180_000; machine() && Date.now() < end; ) await sleep(5000);
   if (machine()) stop(`Phala still lists "${NAME}". Look at https://cloud.phala.com/dashboard before you stop thinking about the bill.`);
   remember({ url: undefined, attested: undefined });
+  run("gh", ["variable", "delete", UNTIL, "--repo", REPO]); // GitHub's own runs may not, and then it goes on finding no machine
   ok("deleted");
 }
 
 const STEPS: Record<string, [run: () => Promise<unknown>, what: string]> = {
   check: [check, "what is ready and what is missing"],
   image: [image, "build the program and store it where Phala can fetch it"],
+  until: [until, "set the day on which GitHub deletes the machine"],
   deploy: [deploy, "start the secure machine (starts costing money)"],
   attest: [attest, "get its proof and check it"],
   allow: [allow, "tell the hub to accept this machine (needs the hub's admin key)"],
   register: [register, "give the hub the machine's keys"],
-  round: [round, "play one whole private round"],
+  round: [round, "play every app once"],
   status: [status, "what runs and what it costs"],
   refund: [refund, "return the deposits of a round that never settled"],
   stop: [stopMachine, "stop the machine, keep its disk (still costs a little)"],

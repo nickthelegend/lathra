@@ -1,0 +1,44 @@
+# Deletes the secure machine on the day that `scripts/phala.sh until` set, whatever happens to anybody's computer: docs/PHALA.md, "The brake".
+# Started by hand it only looks, which shows that the key works.
+name: The machine's last day
+
+on:
+  schedule:
+    - cron: "17,47 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: phala-end
+
+jobs:
+  end:
+    if: vars.LATHRA_PHALA_UNTIL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      UNTIL: ${{ vars.LATHRA_PHALA_UNTIL }}
+    steps:
+      - name: Is it time?
+        id: time
+        run: |
+          end=$(date -u -d "$UNTIL" +%s)
+          echo "The machine ends at $UNTIL."
+          [ "$(date -u +%s)" -lt "$end" ] || echo "over=true" >> "$GITHUB_OUTPUT"
+      - if: steps.time.outputs.over || github.event_name == 'workflow_dispatch'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - if: steps.time.outputs.over || github.event_name == 'workflow_dispatch'
+        name: What the step needs
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+          npm install --global --ignore-scripts --no-fund --no-audit phala@1.3.1
+      - name: Delete it, or only look
+        if: steps.time.outputs.over || github.event_name == 'workflow_dispatch'
+        env:
+          PHALA_CLOUD_API_KEY: ${{ secrets.PHALA_CLOUD_API_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/phala.sh ${{ steps.time.outputs.over && 'delete --yes' || 'status' }}
