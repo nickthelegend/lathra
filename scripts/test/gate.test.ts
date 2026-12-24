@@ -186,6 +186,8 @@ describe("the gate", { timeout: 30_000 }, () => {
     expect(busy!.freeIn).toBeGreaterThan(100);
     expect(busy!.freeIn).toBeLessThanOrEqual(120);
     await expect(open(eve)).rejects.toMatchObject({ status: 503, message: "All bots are busy. Try again in 2 minutes at the latest." });
+    const two = { opener: eve.address, salt: "cd".repeat(32), players: [eve.address, "free"], stake: "10", token: TESTNET.nativeToken };
+    expect(await post("/apps/rps/sessions", two, eve)).toMatchObject({ status: 503, body: { error: expect.stringMatching(/^Every place is taken\./) } });
     // five at once cannot slip past the count either
     gate.close();
     await openGate({ seats: 2 });

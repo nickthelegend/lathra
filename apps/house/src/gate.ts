@@ -225,9 +225,9 @@ export class Gate {
   }
 
   /** Why no new round can start now. */
-  private busy(): { why: string; freeIn: number } | null {
+  private busy(bots = true): { why: string; freeIn: number } | null {
     if (this.draining) return { why: "The practice server starts again soon.", freeIn: this.playing ? this.freeIn([...this.rounds.values()].filter((r) => this.live(r))) + 30 : 30 };
-    if (this.o.limits && this.playing >= this.o.limits.seats) return { why: "All bots are busy.", freeIn: this.freeIn([...this.rounds.values()].filter((r) => this.live(r))) };
+    if (this.o.limits && this.playing >= this.o.limits.seats) return { why: bots ? "All bots are busy." : "Every place is taken.", freeIn: this.freeIn([...this.rounds.values()].filter((r) => this.live(r))) };
     return null;
   }
 
@@ -386,9 +386,9 @@ export class Gate {
   }
 
   /** Is there room for one more round of this player, from this address? */
-  private room(me: string, ip: string) {
+  private room(me: string, ip: string, bots = true) {
     const { limits } = this.o;
-    const busy = this.busy();
+    const busy = this.busy(bots);
     if (busy) throw new Refusal(503, `${busy.why} Try again ${inWords(busy.freeIn)}.`, { freeIn: busy.freeIn });
     if (!limits) return;
     const opened = (r: Round) => !!r.state?.sessionId || (!!r.session && !["seats", "opening"].includes(r.session.phase));
@@ -454,7 +454,7 @@ export class Gate {
       if (!(Number(ask.stake) <= Number(limits.stake / 10_000_000n))) throw new Refusal(400, `This server takes ${limits.stake / 10_000_000n} from each player at most.`);
       if ((ask.seconds ?? 300) > 900) throw new Refusal(400, "A session here lasts 15 minutes at most.");
     }
-    this.room(me, ip);
+    this.room(me, ip, wanted > 0);
     const bots = this.free(wanted);
     const left = [...bots];
     const players = ask.players.map((p) => (p === "bot" ? left.shift()! : p));
