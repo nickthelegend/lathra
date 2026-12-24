@@ -1,7 +1,8 @@
 /**
  * `pnpm verify`: what anybody can check without keys. Nothing is sent to Stellar.
  *
- *   1. the live contracts on testnet, and every transaction in the README's proof table and docs/PROOF.md
+ *   1. the live contracts on testnet, and every transaction in the README's proof table and docs/PROOF.md. One that failed on purpose
+ *      has to have failed for the reason the text gives
  *   2. the unit tests of the SDK and the bots
  *   3. the contract tests, for both builds of the SessionHub. These need Rust
  *   4. with --all: the tests of the engine with its three apps, and of the off-chain quote checker. These need Rust too
@@ -11,8 +12,8 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { stripVTControlCharacters } from "node:util";
-import { Address, TransactionBuilder, rpc } from "@stellar/stellar-sdk";
-import { BeaconContract, PriceFeed, SessionHub, TESTNET, fetchRound, formatPrice, hexToBytes, practiceNet } from "../packages/sdk/src/index.js";
+import { Address, TransactionBuilder, rpc, xdr } from "@stellar/stellar-sdk";
+import { BeaconContract, HUB_ERRORS, PriceFeed, SessionHub, TESTNET, fetchRound, formatPrice, hexToBytes, practiceNet, reasonOf } from "../packages/sdk/src/index.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const all = process.argv.includes("--all");
@@ -130,7 +131,7 @@ await check("Reflector gives the price", async () => {
   return `1 XLM = $${formatPrice(p.price, decimals)}, ${Math.round((Date.now() / 1000 - Number(p.timestamp)) / 60)} min old`;
 });
 for (const [hub, what, id, paid] of [
-  [practice, "the sealed auction with four wallets, session", "1359578652800331661", "27.12 / 20.00 / 12.88 / 20.00 XLM"],
+  [practice, "the sealed auction with four wallets, session", "7717505925089141477", "27.12 / 20.00 / 12.88 / 20.00 XLM"],
   [practice, "rock paper scissors, session", "11922466275576065527", "0.00 / 20.00 XLM"],
   [practice, "private perps with a liquidation, session", "15896274022484011017", "162.23 / 37.77 USDC"],
   [attested, "private perps on our secure machine, session", "15296474574864388843", "98.80 / 101.20 USDC"],
@@ -144,21 +145,41 @@ for (const [hub, what, id, paid] of [
   });
 }
 const LIVE = [d.sessionHub.contract, d.practiceHub.contract, d.beacon.contract];
-/** Each transaction is on the ledger, failed only where the text says so, and called a contract that is live now. */
+/** What Stellar's node said about the failures we cite, read while it still knew: it forgets the reason after about a week. */
+const kept = JSON.parse(readFileSync(`${ROOT}docs/proof/refusals.json`, "utf8")) as { read: string; events: Record<string, string[]> };
+/** Why a failed transaction failed, by the ledger's own record. Never from a simulation: a transaction can fail for another reason than the call. */
+async function reason(hash: string): Promise<{ code: string; now: boolean }> {
+  const of = (events: xdr.DiagnosticEvent[]) => {
+    const { code, message } = reasonOf(events, HUB_ERRORS);
+    return code === "Rpc" ? message.split("\n")[0]! : code;
+  };
+  const got = await server.getTransaction(hash);
+  if (got.status !== rpc.Api.GetTransactionStatus.NOT_FOUND && got.diagnosticEventsXdr?.length) return { code: of(got.diagnosticEventsXdr), now: true };
+  must(!!kept.events[hash], "Stellar's node has forgotten why, and docs/proof/refusals.json doesn't have it");
+  return { code: of(kept.events[hash]!.map((e) => xdr.DiagnosticEvent.fromXDR(e, "base64"))), now: false };
+}
+/** Each transaction is on the ledger, failed only where the text says so and for the reason it gives, and called a contract that is live now. */
 async function lookUp(text: string, atLeast: number, live: boolean): Promise<string> {
-  const rows = [...text.matchAll(/\/tx\/([0-9a-f]{64})\)( \(failed\))?/g)].map((m) => ({ hash: m[1]!, fails: !!m[2] }));
+  const rows = text.split("\n").flatMap((line) => [...line.matchAll(/\/tx\/([0-9a-f]{64})\)( \(failed\))?/g)].map((m) => ({ hash: m[1]!, fails: !!m[2], says: Object.values(HUB_ERRORS).find((e) => line.includes(`\`${e}\``)) })));
+  let old = 0;
   must(rows.length >= atLeast, `only ${rows.length} transactions were found in it`);
   const wrong: string[] = [];
-  const ask = async ({ hash, fails }: (typeof rows)[number]) => {
+  const ask = async ({ hash, fails, says }: (typeof rows)[number]) => {
     const r = await fetch(`https://horizon-testnet.stellar.org/transactions/${hash}`);
     if (!r.ok) return void wrong.push(`${hash.slice(0, 8)}… is not on the ledger (${r.status})`);
     const tx = (await r.json()) as { successful: boolean; envelope_xdr: string };
     if (tx.successful === fails) wrong.push(`${hash.slice(0, 8)}… ${fails ? "did not fail" : "failed"}`);
+    else if (fails) {
+      const why = await reason(hash).catch((e: Error) => ({ code: e.message, now: true }));
+      if (why.code !== says) wrong.push(`${hash.slice(0, 8)}… failed with "${why.code}", the text says ${says ?? "no reason"}`);
+      if (!why.now) old++;
+    }
     if (live && !LIVE.includes(called(tx.envelope_xdr) ?? "")) wrong.push(`${hash.slice(0, 8)}… is from a contract that is not live`);
   };
   for (let i = 0; i < rows.length; i += 5) await Promise.all(rows.slice(i, i + 5).map(ask));
   must(!wrong.length, wrong.join(", "));
-  return `all ${rows.length} transactions are on the ledger, and the ${rows.filter((r) => r.fails).length} marked as failed did fail`;
+  const from = old ? `. ${old} of these reasons we wrote down on ${kept.read}, because Stellar's node keeps them for a week` : "";
+  return `all ${rows.length} transactions are on the ledger${live ? " and on the live contracts" : ""}, and the ${rows.filter((r) => r.fails).length} marked as failed did fail, for the reason the text gives${from}`;
 }
 /** The contract a transaction called. */
 function called(envelope: string): string | null {
@@ -168,7 +189,7 @@ function called(envelope: string): string | null {
   return Address.fromScAddress(op.func.invokeContract.contractAddress).toString();
 }
 const section = (text: string, from: string) => text.slice(text.indexOf(from), text.indexOf("\n## ", text.indexOf(from) + 5));
-await check("the README's six proofs", async () => `${await lookUp(section(readFileSync(`${ROOT}README.md`, "utf8"), "\n## Proof"), 6, true)}, all on the live contracts`);
+await check("the README's six proofs", () => lookUp(section(readFileSync(`${ROOT}README.md`, "utf8"), "\n## Proof"), 6, true));
 await check("the longer list in docs/PROOF.md", async () => {
   const [now, before] = readFileSync(`${ROOT}docs/PROOF.md`, "utf8").split("\n## On contracts since replaced");
   await lookUp(now!, 20, true);
@@ -201,5 +222,6 @@ if (rust) {
   console.log(`  ${RUST}`);
 }
 
-console.log(failed ? `\n${failed} check${failed > 1 ? "s" : ""} failed.` : rust ? "\nEverything passed." : "\nWhat ran has passed. The Rust tests did not run.");
-process.exit(failed || !rust ? 1 : 0);
+const left = all ? "the contract tests, the engine's and the quote checker's" : "the contract tests";
+console.log(failed ? `\n${failed} check${failed > 1 ? "s" : ""} failed.` : rust ? "\nEverything passed." : `\nEverything that ran has passed. Left out, because there is no Rust here: ${left}.`);
+process.exit(failed ? 1 : 0);

@@ -1,4 +1,4 @@
-/** /demos/auction: one lantern, two to four sealed bids. The highest wins and pays the second highest; the others are never told. */
+/** /demos/auction: one lantern, two to four sealed bids. The highest wins and pays the second highest; whose that was, and the other bids, are never told. */
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Door } from "../components/Door";
@@ -122,7 +122,7 @@ function Bids({ p, a, over }: { p: Play; a: ReturnType<typeof read>; over: boole
         return (
           <li key={seat} className={`${x.you ? "you" : ""} ${shut ? "shut" : ""} ${top ? "top" : ""}`}>
             <span>{name}{top && <b>Won</b>}</span>
-            {x.you && a.bid ? <strong>{a.bid}<small>XLM</small></strong> : <><i aria-label={shut ? "A sealed bid" : "No bid yet"} />{over && shut && <em>Never shown</em>}</>}
+            {x.you && a.bid ? <strong>{a.bid}<small>XLM</small></strong> : <><i aria-label={shut ? "A sealed bid" : "No bid yet"} />{over && shut && <em>{!a.sold || top ? "Never shown" : `${a.sold.price} or less`}</em>}</>}
             {x.you && p.sealed && <Boil hex={p.sealed.ct.slice(0, 60)} ms={900} />}
           </li>
         );

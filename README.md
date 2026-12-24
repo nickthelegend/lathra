@@ -17,13 +17,15 @@ await s.send({ bid: "7.5" });                // sealed in the browser
 const { you, txHash } = await s.settle();    // checked, then paid out on Stellar
 ```
 
+Everything here is on testnet. The [public server](https://lathra-stellar.vercel.app) runs our three apps, for test money; an app of your own needs a server that you run.
+
 **[Build your own private app in ten minutes](docs/BUILD.md)** · [The five calls](docs/SDK.md) · [How it works](docs/ARCHITECTURE.md)
 
 ## What your app gets
 
-- **Sealed messages.** Each one is encrypted in the player's browser and filled up to one size, so that not even its length tells anything.
+- **Sealed messages.** What a player sends is encrypted in their browser and filled up to one size, so that not even its length tells anything. Answers come back over TLS, [not sealed and not filled up](docs/SECURITY.md#what-stays-public).
 - **Your rules decide who sees what.** Only what your code names goes out, and only to whom it names.
-- **Luck nobody can steer.** A secret committed on Stellar before the start, hashed with a drand number that did not exist yet.
+- **Luck nobody can choose.** A secret committed on Stellar before the start, hashed with a drand number that did not exist yet. Your SDK checks both with every result. That the app then kept to it, only a secure machine proves: a server without one could still sign another winner.
 - **One settlement, signed twice:** ed25519 and the post-quantum ML-DSA-65. The contract checks both, and that the payouts are exactly the pot.
 - **A way out.** If nobody settles in time, anybody can send every stake back.
 - **Made for a secure machine.** In Intel TDX not even who runs the program can read the messages, and the contract itself checks Intel's proof. On December 23 this program [ran in such a machine](docs/proof/2026-12-23/README.md) with private perps, and Stellar checked its proof (commit [`ec37a2b`](https://github.com/nickthelegend/lathra/tree/ec37a2b)). The version with apps has not run in one yet, and our public server never has.
@@ -34,7 +36,7 @@ const { you, txHash } = await s.settle();    // checked, then paid out on Stella
 
 | | What stays secret | The rules |
 |---|---|---|
-| [**Sealed auction**](https://lathra-stellar.vercel.app/demos/auction) | Every bid, also after the end. The highest wins and pays the second highest | [`auction.rs`](crates/sequencer/src/apps/auction.rs) |
+| [**Sealed auction**](https://lathra-stellar.vercel.app/demos/auction) | Who bid what. The price is the second highest bid: whose it was, and every other bid, is never told | [`auction.rs`](crates/sequencer/src/apps/auction.rs) |
 | [**Private perps**](https://lathra-stellar.vercel.app/trade) | Each order until it is matched: XLM with up to 10x, against the Reflector price | [`perps.rs`](crates/sequencer/src/apps/perps.rs) |
 | [**Rock paper scissors**](https://lathra-stellar.vercel.app/demos/rps) | Both hands, until both are in | [`rps.rs`](crates/sequencer/src/apps/rps.rs) |
 
@@ -60,16 +62,16 @@ Each claim with its transaction on Stellar testnet, all on the contracts that ar
 
 | Claim | Transaction |
 |---|---|
-| **An auction with four wallets, paid in one transaction**: 27.12 / 20 / 12.88 / 20 XLM. The highest and the lowest bid were told to nobody but their bidders | [`82855d32…91e1`](https://stellar.expert/explorer/testnet/tx/82855d32a304f569d6bd4234f7c052aa0fc1dcde9d18914f22f19959373c91e1) |
-| **Its result with 0.0000001 XLM too much is refused** (`BadPayouts`) | [`cde73e16…9c06`](https://stellar.expert/explorer/testnet/tx/cde73e167351b869167e0eb3350a540f745bcd6ed4580c5eb28001acd0ae9c06) (failed) |
-| **And so it is without the post-quantum signature** (`PqSignatureMissing`) | [`61cafdf6…3130`](https://stellar.expert/explorer/testnet/tx/61cafdf6eb54789d57509b2b59a7c9baaf0b49901d27831b2fcb73d87d773130) (failed) |
+| **An auction with four wallets, paid in one transaction**: 27.12 / 20 / 12.88 / 20 XLM. The highest and the lowest bid were told to nobody but their bidders | [`fb0a28cc…8e56`](https://stellar.expert/explorer/testnet/tx/fb0a28cc6f773902cc8e8463b4d8ae4a241238ed9c75f27dcaa2982160608e56) |
+| **Its result with 0.0000001 XLM too much is refused** (`BadPayouts`) | [`0f333bf3…f6db`](https://stellar.expert/explorer/testnet/tx/0f333bf30382ee653ba43b77345c3001cf2e7a3e44eca443238393ba055ef6db) (failed) |
+| **And so it is without the post-quantum signature** (`PqSignatureMissing`) | [`6efe51a5…6cc5`](https://stellar.expert/explorer/testnet/tx/6efe51a57db0f990a1661665b6284d818f6dae727671c2ef49f74640a0686cc5) (failed) |
 | **The contract took our own secure machine's key**, after it checked Intel's proof of that machine itself | [`459f02ac…8199`](https://stellar.expert/explorer/testnet/tx/459f02ac8bbd92e9a7f14c2a74abf540ce8aa4dff904f07611b33b6308b48199) |
 | **It paid a round of private perps on that machine's signature**: 98.80 / 101.20 test USDC | [`70d42d63…c72a`](https://stellar.expert/explorer/testnet/tx/70d42d63420bd58ca558c36e46d90b8c8bfba5c2c35bee1901e2012cb57ec72a) |
 | **A result signed without such a proof is refused** (`UnknownEnclave`) | [`8cf4d9e6…f670`](https://stellar.expert/explorer/testnet/tx/8cf4d9e646d0733ba1083aaa20c5083879c09e74a217f49cd1a76a9e36a1f670) (failed) |
 
 The first three come from our test, with wallets made for it, on a server that is **not attested**. The secure machine ran private perps only, before the engine for apps existed.
 
-**Check it yourself.** `pnpm verify` asks the live contracts, looks up these transactions and runs the unit and contract tests. It sends nothing and needs no keys. The first time it takes a few minutes, because the contract tests need [Rust](https://rustup.rs); without Rust the rest still runs. `pnpm proof` checks what the secure machine left behind.
+**Check it yourself.** `pnpm verify` asks the live contracts, looks up these transactions and runs the unit and contract tests. It sends nothing and needs no keys. The first time it takes a few minutes, because the contract tests need [Rust](https://rustup.rs); without Rust the rest still runs, and it says what it left out. `pnpm proof` checks what the secure machine left behind.
 
 ## More
 

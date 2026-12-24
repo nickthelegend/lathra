@@ -26,7 +26,7 @@ Only what the app's rules name for them, and the rules are short enough to read:
 
 | App | During | At the end |
 |---|---|---|
-| [Sealed auction](../crates/sequencer/src/apps/auction.rs) | that a seat has sent something | who won, and the price, which is somebody's bid but not whose. The other bids are never told |
+| [Sealed auction](../crates/sequencer/src/apps/auction.rs) | that a seat has sent something | who won, and the price: the second highest bid, but not whose it was. The other bids are never told |
 | [Rock paper scissors](../crates/sequencer/src/apps/rps.rs) | that a seat has played | both hands |
 | [Private perps](../crates/sequencer/src/apps/perps.rs) | the price and size of each match, without names, and who was liquidated | the payouts |
 
@@ -38,6 +38,7 @@ What you send is hidden. The money around it is not.
 
 - **On Stellar, for good:** which accounts were in a session, what each paid in, what each was paid, the hash of the log and, for perps, the oracle's price. In an auction the payouts are the winner and the price.
 - **From the server, while it runs:** the session's public state: app, params, players, who has paid in. After the end also the signed result, with the hashes of the messages. A hash of a sealed message says nothing about what is in it.
+- **How long an answer is.** What you send is sealed and filled up to one size. What the app tells you is neither: it is inside TLS, so the network can't read it, but it sees its length. The answer to a bid of `12.3456789` is 9 bytes longer than the one to `1`. And whoever ends the TLS line reads the answer itself; with a secure machine that could be a proxy in front of it.
 
 In private perps a careful reader can work out much of what a trader did from the payout and the prices, **after** the round is over. **In a round of two, the other side knows your trade as soon as it is filled:** whatever you bought is what the other sold. The curtain then only hides an order until it is matched. More traders in a round hide more: the contract allows up to six.
 
@@ -69,7 +70,7 @@ In private perps a careful reader can work out much of what a trader did from th
 - **Session ids cannot collide or be raced.** An id is the first 8 bytes of `sha256("lathra/session-id/v3" ‖ creator ‖ salt)`, so the caller knows it before sending, and nobody else can claim it: the creator signs. Shared lists have a constant size, so sessions opened in the same ledger do not outgrow each other's resource limits. Four opens sent at the same moment all succeed on testnet.
 - **Hybrid post-quantum signatures.** `settle` and `checkpoint` need an ed25519 signature **and** an ML-DSA-65 signature (FIPS 204, context `lathra/v2`) over the same digest, by the registered pair. No PQ signature: `PqSignatureMissing`. A PQ signature by another key, over another digest or with another context: the host's `ml_dsa_65_verify` fails the call. Tests cover each case.
 - **Oracle-checked mark.** On a session with an oracle, the signed mark `{price, timestamp}` must equal the oracle's `price(asset, timestamp)` (`OraclePriceMismatch`). A session without an oracle must sign `0/0`.
-- **Funds only go to depositors.** `settle` pays exactly the pot (stake × traders) to the session's traders, in amounts that were signed. It refuses payouts that are one stroop off (`BadPayouts`, [on testnet](PROOF.md#two-apps-on-the-engine-december-23)). `refund` returns each deposit to its own trader after the timeout, and anyone may call it.
+- **Funds only go to depositors.** `settle` pays exactly the pot (stake × traders) to the session's traders, in amounts that were signed. It refuses payouts that are one stroop off (`BadPayouts`, [on testnet](PROOF.md#two-apps-on-the-engine-december-23-and-24)). `refund` returns each deposit to its own trader after the timeout, and anyone may call it.
 - **Replay protection.** The settle and checkpoint digests include:
   - the network id;
   - the hub contract id;
@@ -96,7 +97,7 @@ In private perps a careful reader can work out much of what a trader did from th
 
 - The ed25519, ML-DSA-65 and X25519 keys are generated in memory at boot; they are never written to disk or logs.
 - **What you send can't be used by somebody else.** A sealed message names its session and its sender, so it opens nowhere else. Sent a second time, by you or by anybody, it counts once.
-- **Luck can't be chosen, but it can be known early.** The operator can't pick the secret or the drand number after the fact. But whoever runs a server without a secure machine can work the luck out as soon as drand publishes its number, usually while messages still come in, and could tell a friend or refuse to sign a result they don't like. Then every stake comes back. An app where luck decides everything should run in a secure machine.
+- **Luck can't be chosen, but it can be ignored or known early.** The operator can't pick the secret or the drand number after the fact, and the SDK checks both. Whether the app kept to them the contract can't see: without a secure machine the operator could sign another winner. And whoever runs a server without a secure machine can work the luck out as soon as drand publishes its number, usually while messages still come in, and could tell a friend or refuse to sign a result they don't like. Then every stake comes back. An app where luck decides everything should run in a secure machine.
 - **The log.** It has the hash of each sealed message, in order, and goes on Stellar as one hash. Your SDK checks that yours are in it before it pays out.
 - **Batch-ordering caveat of private perps:** a batch rations fills with the latest drand round published before it runs. An order sent in the last few seconds before a batch may arrive after that round is public, so its sender could compute its rank. The sequencer still cannot choose the round.
 - WebSocket messages are authenticated by an ed25519 signature over `lathra-ws-auth:<session>:<nonce>`, made with the player's Stellar key. Raw signatures and SEP-53 signed messages are both accepted.
