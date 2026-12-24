@@ -170,7 +170,12 @@ async function auction() {
     const have = () => Promise.all(all.map((p) => balances(p.address, net.horizon)));
     const was = await have();
     const { txHash } = await hub.settle(args);
-    (await have()).forEach((b, i) => must(toStroops(b.xlm) - toStroops(was[i].xlm) === args.payouts[i], `seat ${i} got ${fromStroops(toStroops(b.xlm) - toStroops(was[i].xlm))}`));
+    let got: bigint[] = [];
+    for (let i = 0; i < 20 && String(got) !== String(args.payouts); i++) { // Horizon can be a ledger behind
+      if (i) await sleep(1000);
+      got = (await have()).map((b, j) => toStroops(b.xlm) - toStroops(was[j].xlm));
+    }
+    must(String(got) === String(args.payouts), `the seats got ${got.map((x) => fromStroops(x)).join(" / ")} XLM`);
     return { saw: `a stranger handed the result in, ${result.payouts.join(" / ")} XLM`, tx: txHash };
   });
   await promise("A result pays once", async () => {
