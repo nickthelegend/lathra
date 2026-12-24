@@ -10,8 +10,8 @@ use lathra_sequencer::{
     digest::{contract_id_bytes, network_id, practice_digest, Ctx, Mark},
     keys::OrderEnvelope,
     perps::{Kind, Market, Order, Side},
-    practice::{check_venue, enclave, still_waiting, SeenOrder, TIMING, WARNING},
-    server::{router, AppState, Config, Readiness},
+    practice::{check_venue, enclave, still_waiting, SeenOrder, WARNING},
+    server::{router, AppState, Config, Readiness, Timing},
 };
 use serde_json::Value;
 use tower::ServiceExt;
@@ -33,7 +33,7 @@ fn cfg() -> Config {
         oracle_asset: "XLM".into(),
         dstack_socket: None,
         port: 0,
-        timing: TIMING,
+        timing: Timing::SHORT,
     }
 }
 
@@ -89,7 +89,7 @@ async fn a_market_lists_for_its_traders_and_shows_the_operators_window() {
     let app = app();
     let (s, m) = call(&app, "POST", "/markets", &format!(r#"{{"traders":["{A}","{B}"],"stake":"100000000"}}"#)).await;
     assert_eq!(s, 200);
-    assert_eq!(m["timeoutSecs"], TIMING.timeout_secs);
+    assert_eq!(m["timeoutSecs"], Timing::SHORT.timeout_secs);
     let id = m["marketId"].as_str().unwrap();
     let (_, l) = call(&app, "GET", &format!("/practice/markets?trader={B}"), "").await;
     assert_eq!(l["markets"][0]["marketId"], id);

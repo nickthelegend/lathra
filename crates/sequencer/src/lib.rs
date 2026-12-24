@@ -4,9 +4,6 @@
 //! auction, rock paper scissors and private perps. Yours: docs/BUILD.md. What is
 //! protected from whom: docs/SECURITY.md.
 
-#[cfg(not(any(feature = "fhe", feature = "practice")))]
-compile_error!("the attested sequencer needs the `fhe` feature; only the `practice` venue may be built without it");
-
 pub mod accounts;
 pub mod app;
 pub mod apps;

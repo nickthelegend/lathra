@@ -10,7 +10,7 @@ COPY crates/.cargo crates/.cargo
 COPY crates/sequencer crates/sequencer
 COPY crates/verifier crates/verifier
 COPY fixtures/drand fixtures/drand
-RUN cd crates && cargo build --release --locked -p lathra-sequencer --bin lathra-sequencer
+RUN cd crates && cargo build --release --locked -p lathra-sequencer --bin lathra-sequencer --no-default-features
 
 FROM debian:bookworm-slim@sha256:89752e4ca018819124905ecbc6990f385c0e2aab3b7cf7ccb104d7ad3fc5ab5b
 # from the pinned image above: apt would bring whatever is newest that day

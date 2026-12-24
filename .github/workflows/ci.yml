@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-  # started by hand: the attested build is slow, and the container job plays a round on testnet
+  # started by hand: one build is slow, and the container job plays a round on testnet
   workflow_dispatch:
     inputs:
       released:
@@ -60,7 +60,10 @@ jobs:
             ~/.cargo/git
             target/crates
           key: sequencer-${{ runner.os }}-${{ hashFiles('crates/Cargo.lock') }}
-      - name: Practice build (plain accounts) and the off-chain verifier
+      - name: The build the TDX image has
+        run: cargo test --locked -p lathra-sequencer --no-default-features
+        working-directory: crates
+      - name: The practice build and the off-chain verifier
         run: cargo test --locked -p lathra-sequencer -p lathra-verifier --no-default-features --features lathra-sequencer/practice
         working-directory: crates
 
@@ -100,7 +103,7 @@ jobs:
       - run: pnpm test:start
 
   fhe:
-    name: The attested build
+    name: The build with encrypted accounts
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 120
@@ -115,7 +118,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
           key: fhe-${{ runner.os }}-${{ hashFiles('crates/Cargo.lock') }}
-      - name: The attested sequencer as it ships
+      - name: The same tests on it
         run: cargo test --release --locked -p lathra-sequencer
         working-directory: crates
 

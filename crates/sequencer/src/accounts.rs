@@ -1,10 +1,11 @@
 //! Where a trader's account lives while a market runs. `perps.rs` is written
 //! once against this interface:
 //!
-//! - with the `fhe` feature (default, and always in the TDX image) an account
-//!   is three tfhe-rs ciphertexts (`fhe.rs`);
-//! - without it (the practice venue `pnpm start` builds) it is three plain
-//!   integers in memory (`plain.rs`), which the practice banner says out loud.
+//! - with the `fhe` feature an account is three tfhe-rs ciphertexts (`fhe.rs`);
+//! - without it (the TDX image, and the practice venue `pnpm start` builds) it
+//!   is three plain integers in memory (`plain.rs`). In the TDX image nobody
+//!   outside the machine can read that memory. On the practice venue its
+//!   operator can, which the banner says out loud.
 #[cfg(feature = "fhe")]
 pub use crate::fhe::{Account, FheEngine as Engine};
 #[cfg(not(feature = "fhe"))]

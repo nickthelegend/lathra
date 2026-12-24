@@ -26,9 +26,6 @@ fn env(name: &str, default: &str) -> String {
 
 /// Boots the TEE path. Any failure leaves the sequencer in "Setup required".
 async fn attest(cfg: &Config, rpc: &Rpc, trust: Trust) -> Readiness {
-    if cfg!(not(feature = "fhe")) {
-        return Readiness::Setup("this is a practice build without FHE accounts: it only runs with --unattested-dev".into());
-    }
     let socket = match tee::find_socket(cfg.dstack_socket.as_deref()) {
         Ok(s) => s,
         Err(reason) => return Readiness::Setup(reason),
@@ -56,8 +53,8 @@ async fn attest(cfg: &Config, rpc: &Rpc, trust: Trust) -> Readiness {
     m.update(&q[at + 328..at + 520]); // RTMR0..3
     let measurement = hex::encode(m.finalize());
     let quote_hash = hex::encode(Sha256::digest(q));
-    tracing::info!("the hub accepts the quote ({}); generating FHE keys", quote.api);
-    let accounts = tokio::task::spawn_blocking(shared).await.expect("FHE keygen");
+    tracing::info!("the hub accepts the quote ({})", quote.api);
+    let accounts = tokio::task::spawn_blocking(shared).await.expect("the accounts' keys");
     Readiness::Ready(Arc::new(Enclave {
         keys,
         proof: Proof::Tdx { quote, measurement, quote_hash },
@@ -91,10 +88,7 @@ async fn serve(apps: Apps) -> anyhow::Result<()> {
     let mut args = std::env::args().skip(1).collect();
     let trust = Trust::from_args(&mut args);
     let practice = practice_flag(&args)?;
-    #[cfg(feature = "practice")]
-    let mut timing = if practice { crate::practice::TIMING } else { Timing::ATTESTED };
-    #[cfg(not(feature = "practice"))]
-    let mut timing = Timing::ATTESTED;
+    let mut timing = if practice { Timing::SHORT } else { Timing::ATTESTED };
     if let Ok(v) = std::env::var("LATHRA_BATCH_SECS") {
         timing.batch_secs = v.parse()?;
     }

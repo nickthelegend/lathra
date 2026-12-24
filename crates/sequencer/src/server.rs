@@ -58,7 +58,12 @@ pub struct Timing {
 }
 
 impl Timing {
+    /// Short markets, so one person can finish a round in a few minutes.
+    pub const SHORT: Timing = Timing { batch_secs: 6, timeout_secs: 900, settle_window_secs: 120, beacon_lead_rounds: 10 };
+    #[cfg(not(feature = "fhe"))]
+    pub const ATTESTED: Timing = Timing::SHORT;
     /// A 2-trader batch on FHE accounts takes about a minute.
+    #[cfg(feature = "fhe")]
     pub const ATTESTED: Timing =
         Timing { batch_secs: 60, timeout_secs: 3600, settle_window_secs: 300, beacon_lead_rounds: 40 };
 }

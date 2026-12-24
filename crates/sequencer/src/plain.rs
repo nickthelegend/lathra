@@ -1,6 +1,6 @@
-//! Accounts in the clear, for the practice venue only (see `accounts.rs`).
-//! Same interface and same arithmetic as `fhe.rs`, no privacy from whoever
-//! runs the process.
+//! Accounts in the clear (see `accounts.rs`). Same interface and same
+//! arithmetic as `fhe.rs`. Private only as far as the process's memory is: in
+//! the TDX image yes, on an ordinary computer not from whoever runs it.
 use std::time::Duration;
 
 use crate::{accounts::AccountView, digest::sha256};

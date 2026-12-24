@@ -30,15 +30,12 @@ use crate::{
     keys::{EnclaveKeys, OrderEnvelope},
     perps::{Market, Order},
     markets::public_state,
-    server::{err, now, AppState, Config, Enclave, Proof, Readiness, Timing},
+    server::{err, now, AppState, Config, Enclave, Proof, Readiness},
     session::Cell,
 };
 
 pub const FLAG: &str = "--unattested-dev";
 pub const WARNING: &str = "Unattested practice venue: the operator could see your orders.";
-
-/// Short markets, so one person can finish a round in a few minutes.
-pub const TIMING: Timing = Timing { batch_secs: 6, timeout_secs: 900, settle_window_secs: 120, beacon_lead_rounds: 10 };
 
 pub struct Practice {
     /// proof that this process holds the keys; anyone may post it to the practice hub
