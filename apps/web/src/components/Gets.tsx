@@ -160,7 +160,7 @@ function Twice() {
     setSay({ word: "Asking Stellar" });
     try {
       await (await readHub()).checkHybridSignature({ ...s.ask, pqSignature: withPq ? hexOf(s.pq) : undefined });
-      setSay({ word: "Both good", why: "This one would pay out.", good: true });
+      setSay({ word: "Both good", why: "A payout needs both.", good: true });
     } catch (e) {
       setSay(e instanceof LathraError && e.code === "PqSignatureMissing" ? { word: "Refused", why: "The post-quantum one is missing.", good: false } : silent(e));
     }
