@@ -4,6 +4,7 @@
 #   LATHRA_HOST=lathra-api.example.org LATHRA_ORIGIN=https://lathra-stellar.vercel.app deploy/practice/deploy.sh root@server [ssh options]
 #
 # The server needs Docker, and Traefik on a network called `coolify`. A round that is being played is played to its end first.
+# LATHRA_OLD_SDK=1 as well: it also takes SDK 0.2, whose lines are not sealed. For the hour in which the page changes; then once more without.
 # The image that ran until now stays as hk-lathra-api:before. README.md says how to go back to it.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -32,7 +33,7 @@ COPYFILE_DISABLE=1 tar --no-xattrs -C "$work" -cz . | ssh "$@" "$to" "set -e; mk
   cd $dir/build-$commit
   flock -w 3600 /opt/hk/.build.lock nice -n 15 docker build --quiet --build-arg LATHRA_COMMIT=$commit -t hk-lathra-api:$commit -f deploy/practice/Dockerfile .
   cp deploy/practice/compose.yaml $dir/compose.yaml
-  printf 'LATHRA_COMMIT=%s\nLATHRA_HOST=%s\nLATHRA_ORIGIN=%s\n' '$commit' '$LATHRA_HOST' '$LATHRA_ORIGIN' > $dir/.env
+  printf 'LATHRA_COMMIT=%s\nLATHRA_HOST=%s\nLATHRA_ORIGIN=%s\nLATHRA_OLD_SDK=%s\n' '$commit' '$LATHRA_HOST' '$LATHRA_ORIGIN' '${LATHRA_OLD_SDK:-}' > $dir/.env
   cd $dir; rm -rf $dir/build-$commit
   id() { docker images -q --no-trunc hk-lathra-api:\$1; }
   ran=\$(docker inspect -f '{{.Image}}' \$(docker compose ps -q api) 2>/dev/null || true); new=\$(id $commit); older=\$(id before)

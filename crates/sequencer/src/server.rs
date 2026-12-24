@@ -88,12 +88,13 @@ pub enum Proof {
     Practice(crate::practice::Practice),
 }
 impl Proof {
-    /// Does this server refuse a line that is not sealed? In a secure machine always: whoever ends TLS in front of it could read the rest.
+    /// Does this server refuse a line that is not sealed? Always: whoever ends TLS in front of it could read the rest. Only a practice
+    /// venue can be told to take the lines of SDK 0.2 too, for the hour in which its page changes.
     fn sealed_only(&self) -> bool {
         match self {
             Proof::Tdx { .. } => true,
             #[cfg(feature = "practice")]
-            Proof::Practice(_) => false,
+            Proof::Practice(_) => std::env::var_os("LATHRA_OLD_SDK").is_none(),
         }
     }
 }
@@ -591,7 +592,7 @@ pub(crate) async fn handle_socket(e: Arc<Enclave>, cell: Arc<Mutex<Cell>>, socke
             continue;
         };
         if key.is_none() && e.proof.sealed_only() {
-            let why = "this server takes sealed lines only: send a key for this line under your signature, as @lathra/sdk does";
+            let why = "this server takes sealed lines only: send a key for this line under your signature, as @lathra/sdk does since 0.3";
             let _ = sink.send(say(json!({ "type": "error", "message": why }))).await;
             return;
         }

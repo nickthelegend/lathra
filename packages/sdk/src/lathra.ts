@@ -311,8 +311,8 @@ export class Session {
   readonly you: number;
   private raw: Raw;
   private ws: WebSocket | null = null;
-  /** at a secure machine: seals everything that is said, both ways */
-  private line: SealedLine | null = null;
+  /** seals everything that is said, both ways */
+  private line = new SealedLine();
   private up = false;
   private over = false;
   private readonly handlers: { [E in keyof Events]: Set<Events[E]> } = { message: new Set(), state: new Set(), tx: new Set(), result: new Set(), error: new Set() };
@@ -374,19 +374,19 @@ export class Session {
   private dial(): Promise<void> {
     return new Promise((ok, no) => {
       const ws = (this.ws = new WebSocket(`${this.l.server.replace(/^http/, "ws")}/apps/${this.raw.app}/sessions/${this.id}/ws`));
-      const line = (this.line = this.l.machine && new SealedLine());
+      const line = (this.line = new SealedLine());
       ws.onmessage = async (ev) => {
         let m: ({ type: string } & Record<string, unknown>) | null;
         try {
-          m = line ? line.read(String(ev.data)) : (JSON.parse(String(ev.data)) as typeof m);
+          m = line.read(String(ev.data));
         } catch {
           return ws.close(); // and once more, on a new line
         }
         if (!m) return; // it goes on
         if (m.type === "challenge") {
           try {
-            line?.start(this.l.key, this.id, String(m.nonce));
-            ws.send(JSON.stringify({ type: "auth", address: this.l.address, signature: await this.l.sign(authMessage(this.id, String(m.nonce), line?.key)), key: line?.key }));
+            line.start(this.l.key, this.id, String(m.nonce));
+            ws.send(JSON.stringify({ type: "auth", address: this.l.address, signature: await this.l.sign(authMessage(this.id, String(m.nonce), line.key)), key: line.key }));
           } catch (e) {
             no(e as Error); // the wallet said no
             this.close();
@@ -438,7 +438,7 @@ export class Session {
   }
   private put(m: object) {
     if (!this.up || this.ws?.readyState !== WebSocket.OPEN) return;
-    for (const piece of this.line?.seal(m) ?? [JSON.stringify(m)]) this.ws.send(piece);
+    for (const piece of this.line.seal(m)) this.ws.send(piece);
   }
   private update(raw: Raw) {
     const before = this.raw;

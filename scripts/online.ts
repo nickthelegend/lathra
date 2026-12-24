@@ -27,10 +27,12 @@ const HOUR = 3_600_000;
 const INSIDE = Number(process.env.LATHRA_INSIDE_PORT ?? 8791);
 const bin = need("LATHRA_SEQUENCER_BIN");
 const page = need("LATHRA_ORIGIN");
+/** for the hour in which the page changes: people whose tab has the old one can finish */
+const old = !!process.env.LATHRA_OLD_SDK;
 const say = (line: string) => console.log(`${new Date().toISOString().slice(0, 19)}Z ${line}`);
 
 const stopping = new AbortController();
-const sequencer = spawn(bin, ["--unattested-dev"], { env: { PATH: process.env.PATH, PORT: String(INSIDE), LATHRA_BIND: "127.0.0.1", RUST_LOG: "warn" }, stdio: ["ignore", "inherit", "inherit"] });
+const sequencer = spawn(bin, ["--unattested-dev"], { env: { PATH: process.env.PATH, PORT: String(INSIDE), LATHRA_BIND: "127.0.0.1", RUST_LOG: "warn", ...(old && { LATHRA_OLD_SDK: "1" }) }, stdio: ["ignore", "inherit", "inherit"] });
 function stop(code: number, why: string) {
   if (stopping.signal.aborted) return;
   say(why);
@@ -49,7 +51,7 @@ async function main() {
     await new Promise((r) => setTimeout(r, 500));
   }
   const bots: House[] = [];
-  const gate = new Gate({ port: INSIDE, bots, origin: (o) => o === page, limits: { ...PUBLIC, seats: Number(process.env.LATHRA_SEATS ?? PUBLIC.seats) }, commit: process.env.LATHRA_COMMIT });
+  const gate = new Gate({ port: INSIDE, bots, origin: (o) => o === page, limits: { ...PUBLIC, seats: Number(process.env.LATHRA_SEATS ?? PUBLIC.seats) }, commit: process.env.LATHRA_COMMIT, old });
   const names = Array.from({ length: Number(process.env.LATHRA_BOTS ?? 4) }, (_, i) => `bot ${i + 1}`);
   bots.push(...(await Promise.all(names.map((name) => House.open({
     kp: Keypair.random(), sequencerUrl: inside.url, markets: gate.markets, sessions: gate.sessions, signal: stopping.signal,
