@@ -79,12 +79,16 @@ export class Middle {
 }
 
 const programs: ChildProcess[] = [];
+const words: { said: string }[] = [];
+/** What the programs beside this one said last. */
+export const lastWords = () => words.map((w) => w.said.slice(-3000));
 /** A program that runs beside this one until the end, and what it said. */
 function beside(cmd: string, args: string[], env: Record<string, string>, cwd = ROOT) {
   const p = spawn(cmd, args, { cwd, env: { ...process.env, ...env }, stdio: ["ignore", "pipe", "pipe"] });
   const it = { pid: p.pid!, said: "" };
   for (const out of [p.stdout!, p.stderr!]) out.on("data", (d) => (it.said += d));
   programs.push(p);
+  words.push(it);
   return it;
 }
 

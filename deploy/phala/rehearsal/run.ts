@@ -33,7 +33,7 @@ import {
 } from "../../../packages/sdk/src/index.js";
 import { orderKeyBinding } from "../../../packages/sdk/src/orders.js";
 import { REGISTERING } from "../checks.js";
-import { Middle, Players, lastLooks, look, publicServer, stopBeside } from "./beside.js";
+import { Middle, Players, lastLooks, lastWords, look, publicServer, stopBeside } from "./beside.js";
 import { signerOf } from "./hub.js";
 import { REHEARSAL, ROOT, WORK, clock, containers, end, logs, must, part, proven, refused, rows, run, sh, sleep, until } from "./tools.js";
 
@@ -580,6 +580,7 @@ try {
   failed = e as Error;
   console.error(`\n${clock()}  FAILED\n${failed.stack}`);
   for (const l of await lastLooks()) console.error(`\n--- a page at the end\n${l}`);
+  for (const w of lastWords()) console.error(`\n--- last lines of a program beside\n${w}`);
   for (const c of containers) if (c !== "stellar" && c !== "registry") console.error(`\n--- last lines of ${c}\n${logs(c).slice(-3000)}`);
 } finally {
   stopBeside();
