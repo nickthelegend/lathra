@@ -98,7 +98,7 @@ function Lanes({ p }: { p: Play }) {
   const rows: Lane[] = [];
   if (p.done.open) rows.push({ call: "open", you: `Session ${p.id}`, all: "Nothing on Stellar" });
   if (tx("opened", "deposit").length) rows.push({ call: "deposit", you: "10 XLM in", all: tx("opened", "deposit") });
-  if (p.sealed) rows.push({ call: "send", you: JSON.stringify(p.mine), all: <span className="hx">{p.sealed.ct.slice(0, 120)}…</span> });
+  if (p.sealed) rows.push({ call: "send", you: JSON.stringify(p.mine), all: "Sealed bytes of one size" });
   const said = p.heard.find((m) => m.type === "shown");
   if (said) rows.push({ call: "on", you: JSON.stringify({ hands: said.hands, winner: said.winner }), all: "That something was said, not what" });
   if (p.end) rows.push({ call: "settle", you: `${p.end.you} XLM back`, all: tx("settled", "refunded") });
