@@ -429,5 +429,8 @@
   .b5-top .copy5 { padding: 0 9px; font-size: 14px; }
 }
 @media (max-width: 380px) {
+  .b5-top { gap: 5px; }
+  .b5-top .sw button { padding: 0 6px; }
+  .b5-top .copy5 { padding: 0 7px; }
   .build5 .code5 code { font-size: 12.6px; }
 }
