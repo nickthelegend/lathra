@@ -60,16 +60,16 @@ Each claim with its transaction on Stellar testnet, all on the contracts that ar
 
 | Claim | Transaction |
 |---|---|
-| **An auction with four wallets, paid in one transaction**: 27.12 / 20 / 12.88 / 20 XLM. The highest and the lowest bid were told to nobody but their bidders | [`82855d32…91e1`](https://stellar.expert/explorer/testnet/tx/82855d32a304f569d6bd4234f7c052aa0fc1dcde9d18914f22f19959373c91e1) |
-| **Its result with 0.0000001 XLM too much is refused** (`BadPayouts`) | [`cde73e16…9c06`](https://stellar.expert/explorer/testnet/tx/cde73e167351b869167e0eb3350a540f745bcd6ed4580c5eb28001acd0ae9c06) (failed) |
-| **And so it is without the post-quantum signature** (`PqSignatureMissing`) | [`61cafdf6…3130`](https://stellar.expert/explorer/testnet/tx/61cafdf6eb54789d57509b2b59a7c9baaf0b49901d27831b2fcb73d87d773130) (failed) |
+| **An auction with four wallets, paid in one transaction**: 27.12 / 20 / 12.88 / 20 XLM. The highest and the lowest bid were told to nobody but their bidders | [`fb0a28cc…8e56`](https://stellar.expert/explorer/testnet/tx/fb0a28cc6f773902cc8e8463b4d8ae4a241238ed9c75f27dcaa2982160608e56) |
+| **Its result with 0.0000001 XLM too much is refused** (`BadPayouts`) | [`0f333bf3…f6db`](https://stellar.expert/explorer/testnet/tx/0f333bf30382ee653ba43b77345c3001cf2e7a3e44eca443238393ba055ef6db) (failed) |
+| **And so it is without the post-quantum signature** (`PqSignatureMissing`) | [`6efe51a5…6cc5`](https://stellar.expert/explorer/testnet/tx/6efe51a57db0f990a1661665b6284d818f6dae727671c2ef49f74640a0686cc5) (failed) |
 | **The contract took our own secure machine's key**, after it checked Intel's proof of that machine itself | [`459f02ac…8199`](https://stellar.expert/explorer/testnet/tx/459f02ac8bbd92e9a7f14c2a74abf540ce8aa4dff904f07611b33b6308b48199) |
 | **It paid a round of private perps on that machine's signature**: 98.80 / 101.20 test USDC | [`70d42d63…c72a`](https://stellar.expert/explorer/testnet/tx/70d42d63420bd58ca558c36e46d90b8c8bfba5c2c35bee1901e2012cb57ec72a) |
 | **A result signed without such a proof is refused** (`UnknownEnclave`) | [`8cf4d9e6…f670`](https://stellar.expert/explorer/testnet/tx/8cf4d9e646d0733ba1083aaa20c5083879c09e74a217f49cd1a76a9e36a1f670) (failed) |
 
 The first three come from our test, with wallets made for it, on a server that is **not attested**. The secure machine ran private perps only, before the engine for apps existed.
 
-**Check it yourself.** `pnpm verify` asks the live contracts, looks up these transactions and runs the unit and contract tests. It sends nothing and needs no keys. The first time it takes a few minutes, because the contract tests need [Rust](https://rustup.rs); without Rust the rest still runs. `pnpm proof` checks what the secure machine left behind.
+**Check it yourself.** `pnpm verify` asks the live contracts, looks up these transactions and runs the unit and contract tests. It sends nothing and needs no keys. The first time it takes a few minutes, because the contract tests need [Rust](https://rustup.rs); without Rust the rest still runs, and it says what it left out. `pnpm proof` checks what the secure machine left behind.
 
 ## More
 

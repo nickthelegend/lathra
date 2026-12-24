@@ -26,9 +26,9 @@ A stricter version of the contract takes a signing key only with a proof from In
 
 ## Transactions
 
-- [An auction with four wallets, paid in one transaction: 27.12 / 20 / 12.88 / 20 XLM](https://stellar.expert/explorer/testnet/tx/82855d32a304f569d6bd4234f7c052aa0fc1dcde9d18914f22f19959373c91e1). Our test's wallets, on a server that is not attested.
-- [Its result with 0.0000001 XLM too much is refused](https://stellar.expert/explorer/testnet/tx/cde73e167351b869167e0eb3350a540f745bcd6ed4580c5eb28001acd0ae9c06). Failed on purpose.
-- [And so it is without the post-quantum signature](https://stellar.expert/explorer/testnet/tx/61cafdf6eb54789d57509b2b59a7c9baaf0b49901d27831b2fcb73d87d773130). Failed on purpose.
+- [An auction with four wallets, paid in one transaction: 27.12 / 20 / 12.88 / 20 XLM](https://stellar.expert/explorer/testnet/tx/fb0a28cc6f773902cc8e8463b4d8ae4a241238ed9c75f27dcaa2982160608e56). Our test's wallets, on a server that is not attested.
+- [Its result with 0.0000001 XLM too much is refused](https://stellar.expert/explorer/testnet/tx/0f333bf30382ee653ba43b77345c3001cf2e7a3e44eca443238393ba055ef6db). Failed on purpose.
+- [And so it is without the post-quantum signature](https://stellar.expert/explorer/testnet/tx/6efe51a57db0f990a1661665b6284d818f6dae727671c2ef49f74640a0686cc5). Failed on purpose.
 - [The contract took our own secure machine's key on Intel's proof](https://stellar.expert/explorer/testnet/tx/459f02ac8bbd92e9a7f14c2a74abf540ce8aa4dff904f07611b33b6308b48199). December 23. The machine is deleted since.
 - [It paid a round of private perps on that machine's signature: 98.80 and 101.20 USDC](https://stellar.expert/explorer/testnet/tx/70d42d63420bd58ca558c36e46d90b8c8bfba5c2c35bee1901e2012cb57ec72a). `pnpm proof` checks it without the machine.
 - [A result signed without such a proof is refused](https://stellar.expert/explorer/testnet/tx/8cf4d9e646d0733ba1083aaa20c5083879c09e74a217f49cd1a76a9e36a1f670). Failed on purpose.
@@ -45,7 +45,7 @@ Every one is on the contracts that are live now. More, with the code behind each
 
 ## How it is tested
 
-289 tests pass, 30 of them on Stellar testnet. One of those searches everything the server said to four players for somebody else's bid. `pnpm verify` asks the live contracts and looks up every transaction in the README and in `docs/PROOF.md`. It needs no key.
+293 tests pass, 30 of them on Stellar testnet. One of those searches everything the server said to four players for somebody else's bid. `pnpm verify` asks the live contracts and looks up every transaction in the README and in `docs/PROOF.md`; one that was refused must have been refused for the reason we give. It needs no key.
 
 ## Who it is for, and who else is there
 

@@ -90,9 +90,10 @@ jobs:
       - name: pnpm verify, before there is Rust
         working-directory: lathra
         run: |
-          timed "pnpm verify without Rust" pnpm verify | tee ../verify.log || true
-          # it checks what it can, says what is missing, and does not claim to have passed
-          grep -q "https://rustup.rs" ../verify.log && grep -q "The Rust tests did not run" ../verify.log && ! grep -q FAIL ../verify.log
+          # it checks what it can, ends well, and says what it left out
+          set -o pipefail
+          timed "pnpm verify without Rust" pnpm verify | tee ../verify.log
+          grep -q "https://rustup.rs" ../verify.log && grep -q "Left out, because there is no Rust here" ../verify.log
       - name: Get Rust
         run: |
           timed "Rust, with rustup" bash -c "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal"
