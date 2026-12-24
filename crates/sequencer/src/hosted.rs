@@ -84,10 +84,13 @@ fn why(e: wasmi::Error) -> String {
 impl Machine {
     /// Refuses whatever isn't an app, before anybody plays it.
     fn new(wasm: &[u8]) -> Result<Self, String> {
+        if !wasm.starts_with(b"\0asm") {
+            return Err("this is not a wasm file".into());
+        }
         let mut config = Config::default();
         config.consume_fuel(true).wasm_multi_memory(false).enforced_limits(EnforcedLimits::strict());
         let engine = Engine::new(&config);
-        let module = Module::new(&engine, wasm).map_err(|e| format!("this is not a wasm file that runs here: {e}"))?;
+        let module = Module::new(&engine, wasm).map_err(|e| format!("this wasm file doesn't run here: {e}"))?;
         if let Some(i) = module.imports().next() {
             return Err(format!("it wants {}.{} from outside, and an app gets nothing from outside", i.module(), i.name()));
         }
@@ -210,7 +213,7 @@ impl Shelf {
                 let path = f?.path();
                 let wasm = fs::read(&path)?;
                 let code = digest::sha256(&[&wasm]);
-                // a file that was cut off, or isn't ours, has another name
+                // a file that was cut off or changed has another name, and never went through `hand_in`
                 if path.file_name() == Some(file(&code).as_ref()) {
                     found.push((fs::metadata(&path)?.modified()?, code, wasm.into()));
                 }

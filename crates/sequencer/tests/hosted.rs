@@ -3,6 +3,7 @@ use std::path::PathBuf;
 
 use lathra_sequencer::{
     app::{App, Say, To},
+    digest,
     hosted::{address, Broke, Hosted, Shelf, ANSWER, A_BYTE, A_MESSAGE, KEPT, LARGEST, MEMORY, MESSAGES, PLAYER, RUNNING, STEPS},
     keys::{seal, EnclaveKeys, OrderEnvelope, MESSAGE_INFO},
     session::{Cell, Phase, Terms},
@@ -96,7 +97,8 @@ fn whatever_wants_something_from_outside_is_refused() {
 #[test]
 fn what_is_no_app_is_refused() {
     for (what, wasm, why) in [
-        ("text", b"hello".to_vec(), "this is not a wasm file that runs here"),
+        ("text", b"hello".to_vec(), "this is not a wasm file"),
+        ("half a file", HANDS[..5000].to_vec(), "this wasm file doesn't run here"),
         ("an empty module", wat::parse_str("(module)").unwrap(), "it has no memory"),
         ("another program", wat::parse_str(r#"(module (memory (export "memory") 1))"#).unwrap(), "this is not a Lathra app"),
     ] {
@@ -299,8 +301,9 @@ fn apps_in_a_folder_are_there_after_a_restart() {
     let file = dir.0.join(format!("{}.wasm", hex::encode(codes[KEPT])));
     let mut wasm = std::fs::read(&file).unwrap();
     *wasm.last_mut().unwrap() ^= 1;
-    std::fs::write(&file, wasm).unwrap();
-    assert!(start().get(&codes[KEPT]).is_none());
+    std::fs::write(&file, &wasm).unwrap();
+    let again = start();
+    assert!(again.get(&codes[KEPT]).is_none() && again.get(&digest::sha256(&[&wasm])).is_none());
 }
 
 #[test]
