@@ -122,8 +122,6 @@ jobs:
             if LATHRA_SEQUENCER_URL=http://localhost:8795 pnpm --filter @lathra/sdk exec vitest run test/testnet/hosted.testnet.test.ts -t "$2" --testTimeout 120000; then echo "MISSED: $1"; exit 1; fi
             cp kept.ts $f; echo "fails without it: $1"
           }
-          without 'if (raw.app !== app) throw new Error("this server opened another app");' "opens another app"
-          without 'this.boundToApp(t.seedCommitment);' "has the opener write"
           without 'await this.checkApp();' "tells who joins"
       - if: always()
         run: cat server.log

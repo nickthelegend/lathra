@@ -194,7 +194,7 @@ if (rust) {
   await cargo("the practice hub", ["--release", "-p", "lathra-session-hub", "--features", "practice"], "contracts");
   if (all) {
     title(4, "The engine with its three apps, and the off-chain quote checker. The first time, Rust compiles for a few minutes");
-    await cargo("both", ["-p", "lathra-sequencer", "-p", "lathra-verifier", "--no-default-features", "--features", "lathra-sequencer/practice"], "crates");
+    await cargo("all of it", ["-p", "lathra-app", "-p", "lathra-sequencer", "-p", "lathra-verifier", "--no-default-features", "--features", "lathra-sequencer/practice"], "crates");
   }
 } else {
   title(3, all ? "and 4/4. Rust tests: not run" : "Contract tests: not run");
