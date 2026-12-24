@@ -197,10 +197,11 @@ const HOUR = 3_600_000;
 async function until() {
   say("Sets the day on which GitHub deletes the machine, whatever happens to this computer. Costs nothing.\n");
   const day = process.argv[3] ?? "";
-  const end = /^\d{4}-\d\d-\d\d$/.test(day) ? Date.parse(`${day}T23:00:00Z`) : NaN;
-  if (!(end > Date.now() && end < Date.now() + 31 * 24 * HOUR)) stop("Until which day? Within a month from now, like this: scripts/phala.sh until 2026-12-30");
+  const now = day === "now"; // a trial while there is no machine, and the way out from any computer
+  const end = now ? Date.now() : /^\d{4}-\d\d-\d\d$/.test(day) ? Date.parse(`${day}T23:00:00Z`) : NaN;
+  if (!now && !(end > Date.now() && end < Date.now() + 31 * 24 * HOUR)) stop("Until which day? Within a month from now, like this: scripts/phala.sh until 2026-12-30\n  Or: scripts/phala.sh until now");
   const { type, hour } = await price();
-  say(`  From now until ${day}, 23:00 UTC, a ${type.id} costs ${usd((hour * (end - Date.now())) / HOUR)}.`);
+  say(now ? "  At its next look, 17 or 47 minutes past the hour, GitHub deletes the machine if there is one." : `  From now until ${day}, 23:00 UTC, a ${type.id} costs ${usd((hour * (end - Date.now())) / HOUR)}.`);
   if (!run("gh", ["auth", "status"]).ok) missing("GitHub's program, signed in", "https://cli.github.com, then: gh auth login");
   // names only: GitHub shows nobody what is in a secret
   if (!run("gh", ["secret", "list", "--repo", REPO, "--json", "name", "--jq", ".[].name"]).out.split("\n").includes("PHALA_CLOUD_API_KEY"))
@@ -209,6 +210,7 @@ async function until() {
   const set = run("gh", ["variable", "set", UNTIL, "--repo", REPO, "--body", new Date(end).toISOString()]);
   if (!set.ok) stop(`GitHub did not take it: ${set.err.trim()}`);
   ok(`the machine ends at ${utc(end / 1000)}`);
+  if (now) return ok(`its looks: https://github.com/${REPO}/actions/workflows/${BRAKE}`);
   const page = await github(BRAKE, [], "main");
   ok(`GitHub has just asked Phala about the machine with that key: ${page}`);
   say("\nIt looks twice an hour. Next: scripts/phala.sh deploy");
@@ -784,7 +786,8 @@ async function refund() {
 async function beforeEnding() {
   state.url ??= addressOf(machine()!);
   const s = await client().status().catch(() => null);
-  const { live } = await openRounds(s?.enclaveKey);
+  // whatever Stellar says or doesn't, a machine that has to go goes
+  const { live } = await openRounds(s?.enclaveKey).catch(() => (note("Stellar does not answer, so open rounds are not named here. Their stakes come back all the same."), { live: [] }));
   if (!live.length) return;
   say(`  NOTE    ${live.length} round${live.length > 1 ? "s are" : " is"} still open, and the keys that could settle ${live.length > 1 ? "them" : "it"} end with the machine. The deposits are safe:`);
   live.forEach(refundHint);
