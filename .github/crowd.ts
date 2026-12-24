@@ -40,8 +40,9 @@ use("and 24 more hand-ins:");
 await new Promise((r) => setTimeout(r, 20_000));
 use("20 seconds later:");
 const health = async () => (await (await fetch(`${server}/health`)).json()) as { playing: number };
-while ((await health()).playing) await new Promise((r) => setTimeout(r, 5000));
-use("they are gone:");
+execSync("docker restart api"); // the apps have to be there afterwards
+while (!(await health().catch(() => null))) await new Promise((r) => setTimeout(r, 2000));
+use("after a restart:");
 /** Two people pay in, so the app is loaded and stays. */
 const play = (app: string, i: number) => inside.run(50 + i, async () => {
   const [ann, bob] = await Promise.all([1, 2].map(() => connect(Keypair.random(), { server })));
