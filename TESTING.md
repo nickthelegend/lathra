@@ -39,8 +39,7 @@ One testnet test changes the live contract's allowlist for a few seconds. It is 
 
 CI is [this workflow](https://github.com/nickthelegend/lathra/actions/workflows/ci.yml): it runs on every push to `main`, and all of it when started by hand. The M4 numbers come from a fresh clone.
 
-Three more suites are started by hand in the same workflow ("Run workflow"):
-- **The build of December 23**, whose private perps keep their accounts encrypted in memory (tfhe-rs): FHE_N tests passed on Dec 24. Three of them trade on such accounts; the rest repeat the tests above, so they are not added to the total. The attested build of today, without that, passes TDX_N of the engine's tests on every push.
+Two more suites are started by hand in the same workflow ("Run workflow"):
 - **The guide**: follows `docs/BUILD.md` from an empty folder on a clean Linux machine. On Dec 24, from the source of v0.3.0 and against a server with the public one's limits, 73 seconds went by from the empty folder to [the payout of the app it had just written](https://stellar.expert/explorer/testnet/tx/5cc030c661510a1f93e0dc6d75fb870e33b2d728b6ab0770dad078686df42d95). The guide's second half, the same file on a server of one's own, took 105 more seconds with compiling and paid out [there too](https://stellar.expert/explorer/testnet/tx/b4f96e84d6110baddff97679292f9b8092ca5225617a9077f9f9fca4de52f837).
 - **Container**: builds `docker compose` on a clean Linux machine, waits for "Lathra is running" and plays real sessions of all three apps and of handed-in ones on testnet against it.
 
@@ -89,7 +88,7 @@ The SDK (91), besides the parts underneath:
 - `wallet.test.ts` (11): the answers of Varial (Freighter until October 2026) and Stellar Wallets Kit as their packages declare them, base64, hex or bytes; a wallet's no, and a signature by another account;
 - `line.test.ts`: a sealed line gives the bytes that Rust expects, opens in its order only, and every piece has one size.
 
-The engine (84 in the practice build):
+The engine (84 in the practice build; the build for a secure machine passes TDX_N of them on every push):
 - `hosted.rs` (17): apps that somebody hands in, most of them written by hand in WebAssembly to do harm. They run twice, the second time compiled the way `pnpm start` does it.
   - The guide's app plays a whole game.
   - A file with any import is refused: a clock, a printed line, a memory from outside.
@@ -109,10 +108,6 @@ The engine (84 in the practice build):
   - The oversubscribed side is rationed in drand order.
   - Payouts are zero-sum and clamp a negative account.
   - What a trader is told fits one piece of a sealed line, also in the busiest round.
-  - In the build of December 23 three of these run on its encrypted accounts:
-    - accounts follow fills and pay PnL;
-    - margin rejects an over-leveraged order by one decrypted bit;
-    - a crash liquidates the long and deleverages the short.
 - `keys_orders.rs` (8):
   - the ML-DSA-65 key equals `@noble/post-quantum`'s for the same seed;
   - hybrid signatures verify with both keys;

@@ -13,6 +13,7 @@ The operator is whoever runs the server. Without a secure machine you trust them
 | How long it is, from outside | No: everything on the line goes in pieces of 4,096 bytes, both ways | The same |
 | What the app answers you | Yes | No: sealed to a key that your program makes for this one line |
 | Can they use what they read, or tell somebody? | **Yes, if they are dishonest** | Not without changing the program, which changes its measurement |
+| Can they run other code than the app they were handed? | **Yes.** The SDK only makes them put the app's sha256 into the session's hash on Stellar. It can't see what runs | Not without changing the program, which changes its measurement |
 | Can they invent a result? | **Yes: a practice key can sign any payouts that add up to the pot.** Your SDK notices a message of yours that is missing from the log, not a rule that was broken | No: only the measured program holds the signing keys |
 | Can they pay anybody outside the session? | No: the contract pays the pot to the session's players only | No: same check |
 | Can they fake a price? | No: the contract reads Reflector itself at the end | No: same check |
@@ -35,7 +36,9 @@ With two bidders the winner and the price tell a little more: if you lost with 7
 
 **Somebody else's app** has an address like `hands@3f2a…`, and the part after the @ is the sha256 of its program. The address says which program it is, not whether it is a fair one: play it if you trust who gave you the address, or read the source and build it yourself. The program can pass on what it reads only through what it tells the players, because it has no way to anything else ([how](ARCHITECTURE.md#an-app-is-three-functions)). A player who is in league with its author can be told everything.
 
-**Which program really ran** only a secure machine proves. The app's sha256 is in the hash that the opener puts on Stellar before anybody pays, and at the start of the log whose hash the machine signs at the end. In a secure machine only the measured program has the signing keys, and it runs exactly the file with that sha256. Without one, whoever runs the server can sign any sha256.
+The [limits](SDK.md#limits) that keep such an app inside its session are tested by us. Nobody outside has reviewed them yet.
+
+**Which program really ran,** only a secure machine proves. The app's sha256 is in the hash that the opener puts on Stellar before anybody pays, and at the start of the log whose hash is signed at the end. In a secure machine only the measured program has the signing keys, and it runs exactly the file with that sha256.
 
 ## What stays public
 
@@ -104,7 +107,7 @@ In private perps a careful reader can work out much of what a trader did from th
 - **Your SDK pays only what was agreed.** A lying server can't raise the stake, swap the token, the players, the price feed or the drand number, or name another key: the SDK compares each with what you asked for and with the session on Stellar before it signs a deposit. A test plays that server ([`liar.testnet.test.ts`](../packages/sdk/test/testnet/liar.testnet.test.ts)).
 - **What you send can't be used by somebody else.** A sealed message names its session and its sender, so it opens nowhere else. Sent a second time, by you or by anybody, it counts once.
 - **Luck can't be chosen, but it can be ignored or known early.** The operator can't pick the secret or the drand number after the fact, and the SDK checks both. Whether the app kept to them the contract can't see: without a secure machine the operator could sign another winner. And whoever runs a server without a secure machine can work the luck out as soon as drand publishes its number, usually while messages still come in, and could tell a friend or refuse to sign a result they don't like. Then every stake comes back. An app where luck decides everything should run in a secure machine.
-- **The app can't be swapped behind the players' backs.** For an app that was handed in, the SDK refuses to open or to pay when the hash on Stellar is not of the code this player was shown, and to pay out when the signed log is not. So two players can't be told of two different apps. A server's own apps have a name there and no code: whoever runs a server without a secure machine could run something else under `rps`, as they could under any address.
+- **Nobody can be shown another app than the one named on Stellar.** For an app that was handed in, the SDK refuses to open or to pay when the hash on Stellar is not of the code this player was shown, and to pay out when the signed log is not. So two players can't be told of two different apps. What the server then runs it can't see. A server's own apps have a name there and no code: whoever runs a server without a secure machine could run something else under `rps`, as they could under any address.
 - **The log.** It has the hash of each sealed message, in order, and goes on Stellar as one hash. Your SDK checks that yours are in it before it pays out.
 - **Batch-ordering caveat of private perps:** a batch rations fills with the latest drand round published before it runs. An order sent in the last few seconds before a batch may arrive after that round is public, so its sender could compute its rank. The sequencer still cannot choose the round.
 - WebSocket messages are authenticated by an ed25519 signature over `lathra-ws-auth:<session>:<nonce>:<key>`, made with the player's Stellar key. Raw signatures and SEP-53 signed messages are both accepted.

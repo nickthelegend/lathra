@@ -111,8 +111,8 @@ npm install @stellar/stellar-sdk https://github.com/nickthelegend/lathra/release
 npx lathra deploy ../hands/target/wasm32-unknown-unknown/release/hands.wasm
 ```
 
-It prints your app's address, `hands@` and the sha256 of the file. The address is the code: whoever opens it knows what runs, and nobody can
-change it behind their back, you neither.
+It prints your app's address, `hands@` and the sha256 of the file. A changed file has another address, so you can't change your app behind the
+players' backs. That our server really runs this file is our word: it is not attested.
 
 ## 4. Play
 
