@@ -17,6 +17,7 @@ use wasmi::{Config, EnforcedLimits, Engine, Linker, Memory, Module, Store, Store
 use crate::{
     app::{App, Say, To},
     digest,
+    keys::ANSWER,
 };
 
 /// Bytes of wasm.
@@ -25,8 +26,8 @@ pub const LARGEST: usize = 512 * 1024;
 pub const MEMORY: usize = 4 << 20;
 /// Steps for one question. Lathra's own example takes about 30,000 to open, and as many for a message.
 pub const STEPS: u64 = 20_000_000;
-/// Bytes and messages of one answer.
-pub const ANSWER: usize = 32 * 1024;
+/// Bytes and messages an app may say at once. What it says to one player only has an end of its own (`keys::ANSWER`).
+pub const SAYS: usize = 32 * 1024;
 pub const MESSAGES: usize = 32;
 /// Steps for everything one player sends in a session, so that nobody can use up what the others need. A message counts as
 /// `A_MESSAGE` steps at least, and each byte of the answer to it as `A_BYTE`: a server keeps the answers for who comes back.
@@ -114,13 +115,16 @@ impl Machine {
         self.memory.write(&mut self.store, at as usize, question.as_bytes()).map_err(|_| "it has no room for a question")?;
         let answer = self.call.call(&mut self.store, ()).map_err(why)?;
         let (at, len) = ((answer >> 32) as usize, answer as u32 as usize);
-        if len > ANSWER {
-            return Err(format!("it said more than {} KB at once", ANSWER >> 10));
+        if len > SAYS {
+            return Err(format!("it said more than {} KB at once", SAYS >> 10));
         }
         let said = self.memory.data(&self.store).get(at..at + len).and_then(|b| serde_json::from_slice::<Answer>(b).ok());
         let said = said.ok_or("its answer makes no sense")?;
         if said.say.len() > MESSAGES {
             return Err(format!("it said more than {MESSAGES} things at once"));
+        }
+        if said.say.iter().any(|(seat, msg)| seat.is_some() && msg.to_string().len() > ANSWER) {
+            return Err(format!("it told one player more than {ANSWER} bytes"));
         }
         let steps = STEPS - self.store.get_fuel().unwrap();
         Ok((said, steps.max(A_MESSAGE) + len as u64 * A_BYTE))

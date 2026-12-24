@@ -91,7 +91,7 @@ The engine (84 in the practice build):
 - `hosted.rs` (17): apps that somebody hands in, most of them written by hand in WebAssembly to do harm. They run twice, the second time compiled the way `pnpm start` does it.
   - The guide's app plays a whole game.
   - A file with any import is refused: a clock, a printed line, a memory from outside.
-  - One test for each [limit](docs/SDK.md#limits): the file, the memory, the steps, the size and number of messages, one player's share, the sessions that run, the apps kept.
+  - One test for each [limit](docs/SDK.md#limits): the file, the memory, the steps, the size and number of messages, the bytes for one player only, one player's share, the sessions that run, the apps kept.
   - An app that traps, calls itself for ever or answers nonsense ends its own session. The one beside it plays on.
   - Apps in a folder are there after a restart, and a file that was changed is not.
 - `hosted_memory.rs` (1, on Linux): five kinds of files that are made to cost as much as they can. 12 sessions of any of them take less than 100 MB, and 32 that are opened at the same moment less than 25 MB.

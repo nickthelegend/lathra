@@ -174,7 +174,8 @@ machine.
   stake back when the time is over.
 - **Waiting for Stellar.** Its nodes learn of a new session up to a second apart, so `deposit` asks again before it gives up. For a session that
   doesn't exist you hear `UnknownSession` after about 8 seconds.
-- **Sealing.** `send` encrypts in the player's own browser, for this session and this player only.
+- **Sealing.** `send` encrypts in the player's own browser, for this session and this player only. What your app tells one player comes back
+  sealed, too, and all of it has one size on its way: that is why such a message has 4,000 bytes at most.
 - **Who may see what.** Only what your `Say` names goes out, and only to whom it names.
 - **Which code runs.** The app's sha256 is in the hash that the opener puts on Stellar. `deposit` checks it before it pays, and `settle` finds
   it again in the signed result. That a server really ran this code is its operator's word, until it is a secure machine.
@@ -190,6 +191,7 @@ machine.
 | Memory of a session | 4 MB |
 | Work for one message | 20 million steps, a fraction of a second |
 | One answer | 32 KB in 32 messages |
+| One message to one player only | 4,000 bytes |
 | One player, in a session | 1,000 messages, or fewer with long answers and long thoughts |
 | Handing in | 20 apps an hour from one network |
 

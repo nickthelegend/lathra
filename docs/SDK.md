@@ -300,7 +300,7 @@ Every server holds an app that was handed in to these:
 | Apps kept | 32, those used last | `open` asks for it again |
 | Sessions of such apps that run | 12 | `open` says so |
 | Memory of a session | 4 MB | the session ends, the stakes go back |
-| One answer of the app | 20 million steps, 32 KB, 32 messages | the same |
+| One answer of the app | 20 million steps, 32 KB, 32 messages, and 4,000 bytes in one that is for one player only | the same |
 | One player in a session | 1 billion steps; a message counts as at least 1 million, and each byte of its answer as 10,000 | that player's messages are refused, the others' are not |
 
 What is over a limit is refused with a sentence you can show and, where waiting helps, `freeIn` in seconds. Money that is already in a session
