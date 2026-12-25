@@ -573,3 +573,18 @@
 {"at":"2026-12-24T11:15:01.094Z","label":"rps 39160ba5e27f2fe3: refund, the server is gone and comes back, knowing nothing","tx":"31be35842913144ab0b1b2d875b47e6c6a158dbb4f253df82da6d5c550f422ca","result":["10","10"]}
 {"at":"2026-12-25T06:09:31.314Z","label":"upload provenAuction wasm","tx":"5809cbbfba63a37114ef81519bf589f9d5a57c974ac497fc045db56ea36ff3c2","result":"5b59fd8c1484448303499adb288d448c36b310bf306db7377bd34ba735b5e8f2"}
 {"at":"2026-12-25T06:09:35.180Z","label":"deploy provenAuction","tx":"cd051d88c6556d0617b92fac74d0dfb8c6a55d7544689a097e567d4d9abce754","result":"CAVSPJMID5LLE5TACQYB2PT2HJ4OFQGWK7ZZM2QRM6CZVF66IWH7WS64"}
+{"at":"2026-12-25T06:25:11.524Z","label":"proven auction 674760b40cc5b5d3: opened, by the seller","tx":"58af8ecd936de29ce7d2fd5c97896192a330052220a686e5447ddef1fe215f1e","result":null}
+{"at":"2026-12-25T06:25:11.526Z","label":"proven auction 674760b40cc5b5d3: deposit, by the seller","tx":"43d4902bf15bff894851c2bd07a44488b85ae4467c61ddf5d8c272def99c81c0","result":null}
+{"at":"2026-12-25T06:25:11.527Z","label":"proven auction 674760b40cc5b5d3: stake and commitment, bidder 1","tx":"16c2fb3124cc597c616e665da8ad3e598a3cf369f9e43718a7de4945194d131a","result":null}
+{"at":"2026-12-25T06:25:11.527Z","label":"proven auction 674760b40cc5b5d3: stake and commitment, bidder 2","tx":"2c1721185300e95bb7a6d1fd22075f0228f7998c9e01e343de5c303a67faefc9","result":null}
+{"at":"2026-12-25T06:25:11.527Z","label":"proven auction 674760b40cc5b5d3: stake and commitment, bidder 3","tx":"14eeaaa358cb289089d59244b6606686c37f0fea3013dc354f0441f4a4465cb2","result":null}
+{"at":"2026-12-25T06:25:32.824Z","label":"proven auction 674760b40cc5b5d3: settle by the proof, 4 payouts","tx":"e7090a804596f8ca31bec813f47228cb64795e3e915bb529018b1e9ecec43b0f","result":["27.1234567","20","12.8765433","20"]}
+{"at":"2026-12-25T06:26:14.872Z","label":"proven auction 4fc74ec22d49d07d: a bidder closes their account","tx":"9631013d64c16844a7fe7fa4f258146b45031fd766050500b849dd9c4c644c21","result":null}
+{"at":"2026-12-25T06:26:23.284Z","label":"proven auction 4fc74ec22d49d07d: settle, one account is closed","tx":"9f63d5f5264e2eaeb9c61be1160ca78c1e1837d5abd409da2e0ada7fea3201af","result":["13","7","10"]}
+{"at":"2026-12-25T06:29:58.672Z","label":"proven auction df77d5f6335e3933: refund, a bid was never opened","tx":"9ee9e2adb5cb7b84bb3a94943e4d5b4b1b985139a4c7ca11df5723a39625e10a","result":["5","5","5"]}
+{"at":"2026-12-25T06:30:36.467Z","label":"proven auction 379caae874a16802: settle, one person and two bots","tx":"a6546b89791defe002fd4d7b2bc4109c6be8384bd6c84ceca14e425a4268b6ba","result":["16.24","3.76","10"]}
+{"at":"2026-12-25T06:34:25.864Z","label":"proven auction 28c0795c96c3d22d: a bidder closes their account","tx":"5a8953c9f5d165c87d1b9bcfa1dda59da54a44a2eb35c599ee12c25418a8426f","result":null}
+{"at":"2026-12-25T06:34:31.755Z","label":"proven auction 28c0795c96c3d22d: settle, one account is closed","tx":"074938f3a81924b4ac3bcd4c0331fc31a751ce5238521e5c81b90b501dee8972","result":["19.5","0.5","10"]}
+{"at":"2026-12-25T06:34:46.455Z","label":"proven auction 28c0795c96c3d22d: claim, by the one who was closed","tx":"0e58a8bd00ca8d221c6a9ed04e0470f72de196a6bda1098b0c72712565888b5d","result":"0.5"}
+{"at":"2026-12-25T06:36:13.284Z","label":"rps f485615b343d7e90: deposit of 100 XLM by the opener. A lying server showed the friend 10, and they paid nothing","tx":"e859f2521fd09e49ac1a650e324682405cb96a37b9d317a9ed7c77cc7e6e895e","result":null}
+{"at":"2026-12-25T06:39:45.674Z","label":"proven auction be7950c1d4718f88: refund. The server named a wrong winner, and the contract refused","tx":"bd52b84504fe10d34a5405a55caa1f0c2395c3b6e4e0775c2912c2150b499898","result":["10","10","10"]}
