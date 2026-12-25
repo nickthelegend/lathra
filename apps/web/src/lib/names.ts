@@ -1,7 +1,7 @@
 /** Who is who in a round, as far as this browser knows: itself, and the bots of our server and its secure machine. */
 import { Keypair } from "@stellar/stellar-sdk";
 import { ownWallet } from "./lathra";
-import { places } from "./place";
+import { everywhere } from "./place";
 import { useAsync } from "./useAsync";
 
 /** Who plays in this browser, without making anybody. `among`: the visitor's own wallet counts if it is one of these. */
@@ -22,7 +22,7 @@ export function nameAll(players: string[], mine: string | null, bots: string[]):
 export function useNames(players: string[], ours: boolean): string[] {
   const bots = useAsync(async () => {
     if (!ours) return [];
-    return (await places().catch(() => [])).flatMap(({ status: s }) => s.houses ?? (s.house ? [s.house] : []));
+    return ((await everywhere().catch(() => null))?.places ?? []).flatMap(({ status: s }) => s.houses ?? (s.house ? [s.house] : []));
   }, [ours]).data;
   return nameAll(players, me(players), bots ?? []);
 }

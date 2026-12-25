@@ -1,12 +1,16 @@
 /**
  * Where this page plays: in the secure machine beside our server while one runs and passes the check here, in this browser, and on our own
- * server otherwise. The page says "attested" only of a place that has just passed.
+ * server otherwise. The page says "attested" only of a place that has just passed. Private perps have one place more: a second server of
+ * ours, which keeps the accounts encrypted.
  */
 import { useEffect, useState } from "react";
 import { SequencerClient, checkMachine, type Enclave, type SequencerStatus } from "@lathra/sdk";
 import { SEQUENCER_URL, readHub } from "./net";
 
+/** The secure machine, our server, and our second one with encrypted accounts. */
+export type Room = "machine" | "quick" | "encrypted";
 export interface Place {
+  room: Room;
   seq: SequencerClient;
   status: SequencerStatus;
   /** the machine as Stellar has it. null: none, or its proof does not hold */
@@ -20,35 +24,54 @@ const client = (url: string) => clients.get(url) ?? clients.set(url, new Sequenc
 let passed: { keys: string; at: number; machine: Enclave } | null = null;
 const AGAIN_MS = 5 * 60_000;
 
-async function look(seq: SequencerClient): Promise<Place> {
+async function look(seq: SequencerClient, room: Room): Promise<Place> {
   const status = await seq.status();
-  if (!status.ready || status.venue === "practice") return { seq, status, machine: null, attested: false };
+  if (!status.ready || status.venue === "practice") return { room, seq, status, machine: null, attested: false };
   const keys = `${status.enclaveKey} ${status.orderKey}`;
   try {
     if (passed?.keys !== keys || Date.now() - passed.at > AGAIN_MS) passed = { keys, at: Date.now(), machine: await checkMachine(await readHub(), status, await seq.attestation()) };
-    return { seq, status, machine: passed.machine, attested: status.venue === "attested" };
+    return { room, seq, status, machine: passed.machine, attested: status.venue === "attested" };
   } catch {
-    return { seq, status, machine: null, attested: false };
+    return { room, seq, status, machine: null, attested: false };
   }
 }
 
-let last: { at: number; all: Promise<Place[]> } | null = null;
-/** Our server, and before it its secure machine if that passed. */
-export function places(): Promise<Place[]> {
+/** Everywhere a round of private perps can be. */
+export interface Where {
+  /** the ones that answer, the best for a new round first */
+  places: Place[];
+  /** all there are to choose from: our second server too while it does not answer, because its last round is there to be watched */
+  rooms: Room[];
+  /** where that round is */
+  recording: string | null;
+}
+const base = SEQUENCER_URL.replace(/\/$/, "");
+let last: { at: number; all: Promise<Where> } | null = null;
+export function everywhere(): Promise<Where> {
   if (last && Date.now() - last.at < 3000) return last.all;
-  const all = (async () => {
-    const own = await look(client(SEQUENCER_URL));
-    const there = own.status.machine?.startsWith("/") ? await look(client(SEQUENCER_URL.replace(/\/$/, "") + own.status.machine)).catch(() => null) : null;
-    return there?.machine ? [there, own] : [own];
+  const all = (async (): Promise<Where> => {
+    const own = await look(client(SEQUENCER_URL), "quick");
+    const { machine, encrypted, recording } = own.status;
+    const beside = (path: string | null | undefined, room: Room) => (path?.startsWith("/") ? look(client(base + path), room).catch(() => null) : null);
+    const [there, second] = await Promise.all([beside(machine, "machine"), beside(encrypted, "encrypted")]);
+    const on = [there?.machine ? there : null, own, second?.status.ready && second.status.accounts?.window ? second : null].filter((p) => !!p);
+    return { places: on, rooms: [...(there?.machine ? ["machine" as const] : []), "quick", ...(encrypted || recording ? ["encrypted" as const] : [])], recording: recording ? base + recording : null };
   })();
   last = { at: Date.now(), all };
   all.catch(() => (last = null));
   return all;
 }
-/** For a round that is on: the place that has it. When its machine goes quiet the round stays there, and the page says so. */
-export async function placeOf(marketId: string | undefined, was: Place | null): Promise<Place> {
-  const all = await places();
-  if (!marketId) return all[0];
+/** For the apps: our server, and before it its secure machine if that passed. */
+export const places = async (): Promise<Place[]> => (await everywhere()).places.filter((p) => p.room !== "encrypted");
+/** For a new round of private perps: the best place, or the one asked for. For one that is on: the place that has it. When its machine
+    goes quiet the round stays there, and the page says so. */
+export async function placeOf(marketId: string | undefined, was: Place | null, room?: Room): Promise<Place> {
+  const all = (await everywhere()).places;
+  if (!marketId) {
+    const at = room ? all.find((p) => p.room === room) : all[0];
+    if (!at) throw new Error("no answer from there");
+    return at;
+  }
   if (was?.machine && !all[0].machine) return was;
   for (const p of all) if (await p.seq.market(marketId).then(() => true, () => false)) return p;
   return was ?? all[0];

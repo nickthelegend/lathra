@@ -13,7 +13,7 @@ import {
 } from "@lathra/sdk";
 import { shares } from "./format";
 import { NET } from "./net";
-import { placeOf, places, type Place } from "./place";
+import { everywhere, placeOf, type Place, type Room, type Where } from "./place";
 import { plain } from "./plain";
 import { useAsync } from "./useAsync";
 import { Arrivals } from "./arrivals";
@@ -67,22 +67,29 @@ export type Venue =
   | { kind: "offline"; since: number; asked: number };
 /** Tries follow each other within 28 s. After a longer gap this device slept: nobody was asked meanwhile, so the count starts again. */
 const SLEPT_MS = 30_000;
-/** The venue, asked again now and then: it may be full for a while, or start anew with other keys. Once it was there it stays: a round goes on through a bad minute. */
-export function useVenue(marketId: string | undefined): { venue: Venue; ask: () => Promise<Place> } {
-  const [venue, setVenue] = useState<Venue>({ kind: "loading" });
+/** Why no round of private perps can start there now. On encrypted accounts there is one place, and everything else may still be free. */
+export const busyOf = (status: SequencerStatus) => status.busy ?? status.accounts?.busy ?? null;
+/** The venue, asked again now and then: it may be full for a while, or start anew with other keys. Once it was there it stays: a round goes on through a bad minute. `room`: the one somebody chose. `where`: all there are. */
+export function useVenue(marketId: string | undefined, room?: Room): { venue: Venue; ask: () => Promise<Place>; where: Where | null } {
+  const [all, setAll] = useState<{ of?: Room; venue: Venue }>({ of: room, venue: { kind: "loading" } });
+  const [where, setWhere] = useState<Where | null>(null);
+  // what is known of one room says nothing about another
+  const venue: Venue = all.of === room ? all.venue : { kind: "loading" };
   const was = useRef<Place | null>(null);
   const ask = useCallback(async () => {
+    const setVenue = (next: (v: Venue) => Venue) => setAll((a) => ({ of: room, venue: next(a.of === room ? a.venue : { kind: "loading" }) }));
+    void everywhere().then(setWhere, () => undefined);
     try {
-      const at = (was.current = await placeOf(marketId, was.current));
-      const { status } = at;
-      setVenue(status.ready ? { kind: "ready", at, status, freeAt: status.busy ? Date.now() / 1000 + status.busy.freeIn : null } : { kind: "setup" });
+      const at = (was.current = await placeOf(marketId, was.current, room));
+      const { status } = at, busy = busyOf(status);
+      setVenue(() => (status.ready ? { kind: "ready", at, status, freeAt: busy ? Date.now() / 1000 + busy.freeIn : null } : { kind: "setup" }));
       return at;
     } catch (e) {
       const now = Date.now();
-      setVenue((v) => (v.kind === "ready" ? v : { kind: "offline", since: v.kind === "offline" && now - v.asked < SLEPT_MS ? v.since : now, asked: now }));
+      setVenue((v) => (v.kind === "ready" && (marketId || room !== "encrypted") ? v : { kind: "offline", since: v.kind === "offline" && now - v.asked < SLEPT_MS ? v.since : now, asked: now }));
       throw e;
     }
-  }, [marketId]);
+  }, [marketId, room]);
   const often = venue.kind !== "ready" || venue.freeAt !== null;
   useEffect(() => {
     const look = () => void ask().catch(() => undefined);
@@ -90,7 +97,7 @@ export function useVenue(marketId: string | undefined): { venue: Venue; ask: () 
     const id = setInterval(() => document.visibilityState === "visible" && look(), often ? 5000 : 30_000);
     return () => clearInterval(id);
   }, [ask, often]);
-  return { venue, ask };
+  return { venue, ask, where };
 }
 
 export const isBot = (status: SequencerStatus | null, address: string) => !!status && (status.houses ?? [status.house]).includes(address);
@@ -279,8 +286,7 @@ export function useRound(venue: Venue, ask: () => Promise<Place>, kp: Keypair, m
   const [calculating, setCalculating] = useState<{ since: number; about: number | null } | null>(null);
   /** an order or a cancellation of this browser waits for it */
   const [waits4it, setWaits4it] = useState(false);
-  /** what the server says it holds and does, for the view behind the curtain */
-  /** the server's steps, their times turned into this browser's clock by the message that was fastest */
+  /** what the server says it holds and does, for the view behind the curtain: its times turned into this browser's clock by the message that was fastest */
   const [seen, setSeen] = useState<WatchMsg[]>([]);
   const behindBy = useRef(Infinity);
   /** the round the server no longer knows: it stays gone when a new server shows up */
@@ -364,7 +370,8 @@ export function useRound(venue: Venue, ask: () => Promise<Place>, kp: Keypair, m
     // the venue may have filled up, or started anew with other keys, since this page read it
     const at = await ask();
     if (at.seq !== seq) throw new Error(MOVED);
-    if (at.status.busy) throw new Error(at.status.busy.why);
+    const busy = busyOf(at.status);
+    if (busy) throw new Error(busy.why);
     await fund();
     setStep(1);
     const hub = await SessionHub.connect(net, signer);
@@ -667,7 +674,7 @@ export function useRefund(kp: Keypair, active: boolean, refresh: () => Promise<B
     let live = true;
     void (async () => {
       const known = stakes();
-      const told = await Promise.all((ready ? await places() : []).map(async ({ seq, status }) => (await seq.myMarkets(asker(kp)).catch(() => [])).map((m) => ({ ...m, hub: status.hub }))));
+      const told = await Promise.all((ready ? (await everywhere()).places : []).map(async ({ seq, status }) => (await seq.myMarkets(asker(kp)).catch(() => [])).map((m) => ({ ...m, hub: status.hub }))));
       const more = told.flat().filter((m) => m.sessionId && !known.some((s) => s.sessionId === m.sessionId)).map((m): Stake => ({ marketId: m.marketId, sessionId: m.sessionId!, hub: m.hub }));
       for (const s of [...known, ...more]) {
         const hub = await SessionHub.connect({ ...NET, sessionHub: s.hub });

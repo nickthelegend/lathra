@@ -1,11 +1,12 @@
 import { useEffect, useState, type ReactNode, type Ref } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import type { V2Name } from "../components/Art";
-import { Curtain } from "../components/Veil";
+import { Curtain, Switch } from "../components/Veil";
 import { Walk, type Leg } from "../components/Walk";
 import { AnimatePresence, Btn, BtnA, BtnLink, CountUp, EASE, SPRING, motion } from "../motion/kit";
 import { NET, OWN_SERVER, accountUrl, txUrl } from "../lib/net";
-import { STAKE, STEPS, isBot, TOO_DEAR, useBalances, useBurner, useOpenCost, usePrices, useRefund, useRound, useVenue, type Opening, type Price, type Refund, type Round } from "../lib/round";
+import { STAKE, STEPS, busyOf, isBot, TOO_DEAR, useBalances, useBurner, useOpenCost, usePrices, useRefund, useRound, useVenue, type Opening, type Price, type Refund, type Round } from "../lib/round";
+import type { Room, Where } from "../lib/place";
 import { ATTESTED, PRACTICE, recentSessions } from "../lib/sessions";
 import { roundTime, type SequencerStatus } from "@lathra/sdk";
 import { clock, money, px, shares, short, signed, wait } from "../lib/format";
@@ -23,11 +24,12 @@ const REST = matchMedia("(max-width: 860px)").matches ? 0.42 : 0.46;
 /** While a round starts, the steps stand between its halves: on a wide page they fit, elsewhere it opens further. */
 const WALK = matchMedia("(min-width: 1280px)").matches ? REST : REST < 0.45 ? 0.86 : 0.7;
 
-export function Trade() {
+/** `room`: the one in the address. Without it the best there is. */
+export function Trade({ room }: { room?: Room }) {
   const { marketId } = useParams();
   const nav = useNavigate();
   const kp = useBurner();
-  const { venue, ask } = useVenue(marketId);
+  const { venue, ask, where } = useVenue(marketId, room);
   const { bal, refresh } = useBalances(kp.publicKey());
   const prices = usePrices();
   const round = useRound(venue, ask, kp, marketId, refresh);
@@ -39,6 +41,9 @@ export function Trade() {
   const mark = round.batch?.record.mark_micro ?? prices.at(-1)?.micro ?? null;
   const { phase } = round;
   const live = phase === "trading" || phase === "closing";
+  // the next round is where this one was
+  const again = () => nav(at?.room === "encrypted" ? ROOMS.encrypted : "/trade");
+  const resting = phase === "idle" && !refund;
   const behind = useBehind(status);
   // behind the curtain the round is watched to its end; only what needs an answer comes in front
   const watched = behind.on && phase === "closing" && !round.error;
@@ -55,13 +60,14 @@ export function Trade() {
     <main className={`tr ${watched ? "watched" : ""}`} data-phase={phase}>
       <h1 className="sr">Trade XLM-PERP</h1>
       {live ? <Terminal round={round} mark={mark} prices={prices} status={status!} behind={behind} />
-        : phase === "paid" ? <Paid round={round} again={() => nav("/trade")} />
+        : phase === "paid" ? <Paid round={round} again={again} />
         : null}
       <Curtain open={open} className="full" />
       {status?.venue === "practice" && <p className="unattested"><b>Not attested</b> <span>Other traders can't see your order. {OWN_SERVER ? "You" : "We"}, who run this server, can.</span></p>}
       {at?.attested && <p className="unattested ok"><b>Attested</b> <span>Only the secure machine reads your order.</span> <CheckLink machine={at.machine!} /></p>}
       {at && status?.venue !== "practice" && !at.attested && <p className="unattested"><b>Not attested</b> <span>{at.machine ? "A rehearsal, without a secure machine." : "This machine's proof does not hold."}</span></p>}
 
+      {resting && where && <Rooms where={where} room={room ?? where.places[0].room} />}
       <div className="tr-front" data-phase={phase}>
         {phase === "idle" && !refund && !opening.cost?.over && <PriceLine prices={prices} />}
         <AnimatePresence mode="popLayout" initial={false}>
@@ -74,20 +80,28 @@ export function Trade() {
               <PastRound />
             </Front>
           )}
-          {phase === "idle" && !refund && !opening.cost?.over && freeAt && (
+          {resting && !opening.cost?.over && freeAt && (
             <Front key="busy">
-              <p className="say" role="status">{status!.busy!.why}</p>
+              <p className="say" role="status">{busyOf(status!)?.why}</p>
               <FreeAt at={freeAt} />
+              {room === "encrypted" && where?.recording && <BtnLink className="btn4 hot xl" to={LAST}>The last encrypted round</BtnLink>}
             </Front>
           )}
-          {phase === "idle" && !refund && !opening.cost?.over && !freeAt && (
+          {resting && room === "encrypted" && venue.kind !== "ready" && venue.kind !== "loading" && (
+            <Front key="none">
+              <p className="say" role="status">No live round right now.</p>
+              {where?.recording && <BtnLink className="btn4 hot xl" to={LAST}>The last encrypted round</BtnLink>}
+            </Front>
+          )}
+          {resting && !(room === "encrypted" && venue.kind !== "ready" && venue.kind !== "loading") && !opening.cost?.over && !freeAt && (
             <Front key="idle">
               <p className="big-price"><small>XLM</small>{mark ? <span>${px(mark)}</span> : <span className="skeleton" aria-label="Loading price" />}</p>
               {status?.house ? <Open opening={opening} onClick={() => round.start(status.house!)}>Start a round</Open> : venue.kind !== "loading" && <Watch setup={venue.kind !== "ready"} />}
               {status?.house && <p className="fee4 whole"><span>100 test USDC.</span>{" "}<span>{waits(status).slow ? perMatch(status) : "Starts in about a minute."}</span></p>}
               {status?.house && <Fee opening={opening} />}
+              {room === "encrypted" && where?.recording && <Link className="link4" to={LAST}>The last encrypted round</Link>}
               {venue.kind === "offline" && <p className="fee4" role="status">The practice server does not answer. Trying again.</p>}
-              {status && <Friend me={kp.publicKey()} onStart={round.start} solo={!status.house} ready={(status.venue === "practice" || !!at?.machine) && (!status.house || !!opening.cost)} />}
+              {status && room !== "encrypted" && <Friend me={kp.publicKey()} onStart={round.start} solo={!status.house} ready={(status.venue === "practice" || !!at?.machine) && (!status.house || !!opening.cost)} />}
             </Front>
           )}
           {(phase === "starting" || phase === "waiting") && (
@@ -111,8 +125,8 @@ export function Trade() {
               {round.error && round.state?.settlement && <Btn className="btn4 hot" onClick={round.retryPay}>Try again</Btn>}
             </Front>
           )}
-          {phase === "lost" && refund === null && <Front key="lost"><p className="say" role="status">{round.state ? "This round has ended." : "Not found"}</p><Btn className="btn4 hot xl" onClick={() => nav("/trade")}>Another one</Btn></Front>}
-          {phase === "watching" && <Front key="watching"><p className="say" role="status">Already running</p><Btn className="btn4 hot xl" onClick={() => nav("/trade")}>Another one</Btn></Front>}
+          {phase === "lost" && refund === null && <Front key="lost"><p className="say" role="status">{round.state ? "This round has ended." : "Not found"}</p><Btn className="btn4 hot xl" onClick={again}>Another one</Btn></Front>}
+          {phase === "watching" && <Front key="watching"><p className="say" role="status">Already running</p><Btn className="btn4 hot xl" onClick={again}>Another one</Btn></Front>}
         </AnimatePresence>
       </div>
 
@@ -135,7 +149,17 @@ export function Trade() {
 }
 
 /** On encrypted accounts, from the server's own measurement. */
-const perMatch = (status: SequencerStatus) => (status.accounts?.matchMs ? `One match takes about ${wait(status.accounts.matchMs)}.` : "One match takes a while.");
+const perMatch = (status: SequencerStatus) => (status.accounts?.matchMs ? `One match takes about ${wait(status.accounts.matchMs)} here.` : "One match takes a while here.");
+
+const ROOMS: Record<Room, string> = { machine: "/trade", quick: "/trade/quick", encrypted: "/trade/encrypted" };
+const NAMES: Record<Room, string> = { machine: "Attested", quick: "Quick", encrypted: "Encrypted" };
+const LAST = "/trade/encrypted/last";
+/** Which server to play on, if there is more than one. */
+function Rooms({ where, room }: { where: Where; room: Room }) {
+  const nav = useNavigate();
+  if (where.rooms.length < 2) return null;
+  return <Switch id="rooms" label="Where to play" className="rooms4" value={room} onChange={(r) => nav(r === where.rooms[0] ? "/trade" : ROOMS[r])} options={where.rooms.map((r) => [r, NAMES[r]] as const)} />;
+}
 
 /** In a round, when the server cannot be reached. The stake is on Stellar, not there. */
 const AWAY = "Connection lost. Trying again.";
