@@ -20,6 +20,7 @@ use crate::{
     keys::{order_aad, OrderEnvelope},
     server::{err, handle_socket, now, sign_again, AppState, Enclave},
     session::{agrees, run, Cell, Phase, Terms},
+    watch,
 };
 
 /// Not now: the session's app is away, calculating.
