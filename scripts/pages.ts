@@ -277,6 +277,29 @@ await step("Docs", async (p) => {
 
 if (process.argv.includes("--apps")) {
   const paid = (p: Page) => p.locator('a[href*="/tx/"]', { hasText: "1 payout" });
+  /** After a round the calls carry links and times. All of it, and the bar below it, lies inside the panel, which is as tall as its neighbour. */
+  const WINDOWS = [[1920, 1000], [1440, 900], [1440, 810], [1366, 768], [1280, 720], [390, 844], [375, 667]].map(([width, height]) => ({ width: width!, height: height! }));
+  const CUT = `(() => {
+    const box = (s) => document.querySelector(s).getBoundingClientRect(), panel = box(".b5-code"), next = box(".table5"), bad = [];
+    for (const el of document.querySelectorAll(".b5-top, .b5-bar, .b5-code :is(button, a, li, .code-out)")) {
+      const r = el.getBoundingClientRect(), out = Math.max(panel.top - r.top, r.bottom - panel.bottom, r.right - panel.right);
+      if (out > 0.5) bad.push('"' + el.innerText.replace(/\\s+/g, " ").trim().slice(0, 30) + '" is cut by ' + Math.round(out) + " px");
+    }
+    if (innerWidth > 1100 && Math.abs(panel.bottom - next.bottom) > 0.5) bad.push("the two panels end at different heights");
+    if (innerWidth >= 1440 && panel.bottom > innerHeight) bad.push("the panel ends below the window");
+    return bad;
+  })()`;
+  const whole = async (p: Page) => {
+    const was = p.viewportSize()!, bad: string[] = [];
+    for (const size of WINDOWS) {
+      await p.setViewportSize(size);
+      await p.waitForTimeout(400);
+      await p.evaluate("scrollTo(0, 0)");
+      bad.push(...(await p.evaluate<string[]>(CUT)).map((b) => `${size.width}x${size.height}: ${b}`));
+    }
+    await p.setViewportSize(was);
+    if (bad.length) throw new Error(`the code panel: ${bad.join("; ")}`);
+  };
   await step("A real app, handed in on the page", async (p) => {
     await open("/build");
     await p.locator(".b5-top").getByText("Deploy", { exact: true }).click();
@@ -291,7 +314,9 @@ if (process.argv.includes("--apps")) {
     await pay.waitFor({ timeout: 240_000 });
     const word = p.locator(".t-word", { hasText: /win|draw/ });
     await word.waitFor();
-    return `${await bar.innerText()}: ${await word.innerText()}, ${await pay.getAttribute("href")}. A file that is no app: "${no}"`;
+    await p.locator(".code5 li.done").nth(4).waitFor();
+    await whole(p);
+    return `${await bar.innerText()}: ${await word.innerText()}, ${await pay.getAttribute("href")}. The whole code panel to be seen at ${WINDOWS.length} window sizes. A file that is no app: "${no}"`;
   });
   /** Who won and what, in words and by the colour of the page, as this player sees it. */
   const outcome = (p: Page) => p.evaluate<string>(`[document.querySelector("main").className.trim(), ...[...document.querySelectorAll("main h1, .auc-price, .rps-say p, .bids strong, .bids b, .rps-duel img, main a[href*='/tx/']")].map((x) => x.alt ?? x.innerText)].join(" | ").replace(/\\s+/g, " ")`);

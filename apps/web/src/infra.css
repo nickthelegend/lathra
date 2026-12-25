@@ -144,20 +144,27 @@
 .built-in .b-auction b { padding: 22px 32px 26px; font-size: 38px; }
 
 .build5 { padding: 16px max(16px, calc(50vw - 780px)) 60px; }
-.build5 .five-in { height: calc(100svh - var(--nav) - 118px); min-height: 640px; }
-.build5 .table5 { min-height: 0; grid-template-rows: minmax(0, 1fr); }
+.build5 .five-in { min-height: 640px; }
+.build5 .table5 { min-height: 480px; grid-template-rows: minmax(0, 1fr); }
 .b5-code { display: flex; flex-direction: column; min-width: 0; overflow: hidden; border-radius: 34px; background: #09060d; box-shadow: var(--rim); }
 .b5-code .code5 { flex: 1; border-radius: 0; background: none; box-shadow: none; }
 .b5-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 16px 0; }
 .b5-top .sw button { padding: 0 22px; white-space: nowrap; }
 .b5-bar { display: flex; align-items: center; justify-content: space-between; gap: 20px; min-height: 76px; padding: 12px 16px 12px 34px; border-top: 1px solid var(--hair); }
 .b5-bar code { min-width: 0; padding: 0; border: 0; background: none; font-size: 14.5px; line-height: 1.45; color: var(--ink-2); overflow-wrap: anywhere; font-feature-settings: "calt" 0; }
-.rust { flex: 1; min-height: 0; margin: 14px 0 0; padding: 4px 34px 24px; border: 0; border-radius: 0; background: none; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(246, 238, 247, 0.2) transparent; }
+.rust { flex: 1; min-height: 0; max-height: 420px; margin: 14px 0 0; padding: 4px 34px 24px; border: 0; border-radius: 0; background: none; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(246, 238, 247, 0.2) transparent; }
 .rust code { padding: 0; border: 0; background: none; font-size: 14.5px; line-height: 1.62; white-space: pre; color: #eadff0; font-feature-settings: "calt" 0; }
 .rust .k { color: #b492ff; }
 .rust .f { color: #ff7cc0; font-weight: 600; }
 .rust .s { color: #ffd9a8; }
 .rust .c { color: var(--ink-3); }
+/* side by side: as tall as the window, and taller when a round's links and times need it; the long file scrolls and adds nothing */
+@media (min-width: 1101px) {
+  .build5 .five-in { min-height: max(640px, calc(100svh - var(--nav) - 118px)); }
+  .build5 .table5 { min-height: 0; }
+  .b5-code .code5 { padding: 6px 0; }
+  .rust { max-height: none; contain: size; }
+}
 /* one place for the file */
 .drop5 { position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px; margin: 16px; padding: 24px; border: 2px dashed var(--hair-3); border-radius: 24px; text-align: center; transition: background 200ms var(--ease), border-color 200ms var(--ease); }
 .drop5:is(.over, :hover, :focus-within) { border-color: var(--accent); }
@@ -260,8 +267,6 @@
   .built-in a, .built-in .b-auction { grid-row: auto; height: 290px; border-radius: 28px; }
   .built-in b, .built-in .b-auction b { padding: 13px 20px 16px; font-size: 23px; }
   .build5 { padding: 0 12px 40px; }
-  .build5 .five-in { height: auto; }
-  .build5 .table5 { min-height: 480px; }
   .b5-code { border-radius: 28px; }
   .b5-top { padding: 12px 12px 0; }
   .b5-top .sw button { padding: 0 14px; }
@@ -269,7 +274,7 @@
   .drop5 { margin: 12px; gap: 20px; padding: 32px 16px; }
   .b5-bar { padding: 12px 12px 12px 20px; gap: 12px; }
   .b5-bar code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
-  .rust { max-height: 420px; padding: 4px 20px 16px; }
+  .rust { padding: 4px 20px 16px; }
   .rust code { font-size: 13px; }
   .b5-end { gap: 20px; padding: 26px 8px; }
   .b5-end dl { gap: 22px; justify-content: space-between; width: 100%; }
