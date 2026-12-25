@@ -38,12 +38,15 @@ jobs:
             ~/.cargo/git
             contracts/target
           key: contracts-${{ runner.os }}-${{ hashFiles('contracts/Cargo.lock') }}
-      - name: Beacon, the attested SessionHub and the proven auction
+      - name: Beacon, the attested SessionHub, the proven auction and the VRF
         run: cargo test --release --locked
         working-directory: contracts
       - name: The practice SessionHub
         run: cargo test --release --locked -p lathra-session-hub --features practice
         working-directory: contracts
+      - name: The raffle that the VRF decides
+        run: cargo test --release --locked
+        working-directory: examples/raffle
 
   sequencer:
     runs-on: ubuntu-latest
