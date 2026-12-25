@@ -9,6 +9,8 @@
 //! their seats -> the opener asks for the terms and opens it on SessionHub ->
 //! everybody deposits -> sealed messages over the socket (session.rs) -> the
 //! enclave signs the settlement (ed25519 + ML-DSA-65) that anyone submits.
+//! An auction asked for as `proven` has its own contract and ends with a
+//! zero-knowledge proof in place of the signatures (proven.rs).
 //!
 //! The trading page's older routes, /markets, are in markets.rs.
 use std::{
@@ -37,15 +39,18 @@ use tokio::sync::mpsc::unbounded_channel;
 
 use crate::{
     accounts::Engine,
-    app::{amount, text, Apps},
+    app::{amount, text, App, Apps},
+    apps::auction::Sealed,
     chain::{player_key, Rpc},
     digest::{self, Ctx},
     drand, hosted,
     keys::{EnclaveKeys, OrderEnvelope},
-    markets,
+    markets, pace,
     perps::{MAX_LEVERAGE, MM_DIVISOR},
+    proven,
     session::{self, final_randomness, Cell, Phase, Terms, LEAD_ROUNDS, SETTLE_WINDOW},
     tee::TdxQuote,
+    watch,
 };
 
 /// How long a market lives. One set of values per venue.
@@ -63,13 +68,17 @@ pub struct Timing {
 
 impl Timing {
     /// Short markets, so one person can finish a round in a few minutes.
+    #[cfg(not(feature = "fhe"))]
     pub const SHORT: Timing = Timing { batch_secs: 6, timeout_secs: 900, settle_window_secs: 120, beacon_lead_rounds: 10 };
+    /// On encrypted accounts one match takes up to five minutes, on a single processor. Opening and closing a position may each meet two
+    /// of them, and the last one has to be over well before the timeout.
+    #[cfg(feature = "fhe")]
+    pub const SHORT: Timing = Timing { batch_secs: 30, timeout_secs: 2400, settle_window_secs: 600, beacon_lead_rounds: 10 };
     #[cfg(not(feature = "fhe"))]
     pub const ATTESTED: Timing = Timing::SHORT;
-    /// A 2-trader batch on FHE accounts takes about a minute.
     #[cfg(feature = "fhe")]
     pub const ATTESTED: Timing =
-        Timing { batch_secs: 60, timeout_secs: 3600, settle_window_secs: 300, beacon_lead_rounds: 40 };
+        Timing { batch_secs: 60, timeout_secs: 3600, settle_window_secs: 600, beacon_lead_rounds: 40 };
 }
 
 /// Sessions kept at once: far more than one machine runs, and few enough that a stranger can't fill its memory.
@@ -110,6 +119,10 @@ impl Proof {
             #[cfg(feature = "practice")]
             Proof::Practice(_) => std::env::var_os("LATHRA_OLD_SDK").is_none(),
         }
+    }
+    /// May a trader show the other one their encrypted account (`watch.rs`)? Our bot does, and only on the practice venue.
+    pub(crate) fn may_show(&self) -> bool {
+        !matches!(self, Proof::Tdx { .. })
     }
 }
 
@@ -186,7 +199,7 @@ impl AppState {
             let c = c.lock().unwrap();
             let on = match c.phase {
                 Phase::Seats | Phase::Signed | Phase::Failed => false,
-                Phase::Opening => c.beacon_round > 0,
+                Phase::Opening => c.beacon_round > 0 || c.proven.as_ref().is_some_and(|p| p.watching),
                 _ => true,
             };
             on && now() < c.timeout_at.max(c.made + c.timeout_secs)
@@ -249,6 +262,7 @@ async fn status(State(s): State<Arc<AppState>>) -> Json<Value> {
         "hub": s.cfg.hub, "beacon": s.cfg.beacon, "network": s.cfg.passphrase, "token": s.cfg.token,
         "oracle": { "contract": s.cfg.oracle, "asset": s.cfg.oracle_asset },
         "apps": s.apps.names(),
+        "provenAuction": s.apps.has("auction").then(proven::contract),
         "market": { "symbol": "XLM-PERP", "maxLeverage": MAX_LEVERAGE, "maintenanceMargin": format!("1/{MM_DIVISOR}"), "batchSecs": s.cfg.timing.batch_secs },
     });
     let mut v = match &s.readiness {
@@ -270,7 +284,7 @@ async fn status(State(s): State<Arc<AppState>>) -> Json<Value> {
                 "pqKeyHash": hex::encode(e.keys.pq_key_hash()),
                 "orderKey": hex::encode(e.keys.order_public),
                 "registered": registered,
-                "accounts": { "scheme": Engine::SCHEME, "keygenMs": e.accounts.keygen_time.as_millis() },
+                "accounts": { "scheme": Engine::SCHEME, "keygenMs": e.accounts.keygen_time.as_millis(), "matchMs": pace::match_ms(), "window": watch::HERE },
             });
             let more = match &e.proof {
                 Proof::Tdx { measurement, quote_hash, .. } => {
@@ -367,7 +381,9 @@ pub(crate) fn session_state(c: &Cell) -> Value {
         // the opener needs it to open the session on Stellar: a drand round that is still to come
         "beaconRound": has_terms.then_some(c.beacon_round),
         "randomAt": has_terms.then(|| drand::round_time(c.beacon_round)),
-        "result": c.settlement.as_ref().map(|r| result(c, r)),
+        "result": c.settlement.as_ref().filter(|_| c.proven.is_none()).map(|r| result(c, r)),
+        // the contract that takes a proof, and the proof with what it is about
+        "proven": c.proven.as_ref().map(|p| json!({ "contract": p.contract, "end": c.settlement })),
     })
 }
 
@@ -405,6 +421,9 @@ struct Create {
     /// from the opening on Stellar to the last message
     #[serde(default = "five_minutes")]
     seconds: u64,
+    /// an auction that ends with a proof (`proven.rs`). SDKs before 0.4 don't ask for it.
+    #[serde(default)]
+    proven: bool,
 }
 fn five_minutes() -> u64 {
     300
@@ -447,8 +466,15 @@ async fn create(State(s): State<Arc<AppState>>, Path(app): Path<String>, Json(re
         Some(salt) => digest::session_id(&req.opener, &salt).expect("the opener is an account"),
         None => return bad("the salt is 32 bytes in hex".into()),
     };
+    if req.proven && (app != "auction" || !s.apps.has(&app)) {
+        return bad("only an auction ends with a proof".into());
+    }
     let (s2, name, params, n) = (s.clone(), app.clone(), req.params.clone(), players.len());
-    let rules = match tokio::task::spawn_blocking(move || s2.apps.open(&name, &params, n, stake)).await {
+    let open = move || match req.proven {
+        true => Sealed::open(&params, n, stake).map(|a| Box::new(a) as Box<dyn App>),
+        false => s2.apps.open(&name, &params, n, stake),
+    };
+    let rules = match tokio::task::spawn_blocking(open).await {
         Ok(Ok(a)) => a,
         Ok(Err(x)) => return err(if s.apps.has(&app) { StatusCode::BAD_REQUEST } else { StatusCode::NOT_FOUND }, x),
         Err(_) => return bad("the app broke on this".into()),
@@ -470,6 +496,7 @@ async fn create(State(s): State<Arc<AppState>>, Path(app): Path<String>, Json(re
     );
     cell.number = Some(number);
     cell.salt = req.salt;
+    cell.proven = req.proven.then(|| proven::Deal { contract: proven::contract(), watching: false });
     let state = session_state(&cell);
     match s.keep(cell) {
         Ok(()) => Json(state).into_response(),
@@ -532,6 +559,13 @@ async fn terms(State(s): State<Arc<AppState>>, Path((app, id)): Session) -> Resp
     let mut c = cell.lock().unwrap();
     match c.phase {
         Phase::Seats => return err(StatusCode::CONFLICT, "not every seat is taken yet"),
+        // no drand number decides here, so nothing has to be fixed: from now on the server looks for it on Stellar
+        Phase::Opening if c.proven.is_some() => {
+            let p = c.proven.as_mut().unwrap();
+            if !std::mem::replace(&mut p.watching, true) {
+                tokio::spawn(proven::run(s.clone(), cell.clone()));
+            }
+        }
         Phase::Opening if c.beacon_round == 0 => {
             c.beacon_round = drand::round_at(now()) + LEAD_ROUNDS;
             tokio::spawn(session::run(s.clone(), e, cell.clone()));
@@ -547,6 +581,9 @@ pub(crate) async fn sign_again(s: &AppState, e: &Enclave, cell: &Mutex<Cell>) ->
         let c = cell.lock().unwrap();
         if c.settlement.is_none() {
             return Err(err(StatusCode::CONFLICT, "trading has not ended"));
+        }
+        if c.proven.is_some() {
+            return Ok(()); // a proof doesn't grow old
         }
         c.number.unwrap()
     };
@@ -693,6 +730,7 @@ pub(crate) async fn handle_socket(e: Arc<Enclave>, cell: Arc<Mutex<Cell>>, socke
         }
     });
     // 3. sealed messages: opened here, inside the TD, and nowhere else
+    let back = cell.lock().unwrap().back.clone();
     while let Some(Ok(msg)) = stream.next().await {
         let Message::Text(mut t) = msg else { continue };
         if let Some(line) = &mut theirs {
@@ -703,14 +741,31 @@ pub(crate) async fn handle_socket(e: Arc<Enclave>, cell: Arc<Mutex<Cell>>, socke
                 Err(_) => break,
             }
         }
-        let answer = if t.trim_end().len() > LONGEST {
-            Some(json!({ "type": "error", "message": "too long: 4 KB at most" }))
-        } else if market {
-            markets::on_message(&e, &cell, seat, &address, &t)
-        } else {
-            // off the async threads: an app may think for a moment, and nobody else should wait for that
-            let (e, cell, address) = (e.clone(), cell.clone(), address.clone());
-            tokio::task::spawn_blocking(move || on_message(&e, &cell, seat, &address, &t)).await.unwrap_or(None)
+        let mut first = true;
+        let answer = loop {
+            let free = back.notified();
+            tokio::pin!(free);
+            free.as_mut().enable();
+            let taken = if t.trim_end().len() > LONGEST {
+                Ok(Some(json!({ "type": "error", "message": "too long: 4 KB at most" })))
+            } else if market {
+                markets::on_message(&e, &cell, seat, &address, &t, &tx, first)
+            } else {
+                // off the async threads: an app may think for a moment, and nobody else should wait for that
+                let (e, cell, address, t) = (e.clone(), cell.clone(), address.clone(), t.clone());
+                tokio::task::spawn_blocking(move || on_message(&e, &cell, seat, &address, &t)).await.unwrap_or(Ok(None))
+            };
+            match taken {
+                Ok(answer) => break answer,
+                // a match is being calculated: this message is next, and its sender knows
+                Err(markets::Waits) => {
+                    if first && market {
+                        let _ = tx.send(json!({ "type": "waits" }).to_string());
+                    }
+                    first = false;
+                    free.await;
+                }
+            }
         };
         if let Some(v) = answer {
             let _ = tx.send(v.to_string());
@@ -720,10 +775,13 @@ pub(crate) async fn handle_socket(e: Arc<Enclave>, cell: Arc<Mutex<Cell>>, socke
     cell.lock().unwrap().sockets[seat].retain(|s| !s.same_channel(&tx));
 }
 
-fn on_message(e: &Enclave, cell: &Mutex<Cell>, seat: usize, address: &str, text: &str) -> Option<Value> {
-    match serde_json::from_str::<FromPlayer>(text) {
+fn on_message(e: &Enclave, cell: &Mutex<Cell>, seat: usize, address: &str, text: &str) -> Result<Option<Value>, markets::Waits> {
+    Ok(match serde_json::from_str::<FromPlayer>(text) {
         Ok(FromPlayer::Send { envelope, r#ref }) => {
             let mut c = cell.lock().unwrap();
+            if c.calculating.is_some() {
+                return Err(markets::Waits);
+            }
             let taken = e
                 .keys
                 .open_message(&envelope, &c.id, address)
@@ -740,5 +798,5 @@ fn on_message(e: &Enclave, cell: &Mutex<Cell>, seat: usize, address: &str, text:
             None
         }
         Err(_) => Some(json!({ "type": "error", "message": "unknown message" })),
-    }
+    })
 }

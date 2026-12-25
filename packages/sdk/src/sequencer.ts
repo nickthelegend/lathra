@@ -58,7 +58,8 @@ export interface SequencerStatus {
   /** from the gate: no new round can start now; one can within `freeIn` seconds */
   busy?: { why: string; freeIn: number } | null;
   /** how accounts are kept in memory */
-  accounts?: { scheme: string; keygenMs: number };
+  /** `matchMs`: how long a match on them takes there, measured; null until it is. `window`: a trader may watch (`MarketSocket.watch`) */
+  accounts?: { scheme: string; keygenMs: number; matchMs?: number | null; window?: boolean };
   enclaveKey?: string;
   pqKeyHash?: string;
   orderKey?: string;
@@ -135,7 +136,38 @@ export interface MarketState {
   settlement: Settlement | null;
   /** traders who asked to stop trading and settle; it happens once all have */
   settleVotes: boolean[];
+  /** a match is being calculated: for so long already, and so long the last one took, in ms */
+  calculating?: Calculating | null;
 }
+
+export interface Calculating {
+  for: number;
+  about: number | null;
+}
+
+/** One of an account's three numbers as the server holds it: its size, 32 bytes out of its middle, and its sha256. In hex. */
+export interface SealedNumber {
+  bytes: number;
+  piece: string;
+  hash: string;
+}
+/**
+ * What a server with encrypted accounts holds of yours and does with it while it calculates (`crates/sequencer/src/watch.rs`).
+ * `who`: whose account it is about. The `other` trader's shows only if they let it, as our bot does: ciphertext and time, never which
+ * step or what came out.
+ */
+export type WatchMsg = { who: "you" | "other" | "all"; /** the server's clock, in unix ms */ at: number } & (
+  | { what: "arrived"; bytes: number; piece: string }
+  | { what: "begin" }
+  | { what: "account"; when: "start" | "before" | "after"; position: SealedNumber; cost: SealedNumber; cash: SealedNumber }
+  | { what: "step"; step?: WatchStep }
+  | { what: "took"; step?: WatchStep; ms: number }
+  /** decrypted in there, and what for. `yes`: the answer, of your own account only */
+  | { what: "opened"; of: "order" | "margin" | "closing" | "position" | "account" | "payout"; yes?: boolean }
+  | { what: "signed"; of: "match" | "payout"; root: string; signature: string; bytes: number; pqSignature: string; pqBytes: number }
+  | { what: "end"; ms: number }
+);
+export type WatchStep = "margin" | "fill" | "funding" | "closing" | "equity";
 
 /**
  * What the operator of an UNATTESTED sequencer can read. The attested one has no such route.
@@ -186,6 +218,10 @@ export type ServerMsg =
   | { type: "settlement"; state: MarketState }
   | { type: "accepted"; order: number }
   | { type: "cancelled"; order: number; ok: boolean }
+  | { type: "calculating"; calculating: Calculating }
+  /** the order or cancellation just sent waits for the match that is being calculated */
+  | { type: "waits" }
+  | { type: "watch"; news: WatchMsg[] }
   | AccountMsg
   | { type: "error"; message: string };
 
@@ -223,6 +259,10 @@ export interface MarketSocket {
   cancel: (id: number) => void;
   /** Asks to stop trading and settle; it happens once every trader has asked. */
   settle: () => void;
+  /** Asks to be told what the server holds while it calculates, if its status says it has a window. */
+  watch: () => void;
+  /** Lets the other trader see this account too, as ciphertext, and how long is calculated on it. For a bot. */
+  show: () => void;
   close: () => void;
 }
 
@@ -345,6 +385,8 @@ export class SequencerClient {
         return envelope;
       },
       settle: () => send({ type: "settle" }),
+      watch: () => send({ type: "watch" }),
+      show: () => send({ type: "show" }),
       cancel: (id) => send({ type: "cancel", order: id }),
       close: () => {
         closing = true;

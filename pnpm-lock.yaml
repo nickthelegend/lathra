@@ -111,6 +111,9 @@ importers:
       buffer:
         specifier: ^6.0.3
         version: 6.0.3
+      poseidon-lite:
+        specifier: 0.3.0
+        version: 0.3.0
 
 packages:
 
@@ -1122,6 +1125,9 @@ packages:
     resolution: {integrity: sha512-agTcKlMw/mjBWOnD6kFZttAAGHgi/Nw0CZ2o6JqWSbMlI219lAFLZZCyqByTsvVAJq5XA5H8cA6PrvBRpBWEuQ==}
     engines: {node: '>=18'}
     hasBin: true
+
+  poseidon-lite@0.3.0:
+    resolution: {integrity: sha512-ilJj4MIve4uBEG7SrtPqUUNkvpJ/pLVbndxa0WvebcQqeIhe+h72JR4g0EvwchUzm9sOQDlOjiDNmRAgxNZl4A==}
 
   postcss@8.5.35:
     resolution: {integrity: sha512-BcO2AITrmcLMT9E6ePMePF2b8zIO3bDQrwcojnCZFncJ0V5cdITS09TOST7mj1wm/lCCMPmwkYUX3kY5zdLifA==}
@@ -2187,6 +2193,8 @@ snapshots:
   picomatch@4.0.7: {}
 
   playwright-core@1.57.0: {}
+
+  poseidon-lite@0.3.0: {}
 
   postcss@8.5.35:
     dependencies:

@@ -112,7 +112,7 @@ async function auction() {
   const BIDS = [secret(7), secret(11), secret(3)];
   const [seller, ...bidders] = await Promise.all(Array.from({ length: 4 }, player));
   const all = [seller, ...bidders];
-  const sessions: LiveSession[] = [await seller.open("auction", { players: [seller.address, "free", "free", "free"], stake: 20, seconds: 180, params: { item: "A lantern" } })];
+  const sessions: LiveSession[] = [await seller.open("auction", { players: [seller.address, "free", "free", "free"], stake: 20, seconds: 180, proven: false, params: { item: "A lantern" } })];
   const { id, number } = sessions[0];
   for (const b of bidders) sessions.push(await b.open(id, { stake: 20 }));
   const stranger = await player();

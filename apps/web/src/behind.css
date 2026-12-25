@@ -1,0 +1,162 @@
+/* trade, behind the curtain: left what you see, right what the server holds */
+@media (min-width: 861px) {
+  .term4.with5 { grid-template: 306px minmax(0, 1fr) auto auto / 390px minmax(0, 1fr); }
+  .with5 .you5 { grid-area: 1 / 1; }
+  .with5 .ch4 { grid-area: 2 / 1; }
+  .with5 .tk4 { grid-area: 3 / 1; }
+  .with5 .pos4 { grid-area: 4 / 1; }
+  .with5 .bh5 { grid-area: 1 / 2 / 5 / 3; }
+  .with5 .ch4 header { padding: 12px 20px 0; gap: 10px; }
+  .with5 .ch-price { font-size: 28px; }
+  .with5 :is(.pair, .ch-next) { font-size: 16px; }
+  .with5 .ch4 .link4 { display: none; }
+  .with5 .plot4 { min-height: 70px; }
+  .with5 :is(.gr4, .hr4) { display: none; }
+  .with5 .tk4 { gap: 8px; padding: 10px; overflow: visible; }
+  .with5 .tk-box { padding: 8px 14px 0; }
+  .with5 .tk-box:has(.tk-lev), .with5 .tk-kind { display: none; }
+  .with5 .tk-size { width: auto !important; }
+  .with5 .tk-size input { width: 6ch; font-size: 26px; text-align: right; margin-right: 6px; }
+  .with5 .tk-size i { font-size: 16px; }
+  .with5 .tk-box input[type="range"] { height: 34px; }
+  .with5 .btn4.go { min-height: 54px; }
+  .with5 .pos4 { display: block; padding: 10px; }
+  .with5 .pos4 .row4 { margin: 0; }
+  .with5 .dt4 { right: auto; left: 414px; }
+}
+
+.you5 { display: grid; grid-template-rows: 66px repeat(3, 76px); padding: 0 22px; border-radius: 20px; background: var(--panel); }
+:is(.you5, .bh5) h2 { margin: 0; align-self: center; font-size: 28px; line-height: 1; letter-spacing: -0.035em; font-weight: 600; }
+.you5 header { display: flex; align-items: center; justify-content: space-between; }
+.you5 header b { font-size: 22px; font-variant-numeric: tabular-nums; }
+.own5 { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0; border-top: 1px solid var(--hair); }
+.own5 span { font-size: 18px; color: var(--ink-2); }
+.own5 b { font-size: 40px; line-height: 1; letter-spacing: -0.045em; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.own5 b small { margin-left: 8px; font-size: 16px; font-weight: 400; letter-spacing: 0; color: var(--ink-2); }
+.own5 .long { color: var(--long); }
+.own5 .short { color: var(--short); }
+
+.bh5 { display: flex; flex-direction: column; min-width: 0; padding: 0 28px 16px; border-radius: 20px; background: var(--panel); overflow: hidden; }
+.bh5 > header { flex: none; display: flex; align-items: center; gap: 18px; height: 66px; }
+.bh5 > header .btn4 { margin-left: auto; }
+.bh-clock { position: relative; display: flex; align-items: baseline; gap: 8px; margin: 0; padding-bottom: 6px; font-size: 16px; color: var(--ink-2); white-space: nowrap; }
+.bh-clock b { min-width: 3.2ch; font-size: 22px; line-height: 1; color: var(--ink); font-variant-numeric: tabular-nums; }
+.bh-clock small { font-size: 16px; }
+.bh-clock i { position: absolute; inset: auto 0 0; height: 3px; border-radius: 3px; background: var(--accent); transform-origin: 0 0; }
+.book4 .bh-clock span { display: none; }
+.bk-room:has(.slip4) .bk-price { visibility: hidden; }
+.bh-rows { flex: none; margin: 0; padding: 0; list-style: none; }
+.bh-rows li { display: grid; grid-template-columns: 116px minmax(0, 1fr) auto; align-items: center; gap: 20px; height: 76px; border-top: 1px solid var(--hair); }
+.bh-rows b { font-size: 20px; font-weight: 600; }
+.bh-hex { font-family: var(--mono); font-size: 18px; line-height: 1.35; color: #ff6cbf; white-space: nowrap; overflow: hidden; }
+.bh-hex small { display: block; font-size: 14px; color: var(--ink-3); }
+.bh-size { display: grid; justify-items: end; font-size: 20px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.bh-size small { font-size: 16px; color: var(--ink-2); }
+.bh-rows .them { grid-template-columns: 116px repeat(3, minmax(0, 1fr)); height: 52px; }
+.them b { color: var(--ink-2); font-weight: 400; font-size: 18px; }
+.them .bh-hex { font-size: 16px; color: #b9598f; white-space: nowrap; }
+.bh-hex .bar4 { width: 100%; }
+
+.bh-now { position: relative; isolation: isolate; flex: 1; min-height: 150px; margin-top: 8px; overflow: hidden; border-radius: 22px; background: #0b0610 url(/art/v3/veil-panel.webp) center / auto 170%; box-shadow: var(--rim); transition: box-shadow 400ms var(--ease); }
+.bh-now::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, rgba(11, 6, 16, 0.9), rgba(11, 6, 16, 0.55)); }
+.bh-now.on { box-shadow: inset 0 0 0 1px rgba(255, 45, 149, 0.55), 0 0 60px -12px rgba(255, 45, 149, 0.6); }
+.bh-scene { position: absolute; inset: 0; display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 0 28px; }
+.bh-scene > div { display: grid; gap: 8px; min-width: 0; }
+.bh-scene > div > b { font-size: 40px; line-height: 1.05; letter-spacing: -0.04em; font-weight: 600; }
+.bh-scene > div > span { font-size: 22px; line-height: 1.2; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.bh-scene code { font-family: var(--mono); font-size: 18px; color: #ff8fce; overflow: hidden; }
+.bh-chip { flex: none; display: grid; justify-items: center; align-content: center; min-width: 150px; min-height: 104px; margin: 0; padding: 10px 24px 14px; border-radius: 20px; background: var(--ink); color: #150b1c; }
+.bh-chip small { font-size: 16px; color: #5d4a69; }
+.bh-chip b { font-size: 46px; line-height: 1; letter-spacing: -0.05em; }
+.bh-chip b.long { font-size: 24px; letter-spacing: -0.03em; }
+
+.bh-line { flex: none; display: flex; justify-content: space-between; margin: 0; padding: 18px 4px 12px; list-style: none; font-size: 20px; color: var(--ink-3); }
+.bh-line li { padding-bottom: 6px; border-bottom: 3px solid #0000; }
+.bh-line li[aria-current] { color: var(--ink); font-weight: 600; border-color: var(--accent); }
+.bh5 > footer { flex: none; display: flex; justify-content: space-between; align-items: baseline; gap: 20px; padding-top: 12px; border-top: 1px solid var(--hair); font-size: 18px; }
+.bh5 > footer small { font-size: 16px; color: var(--ink-2); }
+
+/* it is watched to the end: nothing is drawn over it */
+.tr.watched .unattested::after { display: none; }
+
+/* a phone: the chart or the server, and always the two buttons */
+@media (max-width: 860px) {
+  .tab5 { flex: none; margin: 8px 12px 0; }
+  .tab5 i { display: inline-block; width: 8px; height: 8px; margin-left: 7px; border-radius: 50%; background: var(--accent); }
+  .tab5 button { min-height: 40px; }
+  .term4:has(.tab5):not(.with5) .plot4 { min-height: 160px; }
+  .term4:has(.tab5):not(.with5) .book4:not(.peeking) { height: 200px; }
+  .with5 .ch4 { flex: none; }
+  .with5 .ch4 :is(.plot4, .link4) { display: none; }
+  .with5 .ch4 header { padding-top: 2px; }
+  .with5 .pos4 { padding: 0; background: none; }
+  .with5 .pos4 .row4 { width: 100%; }
+  .with5 .pos4 .btn4 { flex: 1; min-height: 50px; }
+  .you5 { flex: none; grid-template: auto / repeat(3, auto); justify-content: space-between; gap: 6px 12px; margin: 0 12px; padding: 14px 16px; }
+  .you5 header { grid-column: 1 / -1; }
+  :is(.you5, .bh5) h2 { font-size: 20px; white-space: nowrap; }
+  .you5 header b { font-size: 18px; }
+  .own5 { display: grid; gap: 3px; justify-content: start; border: 0; }
+  .own5 span { font-size: 14px; }
+  .own5 b { font-size: 23px; }
+  .own5 b small { margin-left: 4px; font-size: 13px; }
+  .bh5 { flex: 1; min-height: 0; margin: 0 12px; padding: 0 16px 10px; }
+  .bh5 > header { justify-content: space-between; gap: 10px; height: 46px; }
+  .bh5 > header .btn4 { display: none; }
+  .bh-clock { gap: 6px; font-size: 14px; padding-bottom: 4px; }
+  .bh-clock span { display: none; }
+  .bh-clock b { font-size: 18px; }
+  .bh-clock small { font-size: 14px; }
+  .bh-rows li { grid-template-columns: 62px minmax(0, 1fr) auto; gap: 10px; height: 36px; }
+  .bh-rows b { font-size: 15px; }
+  .bh-hex { font-size: 14px; }
+  .bh-hex small { display: none; }
+  .bh-size { display: flex; align-items: baseline; gap: 4px; font-size: 14px; }
+  .bh-size small { font-size: 13px; }
+  .bh-rows .them { display: none; }
+  .bh-now { min-height: 96px; margin-top: 4px; border-radius: 16px; }
+  .bh-scene { gap: 12px; padding: 0 16px; }
+  .bh-scene > div { gap: 6px; }
+  .bh-scene > div > b { font-size: 25px; }
+  .bh-scene > div > span { font-size: 15px; }
+  .bh-scene code { font-size: 13px; white-space: nowrap; }
+  .bh-chip { min-width: 78px; min-height: 66px; padding: 6px 14px 8px; border-radius: 14px; }
+  .bh-chip small { font-size: 13px; }
+  .bh-chip b { font-size: 28px; }
+  .bh-chip b.long { font-size: 16px; }
+  .bh-line { padding: 10px 0 6px; font-size: 14px; }
+  .bh-line li { padding-bottom: 3px; border-width: 2px; }
+  .bh5 > footer { gap: 12px; padding-top: 8px; font-size: 13px; line-height: 1.25; }
+  .bh5 > footer small { flex: none; max-width: 40%; font-size: 13px; }
+}
+/* a low phone: the book is its clock, and the view is its rows and what happens now */
+@media (max-width: 860px) and (max-height: 760px) {
+  .term4:has(.tab5):not(.with5) .book4:not(.peeking) { height: 48px; }
+  .term4:has(.tab5) .book4 header { min-height: 48px; }
+  .term4:has(.tab5) .book4 .btn4 { min-height: 40px; }
+  .term4:has(.tab5) .ch4 header { padding-top: 2px; }
+  .term4:has(.tab5) .plot4 { margin-top: 0; }
+  .tab5 { margin-top: 4px; }
+  .term4:has(.tab5):not(.with5) .book4:not(.peeking) .bk-room { display: none; }
+  .with5 .ch4 { display: none; }
+  .you5 { padding: 10px 16px; }
+  .you5 header { display: none; }
+  .bh5 > header { height: 44px; }
+  .bh-rows li { height: 28px; }
+  .bh-now { min-height: 72px; }
+  .bh-scene > div { gap: 3px; }
+  .bh-scene > div > b { font-size: 20px; }
+  .bh-chip { min-height: 54px; }
+  .bh-chip b { font-size: 24px; }
+  .bh-line { display: none; }
+  .bh5 > footer { margin-top: 6px; }
+}
+@media (max-width: 385px) {
+  .you5 { gap: 6px 8px; padding: 10px 14px; }
+  .own5 b { font-size: 19px; }
+  .bh5 { padding: 0 14px 6px; }
+  .bh-hex { font-size: 13px; }
+  .bh-scene { padding: 0 12px; }
+  .bh-scene > div > b { font-size: 18px; }
+  .bh-scene > div > span { font-size: 14px; }
+}

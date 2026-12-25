@@ -6,8 +6,8 @@
  * deletes anything, and can be run again. No key is ever read or printed here:
  * Phala's is used by Phala's own program, the hub's by the stellar program.
  */
-import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
 import { Buffer } from "node:buffer";
 import { fileURLToPath } from "node:url";
@@ -115,6 +115,8 @@ interface State {
   image?: { ref: string; source: string };
   url?: string;
   attested?: { measurement: string; sessionKey: string; at: string };
+  /** a machine that this computer deletes, and not GitHub: `pid` is the program that waits for `end` */
+  sitting?: { from: number; end: number; pid: number };
 }
 const DIR = process.env.LATHRA_PHALA_STATE ?? `${ROOT}.lathra`;
 const STATE = `${DIR}/${rehearsal ? "phala-rehearsal" : "phala"}.json`;
@@ -217,6 +219,92 @@ async function until() {
   say("\nIt looks twice an hour. Next: scripts/phala.sh deploy");
 }
 
+/** At most so many hours, and only on the smallest machine: if the brake below fails, a day of it costs little more than a dollar. */
+const SITTING = { hours: 4, type: "tdx.small" };
+const SITTING_LOG = `${DIR}/sitting.log`;
+const byHand = `From any computer: https://cloud.phala.com/dashboard\n  From this one:     scripts/phala.sh delete${NAME === "lathra-sequencer" ? "" : `     (with LATHRA_PHALA_NAME=${NAME})`}`;
+
+/** The way without Phala's key at GitHub. It starts a new machine only, so nobody makes a sitting longer by starting it again. */
+async function oneSitting() {
+  const hours = Number(process.argv[3]);
+  if (!(hours > 0 && hours <= SITTING.hours)) stop(`For how many hours? ${SITTING.hours} at most, like this: scripts/phala.sh one-sitting 3`);
+  if (TYPE !== SITTING.type) stop(`One sitting is for a ${SITTING.type} only. For a ${TYPE}: scripts/phala.sh until <day>, then deploy.`);
+  say(`ONE SITTING: ${hours} hour${hours === 1 ? "" : "s"} at most, for somebody who stays here.`);
+  say("Nobody but this computer deletes the machine. GitHub doesn't. If this computer is asleep, off or without internet at that time, the");
+  say(`machine goes on and costs money until somebody deletes it.\n  ${byHand}\n`);
+  if (machine()) stop(`"${NAME}" exists already. Nothing was changed. One sitting starts with a new machine: scripts/phala.sh delete`);
+  try {
+    await deploy(hours * HOUR);
+  } catch (e) {
+    if (state.sitting) stop(`${(e as Error).message}\n\nIf the machine was started, IT COSTS MONEY. Delete it now: scripts/phala.sh delete`);
+    throw e;
+  }
+  say(`When you are done: scripts/phala.sh delete`);
+}
+
+/** Starts the program that deletes the machine, before there is one, and waits until it has reached Phala. */
+async function startTimer(end: number) {
+  mkdirSync(DIR, { recursive: true });
+  writeFileSync(SITTING_LOG, "");
+  const log = openSync(SITTING_LOG, "a");
+  const p = spawn(process.execPath, [...process.execArgv, fileURLToPath(import.meta.url), "end-sitting", String(end)], { cwd: ROOT, detached: true, stdio: ["ignore", log, log] });
+  p.unref();
+  if (!p.pid) stop("The program that deletes the machine did not start. Nothing was started at Phala.");
+  remember({ sitting: { from: Date.now(), end, pid: p.pid } });
+  // a Mac that nobody touches would fall asleep
+  if (process.platform === "darwin") spawn("caffeinate", ["-i", "-w", String(p.pid)], { detached: true, stdio: "ignore" }).on("error", () => {}).unref();
+  for (let i = 0; i < 60 && timerRuns() && !readFileSync(SITTING_LOG, "utf8").includes("waiting"); i++) await sleep(500);
+  if (!timerRuns() || !readFileSync(SITTING_LOG, "utf8").includes("waiting")) {
+    remember({ sitting: undefined });
+    stop(`The program that deletes the machine could not reach Phala. Nothing was started there.\n${readFileSync(SITTING_LOG, "utf8").trim().slice(-400)}`);
+  }
+  ok(`the program that does it waits: process ${p.pid}, and it writes to ${SITTING_LOG}`);
+}
+function timerRuns(): boolean {
+  try {
+    return !!state.sitting && process.kill(state.sitting.pid, 0);
+  } catch {
+    return false;
+  }
+}
+
+/** The program that waits. It asks nobody, and goes on asking Phala until the machine is off its list. */
+async function endSitting() {
+  const end = Number(process.argv[3]);
+  const log = (s: string) => say(`${new Date().toISOString().slice(0, 19)}Z  ${s}`);
+  if (!(end > 0)) stop("This is the program that one-sitting starts. You don't need it.");
+  phala(["cvms", "list"]);
+  log(`Phala answers. Now waiting until ${utc(end / 1000)}`);
+  /** Deleted by hand, and maybe another sitting began: then this one is over. A file that can't be read is no reason to stop. */
+  const over = () => {
+    try {
+      return (JSON.parse(readFileSync(STATE, "utf8")) as State).sitting?.end !== end;
+    } catch {
+      return false;
+    }
+  };
+  await sleep(3000); // whoever started this writes it down first
+  // in short steps, by the clock on the wall: a computer that slept looks at once
+  while (Date.now() < end) {
+    if (over()) return log("the machine was deleted by hand");
+    await sleep(Math.min(15_000, Math.max(0, end - Date.now())));
+  }
+  if (over()) return log("the machine was deleted by hand");
+  for (let asked = false; ; await sleep(asked ? 5000 : 30_000)) {
+    try {
+      if (!machine()) break;
+      if (!asked) phala(["cvms", "delete", NAME, "--yes"]);
+      asked = true;
+    } catch (e) {
+      asked = false;
+      log(`not deleted yet, trying again: ${(e as Error).message.split("\n")[0]}`);
+    }
+  }
+  log(`deleted: Phala lists no "${NAME}" any more`);
+  Object.assign(state, JSON.parse(readFileSync(STATE, "utf8")));
+  remember({ url: undefined, attested: undefined, sitting: undefined });
+}
+
 /** Starts a workflow and waits for its good end. Gives its page. */
 async function github(workflow: string, fields: string[], ref: string): Promise<string> {
   const before = Date.now() - 5000;
@@ -239,7 +327,7 @@ async function github(workflow: string, fields: string[], ref: string): Promise<
 
 /** Names the source the image is built from: git's own hashes of the files the Dockerfile copies, and of the two that say how it is built. */
 function sourceTag(): string {
-  const files = ["crates/Cargo.toml", "crates/Cargo.lock", "crates/.cargo", "crates/sequencer", "crates/verifier", "fixtures/drand", "deploy/phala/Dockerfile", "deploy/phala/build.sh"];
+  const files = ["crates/Cargo.toml", "crates/Cargo.lock", "crates/.cargo", "crates/app", "crates/auction-proof", "crates/sequencer", "crates/verifier", "fixtures/drand", "deploy/phala/Dockerfile", "deploy/phala/build.sh"];
   const r = run("git", ["rev-parse", ...files.map((f) => `HEAD:${f}`)]);
   if (!r.ok) stop(`git could not name the source: ${r.err.trim()}`);
   return `src-${sha256Hex(r.out).slice(0, 16)}`;
@@ -409,7 +497,7 @@ async function check() {
 
 async function image() {
   const source = sourceTag();
-  say(`Builds the program in GitHub Actions, on two machines, and stores it at ${IMAGE}.\nTakes about 3 minutes. Free for a public repository.\n`);
+  say(`Builds the program in GitHub Actions, on two machines, and stores it at ${IMAGE}.\nTakes about 10 minutes. Free for a public repository.\n`);
   if (state.image?.source === source) {
     ok(`already built from this source: ${state.image.ref}`);
     return imageNext(state.image.ref);
@@ -451,7 +539,8 @@ async function waitForSequencer(url: string) {
   stop(`No answer from the sequencer in 10 minutes (${last}).\n  The machine is still running and still costs money.\n  See what it says:  phala logs --serial --cvm-id ${NAME}\n  Stop paying:       scripts/phala.sh delete`);
 }
 
-async function deploy() {
+/** `sitting`: for so many ms, and this computer deletes it, not GitHub. */
+async function deploy(sitting?: number) {
   const { type, hour, disk } = await price();
   say(`Starts one secure machine at Phala (${type.id}, ${type.vcpu} vCPU, ${type.memory_mb / 1024} GB, ${DISK_GB} GB disk, ${OS_IMAGE}) with our image.`);
   say(`Costs ${usd(hour)} an hour from now until you stop it: ${usd(hour * 24)} a day. Stopped but kept: ${usd(disk * 24)} a day. Deleted: nothing.\n`);
@@ -470,8 +559,8 @@ async function deploy() {
   const size = now?.resource.instance_type;
   if (size && size !== TYPE) stop(`"${NAME}" is a ${size}, and this step is set to ${TYPE}. Nothing was changed.\n  To keep it:   LATHRA_PHALA_TYPE=${size} scripts/phala.sh deploy\n  To change it: scripts/phala.sh delete, then deploy again`);
   const same = now && composeOf(now).trim() === compose.trim();
-  const end = lastHour() ?? noEnd();
-  ok(`GitHub deletes it at ${utc(end / 1000)}: ${usd((hour * (end - Date.now())) / HOUR)} until then`);
+  const end = sitting ? Date.now() + sitting : (lastHour() ?? noEnd());
+  ok(`${sitting ? "this computer" : "GitHub"} deletes it at ${utc(end / 1000)}: ${usd((hour * (end - Date.now())) / HOUR)} until then`);
   if (now?.status !== "running") affordable("register", await registerPrice(), "Nothing was started. A machine would only cost money while you wait.");
   if (now && same && now.status === "running") ok(`"${NAME}" already runs this image; nothing to start`);
   else if (now && same) {
@@ -480,6 +569,7 @@ async function deploy() {
     ok("started");
   } else {
     await agree(now ? `"${NAME}" exists with another image. Replace what it runs? Its measurement changes, so attest and allow come again.` : "Start the machine and start paying?");
+    if (sitting) await startTimer(end);
     phala([
       "deploy", ...(now ? ["--cvm-id", NAME] : ["--name", NAME, "--instance-type", TYPE, "--disk-size", `${DISK_GB}G`, "--image", OS_IMAGE, "--no-dev-os"]),
       "--compose", file, "--no-public-logs", "--no-public-sysinfo", "--public-tcbinfo", "--wait",
@@ -650,7 +740,7 @@ const TABLES: Record<string, { stake: number; params?: Record<string, unknown>; 
 };
 
 async function round() {
-  say("Plays every app once between throwaway accounts, and one that it hands in: open, pay in, sealed messages, one payout. Costs only test money. Takes about 3 minutes.\n");
+  say("Plays every app once between throwaway accounts, and one that it hands in: open, pay in, sealed messages, one payout. Costs only test money. Takes 7 to 15 minutes, nearly all of it the round of perps on encrypted accounts.\n");
   const s = await liveStatus();
   const on = await checkMachine(await hubFor(), s, await client().attestation()).catch((e: Error) => missing("the machine's keys at the hub", `scripts/phala.sh register\n(${e.message})`));
   ok(`${rehearsal ? "the rehearsal's machine" : "a secure machine"}, checked the way a player's page does it: its keys are in the quote ${short(on.quoteHash)} that the hub registered`);
@@ -753,7 +843,9 @@ async function status() {
     }
     if (!m) return;
     const end = lastHour();
-    if (end) note(`GitHub deletes it at ${utc(end / 1000)}`);
+    if (state.sitting && timerRuns()) note(`this computer deletes it at ${utc(state.sitting.end / 1000)}. GitHub doesn't`);
+    else if (state.sitting) say(`  NOTE    NOBODY DELETES IT: this computer should at ${utc(state.sitting.end / 1000)}, but its program is gone.\n  ${byHand}`);
+    else if (end) note(`GitHub deletes it at ${utc(end / 1000)}`);
     else say("  NOTE    it has no last day: scripts/phala.sh until 2026-12-30");
     state.url ??= addressOf(m);
   }
@@ -816,7 +908,11 @@ async function deleteMachine() {
   // Phala lists a machine as "deleting" for half a minute
   for (const end = Date.now() + 180_000; machine() && Date.now() < end; ) await sleep(5000);
   if (machine()) stop(`Phala still lists "${NAME}". Look at https://cloud.phala.com/dashboard before you stop thinking about the bill.`);
-  remember({ url: undefined, attested: undefined });
+  if (state.sitting) {
+    const hours = (Date.now() - state.sitting.from) / HOUR;
+    note(`it ran for ${hours.toFixed(2)} hours, about ${usd(hours * (await price()).hour)}`);
+  }
+  remember({ url: undefined, attested: undefined, sitting: undefined }); // the program that waits looks here, and ends
   run("gh", ["variable", "delete", UNTIL, "--repo", REPO]); // GitHub's own runs may not, and then it goes on finding no machine
   ok("deleted");
 }
@@ -825,7 +921,8 @@ const STEPS: Record<string, [run: () => Promise<unknown>, what: string]> = {
   check: [check, "what is ready and what is missing"],
   image: [image, "build the program and store it where Phala can fetch it"],
   until: [until, "set the day on which GitHub deletes the machine"],
-  deploy: [deploy, "start the secure machine (starts costing money)"],
+  deploy: [() => deploy(), "start the secure machine (starts costing money)"],
+  "one-sitting": [oneSitting, "the same without GitHub: for 4 hours at most, and this computer deletes it"],
   attest: [attest, "get its proof and check it"],
   allow: [allow, "tell the hub to accept this machine (needs the hub's admin key)"],
   register: [register, "give the hub the machine's keys"],
@@ -838,8 +935,9 @@ const STEPS: Record<string, [run: () => Promise<unknown>, what: string]> = {
 
 const name = process.argv[2] ?? "";
 if (name === "source-tag") console.log(sourceTag()); // used by .github/workflows/phala.yml
+else if (name === "end-sitting") await endSitting().catch((e: Error) => { console.error(e.message); process.exitCode = 1; }); // started by one-sitting
 else if (!Object.hasOwn(STEPS, name)) {
-  say(`scripts/phala.sh <step> [--yes]\n\n${Object.entries(STEPS).map(([k, [, what]]) => `  ${k.padEnd(9)} ${what}`).join("\n")}\n\nWhat they are for: docs/PHALA.md`);
+  say(`scripts/phala.sh <step> [--yes]\n\n${Object.entries(STEPS).map(([k, [, what]]) => `  ${k.padEnd(11)} ${what}`).join("\n")}\n\nWhat they are for: docs/PHALA.md`);
   process.exitCode = name === "" || name === "help" ? 0 : 2;
 } else {
   if (rehearsal) say("REHEARSAL, NOT ATTESTED: a private network, a simulator, and a test key in Intel's place.");

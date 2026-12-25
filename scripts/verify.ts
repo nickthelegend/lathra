@@ -3,9 +3,10 @@
  *
  *   1. the live contracts on testnet, and every transaction in the README's proof table and docs/PROOF.md. One that failed on purpose
  *      has to have failed for the reason the text gives
+ *      With --live, only this
  *   2. the unit tests of the SDK and the bots
  *   3. the contract tests, for both builds of the SessionHub. These need Rust
- *   4. with --all: the tests of the engine with its three apps, and of the off-chain quote checker. These need Rust too
+ *   4. with --all: the tests of the engine with its three apps, of the auction's prover, and of the off-chain quote checker. These need Rust too
  */
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -13,7 +14,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 import { Address, TransactionBuilder, rpc, xdr } from "@stellar/stellar-sdk";
-import { BeaconContract, HUB_ERRORS, PriceFeed, SessionHub, TESTNET, fetchRound, formatPrice, hexToBytes, practiceNet, reasonOf } from "../packages/sdk/src/index.js";
+import { BeaconContract, HUB_ERRORS, PriceFeed, ProvenAuction, SessionHub, TESTNET, fetchRound, formatPrice, hexToBytes, practiceNet, reasonOf, toStroops, type LathraError } from "../packages/sdk/src/index.js";
 import { REFUSED } from "./lib/refused.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -80,10 +81,10 @@ if (!rust) console.log(`\n${RUST}\nThe parts that work without it run now.`);
 
 // ------------------------------------------------------------ 1. live
 title(1, "On Stellar testnet, right now");
-type Deployed = Record<"sessionHub" | "practiceHub" | "beacon", { contract: string; wasmHash: string }>;
+type Deployed = Record<"sessionHub" | "practiceHub" | "beacon" | "provenAuction", { contract: string; wasmHash: string }>;
 const d = JSON.parse(readFileSync(`${ROOT}deployments/testnet.json`, "utf8")) as Deployed;
 const server = new rpc.Server(TESTNET.rpcUrl);
-for (const [name, c] of [["attested hub", d.sessionHub], ["practice hub", d.practiceHub], ["beacon", d.beacon]] as const) {
+for (const [name, c] of [["attested hub", d.sessionHub], ["practice hub", d.practiceHub], ["beacon", d.beacon], ["proven auction", d.provenAuction]] as const) {
   await check(`the ${name} ${c.contract.slice(0, 6)}…${c.contract.slice(-4)} runs the program named in deployments/testnet.json`, async () => {
     const wasm = await server.getContractWasmByContractId(c.contract);
     must(createHash("sha256").update(wasm).digest("hex") === c.wasmHash, "its sha256 differs");
@@ -117,6 +118,35 @@ for (const [whose, quote] of [
     return "the quote's signature no longer matches";
   });
 }
+const auction = await ProvenAuction.connect(TESTNET);
+await check("the proven auction checks proofs with this repository's key", async () => {
+  const vk = readFileSync(`${ROOT}contracts/proven-auction/src/vk.rs`, "utf8");
+  // everything after the circuit's own hash, in the order in which the contract tells it
+  const key = [...vk.slice(vk.indexOf("pub const ALPHA")).matchAll(/0x([0-9a-f]{2})/g)].map((m) => m[1]).join("");
+  must((await auction.key()) === key, "it has another one");
+  must((JSON.parse(readFileSync(`${ROOT}crates/auction-proof/key/key.json`, "utf8")) as { kind: string }).kind !== "trial", "it is the TRIAL key, which one computer made for tests");
+  return `sha256 ${createHash("sha256").update(hexToBytes(key)).digest("hex").slice(0, 8)}…`;
+});
+const ended = JSON.parse(readFileSync(`${ROOT}deployments/proven-end.json`, "utf8")) as { session: string; players: number; winner: number; price: string; proof: string; tx: string };
+await check(`auction ${ended.session}: seat ${ended.winner} of ${ended.players} won and paid ${ended.price} XLM, says a proof the contract accepts`, async () => {
+  const id = BigInt(`0x${ended.session}`);
+  const end = await auction.endIn(ended.tx); // from the transaction that paid it out
+  must(end.winner === ended.winner && end.price === toStroops(ended.price) && end.proof === ended.proof, "deployments/proven-end.json names another end than the transaction");
+  must((await auction.getSession(id)).status === "settled", "it was not paid out");
+  await auction.check(id, end);
+  return `${end.proof.length / 2} bytes`;
+});
+await check("and with the same proof it refuses", async () => {
+  const id = BigInt(`0x${ended.session}`);
+  const end = { winner: ended.winner, price: toStroops(ended.price), proof: ended.proof };
+  const others = Array.from({ length: ended.players }, (_, seat) => seat).filter((seat) => seat !== end.winner).map((winner) => ({ ...end, winner, price: winner ? end.price : 0n }));
+  const prices = [end.price + 1n, end.price - 1n, 0n].map((price) => ({ ...end, price }));
+  for (const lie of [...others, ...prices]) {
+    const code = await auction.check(id, lie).then(() => "accepted", (e: LathraError) => e.code);
+    must(code === "ProofRefused", `winner ${lie.winner} and price ${lie.price}: ${code}`);
+  }
+  return `${others.length} other winners and ${prices.length} other prices, by one stroop too`;
+});
 await check("the beacon checks drand's newest round", async () => {
   const beacon = await BeaconContract.connect(TESTNET);
   const [now, other] = await Promise.all([fetchRound("latest"), fetchRound(1000)]);
@@ -145,7 +175,7 @@ for (const [hub, what, id, paid] of [
     return `settled, paid ${got}`;
   });
 }
-const LIVE = [d.sessionHub.contract, d.practiceHub.contract, d.beacon.contract];
+const LIVE = [d.sessionHub.contract, d.practiceHub.contract, d.beacon.contract, d.provenAuction.contract];
 /** What Stellar's node said about the failures we cite, read while it still knew: it forgets the reason after about a week. */
 const kept = JSON.parse(readFileSync(`${ROOT}docs/proof/refusals.json`, "utf8")) as { read: string; events: Record<string, string[]> };
 const FORGOTTEN = "Stellar's node has forgotten why, and docs/proof/refusals.json doesn't have it";
@@ -213,6 +243,11 @@ const machines = await attested.listEnclaves().catch(() => null);
 const live = machines?.filter((m) => !m.revoked && m.expiresAt > Date.now() / 1000).length;
 if (machines) console.log(`  note  ${live ? `the attested hub accepts ${live} machine(s) now` : "the attested hub accepts no machine now, so the attested venue is not running. `pnpm proof` checks the one that ran"}`);
 
+if (process.argv.includes("--live")) {
+  console.log(failed ? `\n${failed} check${failed > 1 ? "s" : ""} failed.` : "\nEverything on Stellar is right. Without --live the tests run, too.");
+  process.exit(failed ? 1 : 0);
+}
+
 // ------------------------------------------------------------ 2. unit tests
 title(2, "Unit tests of the SDK and the bots");
 for (const [name, cwd, only] of [["SDK", "packages/sdk", ["test/unit"]], ["bots", "apps/house", []]] as const) {
@@ -225,17 +260,17 @@ for (const [name, cwd, only] of [["SDK", "packages/sdk", ["test/unit"]], ["bots"
 // ------------------------------------------------------------ 3. and 4. Rust
 if (rust) {
   title(3, "Contract tests. The first time, Rust compiles for a few minutes");
-  await cargo("the beacon and the attested hub", ["--release"], "contracts");
+  await cargo("the beacon, the attested hub and the proven auction", ["--release"], "contracts");
   await cargo("the practice hub", ["--release", "-p", "lathra-session-hub", "--features", "practice"], "contracts");
   if (all) {
-    title(4, "The engine with its three apps, and the off-chain quote checker. The first time, Rust compiles for a few minutes");
-    await cargo("all of it", ["-p", "lathra-app", "-p", "lathra-sequencer", "-p", "lathra-verifier", "--no-default-features", "--features", "lathra-sequencer/practice"], "crates");
+    title(4, "The engine with its three apps, the auction's prover, and the off-chain quote checker. The first time, Rust compiles for a few minutes");
+    await cargo("all of it", ["-p", "lathra-app", "-p", "lathra-auction-proof", "-p", "lathra-sequencer", "-p", "lathra-verifier", "--no-default-features", "--features", "lathra-sequencer/practice"], "crates");
   }
 } else {
   title(3, all ? "and 4/4. Rust tests: not run" : "Contract tests: not run");
   console.log(`  ${RUST}`);
 }
 
-const left = all ? "the contract tests, the engine's and the quote checker's" : "the contract tests";
+const left = all ? "the contract tests, the engine's, the prover's and the quote checker's" : "the contract tests";
 console.log(failed ? `\n${failed} check${failed > 1 ? "s" : ""} failed.` : rust ? "\nEverything passed." : `\nEverything that ran has passed. Left out, because there is no Rust here: ${left}.`);
 process.exit(failed ? 1 : 0);

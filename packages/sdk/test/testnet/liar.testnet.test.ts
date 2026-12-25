@@ -66,6 +66,8 @@ describe("the one who opens", () => {
     ["another session", () => ({ id: "00000000000000ff" })],
     ["another salt", () => ({ salt: "ab".repeat(32) })],
     ["a whole day", () => ({ timeoutSecs: 86_400 })],
+    ["one whose end nobody proves", () => ({ proven: null })],
+    ["another contract to check the proof", () => ({ proven: { contract: TESTNET.sessionHub } })],
   ])("asks for one session and is answered with %s", async (_what, lie) => {
     const ann = await player();
     ear = { lie };
@@ -131,4 +133,34 @@ describe("the one who joins", () => {
     record(`rps ${a.id}: deposit of 100 XLM by the opener. A lying server showed the friend 10, and they paid nothing`, txHash, null);
     a.close();
   });
+});
+
+describe("the end of a proven auction", () => {
+  type End = { winner: number; price: string; proof: string };
+  it("is six different lies: the contract pays nobody by any of them, and every stake goes back", async () => {
+    // seat 5 bids most. Each of the six hears something else
+    const lies: [string, (e: End) => Partial<Record<keyof End, unknown>>][] = [
+      ["ProofRefused", () => ({ winner: 2 })],
+      ["BadResult", () => ({ winner: 9 })],
+      ["BadResult", () => ({ price: "10.5" })], // above the stake: the contract says so
+      ["BadResult", () => ({ price: "a lot" })],
+      ["BadProof", (e) => ({ proof: e.proof.slice(0, 20) + (e.proof[20] === "0" ? "1" : "0") + e.proof.slice(21) })], // no point of the curve
+      ["BadResult", (e) => ({ proof: e.proof.slice(2) })],
+    ];
+    const all: Awaited<ReturnType<Lathra["open"]>>[] = [];
+    for (const [i, [, lie]] of lies.entries()) {
+      ear = { lie: (t) => { const p = t.proven as { end?: End } | null; return p?.end ? { proven: { ...p, end: { ...p.end, ...lie(p.end) } } } : {}; } };
+      const l = await player();
+      all.push(await (i ? l.open(all[0].id) : l.open("auction", { players: [l.address, ...Array<string>(5).fill("free")], stake: 10, params: { item: "A lantern" }, seconds: 60 })));
+    }
+    const wrong = all.map((s) => new Promise<Error>((ok) => s.on("error", ok)));
+    const proofs = vi.fn();
+    for (const s of all) s.on("proof", proofs);
+    await Promise.all(all.map((s, i) => s.deposit(i ? { bid: 4 + i } : {})));
+    expect((await Promise.all(wrong)).map((e) => (e as Error & { code: string }).code)).toEqual(lies.map(([code]) => code));
+    const outs = await Promise.all(all.map((s) => s.settle()));
+    for (const out of outs) expect(out).toMatchObject({ refunded: true, payouts: Array(6).fill("10"), proven: null });
+    expect(proofs).not.toHaveBeenCalled();
+    record(`proven auction ${all[0].id}: refund. The server named six wrong ends, and the contract took none`, outs[0].txHash, outs[0].payouts);
+  }, 300_000);
 });

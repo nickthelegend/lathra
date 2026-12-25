@@ -18,7 +18,7 @@ export class PriceFeed {
     readonly asset: string,
   ) {}
 
-  static async connect(net: LathraNetwork, contractId = REFLECTOR_TESTNET, asset = "XLM") {
+  static async connect(net: LathraNetwork, contractId = net.oracle, asset = "XLM") {
     return new PriceFeed(await ContractHandle.connect(net, contractId, ORACLE_ERRORS), asset);
   }
 

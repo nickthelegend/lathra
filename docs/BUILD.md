@@ -12,7 +12,7 @@ shows a hand: both send it sealed.
 ```sh
 cargo new --lib hands
 cd hands
-cargo add lathra-app --git https://github.com/nickthelegend/lathra --tag v0.3.1
+cargo add lathra-app --git https://github.com/nickthelegend/lathra --tag v0.4.0
 ```
 
 Three functions are an app: how it opens, what a message does, how it ends. It gets every message opened, and it alone decides who is told what
@@ -108,7 +108,7 @@ A compiler writes the path of your home folder into such a file, and with it you
 mkdir players
 cd players
 npm init -y
-npm install @stellar/stellar-sdk https://github.com/nickthelegend/lathra/releases/download/v0.3.1/lathra-sdk-0.3.1.tgz
+npm install @stellar/stellar-sdk https://github.com/nickthelegend/lathra/releases/download/v0.4.0/lathra-sdk-0.4.0.tgz
 npx lathra deploy ../hands/target/wasm32-unknown-unknown/release/hands.wasm
 ```
 
@@ -215,7 +215,7 @@ The same file runs on a server of yours. That one has Lathra's own three apps an
 cd ..
 cargo new server
 cd server
-cargo add lathra-sequencer --rename lathra --git https://github.com/nickthelegend/lathra --tag v0.3.1 --no-default-features --features practice
+cargo add lathra-sequencer --rename lathra --git https://github.com/nickthelegend/lathra --tag v0.4.0 --no-default-features --features practice
 ```
 
 ```rust src/main.rs

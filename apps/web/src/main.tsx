@@ -6,6 +6,7 @@ import "./styles.css";
 import "./veil.css";
 import "./rooms.css";
 import "./infra.css";
+import "./behind.css";
 import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
