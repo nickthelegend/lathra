@@ -20,7 +20,7 @@ jobs:
       matrix:
         os: [macos-15, ubuntu-22.04]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@master
@@ -31,6 +31,10 @@ jobs:
         working-directory: crates
       - name: How long one step takes here
         run: ../target/crates/release/fhe-bench
+        working-directory: crates
+      - name: The same on one processor only
+        if: runner.os == 'Linux'
+        run: taskset -c 0 ../target/crates/release/fhe-bench
         working-directory: crates
       - run: cd target/crates/release && shasum -a 256 lathra-sequencer fhe-bench && ls -l lathra-sequencer
       - uses: actions/upload-artifact@v4
