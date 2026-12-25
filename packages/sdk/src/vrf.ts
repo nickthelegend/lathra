@@ -141,7 +141,7 @@ export class Vrf {
 
   /**
    * The number of a draw. `ask` asks a server that proves until it says "finished". From `prove` on nobody needs that server: if it stops
-   * answering, this account sends `finish` itself.
+   * answering, this account sends `finish` itself. `finish` in the answer is null if somebody else's was first.
    */
   async made(id: string, ask: () => Promise<Making>): Promise<Making> {
     for (const since = Date.now(); ; ) {
@@ -153,8 +153,9 @@ export class Vrf {
         const round = (await this.get(id).catch(() => null))?.round;
         if (!round) throw e;
         await sleep(Math.max(0, roundTime(round) * 1000 + 2000 - Date.now()));
-        const finish = await this.finish(id).then((s) => s.txHash, (no: LathraError) => {
-          if (no.code === "AlreadyFinished") return null;
+        const finish = await this.finish(id).then((s) => s.txHash, async (no: LathraError) => {
+          // anybody can finish a draw, so two at the same moment is normal: only the first one counts, and the number is there
+          if (no.code === "AlreadyFinished" || (await this.get(id).catch(() => null))?.value) return null;
           throw no;
         });
         return { step: "finished", prove: null, finish };

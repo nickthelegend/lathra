@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { bls12_381 } from "@noble/curves/bls12-381.js";
-import { isProof, newSeed, numberIn, valueOf } from "../../src/index.js";
+import { LathraError, Vrf, isProof, newSeed, numberIn, valueOf } from "../../src/index.js";
 
 const { public_key: key, proofs } = JSON.parse(readFileSync(new URL("../../../../fixtures/vrf/vectors.json", import.meta.url), "utf8")) as { public_key: string; proofs: { id: string; proof: string }[] };
 /** A draw from testnet: finish is a3cc0d41…, and the contract says 99 for 1 to 100. */
@@ -50,5 +50,30 @@ describe("random numbers", () => {
 
   it("refuses a range that is none", () => {
     for (const [min, max] of [[2, 1], [-1, 5], [0.5, 2], [0, 2 ** 53], [NaN, 1]]) expect(() => numberIn(REAL.value, min, max)).toThrow(RangeError);
+  });
+
+  /** A proved draw whose server has gone quiet, and this account's own `finish` fails. `then` is the value that Stellar has afterwards. */
+  const late = (no: LathraError, then: () => string | null) => {
+    let failed = false;
+    const vrf = Object.assign(Object.create(Vrf.prototype) as Vrf, {
+      get: async (id: string) => ({ id, caller: "", seed: "", drawnAt: 0, proof: REAL.proof, round: 1, value: failed ? then() : null }),
+      finish: async () => {
+        failed = true;
+        throw no;
+      },
+    });
+    return vrf.made(REAL.id, () => Promise.reject(new Error("the server is gone")));
+  };
+  const second = new LathraError("TxFailed", "finish was included in ledger 6435444 but failed on chain");
+
+  it("takes the number when somebody else's finish came first", async () => {
+    const made = { step: "finished", prove: null, finish: null };
+    expect(await late(second, () => REAL.value)).toEqual(made);
+    expect(await late(new LathraError("AlreadyFinished", "AlreadyFinished"), () => REAL.value)).toEqual(made);
+  });
+
+  it("says why finish failed when there still is no number, or nobody can tell", async () => {
+    await expect(late(second, () => null)).rejects.toBe(second);
+    await expect(late(second, () => { throw new Error("the node does not answer"); })).rejects.toBe(second);
   });
 });

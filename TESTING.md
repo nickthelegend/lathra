@@ -1,6 +1,6 @@
 # Testing
 
-The testnet suites send real transactions to Stellar testnet. The unit suites use real Intel-signed TDX quotes and real drand rounds, and three stand-ins: the contract's tests a price feed with Reflector's interface, and two SDK tests an RPC on this computer (`read.test.ts` replays what testnet answered on Dec 22, `top-up.test.ts` plays a node of the wrong network).
+The testnet suites send real transactions to Stellar testnet. The unit suites use real Intel-signed TDX quotes and real drand rounds, and four stand-ins: the contract's tests a price feed with Reflector's interface, `vrf.test.ts` a draw that somebody else finishes first, and two SDK tests an RPC on this computer (`read.test.ts` replays what testnet answered on Dec 22, `top-up.test.ts` plays a node of the wrong network).
 
 Without keys, `pnpm verify` runs the SDK, bot and contract tests and checks the live contracts and the transactions in the README and in [docs/PROOF.md](docs/PROOF.md). `pnpm verify --all` adds the engine with its apps and the verifier: 359 of the tests below, one less on a Mac. [How long that takes on a clean machine](#from-a-fresh-clone).
 
@@ -33,7 +33,7 @@ One testnet test changes the live contract's allowlist for a few seconds. It is 
 | The auction's circuit and its key | `node --test circuits/test/circuit.test.mjs circuits/test/key.test.mjs` | 24 | CI |
 | What an app is written with | `cd crates && cargo test -p lathra-app` | 3 | CI |
 | Off-chain verifier (dcap-qvl) | `cd crates && cargo test -p lathra-verifier` | 13 | CI |
-| SDK unit | `pnpm --filter @lathra/sdk test` | 103 | CI and an Apple M4 |
+| SDK unit | `pnpm --filter @lathra/sdk test` | 105 | CI and an Apple M4 |
 | What the bots send, and when the second server waits for its neighbour | `pnpm --filter @lathra/house test` | 10 | CI and M4 |
 | Checks before a machine is registered | `pnpm exec vitest run deploy/phala` | 10 | CI and M4 |
 | The ports `pnpm start` takes | `pnpm test` | 5 | CI and M4 |
@@ -44,7 +44,7 @@ One testnet test changes the live contract's allowlist for a few seconds. It is 
 | The gate in front of the server | `pnpm test:start` | 22 | CI by hand. Real sequencer, nothing sent to Stellar |
 | SDK on Stellar testnet | `pnpm test:testnet`, with `pnpm start` running | 52 | M4, all of them on Dec 24; the 5 about apps that are handed in also in CI. One is skipped without the deployer's key |
 | Random numbers on Stellar testnet | `vitest run test/testnet/vrf.testnet.test.ts` in `packages/sdk`, `LATHRA_SERVER` being a server with the VRF's key | 3 | M4, Dec 25 |
-| **Total** | | **509** | **all pass** |
+| **Total** | | **511** | **all pass** |
 
 CI is [this workflow](https://github.com/nickthelegend/lathra/actions/workflows/ci.yml): it runs on every push to `main`, and all of it when started by hand. The M4 numbers of Dec 24 come from a fresh clone. Started by hand, it also builds the VRF on a Mac and compares it with the program on testnet, and breaks the raffle's rules one at a time (`examples/raffle/mutants.mjs`): all 18 broken raffles turn a test red.
 
