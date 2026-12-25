@@ -1,13 +1,13 @@
-/** The five calls, running for real: pick a hand, and each line of the code lights up when the network has done it. */
+/** The five calls, running for real: each line of the code lights up when the network has done it. And what the demos' screens share. */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { HANDS, Boil, type Demo, type Hand, type Said } from "./Minis";
-import { AnimatePresence, Btn, BtnLink, EASE, SPRING, motion } from "../motion/kit";
+import type { Demo, Hand, Said } from "./Minis";
+import { AnimatePresence, BtnLink, SPRING, motion } from "../motion/kit";
 import { Back } from "./Door";
 import { NET, OWN_SERVER, contractUrl, txUrl } from "../lib/net";
 import { short } from "../lib/format";
-import { secs, type Call, type Play, type usePlay } from "../lib/play";
-import type { Terms, Tx } from "../lib/lathra";
+import { secs, type Call, type Play } from "../lib/play";
+import type { Tx } from "../lib/lathra";
 import { usePlace } from "../lib/place";
 import type { Enclave } from "@lathra/sdk";
 
@@ -15,24 +15,7 @@ type Shown = { hands: (Hand | null)[]; winner: number | null };
 export const shownIn = (p: Play) => (p.heard.find((m) => m.type === "shown") as unknown as Shown | undefined) ?? null;
 /** After a reload the page has forgotten it, and the app says it again at the end. */
 export const handOf = (p: Play) => (p.mine as { hand: Hand } | null)?.hand ?? shownIn(p)?.hands[p.you] ?? null;
-/** Ten test XLM each, against one of the server's bots. */
-const STAKE = 10;
-export const DUEL = (me: string): Terms => ({ players: [me, "bot"], stake: STAKE });
-
-/** The same lines as text, to copy (docs/SDK.md). An app somebody handed in has a seat for a friend, not for a bot. */
-export const codeOf = (app: string, other = "bot", message = '{ hand: "rock" }') => `import { connect } from "@lathra/sdk";
-import { Keypair } from "@stellar/stellar-sdk";
-
-const lathra = await connect(Keypair.random());
-
-const s = await lathra.open("${app}", { players: [lathra.address, "${other}"], stake: 10 });
-s.on("message", (m) => console.log(m));
-await s.deposit();
-await s.send(${message});
-const { payouts, txHash } = await s.settle();
-`;
-
-type Row = [call: Call | null, line: React.ReactNode];
+export type Row = [call: Call | null, line: React.ReactNode];
 const kw = (w: string) => <span className="k">{w}</span>;
 const fn = (w: string) => <span className="f">{w}</span>;
 const str = (w: string | number) => <span className="s">{w}</span>;
@@ -44,13 +27,18 @@ const middle = (message: React.ReactNode): Row[] => [
   ["deposit", <>{kw("await")} s.{fn("deposit")}();</>],
   ["send", <>{kw("await")} s.{fn("send")}({"{ "}{message}{" }"});</>],
 ];
-const lines = (app: string, other: string, message: React.ReactNode): Row[] => [FIRST, open(app, <>{"  "}players: [lathra.address, {str(`"${other}"`)}],<br />{"  "}stake: {str(10)},<br /></>), ...middle(message), LAST];
-const rps = (hand: string) => lines("rps", "bot", <>hand: {str(`"${hand}"`)}</>);
+const lines = (app: string, players: React.ReactNode, more: React.ReactNode, message: React.ReactNode): Row[] => [FIRST, open(app, <>{"  "}players: [{players}],<br />{more}</>), ...middle(message), LAST];
+const stake = (n: number) => <>{"  "}stake: {str(n)},<br /></>;
+const shortApp = (address: string) => address.replace(/(@.{4}).*(.{4})$/, "$1…$2");
+/** The sealed tender, from the seat of somebody who asks a price. */
+export const tenderRows = (app: string, price: string): Row[] => lines(shortApp(app), <>{str('"free"')}, me, {str('"free"')}</>, <>{stake(20)}{"  "}params: {"{ "}job: {str('"Paint the hall"')}{" }"},<br /></>, <>price: {str(`"${price}"`)}</>);
+/** An app somebody handed in: this page doesn't know what it takes. */
+export const foreignRows = (app: string): Row[] => lines(shortApp(app), <>lathra.address, {str('"free"')}</>, stake(10), "…");
 
 /** What a developer writes for each of the three apps (docs/SDK.md). The perps page came first and talks to the older client. */
 export const LINES: { [D in Demo]: (said: Said) => Row[] } = {
   auction: ({ auction }) => [FIRST, open("auction", <>{"  "}players: [seller, me, {str('"free"')}],<br />{"  "}stake: {str(20)},<br /></>), middle(null)[0], ["deposit", <>{kw("await")} s.{fn("deposit")}({"{ "}bid: {str(`"${auction.bid}"`)}{" }"});</>], LAST],
-  rps: (said) => rps(said.rps.hand),
+  rps: ({ rps }) => lines("rps", <>me, {str('"bot"')}</>, stake(10), <>hand: {str(`"${rps.hand}"`)}</>),
   perps: ({ perps }) => [
     [null, <>{kw("const")} seq = {kw("new")} {fn("SequencerClient")}(url);</>],
     ["open", <>{kw("const")} m = {kw("await")} seq.{fn("createMarket")}(<br />{"  "}[me, bot], stake, wallet);</>],
@@ -62,16 +50,14 @@ export const LINES: { [D in Demo]: (said: Said) => Row[] } = {
 /** In the first screen: the same lines, with the one that carries the player's choice lit. */
 export const Snippet = ({ app, said }: { app: Demo; said: Said }) => <pre className="snip">{LINES[app](said).map(([call, line], i) => <code key={i} className={call === (app === "auction" ? "deposit" : "send") ? "lit" : ""}>{line}</code>)}</pre>;
 
-/** The code, one row per call. A row carries its own transactions and how long it took here. `app`: one that somebody handed in. */
-export function Code({ p, app }: { p: Play; app?: { address: string; example: boolean } }) {
-  const hand = handOf(p) ?? "rock";
-  const rows = !app ? rps(hand) : lines(app.address.replace(/(@.{8}).*(.{6})$/, "$1…$2"), "free", app.example ? <>hand: {str(`"${hand}"`)}</> : "…");
+/** The code, one row per call. A row carries its own transactions and how long it took here. */
+export function Code({ p, rows }: { p: Play | null; rows: Row[] }) {
   return (
     <ol className="code5">
       {rows.map(([call, line], i) => {
-        const d = call && p.done[call];
+        const d = call && p?.done[call];
         return (
-          <li key={i} className={d ? "done" : call && p.now === call ? "now" : ""}>
+          <li key={i} className={d ? "done" : call && p?.now === call ? "now" : ""}>
             <code>{line}</code>
             {d && (
               <span className="code-out">
@@ -86,7 +72,7 @@ export function Code({ p, app }: { p: Play; app?: { address: string; example: bo
   );
 }
 
-const DOING: Record<Call, string> = { open: "Opening", on: "Listening", deposit: "Paying in", send: "Sealing", settle: "Waiting for the result" };
+export const DOING: Record<Call, string> = { open: "Opening", on: "Listening", deposit: "Paying in", send: "Sealing", settle: "Waiting for the result" };
 
 export const HandPic = ({ hand, flip = false }: { hand: Hand | "veiled"; flip?: boolean }) => <img className={flip ? "flip" : ""} src={`/art/v5/hand-${hand}.webp`} width={1200} height={800} alt={hand === "veiled" ? "A covered hand" : `A chrome hand: ${hand}`} />;
 
@@ -147,46 +133,6 @@ export function Drand({ at }: { at: number | null }) {
   return <>{left > 0 ? `The draw comes in ${left} s` : "Checking the draw"}</>;
 }
 
-/** Beside the code: the player's screen above, and under it what the network got of the same moment. */
-export function Table({ p, start, again, net = true }: ReturnType<typeof usePlay> & { net?: boolean }) {
-  const hand = handOf(p), shown = shownIn(p), over = p.end !== null;
-  const theirs = shown?.hands[1 - p.you] ?? null;
-  // at an app somebody handed in, a second test wallet of this browser sits there (lib/hosted.ts)
-  const other = p.state?.players[1 - p.you]?.bot ? "The bot" : "The other side";
-  const won = !over || Number(p.end!.you) === STAKE ? null : Number(p.end!.you) > STAKE;
-  const waits = p.state?.phase === "drawing";
-  const word = p.bad ? (p.bad.soft ? "Not connected" : "It stopped") : over ? (p.end!.refunded ? "Sent back" : won === null ? "A draw" : won ? "You win" : `${other} wins`) : p.now ? DOING[p.now] : hand ? "One moment" : "Pick a hand";
-  return (
-    <div className="table5">
-      <div className="t-you">
-        <AnimatePresence mode="popLayout" initial={false}>
-          <motion.p key={word} className="t-word" role="status" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.26, ease: EASE }}>{word}</motion.p>
-        </AnimatePresence>
-        {hand ? (
-          <div className="t-duel">
-            <motion.div initial={{ x: "-60%", opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={SPRING}><HandPic hand={hand} /></motion.div>
-            <motion.div initial={{ x: "60%", opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={SPRING}><HandPic hand={over && theirs ? theirs : "veiled"} flip /></motion.div>
-          </div>
-        ) : (
-          <div className="t-pick">{HANDS.map((h) => <button key={h} type="button" aria-label={h} onClick={() => void start(DUEL, { hand: h })}><HandPic hand={h} /></button>)}</div>
-        )}
-        <div className="t-foot">
-          {p.bad && <span className="t-why">{p.bad.why}</span>}
-          {waits && !over && !p.bad && <span className="t-why"><Drand at={p.state!.randomAt} /></span>}
-          {over && <Counts p={p} />}
-          {p.bad || over ? <Btn className="btn4 hot" onClick={again}>{p.bad ? "Back" : "Again"}</Btn> : lost(p) ? <span className="t-why">{lost(p)}</span> : <Trust what="it" attested={p.attested} />}
-        </div>
-      </div>
-      {net && (
-        <div className="t-net">
-          <span>The network sees</span>
-          {p.sealed ? <Boil hex={p.sealed.ct.slice(0, 220)} ms={900} /> : <em>Nothing yet</em>}
-        </div>
-      )}
-    </div>
-  );
-}
-
 /** What Stellar has of this machine: Intel's quote, the program, the key. */
 export const CheckLink = ({ machine, say = "Check it" }: { machine: Enclave; say?: string }) => <Link className="link4" to={`/explorer/attestation/${machine.quoteHash}`}>{say}</Link>;
 
@@ -211,10 +157,10 @@ const PAID_BACK = 126;
 
 /** An app of yours: this page doesn't know its messages, so yours plays it. */
 export const Live = () => (
-  <div className="table5">
+  <div className="table5 live">
     <div className="t-you">
       <p className="t-word">It’s live</p>
-      <div className="t-duel"><HandPic hand="veiled" /><HandPic hand="veiled" flip /></div>
+      <img src="/art/v4/feat-tee.webp" width={1000} height={1239} alt="A chip whose core glows" />
       <div className="t-foot"><BtnLink className="btn4 hot" to="/docs/build#4-play">Play it</BtnLink></div>
     </div>
   </div>

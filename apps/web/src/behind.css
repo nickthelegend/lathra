@@ -116,10 +116,10 @@
   .bh-rows .them { display: none; }
   .bh-now { min-height: 96px; margin-top: 4px; border-radius: 16px; }
   .bh-scene { gap: 12px; padding: 0 16px; }
-  .bh-scene > div { gap: 6px; }
+  .bh-scene > div { gap: 4px; }
   .bh-scene > div > b { font-size: 25px; }
-  .bh-scene > div > span { font-size: 15px; }
-  .bh-scene code { font-size: 13px; white-space: nowrap; }
+  .bh-scene > div > span { font-size: 14px; letter-spacing: -0.01em; }
+  .bh-scene code { padding-block: 2px; font-size: 13px; line-height: 1.3; white-space: nowrap; }
   .bh-chip { min-width: 78px; min-height: 66px; padding: 6px 14px 8px; border-radius: 14px; }
   .bh-chip small { font-size: 13px; }
   .bh-chip b { font-size: 28px; }

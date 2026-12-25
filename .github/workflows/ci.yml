@@ -159,8 +159,16 @@ jobs:
           pnpm exec tsc -p deploy/phala/tsconfig.json
           pnpm exec vitest run deploy/phala
       - run: pnpm build
-      - name: The example on the page is docs/BUILD.md's app, byte for byte
+      - name: The two examples the page has are docs/BUILD.md's app and the tender, byte for byte
         run: pnpm example
+      # what `pnpm example --write` would have put there
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: examples
+          path: target/*/out/wasm32-unknown-unknown/release/*.wasm
+          retention-days: 7
+          if-no-files-found: ignore
 
   start:
     name: pnpm start next to other apps, and the gate

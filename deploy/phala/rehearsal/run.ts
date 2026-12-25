@@ -423,9 +423,9 @@ async function privatePath(sock: Record<"seeded" | "expired", string>, meanwhile
   await desk.locator(".tk4 .go:not([disabled])").waitFor({ timeout: 240_000 });
   await desk.locator(".tk4 .side").getByText("Long", { exact: true }).click();
   await desk.locator(".tk4 .go").click();
-  await desk.locator(".pos4", { hasText: "Entry" }).waitFor({ timeout: 600_000 }); // a match on encrypted accounts, on one core
+  await desk.locator(".own5 .long").waitFor({ timeout: 600_000 }); // the player's own numbers, after a match on encrypted accounts, on one core
   proven("The trading page at the machine: a round against its bot, an order sealed in Chrome and matched", await look(desk, "trade-1-running"));
-  await desk.getByRole("button", { name: "Cash out" }).click();
+  await desk.getByRole("button", { name: "Cash out", exact: true }).click();
   await desk.getByRole("link", { name: "Paid on Stellar" }).waitFor({ timeout: 600_000 });
   const cashed = await look(desk, "trade-2-paid");
   const paid = (await hub.listSessions(5)).find((x) => x.status === "settled" && x.oracle && x.openedAt > since);

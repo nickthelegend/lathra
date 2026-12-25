@@ -3,19 +3,34 @@
  * the right, and under them who got to see what.
  */
 import { useState } from "react";
-import { Code, Live, Table, codeOf, handOf } from "../components/Run";
+import { Code, Live, foreignRows, tenderRows } from "../components/Run";
+import { Asking } from "../components/Tender";
 import { Switch } from "../components/Veil";
 import { Btn, BtnLink, Reveal, TapLink } from "../motion/kit";
 import { NET, txUrl } from "../lib/net";
-import { usePlay, type Play } from "../lib/play";
+import type { Play } from "../lib/play";
+import { STAKE, givenIn, priceOf, useTender } from "../lib/tender";
 import { short } from "../lib/format";
-import { DEPLOY, PAGE_INSTALL, RULES, RULES_INSTALL } from "../lib/guide";
-import { forget, handIn, keptApp, useRival, type Hosted } from "../lib/hosted";
+import { DEPLOY, PAGE_INSTALL, RULES, RULES_INSTALL, roundOf } from "../lib/guide";
+import { TENDER, forget, handIn, keptApp, type Hosted } from "../lib/hosted";
 
 function Copy({ text, label = "Copy" }: { text: string; label?: string }) {
   const [done, setDone] = useState(false);
   return <button type="button" className="copy5" onClick={() => void navigator.clipboard.writeText(text).then(() => (setDone(true), setTimeout(() => setDone(false), 1600)))}>{done ? "Copied" : label}</button>;
 }
+
+/** The five calls as text, for an app of somebody's own. */
+const callsOf = (app: string) => `import { connect } from "@lathra/sdk";
+import { Keypair } from "@stellar/stellar-sdk";
+
+const lathra = await connect(Keypair.random());
+
+const s = await lathra.open("${app}", { players: [lathra.address, "free"], stake: 10 });
+s.on("message", (m) => console.log(m));
+await s.deposit();
+await s.send({ /* what your app takes */ });
+const { payouts, txHash } = await s.settle();
+`;
 
 /** One place for the file. What came of it is the address, in the lines that open it. */
 function Drop({ onApp }: { onApp: (app: Hosted) => void }) {
@@ -42,12 +57,12 @@ type Side = "page" | "rules" | "app";
 export function Build() {
   const [app, setApp] = useState<Hosted | null>(keptApp);
   const [side, setSide] = useState<Side>(app ? "app" : "page");
-  const [ours, theirs] = [usePlay("rps"), useRival(usePlay(app?.address ?? ""))];
-  const live = side === "app" ? app : null;
-  // our example is the same game as `rps`, so the same hands play it
-  const play = live?.example ? theirs : ours;
+  const play = useTender();
+  /** Somebody's own app: this page doesn't know its messages. */
+  const foreign = side === "app" && app && !app.example ? app.address : null;
+  const rows = foreign ? foreignRows(foreign) : tenderRows(TENDER, priceOf(play.p) ?? "6.5");
   const install = side === "page" ? PAGE_INSTALL : side === "rules" ? RULES_INSTALL : app ? app.address : DEPLOY;
-  const code = side === "page" ? codeOf("rps") : side === "rules" ? RULES : app && codeOf(app.address, "free", app.example ? undefined : "{ /* what your app takes */ }");
+  const code = side === "rules" ? RULES : foreign ? callsOf(foreign) : side === "page" || app ? roundOf(TENDER) : null;
   return (
     <main className="land build5">
       <h1 className="sr">Build with Lathra</h1>
@@ -57,12 +72,12 @@ export function Build() {
             <Switch id="b5-side" label="Code" value={side} onChange={setSide} options={[["page", "Your page"], ["rules", "Your rules"], ["app", "Deploy"]]} />
             {code && <Copy text={code} label="Copy code" />}
           </div>
-          {side === "page" ? <Code p={play.p} /> : side === "rules" ? <pre className="rust" tabIndex={0} aria-label="src/lib.rs"><Rust text={RULES} /></pre> : app ? <Code p={theirs.p} app={app} /> : <Drop onApp={setApp} />}
-          <div className="b5-bar"><code>{install}</code>{live && <button type="button" className="copy5" onClick={() => setApp(forget())}>Another</button>}<Copy text={install} /></div>
+          {side === "rules" ? <pre className="rust" tabIndex={0} aria-label="src/lib.rs"><Rust text={RULES} /></pre> : side === "page" || app ? <Code p={foreign ? null : play.p} rows={rows} /> : <Drop onApp={setApp} />}
+          <div className="b5-bar"><code>{install}</code>{side === "app" && app && <button type="button" className="copy5" onClick={() => setApp(forget())}>Another</button>}<Copy text={install} /></div>
         </div>
-        {live && !live.example ? <Live /> : <Table {...play} net={false} />}
+        {foreign ? <Live /> : <Asking {...play} net={false} />}
       </div>
-      {live && !live.example ? null : <Lanes p={play.p} />}
+      {!foreign && <Lanes p={play.p} />}
       <section className="b5-end">
         <dl aria-label="What our public server takes">
           <div><dt>Players</dt><dd>2 to 6</dd></div>
@@ -97,15 +112,15 @@ function Lanes({ p }: { p: Play }) {
   const tx = (...what: string[]) => txs.filter((t) => what.includes(t.what)).map((t) => <a key={t.txHash} href={txUrl(NET, t.txHash)} target="_blank" rel="noreferrer">{short(t.txHash, 8, 6)}</a>);
   const rows: Lane[] = [];
   if (p.done.open) rows.push({ call: "open", you: `Session ${p.id}`, all: "Nothing on Stellar" });
-  if (tx("opened", "deposit").length) rows.push({ call: "deposit", you: "10 XLM in", all: tx("opened", "deposit") });
+  if (tx("opened", "deposit").length) rows.push({ call: "deposit", you: `${STAKE} XLM in`, all: tx("opened", "deposit") });
   if (p.sealed) rows.push({ call: "send", you: JSON.stringify(p.mine), all: "Sealed bytes of one size" });
-  const said = p.heard.find((m) => m.type === "shown");
-  if (said) rows.push({ call: "on", you: JSON.stringify({ hands: said.hands, winner: said.winner }), all: "That something was said, not what" });
+  const given = givenIn(p);
+  if (given) rows.push({ call: "on", you: JSON.stringify(given), all: "That something was said, not what" });
   if (p.end) rows.push({ call: "settle", you: `${p.end.you} XLM back`, all: tx("settled", "refunded") });
   return (
     <section className="lanes">
       <header><h2>You see</h2><h2>The network sees</h2></header>
-      {rows.length === 0 ? <p>{handOf(p) && !p.bad ? "Running" : "Pick a hand above."}</p> : rows.map((r) => (
+      {rows.length === 0 ? <p>{priceOf(p) && !p.bad ? "Running" : "Seal a price above."}</p> : rows.map((r) => (
         <Reveal key={r.call} className="lane"><p><b>{r.call}</b><code>{r.you}</code></p><div>{r.all}</div></Reveal>
       ))}
     </section>

@@ -4,7 +4,7 @@
  */
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { standIn } from "./stand-in.js";
-import { ROOT, must, part } from "./tools.js";
+import { ROOT, must, part, sleep } from "./tools.js";
 
 const text = readFileSync(`${ROOT}.github/workflows/phala-end.yml`, "utf8");
 const isItTime = /id: time\n\s+run: \|\n([\s\S]+?)\n {6}- /.exec(text)![1].replace(/^ {10}/gm, "");
@@ -29,7 +29,15 @@ for (const [what, want] of [["down", "Phala refused"], ["key refused", "Setup re
 }
 now.phala = "well";
 now.asked.length = 0;
-const gone = await step(over);
+// what Phala's newest version did on December 25: "not found" about a machine that ran
+now.blind = true;
+let ended = false;
+const going = step(over).finally(() => (ended = true));
+await sleep(20_000);
+must(!ended && now.machine === "running" && now.asked.filter((x) => x.startsWith("GET /api/v1/apps")).length > 3, "Phala finds no such machine, but lists it: the run doesn't take that for deleted", now.asked.join(", "));
+now.blind = false;
+now.asked.length = 0;
+const gone = await going;
 must(gone.code === 0 && gone.all.endsWith("deleted") && now.machine === null && now.asked.filter((x) => x.startsWith("DELETE")).length === 1, `Over: scripts/phala.sh ${over} deletes it and waits until Phala lists it no more`, now.asked.join(", "));
 const again = await step(over);
 must(again.code === 0 && again.all.includes("there is no machine"), "Half an hour later: nothing left to do", again.all.split("\n").at(-1));

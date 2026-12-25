@@ -1,6 +1,7 @@
 /** One session with the five calls, as a screen needs it: which call runs, what it took, what came back. Nothing here is made up: no step is done before its call returned. */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { find, sendBack, type Found } from "./find";
+import { openApp } from "./hosted";
 import { NotConnected, link, type Session, type Settled, type State, type Terms, type Tx } from "./lathra";
 import { plain } from "./plain";
 import { usePlace } from "./place";
@@ -79,7 +80,7 @@ export function usePlay(app: string, shown?: Pick<Terms, "stake" | "params">, id
     try {
       const s = await step("open", async () => {
         const lathra = await link(app);
-        const s = await ("id" in how ? lathra.open(how.id, shown) : lathra.open(app, how.terms(lathra.address)));
+        const s = await ("id" in how ? lathra.open(how.id, shown) : openApp(lathra, app, how.terms(lathra.address)));
         if (!sure || s.attested) return s;
         s.close();
         throw new NotConnected("The secure machine stopped. Nothing was sent.");

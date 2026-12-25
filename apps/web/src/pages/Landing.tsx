@@ -1,54 +1,71 @@
-/** What Lathra is: private sessions any Stellar app can plug in. The first screen shows one app from both sides of the curtain. */
+/** What Lathra gives a Stellar app: numbers nobody can pick, then secrets, then everything around them. */
 import { useEffect, useState } from "react";
 import { DEMOS, START, Theirs, Yours, useSealed, useTurns, type Demo, type Said } from "../components/Minis";
+import { Draw, useDraw } from "../components/Draw";
 import { Gets } from "../components/Gets";
-import { CheckLink, Code, Snippet, Table } from "../components/Run";
+import { CheckLink, Code, Snippet, tenderRows } from "../components/Run";
+import { Asking } from "../components/Tender";
 import { usePlace } from "../lib/place";
-import { usePlay } from "../lib/play";
+import { TENDER } from "../lib/hosted";
+import { priceOf, useTender } from "../lib/tender";
 import { Switch } from "../components/Veil";
-import { AnimatePresence, BtnLink, EASE, TapLink, motion, usePulse, useReducedMotion } from "../motion/kit";
+import { AnimatePresence, Btn, BtnLink, EASE, TapLink, motion, usePulse, useReducedMotion } from "../motion/kit";
 
 export function Landing() {
   return (
     <main className="land">
       <Hero />
+      <Secret />
       <Gets />
       <Five />
-      <Built />
+      <Built apps={ORDER} />
       <Operator />
     </main>
   );
 }
 
-const ORDER = Object.keys(DEMOS) as Demo[];
+/** The apps on this page. /demos has them all. */
+const ORDER = ["auction", "perps"] as const satisfies Demo[];
+
+/** A number nobody can pick, drawn on the first screen: the lines for it, the number, and what Stellar said. */
+function Hero() {
+  const d = useDraw();
+  return (
+    <section className="h5 num5">
+      <h1>Random numbers <br className="tight" />and secrets <br className="wide" />for <br className="tight" />any Stellar app.</h1>
+      <div className="row4 mid h5-act">
+        <Btn className="btn4 hot xl" disabled={d.busy} onClick={() => void d.draw()}>{d.round ? "Draw again" : "Draw 1 to 100"}</Btn>
+        <BtnLink className="btn4 xl" to="/build">Build with it</BtnLink>
+        <BtnLink className="btn4 xl" to="/demos">Try a demo</BtnLink>
+      </div>
+      <Draw {...d} />
+    </section>
+  );
+}
 
 /** What you write, what the player sees, and, behind the curtain, what the network gets. Every change is sealed again, for real, in this browser. */
-function Hero() {
+function Secret() {
   const [touched, setTouched] = useState(false);
-  const [app, setApp] = useTurns(touched);
+  const [app, setApp] = useTurns(ORDER, touched);
   const [said, setSaid] = useState<Said>(START);
   const sealed = useSealed(said[app], app);
   const cloth = usePulse<HTMLDivElement>(sealed.eph);
   const take = () => setTouched(true);
   return (
-    <section className="h5" onPointerDown={take} onKeyDown={take}>
-      <h1>Private sessions <br />for any <br className="tight" />Stellar app.</h1>
-      <div className="row4 mid h5-act">
-        <BtnLink className="btn4 hot xl" to="/build">Build with it</BtnLink>
-        <BtnLink className="btn4 xl" to="/demos">Try a demo</BtnLink>
-      </div>
+    <section className="h5 secret5" onPointerDown={take} onKeyDown={take}>
+      <h2 className="h5-head">It keeps a secret, too.</h2>
       <div className="h5-stage" data-app={app}>
         <div className="h5-side src">
-          <h2>You write{app === "perps" && <small>older client</small>}</h2>
+          <h3>You write{app === "perps" && <small>older client</small>}</h3>
           <Swap id={app}><Snippet app={app} said={said} /></Swap>
         </div>
         <div className="h5-side you">
-          <h2>The player sees</h2>
+          <h3>The player sees</h3>
           <Swap id={app}><Yours id="hero-side" app={app} said={said} set={(s) => (take(), setSaid(s))} /></Swap>
         </div>
         <div className="h5-cloth" ref={cloth} aria-hidden="true" />
         <div className="h5-side net">
-          <h2>The network sees</h2>
+          <h3>The network sees</h3>
           <Swap id={app}><Theirs app={app} sealed={sealed} /></Swap>
         </div>
       </div>
@@ -66,13 +83,13 @@ function Swap({ id, children }: { id: string; children: React.ReactNode }) {
 
 /** The five calls beside themselves, running. */
 function Five() {
-  const play = usePlay("rps");
+  const play = useTender();
   return (
     <section className="five5" id="calls">
       <h2>Now run it.</h2>
       <div className="five-in">
-        <Code p={play.p} />
-        <Table {...play} />
+        <Code p={play.p} rows={tenderRows(TENDER, priceOf(play.p) ?? "6.5")} />
+        <Asking {...play} />
       </div>
       <BtnLink className="btn4 xl" to="/build">Open the whole example</BtnLink>
     </section>
@@ -84,13 +101,13 @@ const SHOTS: Record<Demo, [src: string, alt: string]> = {
   rps: ["/art/shots/rps.webp", "Rock paper scissors: two chrome hands, paper beats rock"],
   perps: ["/art/shots/trade.webp", "The trading page: a chart, and the order book behind a curtain"],
 };
-/** Three apps on one engine, each as it really looks. */
-export function Built({ head = "Built on Lathra" }: { head?: string }) {
+/** Apps on one engine, each as it really looks. */
+export function Built({ head = "Built on Lathra", apps }: { head?: string; apps: readonly Demo[] }) {
   return (
     <section className="built5">
       <h2>{head}</h2>
-      <div className="built-in">
-        {ORDER.map((d) => (
+      <div className={`built-in n${apps.length}`}>
+        {apps.map((d) => (
           <TapLink key={d} className={`b-${d}`} to={DEMOS[d].to}>
             <Shot src={SHOTS[d][0]} alt={SHOTS[d][1]} />
             <b>{DEMOS[d].name}</b>

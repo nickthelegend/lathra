@@ -56,6 +56,8 @@ const OS_IMAGE = process.env.LATHRA_PHALA_OS ?? "dstack-0.6.7";
 /** https://cloud.phala.com/about/pricing, read on 22 December 2026. The machine's own price is read live. */
 const DISK_USD_PER_GB_HOUR = 0.000139;
 const PHALA_API = "https://cloud-api.phala.com/api/v1";
+/** The answers this file reads are of this version. Phala's program takes the newest by itself, and on December 25 that one knew no machine by its name any more. */
+const PHALA_VERSION = "2026-06-23";
 const ADMIN = process.env.LATHRA_ADMIN ?? "lathra-deployer";
 /** The variable of the repository that holds the machine's last hour, and the workflow that deletes the machine then. */
 const UNTIL = "LATHRA_PHALA_UNTIL";
@@ -113,6 +115,8 @@ const short = (h: string) => `${h.slice(0, 8)}…${h.slice(-6)}`;
 
 interface State {
   image?: { ref: string; source: string };
+  /** Phala's id for the machine, written down as soon as Phala says it */
+  app?: string;
   url?: string;
   attested?: { measurement: string; sessionKey: string; at: string };
   /** a machine that this computer deletes, and not GitHub: `pid` is the program that waits for `end` */
@@ -120,11 +124,13 @@ interface State {
 }
 const DIR = process.env.LATHRA_PHALA_STATE ?? `${ROOT}.lathra`;
 const STATE = `${DIR}/${rehearsal ? "phala-rehearsal" : "phala"}.json`;
-const state: State = existsSync(STATE) ? JSON.parse(readFileSync(STATE, "utf8")) : {};
+const written = (): State => (existsSync(STATE) ? JSON.parse(readFileSync(STATE, "utf8")) : {});
+const state: State = written();
+/** Writes down these fields only: another step may have written others in the meantime. */
 function remember(s: Partial<State>) {
-  Object.assign(state, s);
   mkdirSync(DIR, { recursive: true });
-  writeFileSync(STATE, JSON.stringify(state, null, 2) + "\n");
+  writeFileSync(STATE, JSON.stringify({ ...written(), ...s }, null, 2) + "\n");
+  Object.assign(state, s);
 }
 
 // ------------------------------------------------------------ other programs
@@ -155,7 +161,7 @@ function phala<T>(args: string[]): T {
 }
 /** The same, with null for something that does not exist. */
 function ask<T>(args: string[]): T | null {
-  const r = run("phala", [...args, "--json"]);
+  const r = run("phala", ["--api-version", PHALA_VERSION, ...args, "--json"]);
   if (!r.found) missing("Phala's program", "npm install --global phala@1.3.1");
   let j: Record<string, unknown> = {};
   try {
@@ -168,7 +174,59 @@ function ask<T>(args: string[]): T | null {
   if (j.http_status === 404 || /CVM not found/i.test(String(j.error))) return null;
   return stop(`Phala refused "phala ${args.join(" ")}": ${String(j.error ?? r.err).slice(0, 400)}`);
 }
-const machine = (compose = false) => ask<Machine>(["cvms", "get", NAME, ...(compose ? ["--include-compose"] : [])]);
+interface Listed {
+  appId: string;
+  cvmName: string;
+  status: string;
+}
+/** Our machine on Phala's list. Only the list says that there is none: a "not found" about a name or an id proves nothing. An answer that can't be read stops the step. */
+function listed(app = state.app): Listed | null {
+  for (let page = 1; ; page++) {
+    const l = phala<{ items?: Listed[]; totalPages?: number }>(["cvms", "list", "--page", String(page)]);
+    if (!Array.isArray(l.items) || typeof l.totalPages !== "number" || l.items.some((m) => typeof m.appId !== "string" || typeof m.cvmName !== "string")) stop("Phala's list of machines looks different from the one this script can read. Look at https://cloud.phala.com/dashboard");
+    const ours = l.items.find((m) => m.cvmName === NAME || m.appId === app);
+    if (ours || page >= l.totalPages) return ours ?? null;
+  }
+}
+/** What Phala knows about our machine, or null if there is none on its list. */
+function machine(compose = false): Machine | null {
+  const on = listed();
+  return on && phala<Machine>(["cvms", "get", on.appId, ...(compose ? ["--include-compose"] : [])]);
+}
+/** Looks until Phala shows it. One look that fails is no reason to give up on a machine that costs money. */
+async function seen<T>(what: string, minutes: number, look: () => T | null | false): Promise<T> {
+  let last = "";
+  for (const end = Date.now() + minutes * 60_000; Date.now() < end; await sleep(5000)) {
+    try {
+      const v = look();
+      if (v) return v;
+    } catch (e) {
+      last = (e as Error).message;
+    }
+  }
+  return stop(`Phala didn't show ${what} in ${minutes} minutes. Look at https://cloud.phala.com/dashboard\n${last}`);
+}
+/** Deletes our machine and looks until Phala's list is without it three times in a row. `soon`: false when there is no more time to look. */
+async function away(soon: () => boolean, log: (s: string) => void): Promise<boolean> {
+  let asked = 0;
+  for (let empty = 0; soon(); await sleep(5000)) {
+    try {
+      const on = listed();
+      empty = on ? 0 : empty + 1;
+      if (empty === 3) return true;
+      // it is asked again as long as the machine is there: nobody knows what became of the last time
+      if (on && Date.now() - asked > 30_000) {
+        asked = Date.now();
+        if (!ask(["cvms", "delete", on.appId, "--yes"])) log(`Phala finds no ${on.appId} to delete, but lists it`);
+      }
+    } catch (e) {
+      empty = 0;
+      log(`not deleted yet, trying again: ${(e as Error).message.split("\n")[0]}`);
+      await sleep(10_000);
+    }
+  }
+  return false;
+}
 const addressOf = (m: Machine) => (m.endpoints?.map((e) => e.app).find((u) => u.includes("-8790.")) ?? (m.gateway.base_domain ? `https://${m.app_id}-8790.${m.gateway.base_domain}` : undefined))?.replace(/\/$/, "");
 const composeOf = (m: Machine) => (typeof m.compose_file === "string" ? m.compose_file : (m.compose_file?.docker_compose_file ?? ""));
 
@@ -232,7 +290,12 @@ async function oneSitting() {
   say(`ONE SITTING: ${hours} hour${hours === 1 ? "" : "s"} at most, for somebody who stays here.`);
   say("Nobody but this computer deletes the machine. GitHub doesn't. If this computer is asleep, off or without internet at that time, the");
   say(`machine goes on and costs money until somebody deletes it.\n  ${byHand}\n`);
-  if (machine()) stop(`"${NAME}" exists already. Nothing was changed. One sitting starts with a new machine: scripts/phala.sh delete`);
+  if (listed()) {
+    const { sitting } = state;
+    if (!sitting || timerRuns()) stop(`"${NAME}" exists already. Nothing was changed. One sitting starts with a new machine: scripts/phala.sh delete`);
+    say(`"${NAME}" runs, and the program that deletes it is gone. It starts again, for the same end: ${utc(sitting.end / 1000)}.`);
+    return startTimer(sitting.end, sitting.from);
+  }
   try {
     await deploy(hours * HOUR);
   } catch (e) {
@@ -243,66 +306,61 @@ async function oneSitting() {
 }
 
 /** Starts the program that deletes the machine, before there is one, and waits until it has reached Phala. */
-async function startTimer(end: number) {
+async function startTimer(end: number, from?: number) {
   mkdirSync(DIR, { recursive: true });
   writeFileSync(SITTING_LOG, "");
   const log = openSync(SITTING_LOG, "a");
   const p = spawn(process.execPath, [...process.execArgv, fileURLToPath(import.meta.url), "end-sitting", String(end)], { cwd: ROOT, detached: true, stdio: ["ignore", log, log] });
   p.unref();
   if (!p.pid) stop("The program that deletes the machine did not start. Nothing was started at Phala.");
-  remember({ sitting: { from: Date.now(), end, pid: p.pid } });
+  const before = state.sitting;
+  remember({ sitting: { from: from ?? Date.now(), end, pid: p.pid } });
   // a Mac that nobody touches would fall asleep
   if (process.platform === "darwin") spawn("caffeinate", ["-i", "-w", String(p.pid)], { detached: true, stdio: "ignore" }).on("error", () => {}).unref();
   for (let i = 0; i < 60 && timerRuns() && !readFileSync(SITTING_LOG, "utf8").includes("waiting"); i++) await sleep(500);
   if (!timerRuns() || !readFileSync(SITTING_LOG, "utf8").includes("waiting")) {
-    remember({ sitting: undefined });
-    stop(`The program that deletes the machine could not reach Phala. Nothing was started there.\n${readFileSync(SITTING_LOG, "utf8").trim().slice(-400)}`);
+    remember({ sitting: from ? before : undefined });
+    stop(`The program that deletes the machine could not reach Phala. ${from ? `NOBODY DELETES IT.\n  ${byHand}` : "Nothing was started there."}\n${readFileSync(SITTING_LOG, "utf8").trim().slice(-400)}`);
   }
   ok(`the program that does it waits: process ${p.pid}, and it writes to ${SITTING_LOG}`);
 }
-function timerRuns(): boolean {
+function alive(pid: number): boolean {
   try {
-    return !!state.sitting && process.kill(state.sitting.pid, 0);
+    return process.kill(pid, 0);
   } catch {
     return false;
   }
 }
+const timerRuns = () => !!state.sitting && alive(state.sitting.pid);
 
 /** The program that waits. It asks nobody, and goes on asking Phala until the machine is off its list. */
 async function endSitting() {
   const end = Number(process.argv[3]);
   const log = (s: string) => say(`${new Date().toISOString().slice(0, 19)}Z  ${s}`);
   if (!(end > 0)) stop("This is the program that one-sitting starts. You don't need it.");
-  phala(["cvms", "list"]);
+  listed();
   log(`Phala answers. Now waiting until ${utc(end / 1000)}`);
-  /** Deleted by hand, and maybe another sitting began: then this one is over. A file that can't be read is no reason to stop. */
+  /** Another program waits in this one's place, or somebody deleted the machine and Phala's list says so too. What can't be read is no reason to stop. */
   const over = () => {
     try {
-      return (JSON.parse(readFileSync(STATE, "utf8")) as State).sitting?.end !== end;
+      const { sitting, app } = written();
+      return sitting ? sitting.pid !== process.pid && alive(sitting.pid) && "another program waits now" : !listed(app) && "the machine was deleted by hand";
     } catch {
       return false;
     }
   };
   await sleep(3000); // whoever started this writes it down first
   // in short steps, by the clock on the wall: a computer that slept looks at once
-  while (Date.now() < end) {
-    if (over()) return log("the machine was deleted by hand");
-    await sleep(Math.min(15_000, Math.max(0, end - Date.now())));
+  for (let why; ; await sleep(Math.min(15_000, Math.max(0, end - Date.now())))) {
+    if ((why = over())) return log(why);
+    if (Date.now() >= end) break;
   }
-  if (over()) return log("the machine was deleted by hand");
-  for (let asked = false; ; await sleep(asked ? 5000 : 30_000)) {
-    try {
-      if (!machine()) break;
-      if (!asked) phala(["cvms", "delete", NAME, "--yes"]);
-      asked = true;
-    } catch (e) {
-      asked = false;
-      log(`not deleted yet, trying again: ${(e as Error).message.split("\n")[0]}`);
-    }
-  }
+  try {
+    state.app = written().app;
+  } catch {} // the name is enough
+  await away(() => true, log);
   log(`deleted: Phala lists no "${NAME}" any more`);
-  Object.assign(state, JSON.parse(readFileSync(STATE, "utf8")));
-  remember({ url: undefined, attested: undefined, sitting: undefined });
+  remember({ app: undefined, url: undefined, attested: undefined, sitting: undefined });
 }
 
 /** Starts a workflow and waits for its good end. Gives its page. */
@@ -536,7 +594,7 @@ async function waitForSequencer(url: string) {
     if (s) stop(`The machine runs, but the sequencer takes no rounds:\n  ${s.reason}`);
     await sleep(10_000);
   }
-  stop(`No answer from the sequencer in 10 minutes (${last}).\n  The machine is still running and still costs money.\n  See what it says:  phala logs --serial --cvm-id ${NAME}\n  Stop paying:       scripts/phala.sh delete`);
+  stop(`No answer from the sequencer in 10 minutes (${last}).\n  The machine is still running and still costs money.\n  See what it says:  phala logs --serial --cvm-id ${state.app ?? NAME}\n  Stop paying:       scripts/phala.sh delete`);
 }
 
 /** `sitting`: for so many ms, and this computer deletes it, not GitHub. */
@@ -565,25 +623,30 @@ async function deploy(sitting?: number) {
   if (now && same && now.status === "running") ok(`"${NAME}" already runs this image; nothing to start`);
   else if (now && same) {
     await agree(`"${NAME}" exists and is ${now.status}. Start it again?`);
-    phala(["cvms", "start", NAME, "--wait"]);
+    phala(["cvms", "start", now.app_id, "--wait"]);
     ok("started");
   } else {
     await agree(now ? `"${NAME}" exists with another image. Replace what it runs? Its measurement changes, so attest and allow come again.` : "Start the machine and start paying?");
     if (sitting) await startTimer(end);
     phala([
-      "deploy", ...(now ? ["--cvm-id", NAME] : ["--name", NAME, "--instance-type", TYPE, "--disk-size", `${DISK_GB}G`, "--image", OS_IMAGE, "--no-dev-os"]),
-      "--compose", file, "--no-public-logs", "--no-public-sysinfo", "--public-tcbinfo", "--wait",
+      "deploy", ...(now ? ["--cvm-id", now.app_id, "--wait"] : ["--name", NAME, "--instance-type", TYPE, "--disk-size", `${DISK_GB}G`, "--image", OS_IMAGE, "--no-dev-os"]),
+      "--compose", file, "--no-public-logs", "--no-public-sysinfo", "--public-tcbinfo",
       // Phala's own start script logs in to a private registry; without one, nothing but the compose file runs
       ...(registryEnv ? ["--env", registryEnv] : ["--no-pre-launch-script"]),
     ]);
     // a machine that was stopped takes the new image and stays stopped
-    if (now && now.status !== "running") phala(["cvms", "start", NAME, "--wait"]);
+    if (now && now.status !== "running") phala(["cvms", "start", now.app_id, "--wait"]);
+    // written down before anything else can go wrong
+    const { appId } = await seen("its new machine", 2, () => listed());
+    remember({ app: appId });
+    ok(`Phala has it as ${appId}`);
+    await seen("that it runs", 10, () => machine()?.status === "running");
     ok("the machine runs");
   }
-  const m = machine() ?? stop(`Phala started something, but "phala cvms get ${NAME}" does not find it. Look at https://cloud.phala.com/dashboard`);
+  const m = machine() ?? stop(`Phala lists no "${NAME}" any more. Look at https://cloud.phala.com/dashboard`);
   const url = addressOf(m);
   if (!url) return stop(`The machine runs, but Phala's answer has no web address.\n  Copy the address of port 8790 from https://cloud.phala.com/dashboard and set it: export LATHRA_SEQUENCER_URL=https://…`);
-  remember({ url, attested: undefined });
+  remember({ app: m.app_id, url, attested: undefined });
   await waitForSequencer(state.url!);
   say(`\nAddress: ${state.url}\nNext: scripts/phala.sh attest`);
 }
@@ -623,7 +686,7 @@ async function attest() {
   if (rehearsal) note("not checked here: Intel's lists, the operating system and the compose file. A simulator has none of them to show.");
   else {
     intelLists(file, att);
-    const m = phala<{ tcb_info?: { app_compose?: string } | null }>(["cvms", "attestation", NAME]);
+    const m = phala<{ tcb_info?: { app_compose?: string } | null }>(["cvms", "attestation", (listed() ?? stop(`Phala lists no "${NAME}".`)).appId]);
     const text = m.tcb_info?.app_compose ?? stop("Phala shows no app settings for this machine. It has to be deployed with public tcbinfo, which the deploy step does.");
     const app = measuredApp(text, events);
     const img = state.image ?? missing("the image this computer built", "scripts/phala.sh image");
@@ -847,7 +910,7 @@ async function status() {
     else if (state.sitting) say(`  NOTE    NOBODY DELETES IT: this computer should at ${utc(state.sitting.end / 1000)}, but its program is gone.\n  ${byHand}`);
     else if (end) note(`GitHub deletes it at ${utc(end / 1000)}`);
     else say("  NOTE    it has no last day: scripts/phala.sh until 2026-12-30");
-    state.url ??= addressOf(m);
+    remember({ app: m.app_id, url: (state.app === m.app_id && state.url) || addressOf(m) });
   }
   const url = sequencerUrl();
   const s = await client().status().catch((e: Error) => void say(`  program ${e.message}`));
@@ -878,8 +941,7 @@ async function refund() {
 
 /** Shared by stop and delete: names what is lost. */
 async function beforeEnding() {
-  state.url ??= addressOf(machine()!);
-  const s = await client().status().catch(() => null);
+  const s = await Promise.resolve().then(() => ((state.url ??= addressOf(machine()!)), client().status())).catch(() => null);
   // whatever Stellar says or doesn't, a machine that has to go goes
   const { live } = await openRounds(s?.enclaveKey).catch(() => (note("Stellar does not answer, so open rounds are not named here. Their stakes come back all the same."), { live: [] }));
   if (!live.length) return;
@@ -895,24 +957,23 @@ async function stopMachine() {
   if (m.status === "stopped") return ok("already stopped");
   await beforeEnding();
   await agree("Stop it?");
-  phala(["cvms", "stop", NAME, "--wait"]);
+  phala(["cvms", "stop", m.app_id, "--wait"]);
   ok("stopped");
 }
 
 async function deleteMachine() {
   say("Deletes the machine and its disk. From then on it costs nothing. This cannot be undone, but nothing on it is needed again: a new one makes new keys.\n");
-  if (!machine()) return ok(`there is no machine called "${NAME}"`);
+  if (!listed()) return ok(`there is no machine called "${NAME}"`);
   await beforeEnding();
   await agree("Delete it for good?");
-  phala(["cvms", "delete", NAME, "--yes"]);
   // Phala lists a machine as "deleting" for half a minute
-  for (const end = Date.now() + 180_000; machine() && Date.now() < end; ) await sleep(5000);
-  if (machine()) stop(`Phala still lists "${NAME}". Look at https://cloud.phala.com/dashboard before you stop thinking about the bill.`);
+  const end = Date.now() + 300_000;
+  if (!(await away(() => Date.now() < end, note))) stop(`Phala still lists "${NAME}", or doesn't answer. IT MAY GO ON COSTING MONEY. Look at https://cloud.phala.com/dashboard`);
   if (state.sitting) {
     const hours = (Date.now() - state.sitting.from) / HOUR;
     note(`it ran for ${hours.toFixed(2)} hours, about ${usd(hours * (await price()).hour)}`);
   }
-  remember({ url: undefined, attested: undefined, sitting: undefined }); // the program that waits looks here, and ends
+  remember({ app: undefined, url: undefined, attested: undefined, sitting: undefined }); // the program that waits looks here, and ends
   run("gh", ["variable", "delete", UNTIL, "--repo", REPO]); // GitHub's own runs may not, and then it goes on finding no machine
   ok("deleted");
 }
