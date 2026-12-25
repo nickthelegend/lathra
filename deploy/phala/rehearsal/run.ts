@@ -454,7 +454,7 @@ async function privatePath(sock: Record<"seeded" | "expired", string>, meanwhile
     const friend = await player();
     const s = await friend.open(p.url().split("/").at(-1)!);
     await s.deposit();
-    await p.getByText(app === "auction" ? "The others are bidding" : "Your friend is choosing").waitFor();
+    await p.getByText(app === "auction" ? "All bids are in" : "Your friend is choosing").waitFor(); // on this network without a proof, the auction's page says so as soon as the stakes are
     must(friend.machine, `The page's ${app} runs at the machine, and waits for the friend`, await look(p, `${app}-2-running`));
     return { app, p, s, friend };
   };
