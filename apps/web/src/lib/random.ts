@@ -163,10 +163,7 @@ async function follow(k: Kept & { id: string }, here: boolean) {
     return m;
   };
   if (!here && (await read.get(id))?.value) await step().catch(() => undefined); // only for the links
-  else await vrf.made(id, step).then((m) => note({ finish: m.finish }), async (e: Error) => {
-    // two can send `finish` at the same time, and only the first one counts. The number is there all the same
-    if (!(await read.get(id).catch(() => null))?.value) throw e;
-  }).finally(() => clearTimeout(due));
+  else await vrf.made(id, step).then((m) => note({ finish: m.finish })).finally(() => clearTimeout(due));
   set({ step: "checking" });
   // both check our signature, drand's and the hash in this browser before they name a number; the second one needs no server
   const [{ number, value }, [d, { randomness, signature }]] = await Promise.all([
