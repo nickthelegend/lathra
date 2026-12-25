@@ -12,6 +12,8 @@ export interface LathraNetwork {
   /** the UNATTESTED practice SessionHub, a separate contract (same escrow, anyone's key) */
   practiceHub: string;
   beacon: string;
+  /** the auction that pays only on a proof */
+  provenAuction?: string;
   nativeToken: string;
   /** USDC Stellar Asset Contract: the perps margin token */
   usdcToken: string;
@@ -29,6 +31,7 @@ export const TESTNET: LathraNetwork = {
   friendbot: "https://friendbot.stellar.org",
   sessionHub: "CDM23UVUHDT3QQIV4JEENKIFXEEOXIS7RATFW3Q7HZ4QB6FWTSVVPQ2P",
   practiceHub: "CAVM2KO2QAR3K5WEQD6N37XHMTLAJ6TRQEEIIRBFMTQP3IVFWFUEGR3O",
+  provenAuction: "CAVSPJMID5LLE5TACQYB2PT2HJ4OFQGWK7ZZM2QRM6CZVF66IWH7WS64",
   beacon: "CD76ADCVDLHKQ32EJERZLY6HXPOAPPYTQ24KOF2AH7LFLMIAHJMLFE3G",
   nativeToken: "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
   usdcToken: "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",

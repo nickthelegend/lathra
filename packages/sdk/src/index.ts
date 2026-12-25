@@ -1,5 +1,5 @@
 export { connect, deploy, settleArgs, Lathra, Session as LiveSession } from "./lathra.js";
-export type { Events, Paid, Phase, Player, Receipt, Result, Settled, State, Terms, Tx, Wallet } from "./lathra.js";
+export type { Events, Paid, Phase, Player, Proven, Receipt, Result, Settled, State, Terms, Tx, Wallet } from "./lathra.js";
 export * from "./apps.js";
 export * from "./seal.js";
 export * from "./line.js";
@@ -16,6 +16,7 @@ export * from "./quote.js";
 export * from "./beacon.js";
 export * from "./beacon-chain.js";
 export * from "./hub.js";
+export * from "./proven.js";
 export * from "./rounds.js";
 export * from "./round-txs.js";
 export * from "./sequencer.js";

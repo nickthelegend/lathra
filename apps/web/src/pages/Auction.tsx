@@ -19,7 +19,7 @@ type Against = "bots" | "friend";
 
 /** Seat 0 sells and is a bot. Then you, then whoever bids against you. */
 const TERMS = { stake: STAKE, params: { item: ITEM } };
-const seats = (against: Against, me: string): Terms => ({ players: against === "bots" ? ["bot", me, "bot", "bot"] : ["bot", me, "free", "bot"], ...TERMS });
+const seats = (against: Against, me: string): Terms => ({ players: against === "bots" ? ["bot", me, "bot", "bot"] : ["bot", me, "free", "bot"], proven: false, ...TERMS });
 
 /** What the page can say about this auction, from the app's own messages. */
 function read(p: Play) {

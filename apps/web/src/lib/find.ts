@@ -96,7 +96,7 @@ async function end(app: string, id: string, raw: Raw | null, { session: s, hub }
   ]);
   const refunded = s.status === "refunded";
   const payouts = refunded ? s.deposited.map((d) => fromStroops(d ? s.stake : 0n)) : s.payouts.map(fromStroops);
-  return { id, you, ...told, end: { payouts, you: payouts[you] ?? "", txHash, txs: [], refunded, result: raw?.result ?? null } };
+  return { id, you, ...told, end: { payouts, you: payouts[you] ?? "", txHash, txs: [], refunded, result: raw?.result ?? null, proven: null, owed: "0" } };
 }
 
 /** The server tells its own players again what the app told them. */

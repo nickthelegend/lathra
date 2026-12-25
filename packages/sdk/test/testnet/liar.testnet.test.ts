@@ -66,6 +66,8 @@ describe("the one who opens", () => {
     ["another session", () => ({ id: "00000000000000ff" })],
     ["another salt", () => ({ salt: "ab".repeat(32) })],
     ["a whole day", () => ({ timeoutSecs: 86_400 })],
+    ["one whose end nobody proves", () => ({ proven: null })],
+    ["another contract to check the proof", () => ({ proven: { contract: TESTNET.sessionHub } })],
   ])("asks for one session and is answered with %s", async (_what, lie) => {
     const ann = await player();
     ear = { lie };
@@ -131,4 +133,24 @@ describe("the one who joins", () => {
     record(`rps ${a.id}: deposit of 100 XLM by the opener. A lying server showed the friend 10, and they paid nothing`, txHash, null);
     a.close();
   });
+});
+
+describe("the end of a proven auction", () => {
+  it("names a wrong winner: the contract pays nobody, and every stake goes back", async () => {
+    const [ann, bob, cat] = [await player(), await player(), await player()];
+    // Bob bids more, and everybody hears that Cat has won
+    type End = { winner: number };
+    ear = { lie: (t) => { const p = t.proven as { end?: End } | null; return p?.end ? { proven: { ...p, end: { ...p.end, winner: 2 } } } : {}; } };
+    const a = await ann.open("auction", { players: [ann.address, "free", "free"], stake: 10, params: { item: "A lantern" }, seconds: 60 });
+    const all = [a, await bob.open(a.id), await cat.open(a.id)];
+    const wrong = all.map((s) => new Promise<Error>((ok) => s.on("error", ok)));
+    const proofs = vi.fn();
+    for (const s of all) s.on("proof", proofs);
+    await Promise.all(all.map((s, i) => s.deposit(i ? { bid: 9 - i } : {})));
+    for (const e of await Promise.all(wrong)) expect(e).toMatchObject({ code: "ProofRefused" });
+    const outs = await Promise.all(all.map((s) => s.settle()));
+    for (const out of outs) expect(out).toMatchObject({ refunded: true, payouts: ["10", "10", "10"], proven: null });
+    expect(proofs).not.toHaveBeenCalled();
+    record(`proven auction ${a.id}: refund. The server named a wrong winner, and the contract refused`, outs[0].txHash, outs[0].payouts);
+  }, 240_000);
 });
