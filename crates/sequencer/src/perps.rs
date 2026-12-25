@@ -26,6 +26,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     accounts::{Account, AccountView, Engine},
     digest::{sha256, Mark},
+    watch,
 };
 
 pub const MAX_LEVERAGE: u8 = 10;
@@ -140,6 +141,7 @@ pub struct BatchRecord {
     pub state_root: String,
 }
 
+#[derive(Clone)]
 pub struct Market {
     pub id: String,
     pub session_id: u64,
@@ -296,7 +298,9 @@ impl Market {
         let mut kept = Vec::with_capacity(self.resting.len());
         for r in std::mem::take(&mut self.resting) {
             let delta = r.order.signed(r.remaining as i64);
-            let ok = fhe.decrypt_bool(&self.accounts[r.trader].can_hold(delta, mark_micro, r.order.leverage as i64));
+            let ok = watch::ask(r.trader, "margin", || {
+                fhe.decrypt_bool(&self.accounts[r.trader].can_hold(delta, mark_micro, r.order.leverage as i64))
+            });
             if ok {
                 kept.push(r);
             } else {
@@ -317,7 +321,7 @@ impl Market {
                 for (i, take) in allocate(&self.resting, side, price, volume, &randomness) {
                     let r = &mut self.resting[i];
                     r.remaining -= take;
-                    self.accounts[r.trader].fill(r.order.signed(take as i64), price);
+                    watch::step(r.trader, "fill", || self.accounts[r.trader].fill(r.order.signed(take as i64), price));
                     self.private[r.trader].push(Private::Fill {
                         order: r.id,
                         batch,
@@ -355,18 +359,19 @@ impl Market {
             None => 0,
         };
         if funding_rate != 0 {
-            for a in &mut self.accounts {
-                a.fund(funding_rate);
+            for (t, a) in self.accounts.iter_mut().enumerate() {
+                watch::step(t, "funding", || a.fund(funding_rate));
             }
         }
 
         // 4. liquidations against the oracle mark
         let mut liquidated = Vec::new();
         for t in 0..self.accounts.len() {
-            if !fhe.decrypt_bool(&self.accounts[t].below_maintenance(mark_micro, MM_DIVISOR)) {
+            if !watch::ask(t, "closing", || fhe.decrypt_bool(&self.accounts[t].below_maintenance(mark_micro, MM_DIVISOR))) {
                 continue;
             }
             let size = fhe.decrypt(&self.accounts[t].pos);
+            watch::opened(t, "position");
             if size == 0 {
                 continue;
             }
@@ -378,6 +383,7 @@ impl Market {
             });
             liquidated.push(t);
             // auto-deleverage the opposite side at the mark, in beacon order
+            (0..self.accounts.len()).filter(|&o| o != t).for_each(|o| watch::opened(o, "position"));
             let mut others: Vec<(usize, i64)> = (0..self.accounts.len())
                 .filter(|&o| o != t)
                 .map(|o| (o, fhe.decrypt(&self.accounts[o].pos)))
@@ -440,7 +446,8 @@ impl Market {
     /// Final equities at `mark_micro` (decrypted inside the TD) turned into
     /// USDC payouts that sum to exactly traders * stake.
     pub fn payouts(&self, fhe: &Engine, mark_micro: i64) -> Vec<i128> {
-        let equities: Vec<i64> = self.accounts.iter().map(|a| fhe.decrypt(&a.equity(mark_micro))).collect();
+        let equities: Vec<i64> = self.accounts.iter().enumerate().map(|(t, a)| watch::step(t, "equity", || fhe.decrypt(&a.equity(mark_micro)))).collect();
+        (0..equities.len()).for_each(|t| watch::opened(t, "payout"));
         payouts_from_equities(&equities, self.stake)
     }
 }

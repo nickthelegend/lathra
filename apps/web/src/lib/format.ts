@@ -36,6 +36,8 @@ export const usd14 = (price: bigint) => (Number(price) / 1e14).toFixed(5);
 export const px = (micro: number) => (micro / 1e6).toFixed(5);
 export const money = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export const signed = (n: number) => `${n < 0 ? "−" : "+"}${money(Math.abs(n))}`;
+/** How long to expect something to take: "25 s", "4 min". */
+export const wait = (ms: number) => (ms < 90_000 ? `${Math.max(1, Math.round(ms / 1000))} s` : `${Math.round(ms / 60_000)} min`);
 /** Seconds as m:ss. */
 export const clock = (s: number) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, "0")}`;
 

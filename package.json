@@ -9,6 +9,7 @@
   },
   "scripts": {
     "start": "node scripts/run.mjs start",
+    "start:encrypted": "node scripts/run.mjs start --encrypted",
     "verify": "node scripts/run.mjs verify",
     "build": "pnpm --filter @lathra/sdk run build && pnpm --filter @lathra/web run build",
     "typecheck": "pnpm -r run typecheck",

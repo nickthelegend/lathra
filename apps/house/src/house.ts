@@ -308,6 +308,8 @@ export class House {
   private on(m: MarketState, msg: ServerMsg) {
     const table = this.tables.get(m.marketId);
     if (!table) return;
+    // a bot has nothing to hide: who plays against it may see its encrypted account (crates/sequencer/src/watch.rs)
+    if (msg.type === "welcome") table.show();
     // the house leaves whenever its opponents want to
     const state = "state" in msg ? msg.state : null;
     if (state?.phase === "trading") {

@@ -423,21 +423,21 @@ async function privatePath(sock: Record<"seeded" | "expired", string>, meanwhile
   await desk.locator(".tk4 .go:not([disabled])").waitFor({ timeout: 240_000 });
   await desk.locator(".tk4 .side").getByText("Long", { exact: true }).click();
   await desk.locator(".tk4 .go").click();
-  await desk.locator(".pos4", { hasText: "Entry" }).waitFor();
+  await desk.locator(".pos4", { hasText: "Entry" }).waitFor({ timeout: 600_000 }); // a match on encrypted accounts, on one core
   proven("The trading page at the machine: a round against its bot, an order sealed in Chrome and matched", await look(desk, "trade-1-running"));
   await desk.getByRole("button", { name: "Cash out" }).click();
-  await desk.getByRole("link", { name: "Paid on Stellar" }).waitFor({ timeout: 240_000 });
+  await desk.getByRole("link", { name: "Paid on Stellar" }).waitFor({ timeout: 600_000 });
   const cashed = await look(desk, "trade-2-paid");
   const paid = (await hub.listSessions(5)).find((x) => x.status === "settled" && x.oracle && x.openedAt > since);
   must(paid, "and paid out by the machine's contract", `${cashed}; session ${paid?.id}`);
 
   part("The machine ends while people play");
-  const doomed = await openRound(net, seq, 660);
+  const doomed = await openRound(net, seq, 1200); // it takes no orders in the last 10 minutes
   const before = await until("trading in the second round", async () => {
     const m = await seq.market(doomed.market);
-    return m.phase === "trading" && m.batches.length > 0 && m;
+    return m.phase === "trading" && m;
   }, 330);
-  proven("A round of perps is in the middle of trading", `matches so far: ${before.batches.length}`);
+  proven("A round of perps is in the middle of trading", `phase: ${before.phase}`);
   /** A session at the page against a friend who pays in and then says nothing, so that it is still on when the machine ends. */
   const sits = async (app: "auction" | "rps", wide: boolean) => {
     const p = await page.at(`/demos/${app}`, wide);

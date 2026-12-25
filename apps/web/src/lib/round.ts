@@ -9,7 +9,7 @@ import { Keypair } from "@stellar/stellar-sdk";
 import {
   BeaconContract, LathraError, beaconTx, PriceFeed, SentError, SequencerError, SessionHub, balances, buyTestUsdc, friendbot, hasAccount, keypairSigner, onLedger, practiceNet, priceToMicro, reach, roundAt, roundTime, roundTxs, topUpsUsed,
   type AccountMsg, type Asker, type Balances, type BatchRecord, type LathraNetwork, type MarketSocket, type MarketState, type OrderEnvelope, type PerpOrder,
-  type PrivateEvent, type SequencerStatus, type ServerMsg, type Session,
+  type PrivateEvent, type SequencerStatus, type ServerMsg, type Session, type WatchMsg,
 } from "@lathra/sdk";
 import { shares } from "./format";
 import { NET } from "./net";
@@ -138,6 +138,8 @@ export interface Trail {
 }
 /** By round: the page is built anew when its address gets the round's id, and must not forget what it just did. */
 const trails = new Map<string, Trail>();
+
+const clockOf = (c: MarketState["calculating"]) => (c ? { since: Date.now() - c.for, about: c.about } : null);
 
 const NOT_SENT = "No connection. Nothing was sent. Try again.";
 /** The secure machine came or went after this page had said who can read an order. */
@@ -268,15 +270,17 @@ export function useRound(venue: Venue, ask: () => Promise<Place>, kp: Keypair, m
   const [account, setAccount] = useState<AccountMsg | null>(null);
   const [events, setEvents] = useState<PrivateEvent[]>([]);
   const [batch, setBatch] = useState<{ record: BatchRecord; at: number } | null>(null);
-  /** when this browser saw trading start: the first match is counted from there */
-  const [since, setSince] = useState<number | null>(null);
-  const isTrading = state?.phase === "trading";
-  useEffect(() => setSince(isTrading ? Date.now() : null), [isTrading]);
   const [sent, setSent] = useState<Sent | null>(null);
   /** this browser's orders the venue has taken for the next match */
   const [taken, setTaken] = useState<PerpOrder[]>([]);
   /** the price this trader's order last filled at, and when this browser heard of it */
   const [filled, setFilled] = useState<{ price: number; at: number } | null>(null);
+  /** a match is being calculated: since when by this browser's clock, and how long the last one took, in ms */
+  const [calculating, setCalculating] = useState<{ since: number; about: number | null } | null>(null);
+  /** an order or a cancellation of this browser waits for it */
+  const [waits4it, setWaits4it] = useState(false);
+  /** what the server says it holds and does, for the view behind the curtain */
+  const [seen, setSeen] = useState<WatchMsg[]>([]);
   /** the round the server no longer knows: it stays gone when a new server shows up */
   const [gone, setGone] = useState<string>();
   /** the venue cannot be reached at the moment */
@@ -392,7 +396,7 @@ export function useRound(venue: Venue, ask: () => Promise<Place>, kp: Keypair, m
 
   // the market's socket: orders out as ciphertext, this trader's account and every batch in
   useEffect(() => {
-    setState(null); setAccount(null); setEvents([]); setBatch(null); setSent(null); setTaken([]); setFilled(null); setAway(false); setVoted(false); setPaid(null);
+    setState(null); setAccount(null); setEvents([]); setBatch(null); setSent(null); setTaken([]); setFilled(null); setAway(false); setVoted(false); setPaid(null); setCalculating(null); setWaits4it(false); setSeen([]);
     if (!marketId || !status?.orderKey || !seq) return;
     leaving.current = false;
     flying.current = [];
@@ -463,9 +467,16 @@ export function useRound(venue: Venue, ask: () => Promise<Place>, kp: Keypair, m
           again = true;
           if (leaving.current && m.state.phase === "trading" && !m.state.settleVotes[m.you]) socket.current?.settle();
           lost += flying.current.splice(0).length;
+          setWaits4it(false);
+          setSeen([]); // it tells the last match again
+          if (status.accounts?.window) socket.current?.watch();
         }
+        if ("state" in m) setCalculating(clockOf(m.state.calculating));
         if ("state" in m) (tries = 0), (trading = m.state.phase === "trading"), setAway(false), setState(m.state);
-        else if (m.type === "batch") setBatch({ record: m.batch, at: Date.now() }), setTaken([]), setState((s) => s && { ...s, batches: [m.batch, ...s.batches].slice(0, 50) });
+        else if (m.type === "calculating") setCalculating(clockOf(m.calculating));
+        else if (m.type === "waits") setWaits4it(true);
+        else if (m.type === "watch") setSeen((l) => (m.news.length ? [...l, ...m.news].slice(-400) : l));
+        else if (m.type === "batch") setCalculating(null), setBatch({ record: m.batch, at: Date.now() }), setTaken([]), setState((s) => s && { ...s, batches: [m.batch, ...s.batches].slice(0, 50) });
         else if (m.type === "account") {
           setAccount(m), setTaken([]); // it lists every order that waits, so what was taken before it is in there or matched
           const news = again ? m.events.slice(Math.max(0, told - (m.earlier ?? 0))) : m.events;
@@ -478,10 +489,12 @@ export function useRound(venue: Venue, ask: () => Promise<Place>, kp: Keypair, m
           if (again) (again = false), (lost = 0);
         } else if (m.type === "accepted") {
           orders.accepted(m.order);
+          setWaits4it(false);
           const o = flying.current.shift();
           if (o) setTaken((t) => [...t, o.order]);
         }
-        else if (m.type === "error" && m.message !== "connection to the sequencer closed") flying.current.shift(), setError(plain(m.message));
+        else if (m.type === "cancelled") setWaits4it(false);
+        else if (m.type === "error" && m.message !== "connection to the sequencer closed") setWaits4it(false), flying.current.shift(), setError(plain(m.message));
         else if (m.type === "error") later();
       });
     };
@@ -593,7 +606,7 @@ export function useRound(venue: Venue, ask: () => Promise<Place>, kp: Keypair, m
   }, [asked, marketId, me, seq]);
 
   return {
-    phase, step, topping, error, unsure, away: away || (!!marketId && venue.kind === "offline"), state, account, events, batch, since, sent, taken, filled, paid, mine, unanswered, trail,
+    phase, step, topping, error, unsure, away: away || (!!marketId && venue.kind === "offline"), state, account, events, batch, sent, taken, filled, calculating, waits: waits4it, seen, paid, mine, unanswered, trail,
     clearError: () => setError(null),
     /** what the operator reads in this round, as far as it is ours or the bot's */
     window: () => seq!.operatorView(marketId!, asker(kp)),

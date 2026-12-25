@@ -8,12 +8,13 @@ import { NET, OWN_SERVER, accountUrl, txUrl } from "../lib/net";
 import { STAKE, STEPS, isBot, TOO_DEAR, useBalances, useBurner, useOpenCost, usePrices, useRefund, useRound, useVenue, type Opening, type Price, type Refund, type Round } from "../lib/round";
 import { ATTESTED, PRACTICE, recentSessions } from "../lib/sessions";
 import { roundTime, type SequencerStatus } from "@lathra/sdk";
-import { clock, money, px, shares, short, signed } from "../lib/format";
+import { clock, money, px, shares, short, signed, wait } from "../lib/format";
 import { why } from "../lib/why";
 import { useAsync } from "../lib/useAsync";
 import { useNow } from "../lib/useNow";
 import { waits } from "../lib/waits";
 import { CheckLink } from "../components/Run";
+import { useBehind } from "../components/Behind";
 import { Terminal, plot } from "./Terminal";
 
 /** At rest the curtain stands parted around the public price, wide enough that no pleat runs behind it. */
@@ -38,8 +39,11 @@ export function Trade() {
   const mark = round.batch?.record.mark_micro ?? prices.at(-1)?.micro ?? null;
   const { phase } = round;
   const live = phase === "trading" || phase === "closing";
+  const behind = useBehind(status);
+  // behind the curtain the round is watched to its end; only what needs an answer comes in front
+  const watched = behind.on && phase === "closing" && !round.error;
   // the curtain parts a little more with every transaction that lands, and all the way when trading starts
-  const open = phase === "trading" || phase === "paid" ? 1 : phase === "starting" ? WALK + 0.01 * (round.step ?? 0) : phase === "waiting" ? WALK + 0.03 : phase === "idle" || phase === "join" || phase === "unsure" || phase === "watching" ? REST : 0;
+  const open = phase === "trading" || phase === "paid" || watched ? 1 : phase === "starting" ? WALK + 0.01 * (round.step ?? 0) : phase === "waiting" ? WALK + 0.03 : phase === "idle" || phase === "join" || phase === "unsure" || phase === "watching" ? REST : 0;
 
   // the price went over the limit after the page had read it: read it again, so the screen says so too
   const { check } = opening;
@@ -48,9 +52,9 @@ export function Trade() {
   }, [round.error, check]);
 
   return (
-    <main className="tr" data-phase={phase}>
+    <main className={`tr ${watched ? "watched" : ""}`} data-phase={phase}>
       <h1 className="sr">Trade XLM-PERP</h1>
-      {live ? <Terminal round={round} mark={mark} prices={prices} status={status!} />
+      {live ? <Terminal round={round} mark={mark} prices={prices} status={status!} behind={behind} />
         : phase === "paid" ? <Paid round={round} again={() => nav("/trade")} />
         : null}
       <Curtain open={open} className="full" />
@@ -80,7 +84,7 @@ export function Trade() {
             <Front key="idle">
               <p className="big-price"><small>XLM</small>{mark ? <span>${px(mark)}</span> : <span className="skeleton" aria-label="Loading price" />}</p>
               {status?.house ? <Open opening={opening} onClick={() => round.start(status.house!)}>Start a round</Open> : venue.kind !== "loading" && <Watch setup={venue.kind !== "ready"} />}
-              {status?.house && <p className="fee4 whole"><span>100 test USDC.</span>{!waits(status).slow && <> <span>Starts in about a minute.</span></>}</p>}
+              {status?.house && <p className="fee4 whole"><span>100 test USDC.</span>{" "}<span>{waits(status).slow ? perMatch(status) : "Starts in about a minute."}</span></p>}
               {status?.house && <Fee opening={opening} />}
               {venue.kind === "offline" && <p className="fee4" role="status">The practice server does not answer. Trying again.</p>}
               {status && <Friend me={kp.publicKey()} onStart={round.start} solo={!status.house} ready={(status.venue === "practice" || !!at?.machine) && (!status.house || !!opening.cost)} />}
@@ -101,7 +105,7 @@ export function Trade() {
             </Front>
           )}
           {phase === "join" && <Front key="join"><p className="say">A trader is waiting.</p><Btn className="btn4 hot xl" onClick={round.join} disabled={status?.venue !== "practice" && !at?.machine}>Join with 100 USDC</Btn></Front>}
-          {phase === "closing" && (
+          {phase === "closing" && !watched && (
             <Front key="closing" after={0.65}>
               <Closing round={round} status={status} />
               {round.error && round.state?.settlement && <Btn className="btn4 hot" onClick={round.retryPay}>Try again</Btn>}
@@ -129,6 +133,9 @@ export function Trade() {
     </main>
   );
 }
+
+/** On encrypted accounts, from the server's own measurement. */
+const perMatch = (status: SequencerStatus) => (status.accounts?.matchMs ? `One match takes about ${wait(status.accounts.matchMs)}.` : "One match takes a while.");
 
 /** In a round, when the server cannot be reached. The stake is on Stellar, not there. */
 const AWAY = "Connection lost. Trying again.";
@@ -204,7 +211,7 @@ function Starting({ round: { phase, step, state, mine, trail, topping }, status 
 }
 
 /** From Cash out to the money. */
-function Closing({ round: { state, mine, trail, topping, unanswered }, status }: { round: Round; status: SequencerStatus | null }) {
+function Closing({ round: { state, mine, trail, topping, unanswered, calculating }, status }: { round: Round; status: SequencerStatus | null }) {
   const now = useNow();
   if (!state) return null;
   const { settlement, settleVotes, traders, tradingEndsAt } = state;
@@ -218,7 +225,9 @@ function Closing({ round: { state, mine, trail, topping, unanswered }, status }:
     { say: "Two signatures", done: !!settlement },
     { say: "Payout", done: false },
   ];
-  const [say, art]: [string, V2Name] = !over ? [unanswered && tradingEndsAt ? `Paid when the round ends, in ${clock(Math.max(0, tradingEndsAt - now / 1000))}` : bot ? "Asking the bot" : "Waiting for the other trader", "seen-veil"]
+  // the match that runs is finished first: it may still change what is paid
+  const [say, art]: [string, V2Name] = calculating && !settlement ? [`Calculating, ${clock((now - calculating.since) / 1000)}${calculating.about ? ` of about ${clock(calculating.about / 1000)}` : ""}`, "feat-pq"]
+    : !over ? [unanswered && tradingEndsAt ? `Paid when the round ends, in ${clock(Math.max(0, tradingEndsAt - now / 1000))}` : bot ? "Asking the bot" : "Waiting for the other trader", "seen-veil"]
     : !settlement ? ["Closing the round", "feat-pq"]
     : !trail.beacon ? ["Paying out on Stellar", "feat-beacon"]
     : ["Paying out on Stellar", "feat-settle"];

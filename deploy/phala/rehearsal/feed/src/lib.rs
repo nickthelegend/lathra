@@ -2,7 +2,7 @@
 //! not exist. run.ts copies Reflector's real testnet price into it. Never deployed
 //! to a public network: hub.ts adds this crate to a temporary copy of contracts/.
 #![no_std]
-use soroban_sdk::{contract, contractimpl, contracttype, symbol_short, Address, Env, Symbol};
+use soroban_sdk::{contract, contractimpl, contracttype, symbol_short, vec, Address, Env, Symbol, Vec};
 
 #[contracttype]
 #[derive(Clone)]
@@ -38,6 +38,11 @@ impl Feed {
     }
     pub fn lastprice(env: Env, asset: Asset) -> Option<PriceData> {
         env.storage().persistent().get(&asset)
+    }
+    /// It only knows the price it was given last.
+    pub fn prices(env: Env, asset: Asset, records: u32) -> Option<Vec<PriceData>> {
+        let _ = records;
+        Self::lastprice(env.clone(), asset).map(|p| vec![&env, p])
     }
     pub fn price(env: Env, asset: Asset, timestamp: u64) -> Option<PriceData> {
         env.storage().persistent().get(&(asset, timestamp))

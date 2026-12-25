@@ -5,7 +5,7 @@
 use std::{
     panic::{catch_unwind, AssertUnwindSafe},
     sync::{Arc, Mutex},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use serde_json::{json, Value};
@@ -18,8 +18,10 @@ use crate::{
     drand,
     hosted::{Broke, Code},
     keys::{OrderEnvelope, ANSWER},
+    pace,
     perps::price_to_micro,
     server::{now, AppState, Enclave},
+    watch::{self, Window},
 };
 
 /// Time to pay out a result, kept free before the session's timeout on Stellar.
@@ -86,6 +88,11 @@ pub struct Cell {
     pub votes: Vec<bool>,
     over: bool,
     pub wake: Arc<Notify>,
+    /// The app is away, calculating on encrypted accounts, since then. `app` is a copy that answers whoever looks or comes back
+    /// meanwhile; a message has to wait until `back`.
+    pub calculating: Option<Instant>,
+    pub back: Arc<Notify>,
+    pub window: Arc<Window>,
     pub checkpoint: Option<Value>,
     outcome: Option<(Vec<i128>, Mark)>,
     pub settlement: Option<Value>,
@@ -142,6 +149,9 @@ impl Cell {
             votes: vec![false; n],
             over: false,
             wake: Arc::new(Notify::new()),
+            calculating: None,
+            back: Arc::new(Notify::new()),
+            window: Window::new(n),
             checkpoint: None,
             outcome: None,
             settlement: None,
@@ -188,6 +198,15 @@ impl Cell {
             json!({ "type": "state", "state": crate::server::session_state(self) })
         };
         self.broadcast(&msg);
+    }
+    /// That a match is being calculated, for how long already, and how long the last one took. In milliseconds.
+    pub fn progress(&self) -> Option<Value> {
+        self.calculating.map(|t| json!({ "for": t.elapsed().as_millis() as u64, "about": pace::match_ms() }))
+    }
+    fn tell_progress(&self) {
+        if let (true, Some(p)) = (self.market, self.progress()) {
+            self.broadcast(&json!({ "type": "calculating", "calculating": p }));
+        }
     }
     pub(crate) fn fail(&mut self, why: impl Into<String>) {
         self.phase = Phase::Failed;
@@ -259,6 +278,10 @@ impl Cell {
     }
     /// The same for what a player says in the clear: a market's `cancel`.
     pub fn act(&mut self, seat: usize, msg: &Value) -> Result<(), String> {
+        // whoever calls this looks first: the copy that stands here meanwhile must not take anything
+        if self.calculating.is_some() {
+            return Err("calculating: send it again".into());
+        }
         let app = &mut self.app;
         match guard(|| app.on_message(seat, msg)) {
             Ok(said) => self.deliver(said?),
@@ -381,7 +404,7 @@ pub async fn run(s: Arc<AppState>, e: Arc<Enclave>, cell: Arc<Mutex<Cell>>) {
         c.phase = Phase::Running;
         c.tell_state();
         let app = &mut c.app;
-        match guard(|| app.on_start(number)) {
+        match guard(|| watch::through(&c.window, || app.on_start(number))) {
             Ok(say) => c.deliver(say),
             Err(why) => c.fail(why),
         }
@@ -413,6 +436,10 @@ pub async fn run(s: Arc<AppState>, e: Arc<Enclave>, cell: Arc<Mutex<Cell>>) {
                 continue;
             }
         };
+        let price = price_to_micro(mark.price, decimals);
+        if pace::SLOW && cell.lock().unwrap().app.as_perps().is_some_and(|p| p.idle(price)) {
+            continue;
+        }
         let latest = drand::round_at(now()).saturating_sub(1);
         let (drand_round, randomness) = match drand::fetch(&s.http, latest).await {
             Ok((r, rnd)) => (r.round, rnd),
@@ -423,16 +450,18 @@ pub async fn run(s: Arc<AppState>, e: Arc<Enclave>, cell: Arc<Mutex<Cell>>) {
         };
         let nonce = s.rpc.get_session(&hub, number).await.map(|c| c.nonce).unwrap_or(0) + 1;
         let (e2, s2) = (e.clone(), s.clone());
-        blocking(&cell, move |c| {
-            let tick = Tick { mark, price: price_to_micro(mark.price, decimals), drand_round, randomness, last: false };
-            let app = &mut c.app;
-            match guard(|| app.on_tick(&tick)) {
-                Ok(say) => {
-                    c.checkpoint = Some(checkpoint(&s2, &e2, c, mark, nonce));
-                    c.deliver(say);
+        let tick = Tick { mark, price, drand_round, randomness, last: false };
+        calculate(&cell, move |app| app.on_tick(&tick), move |c, said, ms| match said {
+            Ok(say) => {
+                let signed = checkpoint(&s2, &e2, c, mark, nonce);
+                c.window.signed("match", &signed);
+                c.checkpoint = Some(signed);
+                c.deliver(say);
+                if c.app.as_perps().and_then(|p| p.market()?.batches.last()).is_some_and(|b| b.cleared) {
+                    pace::note(ms);
                 }
-                Err(why) => c.fail(why),
             }
+            Err(why) => c.fail(why),
         })
         .await;
     }
@@ -462,15 +491,17 @@ pub async fn run(s: Arc<AppState>, e: Arc<Enclave>, cell: Arc<Mutex<Cell>>) {
         pause(2).await;
     };
     let (e2, s2) = (e.clone(), s.clone());
-    blocking(&cell, move |c| {
-        let randomness = final_randomness(&c.seed, &c.drand.unwrap());
-        let app = &mut c.app;
-        let end = guard(|| {
-            if ticks {
-                app.on_tick(&Tick { mark, price: price_to_micro(mark.price, decimals), drand_round: round, randomness, last: true });
-            }
-            app.finish(randomness)
-        });
+    let randomness = {
+        let c = cell.lock().unwrap();
+        final_randomness(&c.seed, &c.drand.unwrap())
+    };
+    let end = move |app: &mut dyn App| {
+        if ticks {
+            app.on_tick(&Tick { mark, price: price_to_micro(mark.price, decimals), drand_round: round, randomness, last: true });
+        }
+        app.finish(randomness)
+    };
+    calculate(&cell, end, move |c, end, _| {
         let (payouts, say) = match end {
             Ok(x) => x,
             Err(why) => return c.fail(why),
@@ -479,7 +510,9 @@ pub async fn run(s: Arc<AppState>, e: Arc<Enclave>, cell: Arc<Mutex<Cell>>) {
             return c.fail(why);
         }
         c.outcome = Some((payouts, mark));
-        c.settlement = Some(sign(&s2, &e2, c, nonce));
+        let signed = sign(&s2, &e2, c, nonce);
+        c.window.signed("payout", &signed);
+        c.settlement = Some(signed);
         c.deliver(say);
         c.phase = Phase::Signed;
         c.tell_state();
@@ -520,6 +553,56 @@ pub fn adds_up(payouts: &[i128], players: usize, stake: i128) -> Result<(), Stri
 pub(crate) async fn blocking(cell: &Arc<Mutex<Cell>>, work: impl FnOnce(&mut Cell) + Send + 'static) {
     let cell = cell.clone();
     let _ = tokio::task::spawn_blocking(move || work(&mut cell.lock().unwrap())).await;
+}
+
+/// `work` by the app itself, off the async threads, then `then` with what it said and the milliseconds it took. On encrypted accounts
+/// that takes seconds or minutes, and nobody should stand before a locked session for so long: the app leaves a copy of itself there.
+async fn calculate<T: 'static>(
+    cell: &Arc<Mutex<Cell>>,
+    work: impl FnOnce(&mut dyn App) -> T + Send + 'static,
+    then: impl FnOnce(&mut Cell, Result<T, String>, u64) + Send + 'static,
+) {
+    let own = cell.clone();
+    let done = tokio::task::spawn_blocking(move || {
+        let began = Instant::now();
+        let ms = || began.elapsed().as_millis() as u64;
+        let mut c = own.lock().unwrap();
+        let copy = c.app.as_perps().filter(|_| pace::SLOW).cloned();
+        let Some(copy) = copy else {
+            let app = &mut c.app;
+            let made = guard(|| work(app.as_mut()));
+            return then(&mut c, made, ms());
+        };
+        let mut app = std::mem::replace(&mut c.app, Box::new(copy));
+        c.calculating = Some(began);
+        c.tell_progress();
+        let window = c.window.clone();
+        drop(c);
+        window.begin();
+        let made = guard(|| watch::through(&window, || work(app.as_mut())));
+        let mut c = own.lock().unwrap();
+        c.app = app;
+        c.calculating = None;
+        then(&mut c, made, ms());
+        window.end(ms());
+        c.back.notify_waiters();
+    });
+    tokio::pin!(done);
+    if pace::SLOW {
+        let window = cell.lock().unwrap().window.clone();
+        let mut beats = tokio::time::interval(Duration::from_millis(watch::BEAT));
+        for n in 1u64.. {
+            tokio::select! {
+                _ = &mut done => return,
+                _ = beats.tick() => window.beat(),
+            }
+            // a line that says nothing for minutes looks dead, to the page and to every proxy on the way
+            if n % (20_000 / watch::BEAT) == 0 {
+                cell.lock().unwrap().tell_progress();
+            }
+        }
+    }
+    let _ = done.await;
 }
 
 /// Waits for the session's own drand number.

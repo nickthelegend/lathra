@@ -7,7 +7,7 @@ This page takes you from nothing to a private round on Stellar testnet, on a mac
 | | |
 |---|---|
 | Time | about 25 minutes to the first round, most of it waiting |
-| Money | the smallest machine is enough: **$0.061 an hour, $1.46 a day**. [For 5, 10 or 20 days](#what-it-costs) |
+| Money | the smallest machine is enough, and slow at private perps: **$0.061 an hour, $1.46 a day**. [Bigger ones, and 5, 10 or 20 days](#what-it-costs) |
 | Its end | GitHub deletes it on [the day you set](#the-brake), whatever happens to your computer |
 | Who can do it | the person whose computer holds the hub's admin key |
 
@@ -84,7 +84,7 @@ The XLM is Stellar's test money. It is free and the script gets it by itself. If
 scripts/phala.sh image
 ```
 
-GitHub builds the program on two of its machines, each on its own, and stores it at `ghcr.io/nickthelegend/lathra-sequencer`. It takes about 3 minutes. For a public repository that is free. The first time GitHub also prepares the checker for step 5.
+GitHub builds the program on two of its machines, each on its own, and stores it at `ghcr.io/nickthelegend/lathra-sequencer`. It takes about 10 minutes, most of it the program that calculates on encrypted accounts. For a public repository that is free. The first time GitHub also prepares the checker for step 5.
 
 ```text
   building: https://github.com/nickthelegend/lathra/actions/runs/…
@@ -192,7 +192,7 @@ Costs about 3.6 XLM of testnet money, paid by a throwaway account made for this.
 scripts/phala.sh round
 ```
 
-Throwaway accounts play one auction, one game, one round of perps, and [the guide's app](BUILD.md), which the step hands in first. They pay in, send sealed messages and get paid. It takes about 3 minutes.
+Throwaway accounts play one auction, one game, one round of perps, and [the guide's app](BUILD.md), which the step hands in first. They pay in, send sealed messages and get paid. It took 7 minutes with one of GitHub's processors; the smallest secure machine is slower, so allow a quarter of an hour. Nearly all of it is the round of perps, which is [calculated on encrypted accounts](RUN.md#with-encrypted-accounts).
 
 ```text
   ok      a secure machine, checked the way a player's page does it: its keys are in the quote … that the hub registered
@@ -264,6 +264,14 @@ After 17 or 47 past, [the workflow's page](https://github.com/nickthelegend/lath
 
 **If GitHub fails that day,** nothing is lost, it only gets later. GitHub says itself that such runs can start late, or be left out when it is busy ([schedule](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)). The next one, half an hour later, does the same. A whole day without GitHub costs $1.46. If Phala refuses or the key has expired, the run is red and GitHub writes an email to whoever set the workflow up. Then delete it from any browser, a phone too: [cloud.phala.com/dashboard](https://cloud.phala.com/dashboard).
 
+**Without a key at GitHub: one sitting.** For a trial of a few hours, while you stay at the computer, one step takes the place of 3 and 4:
+
+```bash
+scripts/phala.sh one-sitting 3
+```
+
+It starts a `tdx.small` for at most 4 hours, and **nobody but this computer deletes it**. Before the machine starts, a program starts here that waits for the end, deletes the machine and goes on until Phala lists it no more. If it can't reach Phala, no machine is started. It keeps a Mac from falling asleep by itself, but not with its lid closed. If the computer is off, asleep or offline at that time, the machine goes on and costs $1.46 a day until somebody deletes it, here with `scripts/phala.sh delete` or in any browser at [cloud.phala.com/dashboard](https://cloud.phala.com/dashboard). So set an alarm of your own. [The trial of all this](../deploy/phala/rehearsal/sitting.ts) uses a stand-in for Phala.
+
 **The money itself is the last brake.** Phala's [billing page](https://cloud.phala.com/about/billing) says:
 
 - **Prepaid:** the machines stop when the balance is empty. So put on it what the days cost and leave auto top-up off, and more than that can't be spent.
@@ -287,7 +295,17 @@ A `tdx.small`, 1 vCPU and 2 GB, with 20 GB of disk, by Phala's price list on Dec
 | Stopped, disk kept, a day | $0.067 |
 | Deleted | $0 |
 
-The smallest is enough: in the rehearsal the program used 7 MB of memory and one core. The next size, `tdx.medium`, costs twice as much: `LATHRA_PHALA_TYPE=tdx.medium scripts/phala.sh deploy`. To change the size of a machine that exists, delete it first. The size is part of the measurement, so `attest` and `allow` come again.
+**Which size?** The program needs 244 MB of memory, so every size has enough. What a bigger one buys is time: a match of private perps is calculated on encrypted accounts, on every core there is. The auction and the other apps are quick on all of them.
+
+| Size | vCPU | An hour | A day | One match |
+|---|---:|---:|---:|---|
+| `tdx.small` | 1 | $0.061 | $1.46 | 266 and about 290 seconds, measured on 23 December |
+| `tdx.medium` | 2 | $0.119 | $2.85 | not measured |
+| `tdx.large` | 4 | $0.235 | $5.63 | not measured |
+| `tdx.xlarge` | 8 | $0.467 | $11.20 | not measured |
+| `tdx.2xlarge` | 16 | $0.931 | $22.34 | not measured |
+
+Four of GitHub's threads needed 53 seconds and one 86, so don't expect half the time for twice the cores. The size comes with the step: `LATHRA_PHALA_TYPE=tdx.large scripts/phala.sh deploy`. To change the size of a machine that exists, delete it first. The size is part of the measurement, so `attest` and `allow` come again.
 
 ## How to know it really worked
 
@@ -316,6 +334,8 @@ By the source of dstack 0.6.7, the system does nothing with that file unless the
 ## What a player sees
 
 **While the machine runs,** the page asks it for its proof, in the player's own browser: the quote names the machine's keys, it is the very quote Stellar checked, the machine is not in debug mode, its program is on the contract's list, and its key is good for another hour. Only then it says **Attested**, with a link to what Stellar has of it, and seals the message to that machine. It checks again every five minutes, and whenever the machine shows other keys. If anything is wrong, the player simply plays on the public server, and the page says **Not attested**.
+
+**On the trading page** the player also sees their own account the way the machine holds it, as bytes, and each step on it as it runs. Of the other player nothing is shown. How long a match takes still tells both of them roughly how many orders were checked.
 
 **If it dies in the middle of a session,** the page says "The server went quiet. Your 20 XLM come back in 6:12" and counts down. When the time is over it gives the stakes back by itself, all of them. Nobody can win or lose such a session. New sessions go to the public server at once. The rehearsal pulls the plug on an auction, a game and a round of perps and [waits until every stake is back](#what-the-rehearsal-proves).
 
@@ -416,7 +436,7 @@ Our script never opens the file; it hands the path to Phala's program, which enc
 |---|---|
 | How | The program with every app runs inside the locked machine |
 | Who could read your order | Someone who breaks Intel's chip |
-| What the line to it still tells | Who speaks, how often and when. Not what, and not how long ([sizes](SECURITY.md)) |
+| What the line to it still tells | Who speaks, how often and when, and when a match of perps begins and ends. Not what is said, and not how long it is ([sizes](SECURITY.md)) |
 | Who you trust | Intel, and Phala to run its machines properly |
 | Money | One tdx.small: $1.46 a day. [For 5, 10 or 20 days](#what-it-costs) |
 | State | Private perps ran in one on 23 December 2026, deleted since. All three apps: rehearsed |
