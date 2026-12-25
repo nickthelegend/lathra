@@ -3,6 +3,7 @@
  *
  *   1. the live contracts on testnet, and every transaction in the README's proof table and docs/PROOF.md. One that failed on purpose
  *      has to have failed for the reason the text gives
+ *      With --live, only this
  *   2. the unit tests of the SDK and the bots
  *   3. the contract tests, for both builds of the SessionHub. These need Rust
  *   4. with --all: the tests of the engine with its three apps, of the auction's prover, and of the off-chain quote checker. These need Rust too
@@ -241,6 +242,11 @@ await check("what deployments/testnet-runs.jsonl calls refused", async () => {
 const machines = await attested.listEnclaves().catch(() => null);
 const live = machines?.filter((m) => !m.revoked && m.expiresAt > Date.now() / 1000).length;
 if (machines) console.log(`  note  ${live ? `the attested hub accepts ${live} machine(s) now` : "the attested hub accepts no machine now, so the attested venue is not running. `pnpm proof` checks the one that ran"}`);
+
+if (process.argv.includes("--live")) {
+  console.log(failed ? `\n${failed} check${failed > 1 ? "s" : ""} failed.` : "\nEverything on Stellar is right. Without --live the tests run, too.");
+  process.exit(failed ? 1 : 0);
+}
 
 // ------------------------------------------------------------ 2. unit tests
 title(2, "Unit tests of the SDK and the bots");

@@ -56,10 +56,15 @@ export const verifyingKey = (zkey) => snarkjs.zKey.exportVerificationKey(held(zk
 /** The key as the contract gives it out: alpha, beta, gamma, delta, then one point for each public number and one more. */
 export const keyBytes = (vk) => Buffer.concat([g1(vk.vk_alpha_1), g2(vk.vk_beta_2), g2(vk.vk_gamma_2), g2(vk.vk_delta_2), ...vk.IC.map(g1)]);
 
+const KINDS = {
+  trial: "TRIAL. One computer made it, for tests: whoever ran that could forge a proof. Not for a contract people use.",
+  own: "OWN. Lathra's makers made it on one computer and say that they kept none of its secret numbers. Nobody can check that.",
+  ceremony: "ceremony. crates/auction-proof/key/key.json names everybody who took part; `pnpm ceremony --check` checks it.",
+};
 export function keyRs(vk, circuit, kind) {
   const rs = (b) => `[\n${Array.from({ length: b.length / 16 }, (_, i) => "    " + [...b.subarray(i * 16, i * 16 + 16)].map((x) => `0x${x.toString(16).padStart(2, "0")},`).join(" ")).join("\n")}\n]`;
   return `//! The verifying key of circuits/auction.circom. Written by circuits/scripts, never by hand.
-//! Kind: ${kind === "trial" ? "TRIAL. One computer made it, for tests: whoever ran that could forge a proof. Not for a contract people use." : "ceremony. crates/auction-proof/key/key.json names everybody who took part; `pnpm ceremony --check` checks it."}
+//! Kind: ${KINDS[kind]}
 
 /// sha256 of the compiled circuit (auction.r1cs) this key was made for
 pub const CIRCUIT: [u8; 32] = ${rs(Buffer.from(circuit, "hex"))};

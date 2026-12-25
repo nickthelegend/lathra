@@ -99,6 +99,10 @@ async function main() {
     say(`The last step will use drand's number ${settings.drandRound}, which comes at ${new Date(drand.timeOf(settings.drandRound) * 1000).toISOString()}. Publish ${o.settings} before that.`);
     return;
   }
+  if (o.check && !file) {
+    const { kind } = JSON.parse(read(KEY, "key.json"));
+    if (kind !== "ceremony") throw new Error(`the key in this repository is of the kind "${kind}": one computer made it, so there is no ceremony to check`);
+  }
   const over = () => settings.drandRound && drand.timeOf(settings.drandRound) <= Date.now() / 1000;
   const dir = mkdtempSync(join(tmpdir(), "lathra-ceremony-"));
   try {

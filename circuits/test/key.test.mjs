@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import * as snarkjs from "snarkjs";
-import { KEY, VK_RS, compile, keyRs, read, sha256, sourcesHash, verifyingKey } from "../scripts/circuit.mjs";
+import { HERE, KEY, VK_RS, compile, keyRs, read, sha256, sourcesHash, verifyingKey } from "../scripts/circuit.mjs";
 import { inputs } from "../scripts/rules.mjs";
 
 const dir = mkdtempSync(join(tmpdir(), "lathra-key-"));
@@ -23,6 +23,14 @@ test("the circuit is the one the key was made for", () => {
 });
 test("the contract has the verifying key of that proving key", async () => {
   assert.equal(readFileSync(VK_RS, "utf8"), keyRs(await verifyingKey(join(KEY, "auction.zkey")), about.circuit, about.kind));
+});
+test("the page says who made this key, and no more than that", () => {
+  const { kind, outside = [], contributions } = about;
+  const page = /KEY_MADE: [^=]*= "(\w+)"/.exec(readFileSync(join(HERE, "../apps/web/src/lib/proofKey.ts"), "utf8"))?.[1];
+  assert.equal(page, kind === "trial" ? "trial" : outside.length ? "A" : "B");
+  // who is named as somebody from outside is in the key, and only a ceremony has such people
+  if (kind !== "ceremony") assert.deepEqual(outside, []);
+  for (const name of outside) assert.ok(contributions.some((c) => c.name === name && !c.beacon), name);
 });
 test("a proof made with these files holds, and for another claim it does not", async () => {
   const a = inputs({ session: 7n, stake: 200n, reserve: 20n, bids: [120n, 75n, 0n], blindings: [11n, 12n, 13n] });

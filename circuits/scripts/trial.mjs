@@ -10,11 +10,12 @@ import { pathToFileURL } from "node:url";
 import * as snarkjs from "snarkjs";
 import { compile, held, install, verify } from "./circuit.mjs";
 
-const secret = () => randomBytes(64).toString("hex");
-export async function trialPtau(dir) {
+export const secret = () => randomBytes(64).toString("hex");
+/** A file like the public one, whose secret numbers were on this computer. */
+export async function trialPtau(dir, name = "trial") {
   const [a, b, done] = ["a.ptau", "b.ptau", "trial.ptau"].map((f) => join(dir, f));
   await snarkjs.powersOfTau.newAccumulator(await snarkjs.curves.getCurveFromName("bn128"), 12, a);
-  await snarkjs.powersOfTau.contribute(held(a), b, "trial", secret());
+  await snarkjs.powersOfTau.contribute(held(a), b, name, secret());
   await snarkjs.powersOfTau.preparePhase2(held(b), done);
   return done;
 }

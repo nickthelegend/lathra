@@ -9,6 +9,7 @@
  *   pnpm extend:storage                       what is stored, until when, and today's cost; sends nothing
  *   pnpm extend:storage --send                pay it
  *   ... --until 2027-04-01T00:00Z             live until then instead of the longest the network allows
+ *   ... --only "proven auction"               only the contract with this name in the list, as after a new deployment
  *   ... --most 1000                           stop when it would cost more XLM than this (default 3000)
  *
  * The list of entries comes from stellar.expert's public index, and Stellar's RPC says how long each one lives.
@@ -43,13 +44,16 @@ const d = JSON.parse(readFileSync(`${ROOT}deployments/testnet.json`, "utf8")) as
 const of = (name: string, r: Raw): Contract => ({ name, id: r.contract, wasm: r.wasmHash, keepDays: name.startsWith("beacon") ? 30 : 60 });
 const LABEL: Record<string, string> = { sessionHub: "hub", practiceHub: "practice hub", provenAuction: "proven auction", beacon: "beacon" };
 /** The live contracts first, then the retired ones the explorer still reads. */
-const contracts = [
+const known = [
   of("practice hub", d.practiceHub),
   of("attested hub", d.sessionHub),
   of("proven auction", d.provenAuction),
   of("beacon", d.beacon),
   ...[...d.history].reverse().map((h) => of(`${LABEL[h.name!]} ${h.note?.match(/^(practice )?v\d( build)?/)?.[0].replace("practice ", "") ?? ""}, retired`, h)),
 ];
+
+const contracts = known.filter((c) => !arg("--only") || c.name === arg("--only"));
+if (!contracts.length) throw new Error(`--only needs one of these names: ${known.map((c) => c.name).join("; ")}`);
 
 /** The longest any entry may live, in ledgers from now, as the network's own settings say. */
 async function longest(): Promise<number> {
