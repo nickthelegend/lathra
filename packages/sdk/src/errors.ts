@@ -78,6 +78,21 @@ export const PROVEN_ERRORS: Record<number, string> = {
   18: "ShortDelivery",
 };
 
+/** Lathra VRF's. */
+export const VRF_ERRORS: Record<number, string> = {
+  1: "AlreadyDrawn",
+  2: "UnknownDraw",
+  3: "AlreadyProved",
+  4: "InvalidProof",
+  5: "NotProved",
+  6: "AlreadyFinished",
+  7: "RoundNotPosted",
+  8: "InvalidRoundSignature",
+  9: "NotFinished",
+  10: "EmptyRange",
+  11: "InvalidKey",
+};
+
 /** A contract call that the chain (or its simulation) refused. */
 export class LathraError extends Error {
   constructor(

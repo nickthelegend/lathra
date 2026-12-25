@@ -17,6 +17,7 @@ export * from "./beacon.js";
 export * from "./beacon-chain.js";
 export * from "./hub.js";
 export * from "./proven.js";
+export * from "./vrf.js";
 export * from "./rounds.js";
 export * from "./round-txs.js";
 export * from "./sequencer.js";
