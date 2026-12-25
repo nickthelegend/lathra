@@ -36,7 +36,6 @@
 .own5 .long { color: var(--long); }
 .own5 .short { color: var(--short); }
 
-
 .bh5 { display: flex; flex-direction: column; min-width: 0; padding: 0 28px 16px; border-radius: 20px; background: var(--panel); overflow: hidden; }
 .bh5 > header { flex: none; display: flex; align-items: center; gap: 18px; height: 66px; }
 .bh5 > header .btn4 { margin-left: auto; }
@@ -44,6 +43,8 @@
 .bh-clock b { min-width: 3.2ch; font-size: 22px; line-height: 1; color: var(--ink); font-variant-numeric: tabular-nums; }
 .bh-clock small { font-size: 16px; }
 .bh-clock i { position: absolute; inset: auto 0 0; height: 3px; border-radius: 3px; background: var(--accent); transform-origin: 0 0; }
+.book4 .bh-clock span { display: none; }
+.bk-room:has(.slip4) .bk-price { visibility: hidden; }
 .bh-rows { flex: none; margin: 0; padding: 0; list-style: none; }
 .bh-rows li { display: grid; grid-template-columns: 116px minmax(0, 1fr) auto; align-items: center; gap: 20px; height: 76px; border-top: 1px solid var(--hair); }
 .bh-rows b { font-size: 20px; font-weight: 600; }
@@ -82,7 +83,9 @@
 @media (max-width: 860px) {
   .tab5 { flex: none; margin: 8px 12px 0; }
   .tab5 i { display: inline-block; width: 8px; height: 8px; margin-left: 7px; border-radius: 50%; background: var(--accent); }
+  .tab5 button { min-height: 40px; }
   .term4:has(.tab5):not(.with5) .plot4 { min-height: 160px; }
+  .term4:has(.tab5):not(.with5) .book4:not(.peeking) { height: 200px; }
   .with5 .ch4 { flex: none; }
   .with5 .ch4 :is(.plot4, .link4) { display: none; }
   .with5 .ch4 header { padding-top: 2px; }
@@ -98,13 +101,13 @@
   .own5 b { font-size: 23px; }
   .own5 b small { margin-left: 4px; font-size: 13px; }
   .bh5 { flex: 1; min-height: 0; margin: 0 12px; padding: 0 16px 10px; }
-  .bh5 > header { justify-content: space-between; gap: 10px; height: 50px; }
+  .bh5 > header { justify-content: space-between; gap: 10px; height: 46px; }
   .bh5 > header .btn4 { display: none; }
   .bh-clock { gap: 6px; font-size: 14px; padding-bottom: 4px; }
   .bh-clock span { display: none; }
   .bh-clock b { font-size: 18px; }
   .bh-clock small { font-size: 14px; }
-  .bh-rows li { grid-template-columns: 62px minmax(0, 1fr) auto; gap: 10px; height: 38px; }
+  .bh-rows li { grid-template-columns: 62px minmax(0, 1fr) auto; gap: 10px; height: 36px; }
   .bh-rows b { font-size: 15px; }
   .bh-hex { font-size: 14px; }
   .bh-hex small { display: none; }
@@ -125,4 +128,35 @@
   .bh-line li { padding-bottom: 3px; border-width: 2px; }
   .bh5 > footer { gap: 12px; padding-top: 8px; font-size: 13px; line-height: 1.25; }
   .bh5 > footer small { flex: none; max-width: 40%; font-size: 13px; }
+}
+/* a low phone: the book is its clock, and the view is its rows and what happens now */
+@media (max-width: 860px) and (max-height: 760px) {
+  .term4:has(.tab5):not(.with5) .book4:not(.peeking) { height: 48px; }
+  .term4:has(.tab5) .book4 header { min-height: 48px; }
+  .term4:has(.tab5) .book4 .btn4 { min-height: 40px; }
+  .term4:has(.tab5) .ch4 header { padding-top: 2px; }
+  .term4:has(.tab5) .plot4 { margin-top: 0; }
+  .tab5 { margin-top: 4px; }
+  .term4:has(.tab5):not(.with5) .book4:not(.peeking) .bk-room { display: none; }
+  .with5 .ch4 { display: none; }
+  .you5 { padding: 10px 16px; }
+  .you5 header { display: none; }
+  .bh5 > header { height: 44px; }
+  .bh-rows li { height: 28px; }
+  .bh-now { min-height: 72px; }
+  .bh-scene > div { gap: 3px; }
+  .bh-scene > div > b { font-size: 20px; }
+  .bh-chip { min-height: 54px; }
+  .bh-chip b { font-size: 24px; }
+  .bh-line { display: none; }
+  .bh5 > footer { margin-top: 6px; }
+}
+@media (max-width: 385px) {
+  .you5 { gap: 6px 8px; padding: 10px 14px; }
+  .own5 b { font-size: 19px; }
+  .bh5 { padding: 0 14px 6px; }
+  .bh-hex { font-size: 13px; }
+  .bh-scene { padding: 0 12px; }
+  .bh-scene > div > b { font-size: 18px; }
+  .bh-scene > div > span { font-size: 14px; }
 }
