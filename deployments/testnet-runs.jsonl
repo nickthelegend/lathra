@@ -571,3 +571,35 @@
 {"at":"2026-12-24T11:08:08.026Z","label":"top-up: open_session 12402661392500063125, which that wallet could not have paid","tx":"cbe7d368c2958ea6805662e75dccd754c23eea4a875279a634657ab12e2e4d02","result":{"charged":0.0790982}}
 {"at":"2026-12-24T11:11:45.814Z","label":"rps 259c1fd4bb52f155: refund, the server is gone for good","tx":"6682c4c9092222cdb6a1b3cfd65c91a4214aa7390b77124c77b22d19b60313e1","result":["10","10"]}
 {"at":"2026-12-24T11:15:01.094Z","label":"rps 39160ba5e27f2fe3: refund, the server is gone and comes back, knowing nothing","tx":"31be35842913144ab0b1b2d875b47e6c6a158dbb4f253df82da6d5c550f422ca","result":["10","10"]}
+{"at":"2026-12-25T07:59:00.424Z","label":"upload vrf wasm","tx":"491aa306d77772111989e5e1d0d6eb95e2be2f38e79387e1d73fa9f4f84c10ce","result":"9837a0fdfdecaf7ed3ae0076ae11b0036a32bef4ce6014a2bfe4125a22ba5238"}
+{"at":"2026-12-25T07:59:05.872Z","label":"deploy vrf","tx":"20365ffc1d599692591f187259a3616480431493c1c099e679cda57e2f992242","result":"CCX6EPYRWNM6I4PETWUZSIJ5A5ABZJX4W5HYETBUH3IM4OS55OTXXK7E"}
+{"at":"2026-12-25T07:59:43.890Z","label":"vrf draw","tx":"549d037aa78c46cf0c650bdec2b22596277160b55caf671218600d8dc8509118","result":"78e6e44eb3610c1032e4eb2de42981a5233da320750d2a133a3eb5eb7601b4db"}
+{"at":"2026-12-25T07:59:43.895Z","label":"vrf prove","tx":"6eafd6f3c419cd2f8e037dae0f9f59d58eee2242b50935d75888675fef33477e","result":35127404}
+{"at":"2026-12-25T07:59:43.895Z","label":"vrf finish","tx":"47aec2f480f6bef3fd5b469118567f664654c5c77d5f5ff37b9c2bd0b852efe2","result":"08afdd861447141d44848b2564f50a7090fa50654ae1f338cea9c2a37865c671"}
+{"at":"2026-12-25T07:59:43.895Z","label":"vrf number 1 to 100","tx":null,"result":"54"}
+{"at":"2026-12-25T08:00:11.874Z","label":"vrf draw","tx":"16c3eb65e4dd8244dbd362f54936ab22fa4ddd017e5363195b62cf9dc38577c0","result":"a1032c39357d8410e9c47440db32497bdbbfc02330883f35c8887e1cf7c97bd8"}
+{"at":"2026-12-25T08:00:11.875Z","label":"vrf prove","tx":"6b142f0ed02d497262464d4a16863d7db1a54d5fb040138cdbadc6bb732ea6ae","result":35127414}
+{"at":"2026-12-25T08:00:11.876Z","label":"vrf finish","tx":"b7f25aea6545c6a98750f4727ef59f2bb39c4fc2f377463342ede2e3775bf202","result":"450491057c8bd1c4fc73d6ab51140107b9d1251c0ca471c72c6ac5e8c8a3de85"}
+{"at":"2026-12-25T08:00:11.876Z","label":"vrf number 1 to 100","tx":null,"result":"82"}
+{"at":"2026-12-25T08:00:35.778Z","label":"vrf draw","tx":"e11b6556d64da3576310a348d53c8d16bd11fd4ec69a79c16ad5718a36fe4c96","result":"7a5a5613704254314a4bbbc4d9e475a8f54fbd7065a54f66686c5c73c610d187"}
+{"at":"2026-12-25T08:00:35.778Z","label":"vrf prove","tx":"d2890d3a464fce125e2c785934a8e2705bc3f32ed41a88c74f42485e28f48505","result":35127422}
+{"at":"2026-12-25T08:00:35.779Z","label":"vrf finish","tx":"11ba0f21ceec64a7cc80446f1050a658a4ba8448b4a4dfa86aca0f1109c2bea1","result":"7d73a48fef3382dea57c246e686148045c095f12cc5dc735b5bc81e90c13c8c2"}
+{"at":"2026-12-25T08:00:35.779Z","label":"vrf number 1 to 100","tx":null,"result":"11"}
+{"at":"2026-12-25T08:01:45.560Z","label":"upload vrf wasm","tx":"8407c09a0a03f7647c3e9b02bf2cba1c2fe40b95b9eb2b45461a9585b97c6bc2","result":"c4305babfb9a7f06afa88e55b33170e5b7525f05458ab73cc7bc32442b2c791c"}
+{"at":"2026-12-25T08:01:51.241Z","label":"deploy vrf","tx":"f831f2657d20ed516106910816cd4163fcc407389ebebfd22d4fc94b3be348a6","result":"CBV7DHOWDO4HT3JQXYZKRNPCESYMV3CDZAHZTXS76TQNKQGTF4ID66ZZ"}
+{"at":"2026-12-25T08:02:22.906Z","label":"vrf draw","tx":"7464e49c1b5cb36f5e48ffadf72289f9e22ec8f2a05a5188a9b11f84ca21e963","result":"f584f18a0c3d0150192981a8007a1fa467d85dbb8c164ed4da737961c984c0a6"}
+{"at":"2026-12-25T08:02:22.907Z","label":"vrf prove","tx":"a4877a5b931b52d8e9440e6caced4762c579e946f18c138560b71ce6ccd2e83a","result":35127457}
+{"at":"2026-12-25T08:02:22.907Z","label":"vrf finish","tx":"d34c0d6ad3cc8992dba9421612bff108eafc904337244b494772c70e917dfd22","result":"ba976541a2d8cefaa715f67239c2946d7a5edd064e1e6172218242ad75accfeb"}
+{"at":"2026-12-25T08:02:22.907Z","label":"vrf number 1 to 100","tx":null,"result":"4"}
+{"at":"2026-12-25T08:03:07.916Z","label":"vrf draw","tx":"7263c0c9741a7ab10a514b29159ef847e4a506a4f7a4248073f361e28f126cd1","result":"76e3ff96fb197ce7bca3d7584afe005378d6526e8fc2ef7edf20b0ee0b5c809b"}
+{"at":"2026-12-25T08:03:07.918Z","label":"vrf prove","tx":"8c76b6840b619e0c5c15fe3027b6ae194df6c508ec15b86ceb4c6fce64eb3187","result":35127472}
+{"at":"2026-12-25T08:03:07.918Z","label":"vrf finish","tx":"a28326001d97d4bdaefc95c2b3ae6d11dd063540ad4b97906811df4caf240f91","result":"817906466378100b4f245e794aa211ed4fd26b97f44e6fadd51d511ab0b859e7"}
+{"at":"2026-12-25T08:03:07.918Z","label":"vrf number 1 to 100","tx":null,"result":"100"}
+{"at":"2026-12-25T08:03:32.379Z","label":"vrf draw","tx":"56b4439516bf1711ea8966b5fb68f5a5da8a87025a4dbbdc5b26d8f1ea7d9db7","result":"ccbf0fe9a513757ae55e1dfc75371ed758f119e94126727e5aca6acbfeefa622"}
+{"at":"2026-12-25T08:03:32.384Z","label":"vrf prove","tx":"b0d52082408310e7fdd9ab7243b8c59829f2e4d046fd494c5ef491c412ec4569","result":35127480}
+{"at":"2026-12-25T08:03:32.384Z","label":"vrf finish","tx":"602bf28d88c47745864887b916c78f5317f4891598b8ee907f426d58baa76242","result":"5b1ba8e472c2860b7b74914e0f1be82de38b29d90c6818058d16f807e27051f7"}
+{"at":"2026-12-25T08:03:32.384Z","label":"vrf number 1 to 100","tx":null,"result":"52"}
+{"at":"2026-12-25T08:03:56.800Z","label":"vrf draw","tx":"2fabffdc06520ed3a58c08f844dc549178be662bc5b49f3842b20c9874261f19","result":"ce9310324f897c6a03247c621f5e5cdfe8cf1e0248f83733d7be8301b23f5349"}
+{"at":"2026-12-25T08:03:56.803Z","label":"vrf prove","tx":"6fc1cd5c65737a7e4d40c07a1be07cbe780c3783d7bcf909392c08143c465aad","result":35127489}
+{"at":"2026-12-25T08:03:56.803Z","label":"vrf finish","tx":"a3cc0d41a27c00489b508ecfde796f4e2baf79a3e5d12848571bbabdda5d75af","result":"825f6240fd2f601dcdd9b85f8c3389c1297d9a10fafa441f9e4b31debd013822"}
+{"at":"2026-12-25T08:03:56.803Z","label":"vrf number 1 to 100","tx":null,"result":"99"}

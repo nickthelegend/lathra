@@ -79,6 +79,16 @@
       "deployedAt": "2026-12-22T04:57:34.448Z",
       "retiredBy": "CAVM2KO2QAR3K5WEQD6N37XHMTLAJ6TRQEEIIRBFMTQP3IVFWFUEGR3O",
       "note": "practice v3 build whose session list grew with every open"
+    },
+    {
+      "name": "vrf",
+      "contract": "CCX6EPYRWNM6I4PETWUZSIJ5A5ABZJX4W5HYETBUH3IM4OS55OTXXK7E",
+      "wasmHash": "9837a0fdfdecaf7ed3ae0076ae11b0036a32bef4ce6014a2bfe4125a22ba5238",
+      "uploadTx": "491aa306d77772111989e5e1d0d6eb95e2be2f38e79387e1d73fa9f4f84c10ce",
+      "deployTx": "20365ffc1d599692591f187259a3616480431493c1c099e679cda57e2f992242",
+      "deployedAt": "2026-12-25T07:59:05.905Z",
+      "retiredBy": "CBV7DHOWDO4HT3JQXYZKRNPCESYMV3CDZAHZTXS76TQNKQGTF4ID66ZZ",
+      "note": "v0: a draw could pay the rent of the contract's code; replaced 3 minutes later"
     }
   ],
   "practiceHub": {
@@ -88,5 +98,12 @@
     "deployTx": "08540d6a171c6c9e4030d0c5ddf53e004687915a9f7273b6276eee79305a5dde",
     "deployedAt": "2026-12-22T05:08:58.633Z",
     "note": "UNATTESTED practice build of v3 (cargo feature `practice`)"
+  },
+  "vrf": {
+    "contract": "CBV7DHOWDO4HT3JQXYZKRNPCESYMV3CDZAHZTXS76TQNKQGTF4ID66ZZ",
+    "wasmHash": "c4305babfb9a7f06afa88e55b33170e5b7525f05458ab73cc7bc32442b2c791c",
+    "uploadTx": "8407c09a0a03f7647c3e9b02bf2cba1c2fe40b95b9eb2b45461a9585b97c6bc2",
+    "deployTx": "f831f2657d20ed516106910816cd4163fcc407389ebebfd22d4fc94b3be348a6",
+    "deployedAt": "2026-12-25T08:01:51.274Z"
   }
 }
