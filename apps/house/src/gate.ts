@@ -7,7 +7,8 @@
  *   - what belongs to one player (opening a round, taking a seat, the operator's window) needs that player's signature;
  *   - in the operator's window another person's orders stay covered. The operator can read them. Nobody else can;
  *   - whoever asks for "the bot" gets the least busy one;
- *   - on a public server also limits, per address and in total. A full server says so, and when a place will be free.
+ *   - on a public server also limits, per address and in total. A full server says so, and when a place will be free;
+ *   - there, on encrypted accounts, one round of private perps at a time: a match takes minutes, and two at once take twice as long.
  *
  * A second gate may stand beside it, for a secure machine somewhere else: the same rules, reached under /machine on the same server.
  * There the gate cannot read anything: a player's line is sealed to the machine (packages/sdk/src/line.ts).
@@ -67,9 +68,19 @@ export interface GateOptions {
   old?: boolean;
   /** the folder where the sequencer beside this gate keeps the apps people handed in: a secure machine gets them from there */
   apps?: string;
+  /** private perps and nothing else: the server with encrypted accounts beside the practice server (deploy/practice) */
+  perpsOnly?: boolean;
+  /** the path on this address where that server answers */
+  encrypted?: string;
+  /** why no round of private perps may start now, whatever is free: something else on this computer comes first (neighbour.ts) */
+  wait?: () => Busy | null;
+  /** the file with the last encrypted round that we played ourselves (record.ts), for everybody to watch */
+  recording?: string;
   /** more for /health and /status */
   commit?: string;
 }
+/** Why no new round can start, and in how many seconds one can, at the latest. */
+export type Busy = NonNullable<SequencerStatus["busy"]>;
 
 interface Round {
   /** who opened it, proved by signature */
@@ -79,6 +90,8 @@ interface Round {
   madeAt: number;
   /** where the sequencer has it: /markets/… or /apps/…/sessions/… */
   path: string;
+  /** so long after it was opened the contract gives the stakes back, in seconds */
+  timeoutSecs: number;
   /** one of the two */
   state: MarketState | null;
   session: AppSession | null;
@@ -95,6 +108,8 @@ export interface AppSession {
 }
 /** Where a server's gate answers for its secure machine. */
 export const MACHINE = "/machine";
+/** And where it has the round we recorded. */
+export const RECORDING = "/recording";
 /** Bytes of an app: LARGEST in crates/sequencer/src/hosted.rs. */
 export const LARGEST_APP = 512 * 1024;
 /** The apps the bots know how to play. */
@@ -104,8 +119,9 @@ export const PLAYED = ["auction", "rps"];
 const OPEN_MS = 120_000;
 /** So long a session waits for a friend to take a free seat. */
 const SEAT_MS = 15 * 60_000;
-/** Rounds older than this are over, whatever happened. */
+/** Rounds older than this are over, whatever happened: from the end of trading, or from their making if trading never came. */
 const OVER_MS = 25 * 60_000;
+const PAID_MS = 16 * 60_000;
 const CLOCK_SECS = 300;
 /** Bytes one socket may send: 60 pieces of a sealed line at once and then two a second (8,224 bytes each, packages/sdk/src/line.ts). */
 const BURST = 500_000;
@@ -140,7 +156,7 @@ class Counter {
 export class Gate {
   private readonly rounds = new Map<string, Round>();
   /** rounds being made right now: they already take their place */
-  private readonly making = new Map<symbol, { address: string; by: string; bots: string[] }>();
+  private readonly making = new Map<symbol, { address: string; by: string; bots: string[]; perps: boolean }>();
   private readonly minute = new Counter(60_000);
   private readonly hour = new Counter(3_600_000);
   private readonly sockets = new Map<string, number>();
@@ -148,6 +164,7 @@ export class Gate {
   /** apps on their way in */
   private arriving = 0;
   private status: { at: number; body: Promise<SequencerStatus> } | null = null;
+  private tape: { at: number; body: Promise<object | null> } | null = null;
   /** rounds since the start */
   made = 0;
   readonly since = Date.now();
@@ -200,7 +217,11 @@ export class Gate {
       return !["signed", "failed"].includes(r.session.phase);
     }
     if (!r.state?.sessionId) return Date.now() - r.madeAt < OPEN_MS;
-    return !["settlement-signed", "closed", "halted"].includes(r.state.phase) && Date.now() - r.madeAt < OVER_MS;
+    return !["settlement-signed", "closed", "halted"].includes(r.state.phase) && Date.now() < this.over(r);
+  }
+  /** A market is forgotten then. On encrypted accounts its trading may go on for longer than a whole round does elsewhere. */
+  private over(r: Round) {
+    return r.state?.tradingEndsAt ? r.state.tradingEndsAt * 1000 + PAID_MS : r.madeAt + OVER_MS;
   }
   /** Seconds until the first of these rounds is over, at the latest. */
   private freeIn(rounds: Round[]) {
@@ -209,9 +230,21 @@ export class Gate {
     return Math.max(5, Math.ceil(Math.min(...ends, t + 60 * 15) - t));
   }
 
+  /** Why no round of private perps can start now. `me`: a round of theirs that never got onto Stellar takes no place from them. */
+  private busyPerps(s: SequencerStatus, me?: string): Busy | null {
+    const busy = this.busy() ?? this.o.wait?.();
+    if (busy || !this.o.limits || !s.accounts?.scheme.startsWith("TFHE")) return busy ?? null;
+    const on = [...this.rounds.values()].filter((r) => r.path.startsWith("/markets") && this.live(r) && (r.by !== me || r.state?.sessionId));
+    if (!on.length && ![...this.making.values()].some((m) => m.perps)) return null;
+    // the match that runs when trading ends is finished first, and may have begun a moment before
+    const last = 30 + (1.5 * (s.accounts.matchMs ?? 0)) / 1000;
+    const ends = on.map((r) => (r.state?.tradingEndsAt ? r.state.tradingEndsAt + last : (r.madeAt + OPEN_MS) / 1000 + r.timeoutSecs));
+    return { why: "Somebody is playing.", freeIn: on.length ? Math.max(5, Math.ceil(Math.min(...ends) - Date.now() / 1000)) : 60 };
+  }
+
   private async refresh() {
     for (const [id, r] of this.rounds) {
-      if (Date.now() - r.madeAt > (r.session?.endsAt ? r.session.endsAt * 1000 - r.madeAt + 300_000 : OVER_MS)) this.rounds.delete(id);
+      if (Date.now() > (r.session?.endsAt ? r.session.endsAt * 1000 + 300_000 : this.over(r))) this.rounds.delete(id);
       else if (this.live(r)) await this.look(r).catch(() => undefined);
     }
   }
@@ -254,7 +287,7 @@ export class Gate {
   }
 
   /** Why no new round can start now. */
-  private busy(bots = true): { why: string; freeIn: number } | null {
+  private busy(bots = true): Busy | null {
     if (this.draining) return { why: `${this.name} starts again soon.`, freeIn: this.playing ? this.freeIn([...this.rounds.values()].filter((r) => this.live(r))) + 30 : 30 };
     if (this.o.limits && this.playing >= this.o.limits.seats) return { why: bots ? "All bots are busy." : "Every place is taken.", freeIn: this.freeIn([...this.rounds.values()].filter((r) => this.live(r))) };
     return null;
@@ -338,7 +371,8 @@ export class Gate {
       : !s.ready ? `The sequencer takes no rounds: ${s.reason}`
       : bots.length && bots.every((b) => b.trouble) ? "No bot can pay into a round: Stellar's testnet refuses their deposits."
       : null;
-    return { ok: !why, why, sequencer: !!s?.ready, commit: this.o.commit, since: new Date(this.since).toISOString(), playing: this.playing + (this.o.machine?.playing ?? 0), machine: this.o.machine?.here, seats: this.o.limits?.seats, rounds: this.made, sockets: this.open, bots: bots.length, draining: this.draining };
+    const wait = this.o.wait?.();
+    return { ok: !why, why, ...(this.o.wait && { waits: wait?.why ?? null }), matchMs: s?.accounts?.matchMs ?? undefined, sequencer: !!s?.ready, commit: this.o.commit, since: new Date(this.since).toISOString(), playing: this.playing + (this.o.machine?.playing ?? 0), machine: this.o.machine?.here, seats: this.o.limits?.seats, rounds: this.made, sockets: this.open, bots: bots.length, draining: this.draining };
   }
 
   private async route(q: IncomingMessage, path: string, ip: string): Promise<{ status: number; body: unknown }> {
@@ -346,8 +380,15 @@ export class Gate {
     if (what === "GET /status") {
       const s = await this.readStatus();
       const houses = this.o.bots.map((b) => b.address);
-      return { status: 200, body: { ...s, house: houses[0] ?? null, houses, busy: this.busy(), commit: this.o.commit, machine: this.o.machine?.here ? MACHINE : null } };
+      const accounts = s.accounts && { ...s.accounts, busy: this.busyPerps(s) };
+      return { status: 200, body: { ...s, accounts, house: houses[0] ?? null, houses, busy: this.busy(), commit: this.o.commit, machine: this.o.machine?.here ? MACHINE : null, encrypted: this.o.encrypted ?? null, recording: (await this.recorded()) ? RECORDING : null } };
     }
+    if (what === `GET ${RECORDING}`) {
+      const r = await this.recorded();
+      if (!r) throw new Refusal(404, "No round is recorded yet.");
+      return { status: 200, body: r };
+    }
+    if (this.o.perpsOnly && /^\/(apps|sessions)(\/|$)/.test(path)) throw new Refusal(404, "This server has private perps only.");
     if (what === "GET /attestation" || what === "GET /apps") return this.ask("GET", path);
     if (what === "POST /apps") return this.takeApp(q, ip);
     if (what === "POST /markets") {
@@ -377,6 +418,15 @@ export class Gate {
     throw new Refusal(404, "There is nothing here.");
   }
 
+  /** The round we recorded, read again now and then: another container may have written it. */
+  private recorded(): Promise<object | null> {
+    if (!this.o.recording) return Promise.resolve(null);
+    if (this.tape && Date.now() - this.tape.at < 10_000) return this.tape.body;
+    const body = readFile(this.o.recording, "utf8").then((t) => JSON.parse(t) as object).catch(() => null);
+    this.tape = { at: Date.now(), body };
+    return body;
+  }
+
   /** Hands the sequencer an app somebody made. */
   private async takeApp(q: IncomingMessage, ip: string) {
     const { limits } = this.o;
@@ -402,7 +452,7 @@ export class Gate {
     const { limits, bots } = this.o;
     if (limits && traders.length !== 2) throw new Refusal(400, "A round here has two traders.");
     if (limits && stake > limits.stake) throw new Refusal(400, `A round here takes ${limits.stake / 10_000_000n} USDC from each trader at most.`);
-    this.room(me, ip);
+    this.room(me, ip, true, this.busyPerps(await this.readStatus(), me));
     // "the bot" means whichever has the least to do
     const bot = traders.some((t) => bots.some((b) => b.address === t)) ? this.free(1) : [];
     traders = traders.map((t) => (bots.some((b) => b.address === t) ? bot[0] : t));
@@ -421,9 +471,8 @@ export class Gate {
   }
 
   /** Is there room for one more round of this player, from this address? */
-  private room(me: string, ip: string, bots = true) {
+  private room(me: string, ip: string, bots = true, busy = this.busy(bots)) {
     const { limits } = this.o;
-    const busy = this.busy(bots);
     if (busy) throw new Refusal(503, `${busy.why} Try again ${inWords(busy.freeIn)}.`, { freeIn: busy.freeIn });
     if (!limits) return;
     const opened = (r: Round) => !!r.state?.sessionId || (!!r.session && !["seats", "opening"].includes(r.session.phase));
@@ -443,13 +492,13 @@ export class Gate {
   /** Has the sequencer make a round, and remembers it. */
   private async start(me: string, ip: string, bots: string[], path: string, body: object, where: (answer: unknown) => string) {
     const place = Symbol();
-    this.making.set(place, { address: ip, by: me, bots });
+    this.making.set(place, { address: ip, by: me, bots, perps: path === "/markets" });
     try {
       let r = await this.ask("POST", path, JSON.stringify(body));
       if (r.status === 404 && (await this.bring(path))) r = await this.ask("POST", path, JSON.stringify(body));
       if (r.status === 200) {
         for (const [id, x] of this.rounds) if (x.by === me && (x.session ? ["seats", "opening"].includes(x.session.phase) : !x.state?.sessionId)) this.rounds.delete(id);
-        const round: Round = { by: me, address: ip, bots, madeAt: Date.now(), path: where(r.body), state: null, session: null };
+        const round: Round = { by: me, address: ip, bots, madeAt: Date.now(), path: where(r.body), timeoutSecs: (r.body as { timeoutSecs?: number }).timeoutSecs ?? 0, state: null, session: null };
         this.making.delete(place); // from here on it counts as a round, not twice
         this.rounds.set(round.path.split("/").at(-1)!, round);
         this.made++;

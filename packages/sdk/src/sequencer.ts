@@ -55,11 +55,17 @@ export interface SequencerStatus {
   house?: string | null;
   /** from the gate: every bot of the venue */
   houses?: string[];
-  /** from the gate: no new round can start now; one can within `freeIn` seconds */
+  /** from the gate: no new round or session can start now; one can within `freeIn` seconds */
   busy?: { why: string; freeIn: number } | null;
-  /** how accounts are kept in memory */
-  /** `matchMs`: how long a match on them takes there, measured; null until it is. `window`: a trader may watch (`MarketSocket.watch`) */
-  accounts?: { scheme: string; keygenMs: number; matchMs?: number | null; window?: boolean };
+  /** from the gate: the path on this address of a server that keeps the accounts of private perps encrypted, if one is meant to run beside it */
+  encrypted?: string | null;
+  /** from the gate: the path of the last round there that we played ourselves, to be watched */
+  recording?: string | null;
+  /**
+   * How accounts are kept in memory. `matchMs`: how long a match on them takes there, measured; null until it is. `window`: a trader may
+   * watch (`MarketSocket.watch`). `busy`, from the gate: the same as below, for private perps alone
+   */
+  accounts?: { scheme: string; keygenMs: number; matchMs?: number | null; window?: boolean; busy?: { why: string; freeIn: number } | null };
   enclaveKey?: string;
   pqKeyHash?: string;
   orderKey?: string;
