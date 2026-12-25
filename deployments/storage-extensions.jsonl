@@ -83,3 +83,4 @@
 {"at":"2026-12-22T18:45:59.038Z","contract":"hub v1, retired","tx":"8856cf477208737625c5fc33cdbe00dc02ccafcc57f09ec251f0c51cfcd75c7a","ledger":6388300,"entries":9,"until":"2027-06-20","xlm":210.7199142999998}
 {"at":"2026-12-25T07:35:21.013Z","contract":"proven auction","tx":"3685207aa61d149e05f147ca1b9b0a877dacf75d2411dc1763f15b9907db1c96","ledger":6432092,"entries":2,"until":"2027-06-23","xlm":34.44313169999987}
 {"at":"2026-12-25T07:43:05.904Z","contract":"proven auction","tx":"92e9333ce82fa408097dcbc45eda6173ab82545757ccd057e5df2d0b8fb8006d","ledger":6432185,"entries":2,"until":"2027-06-23","xlm":34.44312010000067}
+{"at":"2026-12-25T09:10:35.767Z","contract":"VRF","tx":"598b30742788fbab4bd07b4f46c9e9a30fa2f75b60dd5045e2e22b7c25da5b2e","ledger":6433235,"entries":18,"until":"2027-06-23","xlm":23.61855309999919}
