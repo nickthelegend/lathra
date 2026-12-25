@@ -144,7 +144,10 @@
   .rn-clock.live dd { font-size: 58px; }
   .rn-t { font-size: 20px; }
   .orb-in .btn4.xl { min-height: 50px; padding: 0 22px; font-size: 17px; }
-  .rn-why { margin-top: 16px; font-size: 16px; }
+  /* above the ball: under it nobody would see why the button is off */
+  .rn > .rn-say { order: -2; }
+  .rn > .rn-why { order: -1; }
+  .rn-why { margin: 14px 16px 6px; padding: 12px 18px; font-size: 16px; }
   .rn-word { min-height: 74svh; padding: 60px 16px; }
   .rn-word > .veil { inset: 0 -56px; }
   .rn-word h2 { font-size: 11.4vw; }
