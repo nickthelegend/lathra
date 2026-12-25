@@ -60,6 +60,7 @@ In private perps a careful reader can work out much of what a trader did from th
 | SessionHub admin | Adding measurements to the allowlist (after an off-chain TCB check), revoking enclaves | Moving funds, or changing the contract: it has no path to deposits and no function that replaces its code |
 | Reflector (oracle) | The XLM/USD price it records every 5 minutes | Being quoted wrongly: the contract re-reads the feed and requires the exact signed price |
 | drand League of Entropy | Producing rounds at the scheduled time (threshold BLS) | Choosing values: rounds are verified by pairing check, and committed before they exist |
+| Lathra's VRF key ([VRF.md](VRF.md)) | Proving a draw at all, and soon | Choosing a number or knowing it early: half of it is drand's, from a round that is named only once the proof is on Stellar. The contract takes one proof for a draw |
 | Beacon relayer | Liveness only | Anything else: invalid rounds are rejected on chain |
 | Players | Signing their own deposits and messages | Seeing what anybody else sends |
 
@@ -100,6 +101,18 @@ In private perps a careful reader can work out much of what a trader did from th
 - **Oracle recency is not enforced on chain.** The contract checks that the signed price is a real Reflector record at that timestamp, not that it is the newest one. The measured image always uses `lastprice`; a modified image would have a different measurement. A future version could require `timestamp ≥ ledger time − 2 × resolution`.
 - **Attestation is not post-quantum.** TDX quotes are ECDSA P-256 under Intel's PKI. The hybrid signature protects settlement against a forger of ed25519; it does not protect registration against a forger of P-256.
 - **One oracle.** Reflector is a single feed. A manipulated or stale Reflector price moves marks, funding and liquidations exactly as it would on any perps venue that uses it.
+
+## Random numbers
+
+To know a [Lathra VRF](VRF.md) number early or to steer it, somebody needs our key and most of drand's operators, or Stellar validators who hold the ledger's clock back several ledgers in a row. What stays:
+
+- **We can refuse to prove, or be slow.** We don't know what the number would have been.
+- **The node we send a proof to, and the validators, see it a moment early.** Whoever delays it changes the drand round it gets, to another one that nobody knows.
+- **Stellar's clock can lag.** drand's round is 10 to 12 seconds after the time of the ledger that takes our proof, and Stellar only asks that a ledger's time is later than the one before. A validator who leads three ledgers in a row, or one after a gap of about 12 seconds, can keep `prove` out until the clock is so far behind that the round it gets is public. Then they can choose whether this is the ledger; the bets are fixed by then. The longest gap in 3,000 ledgers each, on December 25: 6 seconds on mainnet, 5 on testnet. With real money the contract should be deployed with 10 rounds of lead, 28 to 30 seconds: much harder, not impossible.
+- **If our server dies after `prove`**, the number still comes: anybody can send `finish`.
+- **The key is in a file on the server**, in the program that also runs apps from outside. Those run in an interpreter with no way out of their session. Whoever got out all the same would have the key and the paying accounts' test XLM: they could prove as we do, and would know no number early.
+- **A proof is in no answer and no log of the server.** It leaves it only inside `prove`.
+- The contract has had no audit, and the server signs only for draws the contract already has.
 
 ## The machine
 

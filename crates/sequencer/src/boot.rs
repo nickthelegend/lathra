@@ -160,6 +160,7 @@ async fn serve(apps: Apps) -> anyhow::Result<()> {
     let host: IpAddr = env("LATHRA_BIND", if practice { "127.0.0.1" } else { "0.0.0.0" }).parse()?;
     let addr = SocketAddr::from((host, cfg.port));
     let evidence = tee::evidence_route(&readiness);
+    let random = crate::vrf::routes(&cfg);
     let state = AppState::with(cfg, readiness, rpc, apps);
     if !practice {
         // without a quote (no TEE, or Stellar did not answer while it started) it tries again after 5 minutes
@@ -170,7 +171,7 @@ async fn serve(apps: Apps) -> anyhow::Result<()> {
         let accounts = e.accounts.clone();
         tokio::task::spawn_blocking(move || crate::pace::measure(&accounts));
     }
-    let app = router(state).merge(evidence);
+    let app = router(state).merge(evidence).merge(random);
     #[cfg(feature = "rehearsal")]
     let app = if trust == Trust::TestRoot { tee::rehearsal::label(app) } else { app };
     let listener = tokio::net::TcpListener::bind(addr).await.map_err(|e| anyhow::anyhow!("can't listen on {addr}: {e}. PORT names another port, as in PORT=8791"))?;

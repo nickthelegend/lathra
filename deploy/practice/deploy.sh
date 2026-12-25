@@ -11,7 +11,7 @@
 # while those ticks are late (apps/house/src/neighbour.ts). Both are off when they are not set. After each new version it plays one round
 # itself, for everybody to watch.
 #
-# The server needs Docker, and Traefik on a network called `coolify`. A round that is being played is played to its end first.
+# The server needs Docker, Traefik on a network called `coolify`, and the two files for random numbers (README.md). A round that is being played is played to its end first.
 # LATHRA_OLD_SDK=1 as well: it also takes SDK 0.2, whose lines are not sealed. For the hour in which the page changes; then once more without.
 # The server's part of this is on-server.sh. The image that ran until now stays as hk-lathra-api:before. README.md says how to go back to it.
 set -euo pipefail
@@ -22,6 +22,9 @@ to="${1:?user@server}"; shift
 commit=$(git rev-parse --short=12 HEAD)
 dir=/opt/hk/lathra
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
+
+# shellcheck disable=SC2029
+ssh "$@" "$to" "bash -s -- $dir" < deploy/practice/vrf-files.sh
 
 echo "1. The sequencer GitHub built from this source"
 tag=$(node_modules/.bin/tsx scripts/prebuilt.ts tag)

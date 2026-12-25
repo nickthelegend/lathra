@@ -80,7 +80,8 @@ jobs:
           docker run -d --name traefik --network coolify -p 443:443 -v /var/run/docker.sock:/var/run/docker.sock:ro traefik:v3.6 \
             --providers.docker=true --providers.docker.exposedbydefault=false --entrypoints.https.address=:443 \
             --certificatesresolvers.letsencrypt.acme.email=nobody@example.org --certificatesresolvers.letsencrypt.acme.storage=/tmp/acme.json \
-            --certificatesresolvers.letsencrypt.acme.tlschallenge=true --certificatesresolvers.letsencrypt.acme.caserver=https://127.0.0.1:1/
+            --certificatesresolvers.letsencrypt.acme.tlschallenge=true --certificatesresolvers.letsencrypt.acme.caserver=https://127.0.0.1:1/ \
+            || { echo "Who holds port 443 here:"; sudo ss -tanp | grep ':443 '; exit 1; }
           docker run -d --init --name ticker --network coolify node:22-bookworm-slim node -e '
             const lines = new Set();
             const tick = () => `id: ${Math.floor(Date.now() / 10000) * 10}\ndata: {}\n\n`;
@@ -107,6 +108,35 @@ jobs:
             p.encrypted = { ...p.encrypted, "linux-x64": { ...p.encrypted?.["linux-x64"], sha256: sha("engines/lathra-sequencer-encrypted") } };
             fs.writeFileSync(at, JSON.stringify(p));' "$LATHRA_DIR/build-$1/scripts/lib/prebuilt.json"
           S
+          # what the two servers say of random numbers. The key is a new one, so the first must say that the contract has another:
+          # it has read its file, and proves nothing. The second knows nothing of it
+          cat > /tmp/random.sh <<'S'
+          set -euo pipefail
+          said=$(curl -ks "https://$LATHRA_HOST/vrf"); echo "$said"
+          grep -q '"ready":false' <<< "$said" && grep -q 'has another key than this server' <<< "$said"
+          [ "${1:-}" = both ] || exit 0
+          for what in "GET vrf" "POST vrf/$(printf 'a%.0s' $(seq 64))"; do
+            said=$(curl -ks -X "${what% *}" -w ' %{http_code}' "https://$LATHRA_HOST/encrypted/${what#* }"); echo "$said"
+            grep -q 'This server has private perps only.*404$' <<< "$said"
+          done
+          cd "$LATHRA_DIR"
+          docker compose --profile encrypted exec -T encrypted sh -c '[ ! -e /vrf ] && ! env | grep -q VRF'
+          S
+      - name: Without the files for random numbers nothing is built or started
+        run: |
+          bash /tmp/unpack.sh first
+          if said=$(bash "$LATHRA_DIR/build-first/deploy/practice/on-server.sh" first 2>&1); then echo 'It went on.'; exit 1; fi
+          echo "$said"; grep -q "^Setup required: $LATHRA_DIR/vrf/key .* It is: not there" <<< "$said"
+          [ ! -e "$LATHRA_DIR/.env" ] && [ -z "$(docker images -q hk-lathra-api)" ]
+      - name: The files for random numbers, new ones for this test
+        env:
+          NODE_TLS_REJECT_UNAUTHORIZED: "1"
+        run: |
+          pnpm exec tsx scripts/vrf-key.ts "$RUNNER_TEMP/key" > /dev/null
+          pnpm exec tsx scripts/vrf-payers.ts "$RUNNER_TEMP/payers" 2
+          # as README.md says it, but this runner is not root and must be able to look into the folder
+          sudo install -d -m 755 -o 1000 -g 1000 "$LATHRA_DIR/vrf"
+          for f in key payers; do sudo install -m 600 -o 1000 -g 1000 "$RUNNER_TEMP/$f" "$LATHRA_DIR/vrf/$f"; done
       - name: The normal server alone, as it is today
         run: |
           bash /tmp/unpack.sh first
@@ -115,6 +145,15 @@ jobs:
           curl -ks "https://$LATHRA_HOST/health" | grep '"commit":"first"'
           [ "$(curl -ks -o /dev/null -w '%{http_code}' "https://$LATHRA_HOST/encrypted/status")" = 404 ]
           [ -z "$(docker compose --profile encrypted -f "$LATHRA_DIR/compose.yaml" --env-file "$LATHRA_DIR/.env" ps -q encrypted)" ]
+          bash /tmp/random.sh
+      - name: When others may read the key, nothing is stopped
+        run: |
+          bash /tmp/unpack.sh second
+          sudo chmod 644 "$LATHRA_DIR/vrf/key"
+          if said=$(bash "$LATHRA_DIR/build-second/deploy/practice/on-server.sh" second 2>&1); then echo 'It went on.'; exit 1; fi
+          sudo chmod 600 "$LATHRA_DIR/vrf/key"
+          echo "$said"; grep -q '^Setup required: .* It is: regular file, mode 644' <<< "$said"
+          curl -ks "https://$LATHRA_HOST/health" | grep '"commit":"first"'
       - name: And the second one beside it
         env:
           LATHRA_ENCRYPTED: "1"
@@ -124,6 +163,7 @@ jobs:
           bash "$LATHRA_DIR/build-second/deploy/practice/on-server.sh" second
           for i in $(seq 30); do curl -ksf "https://$LATHRA_HOST/encrypted/health" && break; sleep 2; done
           curl -ks "https://$LATHRA_HOST/health" | grep '"commit":"second"'
+          bash /tmp/random.sh both
       - name: Rounds, with the page
         run: API="https://$LATHRA_HOST" PAGE="$LATHRA_ORIGIN" DIR="$LATHRA_DIR" OUT=shots pnpm exec tsx deploy/practice/try.ts
       - name: The way back, as README.md says it
@@ -138,6 +178,7 @@ jobs:
           curl -ks "https://$LATHRA_HOST/health" | grep '"commit":"first"'
           curl -ks "https://$LATHRA_HOST/status" | grep '"encrypted":"' && { echo 'It still names the second server.'; exit 1; }
           [ "$(docker ps --format '{{.Names}}' | grep -c '^lathra-')" = 1 ]
+          bash /tmp/random.sh
       - name: Logs
         if: always()
         run: |
@@ -145,6 +186,7 @@ jobs:
           docker compose --profile encrypted logs --no-color > "$GITHUB_WORKSPACE/shots/containers.log" 2>&1 || true
           docker logs traefik > "$GITHUB_WORKSPACE/shots/traefik.log" 2>&1 || true
           docker stats --no-stream || true
+          for f in key payers; do ! grep -qFf "$RUNNER_TEMP/$f" "$GITHUB_WORKSPACE/shots/containers.log" || { echo "The $f are in the log."; rm "$GITHUB_WORKSPACE/shots/containers.log"; exit 1; }; done
           tail -60 "$GITHUB_WORKSPACE/shots/containers.log"
           tail -20 "$GITHUB_WORKSPACE/shots/traefik.log"
       - uses: actions/upload-artifact@v4

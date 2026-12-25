@@ -1,5 +1,6 @@
-# The practice venue behind Traefik. No port of the server is opened, only the apps people hand in are
-# stored (32 files of 512 KB at most) and one round that we played ourselves, and there is no secret to give it.
+# The practice venue behind Traefik. No port of the server is opened, and only the apps people hand in are stored
+# (32 files of 512 KB at most) and one round that we played ourselves. Its only secrets are two files for random numbers,
+# `key` and `payers` in the folder `vrf` beside this file (README.md). Only the first container gets them.
 name: lathra
 services:
   api:
@@ -10,10 +11,12 @@ services:
       LATHRA_OLD_SDK: ${LATHRA_OLD_SDK:-}
       LATHRA_ENCRYPTED: ${LATHRA_ENCRYPTED:-}
       LATHRA_RECORDING: /rounds/last.json
+      LATHRA_VRF_KEY_FILE: /vrf/key
+      LATHRA_VRF_PAYER_FILE: /vrf/payers
     restart: unless-stopped
     init: true
     read_only: true
-    volumes: ["apps:/apps", "rounds:/rounds:ro"]
+    volumes: ["apps:/apps", "rounds:/rounds:ro", "./vrf:/vrf:ro"]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     mem_limit: 256m

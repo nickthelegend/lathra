@@ -2,7 +2,7 @@
 
 The testnet suites send real transactions to Stellar testnet. The unit suites use real Intel-signed TDX quotes and real drand rounds, and three stand-ins: the contract's tests a price feed with Reflector's interface, and two SDK tests an RPC on this computer (`read.test.ts` replays what testnet answered on Dec 22, `top-up.test.ts` plays a node of the wrong network).
 
-Without keys, `pnpm verify` runs the SDK, bot and contract tests and checks the live contracts and the transactions in the README and in [docs/PROOF.md](docs/PROOF.md). `pnpm verify --all` adds the engine with its apps and the verifier: 257 of the tests below, one less on a Mac. [How long that takes on a clean machine](#from-a-fresh-clone).
+Without keys, `pnpm verify` runs the SDK, bot and contract tests and checks the live contracts and the transactions in the README and in [docs/PROOF.md](docs/PROOF.md). `pnpm verify --all` adds the engine with its apps and the verifier: 359 of the tests below, one less on a Mac. [How long that takes on a clean machine](#from-a-fresh-clone).
 
 ```bash
 pnpm verify               # everything that needs no keys, but not the engine
@@ -16,35 +16,42 @@ pnpm test:testnet         # real testnet transactions; needs `pnpm start` too, a
 
 One testnet test changes the live contract's allowlist for a few seconds. It is skipped unless `LATHRA_ADMIN` names the stellar CLI identity to sign with. Its key lives in the stellar CLI's config, never in this repository.
 
-## Counts (Dec 24 2026)
+## Counts (Dec 25 2026)
 
 | Suite | Command | Tests | Where it ran |
 |---|---|---:|---|
 | Beacon contract | `cd contracts && cargo test --release -p lathra-beacon` | 13 | CI |
 | SessionHub, attested build | `cd contracts && cargo test --release -p lathra-session-hub` | 41 | CI |
 | SessionHub, practice build | `cd contracts && cargo test --release -p lathra-session-hub --features practice` | 5 | CI |
-| The engine and its apps, practice build | `cd crates && cargo test -p lathra-sequencer --no-default-features --features practice` | 84 | CI |
+| The proven auction's contract | `cd contracts && cargo test --release -p lathra-proven-auction` | 24 | CI |
+| VRF contract | `cd contracts && cargo test --release -p lathra-vrf` | 17 | CI |
+| The raffle that the VRF decides | `cd examples/raffle && cargo test --release` | 27 | CI |
+| The engine, its apps and the VRF's prover, practice build | `cd crates && cargo test -p lathra-sequencer --no-default-features --features practice` | 99 | CI |
+| The proven auction's prover | `cd crates && cargo test -p lathra-auction-proof` | 4 | CI |
+| The second example, a sealed tender | `cd examples/tender && cargo test` | 2 | CI |
+| The auction's circuit and its key | `node --test circuits/test/circuit.test.mjs circuits/test/key.test.mjs` | 24 | CI |
 | What an app is written with | `cd crates && cargo test -p lathra-app` | 3 | CI |
 | Off-chain verifier (dcap-qvl) | `cd crates && cargo test -p lathra-verifier` | 13 | CI |
-| SDK unit | `pnpm --filter @lathra/sdk test` | 91 | CI and an Apple M4 |
-| What the bots send | `pnpm --filter @lathra/house test` | 7 | CI and M4 |
+| SDK unit | `pnpm --filter @lathra/sdk test` | 103 | CI and an Apple M4 |
+| What the bots send, and when the second server waits for its neighbour | `pnpm --filter @lathra/house test` | 10 | CI and M4 |
 | Checks before a machine is registered | `pnpm exec vitest run deploy/phala` | 10 | CI and M4 |
 | The ports `pnpm start` takes | `pnpm test` | 5 | CI and M4 |
 | How long the page waits for a silent server | `pnpm test` | 3 | CI and M4 |
 | What the page says: orders that arrived, a round's result and its reason, the proofs, the runs called refused, the version in the install lines | `pnpm test` | 15 | CI and M4 |
-| What the address of a session leads to: its end, a seat, or neither | `pnpm test` | 6 | CI and M4 |
+| What the address of a session leads to: its end, a seat, or neither | `pnpm test` | 9 | CI and M4 |
 | The whole of `pnpm start` next to other apps on its ports | `pnpm test:start` | 4 | M4, and CI by hand. Real sequencer, nothing sent to Stellar |
-| The gate in front of the server | `pnpm test:start` | 20 | CI by hand. Real sequencer, nothing sent to Stellar |
+| The gate in front of the server | `pnpm test:start` | 22 | CI by hand. Real sequencer, nothing sent to Stellar |
 | SDK on Stellar testnet | `pnpm test:testnet`, with `pnpm start` running | 52 | M4, all of them on Dec 24; the 5 about apps that are handed in also in CI. One is skipped without the deployer's key |
-| **Total** | | **372** | **all pass** |
+| Random numbers on Stellar testnet | `vitest run test/testnet/vrf.testnet.test.ts` in `packages/sdk`, `LATHRA_SERVER` being a server with the VRF's key | 3 | M4, Dec 25 |
+| **Total** | | **508** | **all pass** |
 
-CI is [this workflow](https://github.com/nickthelegend/lathra/actions/workflows/ci.yml): it runs on every push to `main`, and all of it when started by hand. The M4 numbers come from a fresh clone.
+CI is [this workflow](https://github.com/nickthelegend/lathra/actions/workflows/ci.yml): it runs on every push to `main`, and all of it when started by hand. The M4 numbers of Dec 24 come from a fresh clone. Started by hand, it also builds the VRF on a Mac and compares it with the program on testnet, and breaks the raffle's rules one at a time (`examples/raffle/mutants.mjs`): all 18 broken raffles turn a test red.
 
 Two more suites are started by hand in the same workflow ("Run workflow"):
 - **The guide**: follows `docs/BUILD.md` from an empty folder on a clean Linux machine. On Dec 24, from the source of v0.3.0 and against a server with the public one's limits, 73 seconds went by from the empty folder to [the payout of the app it had just written](https://stellar.expert/explorer/testnet/tx/5cc030c661510a1f93e0dc6d75fb870e33b2d728b6ab0770dad078686df42d95). The guide's second half, the same file on a server of one's own, took 105 more seconds with compiling and paid out [there too](https://stellar.expert/explorer/testnet/tx/b4f96e84d6110baddff97679292f9b8092ca5225617a9077f9f9fca4de52f837).
 - **Container**: builds `docker compose` on a clean Linux machine, waits for "Lathra is running" and plays real sessions of all three apps and of handed-in ones on testnet against it.
 
-`pnpm promises` is not in the count: it tries 17 promises live. On Dec 24 all were kept on our public server, in 209 seconds. Against a server that claims a secure machine it doesn't have, it said so and ended with exit code 1.
+`pnpm promises` is not in the count: it tries 18 promises live. On Dec 24 the 17 of that day were kept on our public server, in 209 seconds. On Dec 25 all 18, now with the random number, were kept by a copy of it on the M4, in 217 seconds. Against a server that claims a secure machine it doesn't have, it said so and ended with exit code 1.
 
 On Dec 25 both containers of the public server were tried [on a machine of GitHub's](https://github.com/nickthelegend/lathra/actions/runs/51769299731), behind Traefik and with the page, on real testnet ([`try.ts`](deploy/practice/try.ts)): [the round the server records itself](https://stellar.expert/explorer/testnet/tx/326fd674c70259b34af20be475d8f2b26898c03152c2de3254270120e90f0b75), then [a visitor's on encrypted accounts](https://stellar.expert/explorer/testnet/tx/5eaaf654e598ed30b4d680733be1ed31353b95a45bfb9c9d43847e70674e1d48), whose match took 88 seconds with one processor, and [one on plain accounts beside it](https://stellar.expert/explorer/testnet/tx/5fe049ad2e2c9add43f5a8775fdc72145e51036dd6ee50a68b10220b66f843be), matched in 3 seconds. Somebody who came meanwhile was told when the place is free. The container with encrypted accounts took 280 MB at most, of 600, and the other one 74. When the neighbour's ticks stopped it took no new round, without it the page still showed the recorded one, and the way back to the version before was gone through as well.
 
@@ -74,13 +81,14 @@ SessionHub (41 + 5):
 - **Practice build:** it says it is the practice venue, a practice key needs both halves of the pair, cannot be re-pointed at another key and expires after a day, and a practice session settles through the same checks as an attested one.
 - Settle, refund, nonce, deadline, replay across sessions, payouts that do not sum, revoked and expired enclaves, and admin-only allowlisting are all tested.
 
-The gate (20), which stands in front of the server:
+The gate (22), which stands in front of the server:
 - a round, its operator window and the list of a trader's rounds are given only to that trader, who signs the question; a signature for one address, trader or time does not open another;
 - in the operator's window the other person's orders stay covered;
 - the trading page's routes answer that page only; a session's routes answer a page on any address;
 - a session is opened by who signs for it, gets different bots, and is held to the limits on stake, token and time; a free seat goes to who signs for it; its terms, which pick the drand number, go to its opener only;
 - the signature covers what is sent, not only where to. SDK 0.2, which signed the address only, gets in while a switch is on, and a line without a key gets a refusal in words;
 - an app is taken from anybody, up to its size and so many an hour, and no bot ever sits down in it;
+- a random number is asked for from any page, so many new ones an hour, and asking again for the same one is free;
 - every limit answers with its reason, and a full venue also says when a place is free;
 - a secure machine beside the server is named only while it answers, and everything under its address goes to it;
 - a secure machine that has lost an app gets it from this server again;
@@ -88,7 +96,18 @@ The gate (20), which stands in front of the server:
 - before the server is replaced it takes no new rounds, and lets the open ones end;
 - its health answer asks the sequencer, so a quiet hour does not look like a broken server, and it says what is wrong.
 
-The SDK (91), besides the parts underneath:
+The VRF (17), with a real drand round and proofs that another library made:
+- a proof by another key, for another draw or with drand's own tag is refused, and so is a second encoding of the right one;
+- every step happens once and in order; a caller gets one number for a seed, and nobody draws for somebody else;
+- the round is named by `prove`, 10 to 12 seconds ahead, and only drand's signature of that round finishes the draw.
+
+The raffle (27), on the real VRF and beacon contracts:
+- the pot equals what is paid out in every ending, and nobody is paid twice;
+- a loser can't call it off once the number can be known, and after the first refund no number pays a winner;
+- a winner without a trustline, a merged account and an owner who never comes hold up nobody else;
+- no purchase and no refund makes an entry longer, which is what lets strangers buy in the same ledger.
+
+The SDK (103), besides the parts underneath:
 - `agreed.test.ts` (6): whatever a server changes about a session, from the app's code and the stake to the drand number and the key that signs, is refused before anything is signed;
 - `wallet.test.ts` (11): the answers of Varial (Freighter until October 2026) and Stellar Wallets Kit as their packages declare them, base64, hex or bytes; a wallet's no, and a signature by another account;
 - `line.test.ts`: a sealed line gives the bytes that Rust expects, opens in its order only, and every piece has one size.

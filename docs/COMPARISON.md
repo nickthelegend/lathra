@@ -64,4 +64,6 @@ Our demo is far from that size. It is one market on testnet, with test money.
 
 Lathra's beacon is the same idea as Drand-Relay, written independently. Credit to Drand-Relay, NebulaVRF and VRF-Soroban for showing the BLS12-381 path on Soroban.
 
-It is **beacon randomness, not a VRF**: a drand round is public once it is published. Safety comes from committing to a future round. In a market, rounds only order fills inside a batch; the clock, not the sequencer, decides which round.
+**Lathra VRF** is a second contract, for a number that a page or another contract asks for: our own key's signature and drand's, together. [How it works, and how it compares](VRF.md#others) with Stellar VRF, NebulaVRF and Drand-Relay, which were all there before it.
+
+The beacon is **beacon randomness, not a VRF**: a drand round is public once it is published. Safety comes from committing to a future round. In a market, rounds only order fills inside a batch; the clock, not the sequencer, decides which round.

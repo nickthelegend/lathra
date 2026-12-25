@@ -31,9 +31,12 @@ let port: number;
 let gate: Gate;
 let url: string;
 let venue: SequencerClient;
+let program: string;
+// compiled here if there is no ready-made one for this source, which takes minutes
+beforeAll(async () => void (program = await sequencerBinary()), 900_000);
 beforeAll(async () => {
   inside = (await freePort(24_000, 500))!;
-  sequencer = spawn(await sequencerBinary(), ["--unattested-dev"], { env: { ...process.env, PORT: String(inside), LATHRA_BIND: "127.0.0.1" }, stdio: "ignore" });
+  sequencer = spawn(program, ["--unattested-dev"], { env: { ...process.env, PORT: String(inside), LATHRA_BIND: "127.0.0.1", LATHRA_VRF_KEY_FILE: undefined }, stdio: "ignore" });
   const direct = new SequencerClient(`http://127.0.0.1:${inside}`);
   while (!(await direct.status().then((x) => x.ready, () => false))) await new Promise((r) => setTimeout(r, 300));
 }, 90_000);
@@ -230,6 +233,18 @@ describe("the gate", { timeout: 30_000 }, () => {
     await vi.waitFor(async () => expect(await hand()).toBe(400), 5000);
   });
 
+  it("asks for random numbers for anybody's page, and for so many new ones from one network", async () => {
+    await openGate({ drawsPerHour: 2 });
+    const ask = (digit: string, origin = "https://elsewhere.example") => get(`/vrf/${digit.repeat(64)}`, { method: "POST", headers: { origin } });
+    // the server behind it has no key here, and says so
+    expect(await ask("a")).toMatchObject({ status: 503, allowed: "https://elsewhere.example", body: { setupRequired: true, error: expect.stringContaining("Setup required: LATHRA_VRF_KEY_FILE") } });
+    expect((await get("/vrf")).body).toMatchObject({ ready: false, reason: expect.stringContaining("Setup required") });
+    expect((await ask("b")).status).toBe(503);
+    expect(await ask("c")).toMatchObject({ status: 429, body: { freeIn: 3600, error: expect.stringContaining("No more are proved") } });
+    expect((await ask("a")).status).toBe(503); // asking again how far it is costs nothing
+    for (const path of ["/vrf/", `/vrf/${"a".repeat(63)}`, `/vrf/${"A".repeat(64)}`, `/vrf/${"a".repeat(64)}/proof`]) expect((await get(path, { method: "POST" })).status).toBe(404);
+  });
+
   it("says when it is full, and for how long", async () => {
     await openGate({ seats: 2 });
     const [ann, bob, eve] = [person(), person(), person()];
@@ -291,7 +306,8 @@ describe("the gate", { timeout: 30_000 }, () => {
     await expect(open(ann)).rejects.toMatchObject({ status: 503, message: "Later. Try again in 5 minutes at the latest." });
     late = false;
     // private perps and nothing else
-    for (const path of ["/apps", "/sessions/0000000000000000"]) expect(await get(path)).toMatchObject({ status: 404, body: { error: "This server has private perps only." } });
+    for (const path of ["/apps", "/sessions/0000000000000000", "/vrf"]) expect(await get(path)).toMatchObject({ status: 404, body: { error: "This server has private perps only." } });
+    expect((await get(`/vrf/${"a".repeat(64)}`, { method: "POST" })).status).toBe(404);
     // the round to be watched, once there is one
     expect((await get("/recording")).status).toBe(404);
     gate.close();

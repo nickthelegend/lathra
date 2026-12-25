@@ -623,6 +623,90 @@
 {"at":"2026-12-25T07:42:51.730Z","label":"upload provenAuction wasm","tx":"a470ef7402d76d6fafbc44dda27aa813add05f9ea2300e93c9fa3e3369cb6de0","result":"58882d8f1e51aee74c5318830739ccccc2037a459da4e7391c609b1e3d8d65ed"}
 {"at":"2026-12-25T07:42:55.601Z","label":"deploy provenAuction","tx":"0a633d60bc07666a756fa875af6035466d96551eba7c4d8e2d37c0adbdba1950","result":"CCOFTBO6Z7XP2HSH57RUY73JD4PMQ6OG6SHB5FO4RUDDWKPH6RRI3GW3"}
 {"at":"2026-12-25T07:44:45.691Z","label":"proven auction 5e86b330698e182b: settle by the proof, all six seats","tx":"6ac0c88de8ae11539de6158269bc9929f1e8af12f54b60d665a3e57c0f250b5a","result":["18.1","10","1.9","10","10","10"]}
+{"at":"2026-12-25T07:59:00.424Z","label":"upload vrf wasm","tx":"491aa306d77772111989e5e1d0d6eb95e2be2f38e79387e1d73fa9f4f84c10ce","result":"9837a0fdfdecaf7ed3ae0076ae11b0036a32bef4ce6014a2bfe4125a22ba5238"}
+{"at":"2026-12-25T07:59:05.872Z","label":"deploy vrf","tx":"20365ffc1d599692591f187259a3616480431493c1c099e679cda57e2f992242","result":"CCX6EPYRWNM6I4PETWUZSIJ5A5ABZJX4W5HYETBUH3IM4OS55OTXXK7E"}
+{"at":"2026-12-25T07:59:43.890Z","label":"vrf draw","tx":"549d037aa78c46cf0c650bdec2b22596277160b55caf671218600d8dc8509118","result":"78e6e44eb3610c1032e4eb2de42981a5233da320750d2a133a3eb5eb7601b4db"}
+{"at":"2026-12-25T07:59:43.895Z","label":"vrf prove","tx":"6eafd6f3c419cd2f8e037dae0f9f59d58eee2242b50935d75888675fef33477e","result":35127404}
+{"at":"2026-12-25T07:59:43.895Z","label":"vrf finish","tx":"47aec2f480f6bef3fd5b469118567f664654c5c77d5f5ff37b9c2bd0b852efe2","result":"08afdd861447141d44848b2564f50a7090fa50654ae1f338cea9c2a37865c671"}
+{"at":"2026-12-25T07:59:43.895Z","label":"vrf number 1 to 100","tx":null,"result":"54"}
+{"at":"2026-12-25T08:00:11.874Z","label":"vrf draw","tx":"16c3eb65e4dd8244dbd362f54936ab22fa4ddd017e5363195b62cf9dc38577c0","result":"a1032c39357d8410e9c47440db32497bdbbfc02330883f35c8887e1cf7c97bd8"}
+{"at":"2026-12-25T08:00:11.875Z","label":"vrf prove","tx":"6b142f0ed02d497262464d4a16863d7db1a54d5fb040138cdbadc6bb732ea6ae","result":35127414}
+{"at":"2026-12-25T08:00:11.876Z","label":"vrf finish","tx":"b7f25aea6545c6a98750f4727ef59f2bb39c4fc2f377463342ede2e3775bf202","result":"450491057c8bd1c4fc73d6ab51140107b9d1251c0ca471c72c6ac5e8c8a3de85"}
+{"at":"2026-12-25T08:00:11.876Z","label":"vrf number 1 to 100","tx":null,"result":"82"}
+{"at":"2026-12-25T08:00:35.778Z","label":"vrf draw","tx":"e11b6556d64da3576310a348d53c8d16bd11fd4ec69a79c16ad5718a36fe4c96","result":"7a5a5613704254314a4bbbc4d9e475a8f54fbd7065a54f66686c5c73c610d187"}
+{"at":"2026-12-25T08:00:35.778Z","label":"vrf prove","tx":"d2890d3a464fce125e2c785934a8e2705bc3f32ed41a88c74f42485e28f48505","result":35127422}
+{"at":"2026-12-25T08:00:35.779Z","label":"vrf finish","tx":"11ba0f21ceec64a7cc80446f1050a658a4ba8448b4a4dfa86aca0f1109c2bea1","result":"7d73a48fef3382dea57c246e686148045c095f12cc5dc735b5bc81e90c13c8c2"}
+{"at":"2026-12-25T08:00:35.779Z","label":"vrf number 1 to 100","tx":null,"result":"11"}
+{"at":"2026-12-25T08:01:45.560Z","label":"upload vrf wasm","tx":"8407c09a0a03f7647c3e9b02bf2cba1c2fe40b95b9eb2b45461a9585b97c6bc2","result":"c4305babfb9a7f06afa88e55b33170e5b7525f05458ab73cc7bc32442b2c791c"}
+{"at":"2026-12-25T08:01:51.241Z","label":"deploy vrf","tx":"f831f2657d20ed516106910816cd4163fcc407389ebebfd22d4fc94b3be348a6","result":"CBV7DHOWDO4HT3JQXYZKRNPCESYMV3CDZAHZTXS76TQNKQGTF4ID66ZZ"}
+{"at":"2026-12-25T08:02:22.906Z","label":"vrf draw","tx":"7464e49c1b5cb36f5e48ffadf72289f9e22ec8f2a05a5188a9b11f84ca21e963","result":"f584f18a0c3d0150192981a8007a1fa467d85dbb8c164ed4da737961c984c0a6"}
+{"at":"2026-12-25T08:02:22.907Z","label":"vrf prove","tx":"a4877a5b931b52d8e9440e6caced4762c579e946f18c138560b71ce6ccd2e83a","result":35127457}
+{"at":"2026-12-25T08:02:22.907Z","label":"vrf finish","tx":"d34c0d6ad3cc8992dba9421612bff108eafc904337244b494772c70e917dfd22","result":"ba976541a2d8cefaa715f67239c2946d7a5edd064e1e6172218242ad75accfeb"}
+{"at":"2026-12-25T08:02:22.907Z","label":"vrf number 1 to 100","tx":null,"result":"4"}
+{"at":"2026-12-25T08:03:07.916Z","label":"vrf draw","tx":"7263c0c9741a7ab10a514b29159ef847e4a506a4f7a4248073f361e28f126cd1","result":"76e3ff96fb197ce7bca3d7584afe005378d6526e8fc2ef7edf20b0ee0b5c809b"}
+{"at":"2026-12-25T08:03:07.918Z","label":"vrf prove","tx":"8c76b6840b619e0c5c15fe3027b6ae194df6c508ec15b86ceb4c6fce64eb3187","result":35127472}
+{"at":"2026-12-25T08:03:07.918Z","label":"vrf finish","tx":"a28326001d97d4bdaefc95c2b3ae6d11dd063540ad4b97906811df4caf240f91","result":"817906466378100b4f245e794aa211ed4fd26b97f44e6fadd51d511ab0b859e7"}
+{"at":"2026-12-25T08:03:07.918Z","label":"vrf number 1 to 100","tx":null,"result":"100"}
+{"at":"2026-12-25T08:03:32.379Z","label":"vrf draw","tx":"56b4439516bf1711ea8966b5fb68f5a5da8a87025a4dbbdc5b26d8f1ea7d9db7","result":"ccbf0fe9a513757ae55e1dfc75371ed758f119e94126727e5aca6acbfeefa622"}
+{"at":"2026-12-25T08:03:32.384Z","label":"vrf prove","tx":"b0d52082408310e7fdd9ab7243b8c59829f2e4d046fd494c5ef491c412ec4569","result":35127480}
+{"at":"2026-12-25T08:03:32.384Z","label":"vrf finish","tx":"602bf28d88c47745864887b916c78f5317f4891598b8ee907f426d58baa76242","result":"5b1ba8e472c2860b7b74914e0f1be82de38b29d90c6818058d16f807e27051f7"}
+{"at":"2026-12-25T08:03:32.384Z","label":"vrf number 1 to 100","tx":null,"result":"52"}
+{"at":"2026-12-25T08:03:56.800Z","label":"vrf draw","tx":"2fabffdc06520ed3a58c08f844dc549178be662bc5b49f3842b20c9874261f19","result":"ce9310324f897c6a03247c621f5e5cdfe8cf1e0248f83733d7be8301b23f5349"}
+{"at":"2026-12-25T08:03:56.803Z","label":"vrf prove","tx":"6fc1cd5c65737a7e4d40c07a1be07cbe780c3783d7bcf909392c08143c465aad","result":35127489}
+{"at":"2026-12-25T08:03:56.803Z","label":"vrf finish","tx":"a3cc0d41a27c00489b508ecfde796f4e2baf79a3e5d12848571bbabdda5d75af","result":"825f6240fd2f601dcdd9b85f8c3389c1297d9a10fafa441f9e4b31debd013822"}
+{"at":"2026-12-25T08:03:56.803Z","label":"vrf number 1 to 100","tx":null,"result":"99"}
+{"at":"2026-12-25T08:31:48.315Z","label":"vrf draw, by a server","tx":"070e3b0d8bd2619387ede97836dc4376c5ad757b5edcd058866cef6ccf9b142a","result":"629c5d1c125e926c1c5f9566fb642f2aad4b105d3d4e8ad75be172f06edfce1d"}
+{"at":"2026-12-25T08:31:48.316Z","label":"vrf prove, by a server","tx":"b32c31a55ad6dfd899bb68fd7a49f985fb23f052ee376ab2e98bf7121ba15769","result":"629c5d1c125e926c1c5f9566fb642f2aad4b105d3d4e8ad75be172f06edfce1d"}
+{"at":"2026-12-25T08:31:48.316Z","label":"vrf finish, by a server","tx":"fc9ea4f818448ef65f371645fb6407e03e760a54369f3a2daa6edd5339af10de","result":60}
+{"at":"2026-12-25T08:32:18.406Z","label":"vrf draw, by a server","tx":"2319433d5f737ecfc29be4de84a0ed332b94f94a915e4fc07e3eab48f2e6ead6","result":"b2e16aafdc6c048d9ef13d0340cc53fd7f776086bbca2e43f5142f72d66a04cf"}
+{"at":"2026-12-25T08:32:18.407Z","label":"vrf prove, by a server","tx":"526910d4d2c63bfbe0729b8fe8eb5d33802ec23868d59a19b2c2f9dd41a559dd","result":"b2e16aafdc6c048d9ef13d0340cc53fd7f776086bbca2e43f5142f72d66a04cf"}
+{"at":"2026-12-25T08:32:18.407Z","label":"vrf finish, by a server","tx":"02e5c427c6bd43143c2047d5450476016f571ff518941b2217bb6118266678c8","result":87}
+{"at":"2026-12-25T08:32:48.232Z","label":"vrf draw, by a server","tx":"d662677de7b091c7086ed8b2e20cbc67bc6e07c059d2d4a46b3a759b4041302a","result":"2825ec00fd9a9d382bacb352beefa3a4668c19e5b21e8c66e20e0802cb54cc51"}
+{"at":"2026-12-25T08:32:48.233Z","label":"vrf prove, by a server","tx":"4a141f7726db5f2b2cef290a8db0060c03f0b033c6b698c2cfc92dcf7bdeacc7","result":"2825ec00fd9a9d382bacb352beefa3a4668c19e5b21e8c66e20e0802cb54cc51"}
+{"at":"2026-12-25T08:32:48.233Z","label":"vrf finish, by a server","tx":"e5033c2a4083a7e607b579393f3d330f6d9ad0ca7f8165ae6e5845afc9f251ba","result":5}
+{"at":"2026-12-25T08:37:55.417Z","label":"vrf draw, by a server, one of 3 at once","tx":"f9d7080470f1fab7803ae13a1c50120a70fd095abd0a999c7c41d057c60863bf","result":"9a3c4594f4dfdf2a138e5a681e46578528f9d282d7cefd8f136b4e8833b7695d"}
+{"at":"2026-12-25T08:37:55.423Z","label":"vrf prove, by a server","tx":"3be5463e6c4d7a31419eda049fdb85da056d755ece71ebc58fa215eefe0e4115","result":"9a3c4594f4dfdf2a138e5a681e46578528f9d282d7cefd8f136b4e8833b7695d"}
+{"at":"2026-12-25T08:37:55.423Z","label":"vrf finish, by a server","tx":"3e7746596bc9c5538608977d159ba739ecc81023d2010f2c54f942f733258d34","result":56}
+{"at":"2026-12-25T08:37:55.934Z","label":"vrf draw, by a server, one of 3 at once","tx":"9c8e6af85a5b122d431f69612049afed78ccc88f6e6ef8fd81341966ebfd1ff3","result":"b549bc7443cfcb5b8634f30852a7d4c0f5e0d47cfb1c2370cbf735279867c6aa"}
+{"at":"2026-12-25T08:37:55.934Z","label":"vrf prove, by a server","tx":"0aa1cf93a9aaa3a3b0bdf7f92ee7693c4defb24ea4b78c055632c364c4375f26","result":"b549bc7443cfcb5b8634f30852a7d4c0f5e0d47cfb1c2370cbf735279867c6aa"}
+{"at":"2026-12-25T08:37:55.934Z","label":"vrf finish, by a server","tx":"5fb8bd154bafd9511d1b1efb3b2b54011bf270e4c3ee3d4188a9225296987f39","result":83}
+{"at":"2026-12-25T08:37:56.458Z","label":"vrf draw, by a server, one of 3 at once","tx":"82d16262bb5a6074964c663374284545596ceb1e791caa0c163fd5f5490f3bf8","result":"cbd5bf7cc5dcc3fa4ec0b39e87a233b4e93eaf01df554a0a97b2fc5ae9b32c9f"}
+{"at":"2026-12-25T08:37:56.459Z","label":"vrf prove, by a server","tx":"968aebdc2bd47c090a1025da15ab6d9aa2c3db49d81a488d73dd5d39b6aeb23e","result":"cbd5bf7cc5dcc3fa4ec0b39e87a233b4e93eaf01df554a0a97b2fc5ae9b32c9f"}
+{"at":"2026-12-25T08:37:56.459Z","label":"vrf finish, by a server","tx":"792e9113120ef1e47ca0c9e79914cd5738e2a9a6d0122f85870522035b7d9bb4","result":71}
+{"at":"2026-12-25T08:38:30.061Z","label":"vrf draw, by a server, one of 3 at once","tx":"d20dd5c5a044c4a27d91cb2d262850a73698c1eee270a4ede4f82685ba92dab0","result":"467a9eedf646fbfdd3b3109ff7d2937dc232f0c7c76126a797da5ddcd156a625"}
+{"at":"2026-12-25T08:38:30.061Z","label":"vrf prove, by a server","tx":"303873a1fcbe1d750d50a8ac7a769f603e7168263b9842a555874aca430a093e","result":"467a9eedf646fbfdd3b3109ff7d2937dc232f0c7c76126a797da5ddcd156a625"}
+{"at":"2026-12-25T08:38:30.061Z","label":"vrf finish, by a server","tx":"15a3f0810b01358efc692324daaad51805a33cd3c9ab430b3e6c963f678ccf14","result":86}
+{"at":"2026-12-25T08:38:30.568Z","label":"vrf draw, by a server, one of 3 at once","tx":"032546c7c1bd5ea77b66d77a468cfd1332110e8690018f74eca50f8dbe51309f","result":"f2840597caa29625b8f0b0478eba843dc4660fc0721d1026d85d40d85829a555"}
+{"at":"2026-12-25T08:38:30.569Z","label":"vrf prove, by a server","tx":"e755a68782641ec4ac3ae2ee25b4460f2ddd52cdaf45eb41187880605555d661","result":"f2840597caa29625b8f0b0478eba843dc4660fc0721d1026d85d40d85829a555"}
+{"at":"2026-12-25T08:38:30.569Z","label":"vrf finish, by a server","tx":"96939814baf48b284d4c6184e6f5d283c4b61f5b42564b82ebb99d131d809ff9","result":29}
+{"at":"2026-12-25T08:38:31.083Z","label":"vrf draw, by a server, one of 3 at once","tx":"bfd4390109035f0567ef9b769ca624f72177c6cc2f637116667375a9b9fa3394","result":"08efd78b568108366b5c07bb092f98b2b96b9a908940b088adbfc2dd4be6bf02"}
+{"at":"2026-12-25T08:38:31.083Z","label":"vrf prove, by a server","tx":"55dcbb23f5f7b31d35cb7628e944e68d2f26021260a0195000a0299078135caf","result":"08efd78b568108366b5c07bb092f98b2b96b9a908940b088adbfc2dd4be6bf02"}
+{"at":"2026-12-25T08:38:31.084Z","label":"vrf finish, by a server","tx":"49a566a02b1f846c7f0c78e1771f8e8be47cfeeb200fc63dae43a814d3330d77","result":21}
+{"at":"2026-12-25T08:39:40.728Z","label":"vrf draw, by a server","tx":"bec0aae8f852732d1878d03b2c9dad8505d9c9f7b5bcfe8735380262d74554ab","result":"033eee44af26fb64176c8ab99ac76c67106fca0e1fdf0d1c0eb11aee3110a12a"}
+{"at":"2026-12-25T08:39:40.729Z","label":"vrf prove, by a server","tx":"116a3bcfbc69982d76c5c28e5fbea48fb95db852429279a4b31789ebc2266c50","result":6}
+{"at":"2026-12-25T08:39:40.729Z","label":"vrf finish, by a server","tx":"1ea8ed9135d47748f5430b3fd29782034d6276e7fcb3be8bebb754d412d59bb6","result":6}
 {"at":"2026-12-25T08:58:44.000Z","label":"allow_measurement: the program of commit 9574b42 on a secure machine at Phala","tx":"abf89dd2c4594c10e520387f49b6f2774b0d95d0a6e1fd9290d7b47cb0266f94","result":"e715849eab27c9924740c3ec53a3294a42b7ade8ab7e9906d8bf1d36a7b71b0b"}
 {"at":"2026-12-25T08:58:59.000Z","label":"register_enclave: our second machine, by its Intel-signed quote","tx":"a18e84ea90f039370b99d5c3f1049f6a019c51e79c78d7e43e7ebd2b6bf48c21","result":"quote_hash b5dcb604520c61eadecadeecb3dc423b772f5df0288b6d0a2d80b04575e85ba5"}
+{"at":"2026-12-25T09:20:26.390Z","label":"raffle trial: buy, simulated before the others sent","tx":"a490faac113b155adcaf49130ff53e0b63c3721fc9949927fda9523959034f43","result":1}
+{"at":"2026-12-25T09:20:26.393Z","label":"raffle trial: buy, simulated before the others sent","tx":"4966f1d4e8c99ed0756b71c10b9ac2cbf1081893eec785c0a8918846b6f0ad53","result":2}
+{"at":"2026-12-25T09:20:26.394Z","label":"raffle trial: buy, simulated before the others sent","tx":"effacc4d2b65af0c384335afe15100bf07e4991c488fc7ccec0f9387ab4495f4","result":0}
+{"at":"2026-12-25T09:30:25.775Z","label":"raffle trial: pay, 100 tickets sold","tx":"3d09f33a82a9492fca8006e6601f54689cb1989ea7ec8258d89fcde5985360f0","result":"GAHW3JOPTV6YB5YJJGZNSI4AGFYFEH5HOQIW3WMYJNIDBCYS4VBUJY3T"}
+{"at":"2026-12-25T10:31:03.182Z","label":"raffle trial: refund, 100 tickets sold, 20 simulated before any was sent","tx":"108d3b4bb282c85036699075991df03a8feb3935a165d6b1170de215a8659bd4","result":"100 of 100"}
+{"at":"2026-12-25T10:31:24.399Z","label":"upload raffle wasm","tx":null,"result":"d7c87ca1161ac6af6a85cf78c0eb91519b368f0e9da56b248be087a6aa08ac32"}
+{"at":"2026-12-25T10:31:32.618Z","label":"deploy raffle","tx":"ed4674d2e069a548701f5bcca1bae333286695f1e4ef6066c38e1fa7858351cb","result":"CDFWG73G4REKGQL52OCFVUPEBPRE2I6MFKG2G4SWQVKM55XPVB4FHPZA"}
+{"at":"2026-12-25T10:31:55.341Z","label":"raffle: open, 10 tickets of 5 XLM","tx":"a08a5ae51be3bd849203b5ef0e74f05f0fe1fc025bc6c5448b46fb9a5c3ce403","result":"3f8d523f4fa009a253845266292848015fcca5349cf72bdea0c4996b835a1672"}
+{"at":"2026-12-25T10:32:01.111Z","label":"raffle: buy","tx":"c788ffb76348b14ea988e6c4b0654f7b548e3eb2e89c81c98535354eec2883d8","result":1}
+{"at":"2026-12-25T10:32:01.114Z","label":"raffle: buy","tx":"600576cc4e8cf228b8eec4ac2f3ed8f68a9eb460bd76fd638329301123c4130f","result":2}
+{"at":"2026-12-25T10:32:01.115Z","label":"raffle: buy","tx":"672e0d72619c5f92994f91c25ca15986d35d0a1e08e4cbb06687ebff926ff8a8","result":3}
+{"at":"2026-12-25T10:32:01.115Z","label":"raffle: buy","tx":"11dc9f455d704a51e48b9e6116603c0123499323082d12753e344791cc479b57","result":4}
+{"at":"2026-12-25T10:32:01.115Z","label":"raffle: buy","tx":"759af163ad61c5edd238089df1ec771b8f4dfe6d361918d8a270709cc7b96957","result":0}
+{"at":"2026-12-25T10:32:11.145Z","label":"raffle: buy","tx":"d8f57bb44fc903e704f8646f396208fa0658de810a742027975cda4f73436809","result":5}
+{"at":"2026-12-25T10:32:11.147Z","label":"raffle: buy","tx":"365faf9f42273296d59f0f6a99f7ec3fcb5bada213231255040d298a42ca5acd","result":6}
+{"at":"2026-12-25T10:32:11.147Z","label":"raffle: buy","tx":"1dee96af562f1c5ee4e387ac74788890c401341652b64a711edce467ae7e2fb7","result":9}
+{"at":"2026-12-25T10:32:11.148Z","label":"raffle: buy","tx":"e57211e2a8a2798dca9b69ab5375a5ee5cf2349bef2e89da3551e668a1bd4e1f","result":7}
+{"at":"2026-12-25T10:32:11.148Z","label":"raffle: buy","tx":"98d3179a9a19e5e36b7c316394183c40964fdb1023a16a97caa2962423bd9650","result":8}
+{"at":"2026-12-25T10:33:15.920Z","label":"raffle: draw","tx":"4a8c8d41f4c2dea0ee0c11e60e1656f016c4879b1ad8cce7e7211eaae38a7e7d","result":"b51c90159af03c0f765f9aa677d7669998559d654e0fee68b2a2e4436bf4e60a"}
+{"at":"2026-12-25T10:33:35.839Z","label":"raffle: prove","tx":"28d206b68f4721c6fec94ad70b43060cd8faf8b4eaeb0afb8cc4f8a77bb93e41","result":"b51c90159af03c0f765f9aa677d7669998559d654e0fee68b2a2e4436bf4e60a"}
+{"at":"2026-12-25T10:33:35.840Z","label":"raffle: finish","tx":"da29fa2210141cda7af6ee4b79ee7998aeea1b7462d26f2e0258358d47749cb5","result":"b51c90159af03c0f765f9aa677d7669998559d654e0fee68b2a2e4436bf4e60a"}
+{"at":"2026-12-25T10:33:41.623Z","label":"raffle: pay, 50 XLM","tx":"73600d36e64cdb386cc52750da86b0b203e401e1e044d8868fab57fc576afba0","result":"GDT7GQP2IWDRTJOJQ66JH5CHFQRGHOMK2T44WTHNQDYCOAACAHZX6MHS"}
 {"at":"2026-12-25T10:40:21.276Z","label":"revoke_enclave 3a3ca201…f94d0: the secure machine is deleted, so its key is refused from now on","tx":"fb922d6977daf19196feaa57b8863ce7a14fff25599cda0b3ff9f4b48722ff20","result":"null"}

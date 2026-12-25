@@ -40,15 +40,17 @@ const day = (t: Date) => t.toISOString().slice(0, 10);
 
 interface Contract { name: string; id: string; wasm: string; /** a write tops up to this many days */ keepDays: number }
 interface Raw { name?: string; contract: string; wasmHash: string; note?: string }
-const d = JSON.parse(readFileSync(`${ROOT}deployments/testnet.json`, "utf8")) as { practiceHub: Raw; sessionHub: Raw; provenAuction: Raw; beacon: Raw; history: Raw[] };
-const of = (name: string, r: Raw): Contract => ({ name, id: r.contract, wasm: r.wasmHash, keepDays: name.startsWith("beacon") ? 30 : 60 });
-const LABEL: Record<string, string> = { sessionHub: "hub", practiceHub: "practice hub", provenAuction: "proven auction", beacon: "beacon" };
+const d = JSON.parse(readFileSync(`${ROOT}deployments/testnet.json`, "utf8")) as { practiceHub: Raw; sessionHub: Raw; provenAuction: Raw; beacon: Raw; vrf: Raw; raffle: Raw; history: Raw[] };
+const of = (name: string, r: Raw): Contract => ({ name, id: r.contract, wasm: r.wasmHash, keepDays: /^(beacon|VRF|raffle)/.test(name) ? 30 : 60 });
+const LABEL: Record<string, string> = { sessionHub: "hub", practiceHub: "practice hub", provenAuction: "proven auction", beacon: "beacon", vrf: "VRF", raffle: "raffle" };
 /** The live contracts first, then the retired ones the explorer still reads. */
 const known = [
   of("practice hub", d.practiceHub),
   of("attested hub", d.sessionHub),
   of("proven auction", d.provenAuction),
   of("beacon", d.beacon),
+  of("VRF", d.vrf),
+  of("raffle", d.raffle),
   ...[...d.history].reverse().map((h) => of(`${LABEL[h.name!]} ${h.note?.match(/^(practice )?v\d( build)?/)?.[0].replace("practice ", "") ?? ""}, retired`, h)),
 ];
 

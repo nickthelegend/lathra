@@ -25,6 +25,7 @@ import { roundTxs, type RoundTx } from "./round-txs.js";
 import { seal, sealedHash, type Sealed } from "./seal.js";
 import { askMessage, authMessage, type SequencerAttestation, type SequencerStatus } from "./sequencer.js";
 import { balances, buyTestUsdc } from "./usdc.js";
+import { Vrf, newSeed, numberIn, type Making, type RandomNumber, type RandomOptions } from "./vrf.js";
 
 /** The two functions of Freighter (`@stellar/freighter-api`) or Stellar Wallets Kit as they are (SEP-43), and whose they are. */
 export interface Wallet {
@@ -209,6 +210,7 @@ export class Lathra {
   /** this computer's clock, as the server sees it */
   private behind = 0;
   private funded: Promise<void> | null = null;
+  private vrf: Promise<Vrf> | null = null;
   private constructor(
     readonly server: string,
     readonly net: LathraNetwork,
@@ -228,6 +230,7 @@ export class Lathra {
     /** @internal */ readonly beacon: BeaconContract,
     /** @internal */ readonly auction: ProvenAuction | null,
     /** @internal */ readonly wallet: Keypair | Wallet,
+    private readonly signer: Signer,
   ) {}
 
   /** @internal The secure machine beside this server, while one runs and passes the check here. Otherwise the server itself. */
@@ -254,7 +257,7 @@ export class Lathra {
     // the player's account may not exist yet, so the check reads as the network's own reader
     const machine = s.venue === "practice" ? null : await checkMachine(await SessionHub.connect(net), s, await ask<SequencerAttestation>(server, "GET", "/attestation"));
     const attested = s.venue === "attested";
-    return new Lathra(server, net, address, attested, machine, attested ? null : (s.warning ?? "Not attested: whoever runs this server can read what you send."), s.houses ?? [], s.apps, s.orderKey!, s.enclaveKey!, s.registration ?? null, hub, beacon, auction, wallet);
+    return new Lathra(server, net, address, attested, machine, attested ? null : (s.warning ?? "Not attested: whoever runs this server can read what you send."), s.houses ?? [], s.apps, s.orderKey!, s.enclaveKey!, s.registration ?? null, hub, beacon, auction, wallet, signer);
   }
 
   /**
@@ -334,6 +337,37 @@ export class Lathra {
         this.behind += theirs - time; // this computer's clock is off: once more with the server's
       }
     }
+  }
+
+  /**
+   * A random number with its proof, from `min` to `max`, both included. This account sends `draw`, which fixes the seed; the server sends
+   * the other two transactions. It is checked on this computer before you get it (vrf.ts).
+   */
+  async random({ min, max, seed, id }: RandomOptions): Promise<RandomNumber> {
+    numberIn("0", min, max); // a range that can't be is refused before anything is paid
+    // the key is with the server, not with a secure machine beside it
+    const server = this.server.replace(/\/machine$/, "");
+    const vrf = await (this.vrf ??= Vrf.connect(this.net, this.signer).catch((e: unknown) => {
+      this.vrf = null;
+      throw e;
+    }));
+    const drawn = { id, txHash: null as string | null, seed: null as string | null };
+    if (!id) {
+      const can = await ask<{ ready: boolean; contract: string | null; reason?: string; freeIn?: number }>(server, "GET", "/vrf");
+      if (!can.ready) throw new ServerError(can.reason ?? "this server makes no random numbers", 503, undefined, can.freeIn);
+      if (can.contract !== vrf.contract) throw new Error("this server proves for another contract: pass its network as `net` if you trust it");
+      await this.fund(this.net.nativeToken, 0n);
+      drawn.seed = seed === undefined ? newSeed() : typeof seed === "string" ? seed.toLowerCase() : bytesToHex(seed);
+      const sent = await vrf.draw(this.address, drawn.seed);
+      [drawn.id, drawn.txHash] = [sent.result, sent.txHash];
+    }
+    const made = await vrf.made(drawn.id!, () => ask<Making>(server, "POST", `/vrf/${drawn.id}`)).catch((e: Error) => {
+      e.message += ` The draw stays on Stellar: random({ min, max, id: "${drawn.id}" }) asks for its number again.`;
+      throw e;
+    });
+    const d = await vrf.checked(drawn.id!);
+    if (drawn.seed && (d.caller !== this.address || d.seed !== drawn.seed)) throw new LathraError("FalseNumber", "Stellar has another draw under this id");
+    return { number: numberIn(d.value, min, max), id: d.id, value: d.value, txs: { draw: drawn.txHash, prove: made.prove, finish: made.finish } };
   }
 
   /** @internal an account on testnet, and the token when it is USDC */

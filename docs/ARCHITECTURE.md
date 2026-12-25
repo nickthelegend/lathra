@@ -6,6 +6,7 @@ A session is one round of your app: two to six players, one stake each, sealed m
 |---|---|---|
 | **SessionHub** contract: holds the stakes, checks the result, pays | Stellar (Soroban, Protocol 30) | `contracts/session-hub` |
 | **Beacon** contract: checks drand's numbers | Stellar (Soroban) | `contracts/beacon` |
+| **VRF** contract: random numbers with a proof ([VRF.md](VRF.md)) | Stellar (Soroban) | `contracts/vrf`; the server proves in `crates/sequencer/src/vrf.rs` |
 | **The machine**: opens the messages, runs your app, signs the result | your server, or an Intel TDX virtual machine | `crates/sequencer`, `deploy/phala` |
 
 The pieces around them:

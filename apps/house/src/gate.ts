@@ -43,9 +43,11 @@ export interface Limits {
   /** apps handed in from one address in an hour, and handed in by everybody at this moment */
   appsPerHour: number;
   appsAtOnce: number;
+  /** random numbers for one address in an hour: this server pays for them */
+  drawsPerHour: number;
 }
 export const PUBLIC: Limits = {
-  seats: 12, perTrader: 2, perAddress: 5, opensPerHour: 20, asksPerAddress: 600, asks: 6000, readsPerAddress: 20, socketsPerAddress: 12, sockets: 80, stake: 1_000_000_000n, appsPerHour: 20, appsAtOnce: 4,
+  seats: 12, perTrader: 2, perAddress: 5, opensPerHour: 20, asksPerAddress: 600, asks: 6000, readsPerAddress: 20, socketsPerAddress: 12, sockets: 80, stake: 1_000_000_000n, appsPerHour: 20, appsAtOnce: 4, drawsPerHour: 30,
 };
 
 export interface Bot {
@@ -136,7 +138,7 @@ class Refusal extends Error {
 }
 const now = () => Math.floor(Date.now() / 1000);
 /** What an app on somebody else's page may use. There are no cookies here: whoever changes anything signs it. */
-const forEverybody = (path: string) => /^\/(apps(\/|$)|sessions\/|status$|attestation$)/.test(path.split("?")[0]);
+const forEverybody = (path: string) => /^\/(apps(\/|$)|sessions\/|vrf(\/|$)|status$|attestation$)/.test(path.split("?")[0]);
 /** "in about 4 minutes" */
 export const inWords = (secs: number) => (secs <= 60 ? "within a minute" : `in ${Math.ceil(secs / 60)} minutes at the latest`);
 
@@ -163,6 +165,8 @@ export class Gate {
   private open = 0;
   /** apps on their way in */
   private arriving = 0;
+  /** draws already counted for the address that asked first */
+  private readonly draws = new Set<string>();
   private status: { at: number; body: Promise<SequencerStatus> } | null = null;
   private tape: { at: number; body: Promise<object | null> } | null = null;
   /** rounds since the start */
@@ -388,9 +392,12 @@ export class Gate {
       if (!r) throw new Refusal(404, "No round is recorded yet.");
       return { status: 200, body: r };
     }
-    if (this.o.perpsOnly && /^\/(apps|sessions)(\/|$)/.test(path)) throw new Refusal(404, "This server has private perps only.");
+    if (this.o.perpsOnly && /^\/(apps|sessions|vrf)(\/|$)/.test(path)) throw new Refusal(404, "This server has private perps only.");
     if (what === "GET /attestation" || what === "GET /apps") return this.ask("GET", path);
     if (what === "POST /apps") return this.takeApp(q, ip);
+    if (what === "GET /vrf") return this.ask("GET", path);
+    const draw = /^POST \/vrf\/([0-9a-f]{64})$/.exec(what)?.[1];
+    if (draw) return this.number(path, ip, draw);
     if (what === "POST /markets") {
       const said = await text(q);
       return this.make(this.who(q, path, said), ip, said);
@@ -416,6 +423,17 @@ export class Gate {
       return done;
     }
     throw new Refusal(404, "There is nothing here.");
+  }
+
+  /** The number of a draw (docs/VRF.md). Whoever asks says who they are on Stellar, in the draw. Asking again for the same one is free. */
+  private async number(path: string, ip: string, id: string) {
+    const { limits } = this.o;
+    if (limits && !this.draws.has(id)) {
+      if (this.hour.add(`${ip} draws`) > limits.drawsPerHour) throw new Refusal(429, `Your network has asked for ${limits.drawsPerHour} random numbers in an hour. No more are proved for it until the hour is over.`, { freeIn: 3600 });
+      if (this.draws.size >= 10_000) this.draws.clear();
+      this.draws.add(id);
+    }
+    return this.ask("POST", path);
   }
 
   /** The round we recorded, read again now and then: another container may have written it. */

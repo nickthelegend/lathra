@@ -1,6 +1,6 @@
 /**
  * `pnpm promises`: tries what Lathra promises, on Stellar testnet, with wallets made here and thrown away. One line for each promise, with
- * its transaction where Stellar has one, and exit code 1 if one is not kept. About four minutes: four parts at the same time.
+ * its transaction where Stellar has one, and exit code 1 if one is not kept. About four minutes: five parts at the same time.
  *
  * It plays on our public server, or on another: `pnpm promises --server http://localhost:8790`. `pnpm verify` is the one that sends nothing.
  * LATHRA_NET names a file with another Stellar network, for the rehearsal of a secure machine (deploy/phala/rehearsal).
@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { Config, Keypair, hash } from "@stellar/stellar-sdk";
 import {
-  BeaconContract, SessionHub, TESTNET, appAddress, balances, bytesToHex, connect, deploy, friendbot, fromStroops, futureRound, hexToBytes, hybridKeygen, keypairSigner, logRoot,
+  BeaconContract, SessionHub, TESTNET, Vrf, appAddress, balances, bytesToHex, connect, deploy, fetchRound, friendbot, fromStroops, futureRound, hexToBytes, hybridKeygen, keypairSigner, logRoot,
   roundTime, seedCommitment, settleArgs, signHybrid, toStroops, txUrl, usualServer, type Lathra, type LathraNetwork, type LiveSession, type Result, type SequencerAttestation, type SequencerStatus, type Tx,
 } from "../packages/sdk/src/index.js";
 import { SealedLine } from "../packages/sdk/src/line.js";
@@ -279,6 +279,23 @@ async function proof() {
   });
 }
 
+/** A random number, made by this server and checked here; then what is false about it, for the live contract. */
+async function dice() {
+  if (!net.vrf) return; // the rehearsal's network has none
+  await promise("A random number comes with a proof that Stellar checks", async () => {
+    const { number, id, txs } = await (await player()).random({ min: 1, max: 100 });
+    const vrf = await Vrf.connect(net);
+    const { proof, round, value, drawnAt } = await vrf.checked(id);
+    const { signature } = await fetchRound(round);
+    must((await vrf.check(id, proof, round, signature)) === value && (await vrf.number(id, 1, 100)) === number, "the contract comes to another number");
+    must(roundTime(round) > drawnAt, "drand's number was out before the draw");
+    const bent = proof.slice(0, -1) + (parseInt(proof.at(-1)!, 16) ^ 1).toString(16);
+    await vrf.check(id, bent, round, signature).then(() => { throw new Error("it took a proof with a changed bit"); }, (e: Error) => must(/Crypto/.test(e.message), e.message));
+    await refused(vrf.check(id, proof, round - 1, signature), "InvalidRoundSignature", "it took another round of drand's");
+    return { saw: `${number} of 1 to 100; a changed bit in the proof, or another drand round, is refused`, tx: txs.finish ?? undefined };
+  });
+}
+
 const status = await plain(`${server}/status`).then((r) => r.json() as Promise<SequencerStatus>, () => null);
 if (!status?.ready) {
   console.error(`${server} takes no sessions now: ${status?.reason ?? "it does not answer"}`);
@@ -286,7 +303,7 @@ if (!status?.ready) {
 }
 const named = !!status.machine;
 console.log(`Lathra's promises, on Stellar ${net.name}, with ${server}\nLines without a link: Stellar has no transaction for them.\n`);
-const parts: [string, () => Promise<void>][] = [["the auction", auction], ["the trouble", trouble], ["an app of your own", ownApp], ["the proof of a machine", proof]];
+const parts: [string, () => Promise<void>][] = [["the auction", auction], ["the trouble", trouble], ["an app of your own", ownApp], ["the proof of a machine", proof], ["the random number", dice]];
 await Promise.all(parts.map(([name, part]) => part().catch((e: Error) => (broken++, console.log(`  FAIL ${name} did not get to its end: ${e.message.split("\n")[0]}`)))));
 console.log(broken ? `\n${broken} not kept.` : `\nAll kept, in ${Math.round((Date.now() - start) / 1000)} seconds.`);
 process.exit(broken ? 1 : 0);
