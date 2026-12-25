@@ -307,8 +307,13 @@ async function privatePath(sock: Record<"seeded" | "expired", string>, meanwhile
   const URL_ = "http://localhost:8790";
   writeFileSync(`${WORK}/network.json`, JSON.stringify({ ...net, sequencer: URL_ }));
   const env = { LATHRA_REHEARSAL: `${WORK}/network.json` };
+  // the step `round` plays the auction the way testnet has it, on a proof: with the very contract that is there, so its key has to fit the server's.
+  // The other auctions here are played without one
+  run("stellar", ["contract", "fetch", "--id", TESTNET.provenAuction!, "--rpc-url", TESTNET.rpcUrl, "--network-passphrase", TESTNET.passphrase, "--out-file", `${WORK}/proven.wasm`]);
+  const provenAuction = deployed(`${WORK}/proven.wasm`);
+  writeFileSync(`${WORK}/network-proven.json`, JSON.stringify({ ...net, provenAuction, sequencer: URL_ }));
   // one core and 2 GB: the smallest machine at Phala
-  const start = (more: Record<string, string> = {}) => sequencer({ name: "rehearsal", image: REHEARSAL, port: 8790, sock: sock.seeded, net, env: more, flags: ["--restart", "unless-stopped", "--cpus", "1", "--memory", "2g", "--memory-swap", "2g"] });
+  const start = (more: Record<string, string> = {}) => sequencer({ name: "rehearsal", image: REHEARSAL, port: 8790, sock: sock.seeded, net, env: { LATHRA_PROVEN_AUCTION: provenAuction, ...more }, flags: ["--restart", "unless-stopped", "--cpus", "1", "--memory", "2g", "--memory-swap", "2g"] });
   const seq = start();
   const s = await up("rehearsal", seq);
   must(s.ready && (s.venue as string) === "rehearsal" && s.warning?.includes("NOT ATTESTED"), "The sequencer makes its keys inside, fetches a quote over them, and says it is a rehearsal", `${s.accounts?.scheme}, keys made in ${s.accounts?.keygenMs} ms; ${s.warning}`);
@@ -341,9 +346,9 @@ async function privatePath(sock: Record<"seeded" | "expired", string>, meanwhile
   }
 
   const t0 = Date.now();
-  const round = phala("round", env);
+  const round = phala("round", { LATHRA_REHEARSAL: `${WORK}/network-proven.json` });
   if (round.code !== 0) throw new Error(round.all);
-  must(round.all.includes("hands@"), "phala.sh round: an auction, a game, a round of perps and an app handed in, each opened, paid in, played with sealed messages and paid out", round.all.split("\n").filter((l) => l.includes(" ok ")).map((l) => l.replace(/^\s*ok\s*/, "")).join("\n"));
+  must(round.all.includes("hands@") && round.all.includes("that the contract checked"), "phala.sh round: an auction paid on a proof, a game, a round of perps and an app handed in, each opened, paid in, played with sealed messages and paid out", round.all.split("\n").filter((l) => l.includes(" ok ")).map((l) => l.replace(/^\s*ok\s*/, "")).join("\n"));
   proven("What it took with one core", `${((Date.now() - t0) / 60_000).toFixed(1)} minutes; ${(Number(run("docker", ["exec", "rehearsal", "cat", "/sys/fs/cgroup/memory.peak"]).out) / 1e6).toFixed(0)} MB of memory at most`);
 
   part("The public server, with the machine beside it");

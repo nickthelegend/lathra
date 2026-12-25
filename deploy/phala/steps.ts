@@ -823,13 +823,17 @@ async function table(app: string, { stake, params, says, pays }: (typeof TABLES)
   const first = await people[0].open(app, { players: [people[0].address, ...says.slice(1).map(() => "free")], stake, params });
   const seats = [first];
   for (const l of people.slice(1)) seats.push(await l.open(first.id));
-  const [opener] = await Promise.all(seats.map((x) => x.deposit()));
+  // an auction whose end is proven takes each bid together with its stake; elsewhere a bid is a message like any other
+  const proven = !!first.state.proven;
+  const [opener] = await Promise.all(seats.map((x, i) => x.deposit(proven ? { bid: (says[i] as { bid?: string } | null)?.bid } : {})));
   ok(`${app}: open on Stellar with ${says.length} stakes of ${stake} XLM: ${shown(opener.txHash)}`);
-  await Promise.all(says.map((m, i) => m && seats[i].send(m)));
+  if (!proven) await Promise.all(says.map((m, i) => m && seats[i].send(m)));
   const [end] = await Promise.all(seats.map((x) => x.settle()));
   seats.forEach((x) => x.close());
   if (end.refunded || end.payouts.join() !== pays.join()) stop(`${app}: ${end.refunded ? "it failed, and the stakes went back" : `it paid ${end.payouts.join(", ")} and not ${pays.join(", ")}`}: ${shown(end.txHash)}`);
-  ok(`${app}: ${says.filter(Boolean).length} sealed messages, one payout of ${pays.join(", ")} XLM: ${shown(end.txHash)}`);
+  if (proven && !end.proven) stop(`${app}: it paid, but not on a proof: ${shown(end.txHash)}`);
+  const how = proven ? `sealed bids, a proof${end.proven!.ms ? ` made in ${(end.proven!.ms / 1000).toFixed(1)} s` : ""} that the contract checked` : "sealed messages";
+  ok(`${app}: ${says.filter(Boolean).length} ${how}, one payout of ${pays.join(", ")} XLM: ${shown(end.txHash)}`);
 }
 
 async function perps(s: SequencerStatus) {
