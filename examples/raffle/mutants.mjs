@@ -25,7 +25,7 @@ const MUTANTS = [
   ["anybody buys with anybody's money", ["        buyer.require_auth();\n", ""]],
   ["drawing twice", ["        if raffle.draw.is_some() {\n            return Err(Error::AlreadyDrawn);\n        }\n", ""]],
   ["the refund opens a second early", ["<= deadline", "< deadline"]],
-  ["the list of owners grows", ["            unsold.push_back(nobody.clone());\n", "            let _: (&Address, &mut Vec<Address>) = (&nobody, &mut unsold);\n"], ["if ticket == owners.len() {", "if ticket == MOST {"], ["owners.set(ticket, buyer.clone());", "owners.push_back(buyer.clone());"]],
+  ["the list of owners grows", ["            unsold.push_back(nobody.clone());\n", "            let _: (&Address, &mut Vec<Address>) = (&nobody, &mut unsold);\n"], ["owners.set(ticket, buyer.clone());", "owners.push_back(buyer.clone());"]],
   ["more tickets are sold than there are", ["            return Err(Error::SoldOut);\n", "            owners.push_back(buyer.clone());\n"]],
   ["a ticket nobody bought is paid back", ["(ticket < sold && owner", "(sold < u32::MAX && owner"]],
   ["an id can be opened again", ["        if env.storage().persistent().has(&Key::Raffle(id.clone())) {\n            return Err(Error::AlreadyOpen);\n        }\n", ""]],

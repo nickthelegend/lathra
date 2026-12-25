@@ -527,6 +527,8 @@ fn a_raffle_is_opened_once_with_sane_terms() {
         assert_eq!(w.raffles.try_open(&w.id(1), &price, &most, &closes_at), Err(Ok(Error::BadTerms)));
     }
     w.raffles.open(&w.id(1), &PRICE, &MOST, &(w.now + LONGEST));
+    let terms = w.raffles.raffle(&w.id(1));
+    assert_eq!((terms.price, terms.most, terms.closes_at, terms.tickets), (PRICE, MOST, w.now + LONGEST, 0));
     assert_eq!(w.raffles.try_open(&w.id(1), &1, &5, &soon), Err(Ok(Error::AlreadyOpen)));
     let nobody = Address::generate(&w.env);
     assert_eq!(w.raffles.try_buy(&w.id(2), &nobody), Err(Ok(Error::UnknownRaffle)));

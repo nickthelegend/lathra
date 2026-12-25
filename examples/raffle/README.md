@@ -5,8 +5,8 @@ Nobody runs it: there is no admin, no fee, and anybody may send every call but `
 
 ```rust
 let draw = vrf.draw(&env.current_contract_address(), &id);   // sales are over, the bets are fixed
-// some 25 seconds later, once Lathra's server and drand have signed
-let ticket = vrf.number(&draw, &0, &(raffle.tickets - 1));
+// about half a minute later, once Lathra's server and drand have signed
+let ticket = vrf.number(&draw, &0, &(raffle.tickets as u64 - 1));
 ```
 
 The seed is the raffle's own id, so a raffle has one draw and nobody can ask again for a better one.
@@ -37,7 +37,7 @@ The price of that is paid by whoever opens the raffle: `open` writes the whole l
 ## What to know before you use it
 
 - **Whoever deploys it picks the VRF and the token.** `vrf_and_token()` shows both: look there before you buy.
-- **Whoever opens an id first sets its terms**, price, number of tickets and closing time. `raffle(id)` shows them.
+- **Whoever opens an id first sets its terms**: the price, how many tickets there are, and when sales end. `raffle(id)` shows them.
 - **Lathra's server can refuse a proof or be slow.** It doesn't know what the number would have been.
 - **A winner who isn't paid within a day can lose the win.** Then the first refund ends the raffle. Anybody can send `pay`.
 - **The token is a plain Stellar asset.** One that charges for a transfer or calls back does not fit these rules. The issuer of an asset can

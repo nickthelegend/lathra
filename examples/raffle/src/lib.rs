@@ -64,6 +64,8 @@ pub enum Status {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Raffle {
     pub price: i128,
+    /// so many tickets are for sale
+    pub most: u32,
     pub closes_at: u64,
     /// sold so far
     pub tickets: u32,
@@ -137,7 +139,7 @@ impl Raffles {
         if price <= 0 || most == 0 || most > MOST || closes_at <= now || closes_at > now + LONGEST {
             return Err(Error::BadTerms);
         }
-        let raffle = Raffle { price, closes_at, tickets: 0, draw: None, status: Status::Open };
+        let raffle = Raffle { price, most, closes_at, tickets: 0, draw: None, status: Status::Open };
         save(&env, &id, &raffle);
         let (nobody, mut unsold) = (Address::from_str(&env, NOBODY), Vec::new(&env));
         for _ in 0..most {
@@ -156,7 +158,7 @@ impl Raffles {
             return Err(Error::SalesOver);
         }
         let (ticket, mut owners) = (raffle.tickets, owners(&env, &id));
-        if ticket == owners.len() {
+        if ticket == raffle.most {
             return Err(Error::SoldOut);
         }
         owners.set(ticket, buyer.clone());
