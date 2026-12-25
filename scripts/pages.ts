@@ -490,6 +490,16 @@ if (process.argv.includes("--random")) {
     const d = await same(p), links = await p.locator(".s5 a[href*='/tx/']").count();
     if (links !== 3) throw new Error(`${links} transactions instead of 3`);
     const steps = await went(p, "making, sending, proving, waiting, checking");
+    // four rows and the time: all of it in the card, and nothing on top of anything
+    const out = await p.evaluate<string[]>(`(() => {
+      const card = document.querySelector(".num5 .net"), c = card.getBoundingClientRect();
+      const words = [...card.querySelectorAll("h3, .s5 li, .s5-foot")].map((e) => { const r = document.createRange(); r.selectNodeContents(e); return [e.innerText.replace(/\\s+/g, " ").trim(), r.getBoundingClientRect()]; });
+      return words.flatMap(([say, r], i) => [
+        ...(r.top < c.top + 8 || r.bottom > c.bottom - 8 || r.left < c.left + 8 || r.right > c.right - 8 ? ['"' + say + '" leaves its card'] : []),
+        ...words.slice(i + 1).filter(([, q]) => r.left < q.right && q.left < r.right && r.top < q.bottom - 1 && q.top < r.bottom - 1).map(([other]) => '"' + say + '" lies on "' + other + '"'),
+      ]);
+    })()`);
+    if (out.length) throw new Error(out.join("; "));
     await reach(p);
     await picture(p, "home-number");
     // the same draw is on /random

@@ -204,6 +204,11 @@
 .s5 a { display: inline-flex; align-items: center; min-height: 44px; font-family: var(--mono); font-size: 14px; letter-spacing: 0; color: var(--ink-2); text-underline-offset: 4px; }
 .s5.four { gap: 0; }
 .s5.four li { min-height: 44px; }
+/* four rows fill the card, so the time stands beside its heading */
+@media (min-width: 861px) {
+  .num5-stage .net:has(.four) { position: relative; }
+  .four + .s5-foot { position: absolute; top: 10px; right: 28px; }
+}
 .s5-foot { display: flex; align-items: center; min-height: 48px; margin: 0; color: var(--ink); text-underline-offset: 6px; }
 .s5-foot b { font-size: clamp(28px, 2.6vw, 38px); line-height: 1.1; letter-spacing: -0.045em; font-weight: 600; font-variant-numeric: tabular-nums; }
 .g-num { grid-column: 1 / -1; height: auto; background: radial-gradient(60% 120% at 50% 110%, #34102c, #130b19 80%); }
