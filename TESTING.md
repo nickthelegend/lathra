@@ -11,6 +11,7 @@ pnpm promises             # each promise tried on testnet, on our public server 
 pnpm test:guide           # docs/BUILD.md, word for word, from an empty folder: write, build, deploy and play your own app on testnet
 pnpm test:start           # the whole start next to other apps that hold its ports, and the gate; sends nothing
 pnpm test:pages --round   # the main pages in Chrome, and a real round; needs `pnpm start` in another terminal
+pnpm test:pages --random  # the main pages, and four random numbers drawn on testnet; needs `pnpm start` with the VRF's key
 pnpm test:testnet         # real testnet transactions; needs `pnpm start` too, and skips one test without the deployer's key
 ```
 
@@ -37,13 +38,13 @@ One testnet test changes the live contract's allowlist for a few seconds. It is 
 | Checks before a machine is registered | `pnpm exec vitest run deploy/phala` | 10 | CI and M4 |
 | The ports `pnpm start` takes | `pnpm test` | 5 | CI and M4 |
 | How long the page waits for a silent server | `pnpm test` | 3 | CI and M4 |
-| What the page says: orders that arrived, a round's result and its reason, the proofs, the runs called refused, the version in the install lines | `pnpm test` | 15 | CI and M4 |
+| What the page says: orders that arrived, a round's result and its reason, the proofs, the runs called refused, the version in the install lines | `pnpm test` | 16 | CI and M4 |
 | What the address of a session leads to: its end, a seat, or neither | `pnpm test` | 9 | CI and M4 |
 | The whole of `pnpm start` next to other apps on its ports | `pnpm test:start` | 4 | M4, and CI by hand. Real sequencer, nothing sent to Stellar |
 | The gate in front of the server | `pnpm test:start` | 22 | CI by hand. Real sequencer, nothing sent to Stellar |
 | SDK on Stellar testnet | `pnpm test:testnet`, with `pnpm start` running | 52 | M4, all of them on Dec 24; the 5 about apps that are handed in also in CI. One is skipped without the deployer's key |
 | Random numbers on Stellar testnet | `vitest run test/testnet/vrf.testnet.test.ts` in `packages/sdk`, `LATHRA_SERVER` being a server with the VRF's key | 3 | M4, Dec 25 |
-| **Total** | | **508** | **all pass** |
+| **Total** | | **509** | **all pass** |
 
 CI is [this workflow](https://github.com/nickthelegend/lathra/actions/workflows/ci.yml): it runs on every push to `main`, and all of it when started by hand. The M4 numbers of Dec 24 come from a fresh clone. Started by hand, it also builds the VRF on a Mac and compares it with the program on testnet, and breaks the raffle's rules one at a time (`examples/raffle/mutants.mjs`): all 18 broken raffles turn a test red.
 
