@@ -123,6 +123,7 @@ scripts/phala.sh deploy
   ok      the registry serves the image
   ok      GitHub deletes it at 2026-12-30 23:00 UTC: $… until then
 Start the machine and start paying? Type yes: yes
+  ok      Phala has it as 04ad11e0…114423
   ok      the machine runs
   waiting for https://…-8790.….phala.network (the machine starts, then the program makes its keys)
   ok      the sequencer is up, with keys made inside: 5f0c2a91…7be4d3
@@ -133,7 +134,9 @@ Next: scripts/phala.sh attest
 
 By now the program has made its keys, asked the machine for a quote, and had the hub check it. If the hub had refused, the program would take no rounds, and this step would say why.
 
-Phala's program waits 5 minutes for a new machine. If it gives up then, **the machine still exists and costs money**. Run the step again: it finds the machine and goes on.
+The step waits 10 minutes for a new machine. If it gives up then, **the machine still exists and costs money**. Run the step again: it finds the machine and goes on.
+
+**"Not found" doesn't mean gone.** On 25 December 2026 Phala's program (1.3.1) knew our machine no more by its name while it ran and cost money, because it had begun to ask for a newer version of Phala's answers. So our script asks for a fixed version, `2026-06-23`, and believes only the list: `phala cvms list`. If you delete a machine by hand, look at that list, too.
 
 ### 5. Check its proof
 
@@ -270,7 +273,7 @@ After 17 or 47 past, [the workflow's page](https://github.com/nickthelegend/lath
 scripts/phala.sh one-sitting 3
 ```
 
-It starts a `tdx.small` for at most 4 hours, and **nobody but this computer deletes it**. Before the machine starts, a program starts here that waits for the end, deletes the machine and goes on until Phala lists it no more. If it can't reach Phala, no machine is started. It keeps a Mac from falling asleep by itself, but not with its lid closed. If the computer is off, asleep or offline at that time, the machine goes on and costs $1.46 a day until somebody deletes it, here with `scripts/phala.sh delete` or in any browser at [cloud.phala.com/dashboard](https://cloud.phala.com/dashboard). So set an alarm of your own. [The trial of all this](../deploy/phala/rehearsal/sitting.ts) uses a stand-in for Phala.
+It starts a `tdx.small` for at most 4 hours, and **nobody but this computer deletes it**. Before the machine starts, a program starts here that waits for the end, deletes the machine and goes on until Phala lists it no more. If it can't reach Phala, no machine is started. If that program is ever gone, `status` says so, and `one-sitting` starts it again for the same end. It keeps a Mac from falling asleep by itself, but not with its lid closed. If the computer is off, asleep or offline at that time, the machine goes on and costs $1.46 a day until somebody deletes it, here with `scripts/phala.sh delete` or in any browser at [cloud.phala.com/dashboard](https://cloud.phala.com/dashboard). So set an alarm of your own. [The trial of all this](../deploy/phala/rehearsal/sitting.ts) uses a stand-in for Phala.
 
 **The money itself is the last brake.** Phala's [billing page](https://cloud.phala.com/about/billing) says:
 
@@ -443,7 +446,7 @@ Our script never opens the file; it hands the path to Phala's program, which enc
 
 ## What the rehearsal proves
 
-GitHub ran all of this on 24 December 2026 ([the run](https://github.com/nickthelegend/lathra/actions/runs/51577620851)): the image that ships, dstack's own simulator in place of the machine, and a private Stellar network for the parts the real hub must refuse. No secure machine was there, so **nothing in it is attested**.
+GitHub ran all of this on 25 December 2026 ([the run](https://github.com/nickthelegend/lathra/actions/runs/51750181153)): the image that ships, dstack's own simulator in place of the machine, and a private Stellar network for the parts the real hub must refuse. No secure machine was there, so **nothing in it is attested**.
 
 **Shown, with nothing pretended:**
 
@@ -462,7 +465,7 @@ GitHub ran all of this on 24 December 2026 ([the run](https://github.com/nickthe
 | What | Result |
 |---|---|
 | Steps `attest`, `allow`, `register`, `round`, `status` and `refund`. `allow` and `register` also twice; `register` and `refund` also too early | They work, say it is already done, or name what is missing |
-| An auction, a game, a round of perps and an app handed in, each opened, paid in, played with sealed messages and paid out | Done in 3 minutes, with one core and 7 MB of memory. A match of perps needed about a second |
+| An auction, a game, a round of perps and an app handed in, each opened, paid in, played with sealed messages and paid out | Done in 7 minutes, with one core and 243 MB of memory. A match of perps on encrypted accounts needed 84 seconds |
 | An app handed to the public server only, opened by two players at the machine | The machine got it from the public server. They played and were paid, and the result that the machine signed names the app's sha256 |
 | What registering stores | 7,836 bytes the first time. The second registration cost half as much |
 | The public server with the machine beside it | Told only the machine's address, it sends players there. Their own programs check the machine and play there |
