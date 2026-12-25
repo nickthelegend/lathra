@@ -38,7 +38,7 @@ jobs:
             ~/.cargo/git
             contracts/target
           key: contracts-${{ runner.os }}-${{ hashFiles('contracts/Cargo.lock') }}
-      - name: Beacon and the attested SessionHub
+      - name: Beacon, the attested SessionHub and the proven auction
         run: cargo test --release --locked
         working-directory: contracts
       - name: The practice SessionHub
@@ -64,7 +64,7 @@ jobs:
         run: cargo test --locked -p lathra-sequencer --no-default-features
         working-directory: crates
       - name: The practice build, an app's own crate and the off-chain verifier
-        run: cargo test --locked -p lathra-app -p lathra-sequencer -p lathra-verifier --no-default-features --features lathra-sequencer/practice
+        run: cargo test --locked -p lathra-app -p lathra-auction-proof -p lathra-sequencer -p lathra-verifier --no-default-features --features lathra-sequencer/practice
         working-directory: crates
       - name: The apps from outside once more, compiled the way `pnpm start` compiles
         run: cargo test --locked --profile practice -p lathra-sequencer --no-default-features --features practice --test hosted
@@ -85,6 +85,10 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: The auction's circuit, and whether its key and the contract belong to it
+        run: |
+          pnpm --dir circuits install --ignore-workspace --ignore-scripts --frozen-lockfile
+          node --test circuits/test/circuit.test.mjs circuits/test/key.test.mjs
       - run: pnpm typecheck
       - name: Unit tests (SDK, house, ports)
         run: pnpm test

@@ -2,10 +2,16 @@
   "name": "@lathra/circuits",
   "version": "0.1.0",
   "private": true,
-  "description": "The circuit of Lathra's proven auction, its setup and its checks",
+  "description": "The circuit of Lathra's proven auction, the ceremony for its key, and the checks of both",
   "type": "module",
   "license": "MIT",
+  "scripts": {
+    "key:trial": "node scripts/trial.mjs",
+    "test": "node --test --test-concurrency=1 test/*.test.mjs"
+  },
   "devDependencies": {
+    "@noble/curves": "2.5.0",
+    "circom2": "0.2.23",
     "poseidon-lite": "0.3.0",
     "snarkjs": "0.7.6"
   }

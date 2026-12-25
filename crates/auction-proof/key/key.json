@@ -1,0 +1,13 @@
+{
+  "kind": "trial",
+  "sources": "fa84dd6ef10cd2528dd7dad4b59684da0619a2e78a505c5ea9eb45be83f8de17",
+  "circuit": "b21d71642a558bb2948f8855993199b09bf809839cd6d50afa673946f89420bc",
+  "program": "510c57187fbafc78a4f3497c4aafa85ace863b1b53d6b4d74eac54352171b439",
+  "key": "21693e264eac9ff5759e89df12b04b184a18f592a41f82475e4e96eb6c4dd0d2",
+  "contributions": [
+    {
+      "name": "trial",
+      "hash": "8663ee1d86742a825860c56f0fc6e24276998f0ab4dfd14a653c54bb14df9265ebe2bf2c58577638e54a3fad3dff7de6a625327d7a254fd433dd9c4ce9d1139b"
+    }
+  ]
+}

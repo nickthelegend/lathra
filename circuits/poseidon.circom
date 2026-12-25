@@ -4,7 +4,7 @@ pragma circom 2.2.3;
 include "poseidon_constants.circom";
 
 // Poseidon of five field elements, the same function as poseidon-lite's `poseidon5` and circomlib's `Poseidon(5)`.
-// Written as the paper says it: add the constants, x^5, multiply by the matrix.
+// Written as the paper says it: add the constants, x^5, multiply by the matrix. Only the x^5 cost constraints, three each.
 template Poseidon5() {
     signal input in[5];
     signal output out;
@@ -17,8 +17,6 @@ template Poseidon5() {
     signal x2[ROUNDS][T];
     signal x4[ROUNDS][T];
     signal x5[ROUNDS][T];
-    // a name for the state after each round keeps the sums short, because PLONK pays for every addition
-    signal after[ROUNDS][T];
 
     var state[T];
     state[0] = 0;
@@ -40,12 +38,12 @@ template Poseidon5() {
                 x5[r][i] <== 0;
             }
         }
+        var next[T];
         for (var i = 0; i < T; i++) {
-            var sum = 0;
-            for (var j = 0; j < T; j++) sum += M[i][j] * state[j];
-            after[r][i] <== sum;
+            next[i] = 0;
+            for (var j = 0; j < T; j++) next[i] += M[i][j] * state[j];
         }
-        for (var i = 0; i < T; i++) state[i] = after[r][i];
+        state = next;
     }
     out <== state[0];
 }
