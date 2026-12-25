@@ -12,7 +12,8 @@
 //!   `claim` pays it to the same address later.
 //!
 //! What it does not do: it can't make anybody prove anything, so whoever knows the bids can let an auction end in a refund. And it can't
-//! protect a token from its own issuer: one that may claw it back can take it from this contract, too.
+//! make a token behave: an issuer that may claw it back can take it from this contract, too, and a token contract of somebody's own can
+//! charge the sender extra or let balances shrink, so that the last ones to be paid find too little here. Ordinary Stellar assets do neither.
 #![no_std]
 
 mod groth16;
@@ -73,7 +74,7 @@ pub enum Error {
     NotFunded = 16,
     /// Nothing is waiting for this player here.
     NothingToClaim = 17,
-    /// The token took the stake from the player and delivered less of it here.
+    /// This token would deliver less than the stake here.
     ShortDelivery = 18,
 }
 
