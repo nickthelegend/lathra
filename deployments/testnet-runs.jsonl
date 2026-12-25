@@ -599,3 +599,5 @@
 {"at":"2026-12-25T06:47:51.991Z","label":"auction fb8ec0bd7d981fb9: settle, one person and two bots","tx":"3ce9ce3d45c644e2dcb96b18be86a20c8d77178d425887ff2cdc8f8cb8f9a636","result":["17.3","2.7","10"]}
 {"at":"2026-12-25T06:49:09.482Z","label":"rps 282faffbfeb74baf: settle, paper beats rock","tx":"ee745b8e37ecd7e0e25018fbd1e9dfb04c5584e7654e8c78c81107eaa7f31def","result":["0","20"]}
 {"at":"2026-12-25T06:52:11.509Z","label":"rps 8b99660580aee4ec: refund, the other player never paid in","tx":"5c2ef75300590918e412538abc1d8ac5c4a894ced9263946f3f72ec2fb18e588","result":["5","0"]}
+{"at":"2026-12-25T07:05:52.326Z","label":"upload provenAuction wasm","tx":"8121c2ecfceea1e73890bc48c6cf348a14a7b60339f150e9abaf398f13799996","result":"fecf89296323f399e9a611be639e14446c74327435d8909c65004546fed68afd"}
+{"at":"2026-12-25T07:05:55.880Z","label":"deploy provenAuction","tx":"8d2672cfe027856c50ecbd3a0f1726802a8204e140995c5c82cbd1e2d5ca9de1","result":"CBEHWZVU7BSXJNRR6FVXA23FY76DQPQRJLZGYFIKZBSOL7J4F67CMFEC"}
