@@ -8,6 +8,7 @@ WORKDIR /src
 COPY crates/Cargo.toml crates/Cargo.lock crates/
 COPY crates/.cargo crates/.cargo
 COPY crates/app crates/app
+COPY crates/auction-proof crates/auction-proof
 COPY crates/sequencer crates/sequencer
 COPY crates/verifier crates/verifier
 COPY fixtures/drand fixtures/drand

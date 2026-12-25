@@ -327,7 +327,7 @@ async function github(workflow: string, fields: string[], ref: string): Promise<
 
 /** Names the source the image is built from: git's own hashes of the files the Dockerfile copies, and of the two that say how it is built. */
 function sourceTag(): string {
-  const files = ["crates/Cargo.toml", "crates/Cargo.lock", "crates/.cargo", "crates/app", "crates/sequencer", "crates/verifier", "fixtures/drand", "deploy/phala/Dockerfile", "deploy/phala/build.sh"];
+  const files = ["crates/Cargo.toml", "crates/Cargo.lock", "crates/.cargo", "crates/app", "crates/auction-proof", "crates/sequencer", "crates/verifier", "fixtures/drand", "deploy/phala/Dockerfile", "deploy/phala/build.sh"];
   const r = run("git", ["rev-parse", ...files.map((f) => `HEAD:${f}`)]);
   if (!r.ok) stop(`git could not name the source: ${r.err.trim()}`);
   return `src-${sha256Hex(r.out).slice(0, 16)}`;
