@@ -169,6 +169,7 @@ jobs:
           pnpm install --frozen-lockfile
           npm install --global --ignore-scripts --no-fund --no-audit phala@1.3.1
       - run: node_modules/.bin/tsx deploy/phala/rehearsal/ending.ts
+      - run: node_modules/.bin/tsx deploy/phala/rehearsal/sitting.ts
 
   image:
     name: Build the image (machine ${{ matrix.machine }} of 2)
