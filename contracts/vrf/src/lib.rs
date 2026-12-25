@@ -11,15 +11,16 @@
 //!   3. `finish(id, signature)` checks drand's signature. The number is there.
 //!
 //! Anybody may send 2 and 3. To know a number early or to steer it, somebody
-//! needs the key AND a majority of drand's operators.
+//! needs our key and most of drand's operators, or Stellar validators who hold
+//! the ledger's clock back several ledgers in a row (see LEAD_ROUNDS).
 //!
 //! What stays with the caller: a new seed is a new draw. A contract takes one
 //! seed per bet, from its own state, and has a deadline for a draw nobody proves.
 //!
 //! No admin, no upgrade, no money. The key and the beacon are fixed at deployment.
 //!
-//! Prior art: NebulaVRF (BLS commit-reveal with an app-held key), VRF-Soroban
-//! (SCF #44, ECVRF seeded by drand) and kaankacar/Drand-Relay.
+//! Prior art: NibrasD/Stellar-VRF (its own BLS key and drand, on mainnet),
+//! NebulaVRF (BLS commit-reveal with an app-held key) and kaankacar/Drand-Relay.
 #![no_std]
 
 #[allow(dead_code)]
@@ -43,10 +44,14 @@ pub const DST: &[u8] = b"LATHRA-VRF-V01-with-BLS12381G1_XMD:SHA-256_SSWU_RO_";
 /// drand quicknet's clock.
 pub const GENESIS: u64 = 1_692_803_367;
 pub const PERIOD: u64 = 3;
-/// `prove` names the round this many past the current one: 9 to 12 s after the
-/// ledger's time. Stellar only asks that a ledger's time is later than the last
-/// one's, so a single validator can set it back by about one ledger (5 s). With
-/// two rounds of lead the number could have been public by then.
+/// `prove` names the round this many past the current one: 10 to 12 s after the
+/// ledger's time. Not more, because a person waits for the number.
+///
+/// Stellar only asks that a ledger's time is later than the last one's. So a
+/// validator who leads three ledgers in a row, or one after a gap of about 12 s,
+/// can keep our `prove` out, let the clock fall behind by adding one second each
+/// time, and then take it in for a round that is public already. With real money
+/// deploy this with 10 rounds (28 to 30 s): much harder, not impossible.
 pub const LEAD_ROUNDS: u64 = 4;
 
 const DAY_LEDGERS: u32 = 17_280;
