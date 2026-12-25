@@ -508,6 +508,7 @@ On 25 December 2026 a second `tdx.small` ran for 49 minutes, with commit [`9574b
 | Two auctions, one by script and one from the page | [29, 11, 20 XLM](https://stellar.expert/explorer/testnet/tx/8d3fbad9cc1c100745176323ed7fa01744d419a2be59786b5f115091a65c88f7), [the page's](https://stellar.expert/explorer/testnet/tx/4ea96694af294aab4ec5944bccb18a4a0c57b0ef5aaa9bf53074482b9ed93316) |
 | Rock paper scissors, and the guide's app, handed in | [20, 0 XLM](https://stellar.expert/explorer/testnet/tx/b0c73f869a09685492b13a979a7f59a6b6bae0418d851dc29c1d4ec4556ac9b9), [20, 0 XLM](https://stellar.expert/explorer/testnet/tx/49c9c668839690fdc09bd139832728ef810f1d93a3da79a217066c904eda961f) |
 | [The sealed tender](../examples/tender/README.md), handed in | [15.5, 20, 24.5, 20 XLM](https://stellar.expert/explorer/testnet/tx/b4be45f098dfad6f1e53954771f21642ee520ac4d937be56242cc405613cb3e2) |
+| Deleted after 49 minutes, with no round open | [its key revoked](https://stellar.expert/explorer/testnet/tx/fb922d6977daf19196feaa57b8863ce7a14fff25599cda0b3ff9f4b48722ff20) |
 
 It also showed that ["not found" doesn't mean gone](#4-start-the-machine).
 

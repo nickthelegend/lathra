@@ -241,7 +241,11 @@ await check("what deployments/testnet-runs.jsonl calls refused", async () => {
 });
 const machines = await attested.listEnclaves().catch(() => null);
 const live = machines?.filter((m) => !m.revoked && m.expiresAt > Date.now() / 1000).length;
-if (machines) console.log(`  note  ${live ? `the attested hub accepts ${live} machine(s) now` : "the attested hub accepts no machine now, so the attested venue is not running. `pnpm proof` checks the one that ran"}`);
+if (machines && live) console.log(`  note  the attested hub accepts ${live} machine(s) now`);
+else if (machines) {
+  const ran = machines.every((m) => m.revoked) ? `The ${machines.length} that ran are deleted and their keys revoked` : `Of the ${machines.length} that ran each key is revoked or has run out`;
+  console.log(`  note  the attested hub accepts no machine now. ${ran}; the sessions they signed stay paid. \`pnpm proof\` checks what the first one left behind`);
+}
 
 if (process.argv.includes("--live")) {
   console.log(failed ? `\n${failed} check${failed > 1 ? "s" : ""} failed.` : "\nEverything on Stellar is right. Without --live the tests run, too.");
