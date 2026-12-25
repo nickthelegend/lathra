@@ -1,0 +1,8 @@
+{
+  "ptau": {
+    "url": "https://circom.info/powersOfTau28_hez_final_12.ptau",
+    "bytes": 4801688,
+    "blake2b": "ded2694169b7b08e898f736d5de95af87c3f1a64594013351b1a796dbee393bd825f88f9468c84505ddd11eb0b1465ac9b43b9064aa8ec97f2b73e04758b8a4a"
+  },
+  "drandRound": null
+}
