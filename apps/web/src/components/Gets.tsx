@@ -1,37 +1,18 @@
-/** What an app gets from Lathra: four things to press. Every answer comes from this browser or from the contract on testnet. */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+/** What an app gets from Lathra, as things to press: the locks first. Every answer comes from this browser or from the contract on testnet. */
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { fetchRound, hybridKeygen, parseTdxQuote, signHybrid, LathraError, type DrandRound, openSealed, seal, sealingKeys, type Sealed } from "@lathra/sdk";
+import { hybridKeygen, parseTdxQuote, signHybrid, LathraError, openSealed, seal, sealingKeys, type Sealed } from "@lathra/sdk";
 import { Boil } from "./Minis";
 import { QuotePlate } from "./QuotePlate";
-import { AnimatePresence, Btn, BtnLink, EASE, motion } from "../motion/kit";
-import { NET, readBeacon, readHub, txUrl } from "../lib/net";
+import { Cell, silent, type Say } from "./Cell";
+import { Fhe, Zk } from "./Locks";
+import { More } from "./More";
+import { Btn, BtnLink, motion } from "../motion/kit";
+import { NET, readHub, txUrl } from "../lib/net";
 import { hexOf } from "../lib/format";
 import { explain, type Result } from "../lib/quote";
 import { CLAIMS } from "../lib/claims";
-
-type Say = { word: string; why?: string; good?: boolean } | null;
-
-function Cell({ className, title, chip, say, children, foot }: { className: string; title: string; chip?: ReactNode; say: Say; children: ReactNode; foot: ReactNode }) {
-  return (
-    <article className={`get5 ${className} ${say?.good === true ? "ok" : say?.good === false ? "no" : ""}`}>
-      <header><h3>{title}</h3>{chip}</header>
-      <div className="get-obj">{children}</div>
-      <footer>
-        <AnimatePresence mode="popLayout" initial={false}>
-          {say && (
-            <motion.p key={say.word + (say.why ?? "")} className="get-say" role="status" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.24, ease: EASE }}>
-              <b>{say.word}</b>{say.why && <span>{say.why}</span>}
-            </motion.p>
-          )}
-        </AnimatePresence>
-        <div className="row4">{foot}</div>
-      </footer>
-    </article>
-  );
-}
-
-const silent = (e: unknown): Say => ({ word: "No answer", why: (e as Error).message.slice(0, 80), good: false });
+import { THREE_LOCKS } from "../lib/locks";
 
 /** Type a secret, see it sealed, then try to open it: with the machine's key, and with any other. */
 function SealedInput() {
@@ -96,7 +77,7 @@ function Machine() {
   }
   const say: Say = busy ? { word: "Asking Stellar" } : !res ? null : res.ok ? { word: flipped === null ? "Real" : "Still passes", why: flipped === null ? "Intel signed it." : "Nobody signs that byte.", good: true } : { word: res.why === "Stellar did not answer." ? "No answer" : "Refused", why: res.why, good: false };
   return (
-    <Cell className="g-tee" title="A machine Stellar checks" say={say} chip={<Link className="c4" to="/proof">Dec 23, before the apps</Link>} foot={<>
+    <Cell className="g-tee" title="Secure machine" line="A contract on Stellar checks it." say={say} chip={<Link className="c4" to="/proof">Dec 23, before the apps</Link>} foot={<>
       {(!res || (!res.ok && flipped === null)) && <Btn className="btn4 hot xl" disabled={busy || !bytes} onClick={() => void ask(bytes!, flipped)}>Ask the contract</Btn>}
       {res && (flipped === null ? res.ok && <Btn className="btn4 hot xl" onClick={() => flip(48 + 136)}>Break one bit</Btn> : <Btn className="btn4 hot xl" onClick={() => flip(flipped)}>Repair it</Btn>)}
       <BtnLink className="btn4 xl" to="/explorer/verify">Any quote</BtnLink>
@@ -167,7 +148,7 @@ function Twice() {
     setBusy(false);
   }
   return (
-    <Cell className="g-sig" title="Paid on two signatures" say={say} chip={<a className="c4" href={txUrl(NET, PAYOUT)} target="_blank" rel="noreferrer">A real payout</a>} foot={<>
+    <Cell className="g-sig" title="Two signatures" say={say} chip={<a className="c4" href={txUrl(NET, PAYOUT)} target="_blank" rel="noreferrer">A real payout</a>} foot={<>
       <Btn className="btn4 hot xl" disabled={busy} onClick={() => void ask(true)}>Ask the contract</Btn>
       <Btn className="btn4 xl" disabled={busy} onClick={() => void ask(false)}>Leave one out</Btn>
     </>}>
@@ -177,46 +158,18 @@ function Twice() {
   );
 }
 
-/** drand's newest number, checked by the contract's own pairing; then the same signature under another round's name. */
-function Random() {
-  const [r, setR] = useState<DrandRound | null>(null);
-  const [say, setSay] = useState<Say>(null);
-  const [busy, setBusy] = useState(false);
-  const roll = r ? Number(BigInt(`0x${r.randomness}`) % 100n) + 1 : null;
-  async function draw(fake: boolean) {
-    setBusy(true);
-    setSay({ word: "Asking Stellar" });
-    try {
-      const got = fake && r ? r : await fetchRound("latest");
-      setR(got);
-      await (await readBeacon()).verifyRound(fake ? { ...got, round: got.round + 1 } : got);
-      setSay({ word: "Fair", why: `drand no. ${got.round.toLocaleString("en-US")}`, good: true });
-    } catch (e) {
-      setSay(e instanceof LathraError && e.code === "InvalidSignature" ? { word: "Refused", why: "Not drand's number for that round.", good: false } : silent(e));
-    }
-    setBusy(false);
-  }
-  return (
-    <Cell className="g-rand" title="A number nobody picks" say={say} foot={<>
-      <Btn className="btn4 hot xl" disabled={busy} onClick={() => void draw(false)}>{r ? "Draw again" : "Draw 1 to 100"}</Btn>
-      {r && <Btn className="btn4 xl" disabled={busy} onClick={() => void draw(true)}>Cheat</Btn>}
-    </>}>
-      <img src="/art/v4/feat-beacon.webp" width={1000} height={1239} alt="A glass orb with points of pink light" loading="lazy" />
-      <AnimatePresence mode="popLayout">{roll !== null && <motion.b key={r!.round} className="roll" initial={{ opacity: 0, scale: 0.6 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} transition={{ type: "spring", stiffness: 300, damping: 22 }}>{roll}</motion.b>}</AnimatePresence>
-    </Cell>
-  );
-}
-
 export function Gets() {
   return (
     <section className="gets" id="gets">
       <h2>What your app gets</h2>
-      <div className="gets-in">
-        <SealedInput />
+      <div className={`gets-in ${THREE_LOCKS ? "locks" : ""}`}>
+        {THREE_LOCKS && <Fhe />}
         <Machine />
+        {THREE_LOCKS && <Zk />}
+        <SealedInput />
         <Twice />
-        <Random />
       </div>
+      <More />
     </section>
   );
 }

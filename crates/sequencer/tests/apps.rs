@@ -1,8 +1,12 @@
 //! The apps, driven through the three functions every app has.
+use lathra_auction_proof::{commitment as committed, Bid};
 use lathra_sequencer::{
     amount,
     app::To,
-    apps::{auction::Auction, rps::Rps},
+    apps::{
+        auction::{Auction, Sealed},
+        rps::Rps,
+    },
     json,
     keys::{seal, EnclaveKeys, ANSWER, MESSAGE_INFO},
     session::{adds_up, commitment, log_root, Cell, Phase, Terms},
@@ -263,4 +267,76 @@ fn the_code_is_part_of_both_hashes() {
     let seed: [u8; 32] = hex::decode("8c0cc17a04942cc4f8e0fe0b302606d3108860c126428ba2ceeb5f9ed41c2b05").unwrap().try_into().unwrap();
     assert_eq!(commitment(&seed, None), seed);
     assert_eq!(hex::encode(commitment(&seed, Some(&code))), "e442def4986e66163580c0cf747ec5fe721036ebf52c1f29bff4eba27033b18c");
+}
+
+// ------------------------------------------------------------------ the auction that ends with a proof
+
+const NAME: [u8; 32] = [0, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9];
+
+/// Each bidder's message, and the auction with their commitments in it.
+fn sealed(bids: &[i128], reserve: &str) -> (Sealed, Vec<Value>) {
+    let mut a = Sealed::open(&json!({ "item": "a lamp", "reserve": reserve }), bids.len() + 1, 20 * T).unwrap();
+    let mut on_stellar = vec![[0; 32]];
+    let mut says = vec![];
+    for (&amount, seat) in bids.iter().zip(1u8..) {
+        let mut blinding = [seat; 32];
+        blinding[0] = 0;
+        on_stellar.push(committed(&NAME, seat as u32, &Bid { amount: amount as u64, blinding }).unwrap());
+        says.push(json!({ "bid": text(amount), "blinding": hex::encode(blinding) }));
+    }
+    a.begin(NAME, on_stellar);
+    (a, says)
+}
+
+/// The seller can end up with twice the stake, and no account on Stellar holds more than `i64::MAX`.
+#[test]
+fn a_proven_auctions_stake_can_be_paid_out_twice_over() {
+    let open = |stake: i128| Sealed::open(&json!({ "item": "a lamp" }), 3, stake).map(|_| ());
+    assert_eq!(open(i64::MAX as i128 / 2), Ok(()));
+    assert!(open(i64::MAX as i128 / 2 + 1).unwrap_err().starts_with("the stake is at most 461168601842.7387903:"));
+}
+
+#[test]
+fn a_proven_auction_from_the_bids_to_the_proof() {
+    let (mut a, says) = sealed(&[12 * T, 7 * T + 5, 0], "2");
+    assert_eq!(a.missing(), Some(1));
+    for (say, seat) in says.iter().zip(1..) {
+        let said = a.on_message(seat, say).unwrap();
+        assert_eq!(said.over, seat == 3);
+        // nobody hears another one's bid
+        for (to, msg) in said.messages {
+            assert!(matches!(to, To::One(s) if s == seat) || msg.get("bid").is_none());
+        }
+    }
+    assert_eq!(a.missing(), None);
+    let (claim, proof) = a.prove().unwrap();
+    assert_eq!((claim.winner, claim.price, proof.len()), (1, (7 * T + 5) as u64, 256));
+    let (pay, say) = a.finish([0; 32]);
+    assert_eq!(pay, [27 * T + 5, 13 * T - 5, 20 * T, 20 * T]);
+    assert!(say.messages.iter().any(|(_, m)| *m == json!({ "type": "sold", "winner": 1, "price": text(7 * T + 5) })));
+}
+
+#[test]
+fn it_takes_the_committed_bid_and_no_other() {
+    let (mut a, says) = sealed(&[12 * T, 7 * T], "0");
+    let with = |key: &str, v: Value| {
+        let mut m = says[0].clone();
+        m[key] = v;
+        m
+    };
+    for (seat, wrong) in [
+        (1, with("bid", json!("11"))),
+        (1, with("blinding", json!("00".repeat(32)))),
+        (1, with("blinding", Value::Null)),
+        (1, with("bid", json!("20.0000001"))),
+        (1, says[1].clone()), // another one's
+        (2, says[0].clone()),
+        (0, says[0].clone()), // the seller
+    ] {
+        assert!(a.on_message(seat, &wrong).is_err(), "{seat} {wrong}");
+    }
+    a.on_message(1, &says[0]).unwrap();
+    // a page that was loaded anew says it again: nothing new
+    assert!(a.on_message(1, &says[0]).unwrap().messages.is_empty());
+    assert_eq!(a.missing(), Some(2));
 }

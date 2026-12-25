@@ -100,15 +100,14 @@ export function Theirs({ app, sealed }: { app: Demo; sealed: Sealed }) {
   );
 }
 
-/** Shows the three apps in turn until somebody takes over. */
-export function useTurns(stop: boolean, ms = 5200) {
-  const [app, setApp] = useState<Demo>("auction");
+/** Shows these apps in turn until somebody takes over. */
+export function useTurns(all: readonly Demo[], stop: boolean, ms = 5200) {
+  const [app, setApp] = useState<Demo>(all[0]);
   const reduce = useReducedMotion();
   useEffect(() => {
     if (stop || reduce) return;
-    const all = Object.keys(DEMOS) as Demo[];
     const t = setInterval(() => document.visibilityState === "visible" && setApp((a) => all[(all.indexOf(a) + 1) % all.length]), ms);
     return () => clearInterval(t);
-  }, [stop, reduce, ms]);
+  }, [all, stop, reduce, ms]);
   return [app, setApp] as const;
 }

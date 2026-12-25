@@ -72,7 +72,7 @@ describe("a sealed auction with four wallets", () => {
   let done: Settled[];
 
   it("opens by link, takes four stakes and three sealed bids", async () => {
-    seats = await table("auction", 4, { stake: 20, params: { item: "One night in the lighthouse", reserve: "2" } });
+    seats = await table("auction", 4, { proven: false, stake: 20, params: { item: "One night in the lighthouse", reserve: "2" } });
     const [seller, ...bidders] = seats;
     expect(seller.l.attested).toBe(false);
     expect(seller.l.warning).toBeTruthy();
@@ -164,7 +164,7 @@ describe("a sealed auction with four wallets", () => {
 describe("alone, with this server's bots", () => {
   it("sells to one of two bidders, and says who is a bot", async () => {
     const me = await connect(Keypair.random(), { server });
-    const s = await me.open("auction", { players: ["bot", me.address, "bot"], stake: 10, params: { item: "A print" } });
+    const s = await me.open("auction", { players: ["bot", me.address, "bot"], stake: 10, proven: false, params: { item: "A print" } });
     const said: Said[] = [];
     s.on("message", (m) => said.push(m));
     expect(s.state.players.map((p) => [p.you, p.bot])).toEqual([[false, true], [true, false], [false, true]]);

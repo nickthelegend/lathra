@@ -61,5 +61,5 @@ Nick: product, design and engineering.
 
 - Repo: https://github.com/nickthelegend/lathra
 - Web app: https://lathra-stellar.vercel.app
-- SDK: https://github.com/nickthelegend/lathra/releases/tag/v0.3.1
+- SDK: https://github.com/nickthelegend/lathra/releases/tag/v0.4.0
 - Video: none

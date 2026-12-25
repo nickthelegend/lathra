@@ -31,11 +31,13 @@ const sha256 = (b: Uint8Array | string) => createHash("sha256").update(b).digest
 
 /** One hash over everything cargo reads to build the practice sequencer. */
 export function sourceHash(root = ROOT): string {
-  const src = ["crates/app/src", "crates/sequencer/src"]
+  const src = ["crates/app/src", "crates/auction-proof/src", "crates/sequencer/src"]
     .flatMap((dir) => readdirSync(root + dir, { recursive: true, withFileTypes: true }))
     .filter((f) => f.isFile() && f.name.endsWith(".rs") && !f.name.startsWith("."))
     .map((f) => `${f.parentPath}/${f.name}`.slice(root.length));
-  const files = ["crates/Cargo.toml", "crates/Cargo.lock", "crates/app/Cargo.toml", "crates/sequencer/Cargo.toml", ...src].sort();
+  // with the key of the auction's proof: a binary with another one makes proofs that the contract refuses
+  const key = ["auction.wasm", "auction.zkey"].map((f) => `crates/auction-proof/key/${f}`);
+  const files = ["crates/Cargo.toml", "crates/Cargo.lock", ...["app", "auction-proof", "sequencer"].map((c) => `crates/${c}/Cargo.toml`), ...key, ...src].sort();
   return sha256(files.map((f) => `${sha256(readFileSync(root + f))}  ${f}\n`).join(""));
 }
 

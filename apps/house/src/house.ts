@@ -174,13 +174,15 @@ export class House {
       }
       if (s.state.phase !== "failed") {
         await this.account();
-        await this.again(TRIES, () => s.deposit()).catch((e) => {
+        const message = play(at.app, s.you, s.state.stake);
+        // in a proven auction the bid goes in with the stake
+        const { bid } = (s.state.proven ? message : null) ?? {};
+        await this.again(TRIES, () => s.deposit({ bid })).catch((e) => {
           this.failedAt = Date.now();
           throw e;
         });
         this.failedAt = 0;
-        const message = play(at.app, s.you, s.state.stake);
-        if (message) {
+        if (message && !s.state.proven) {
           while (s.state.phase === "deposits") await sleep(500);
           await sleep(thinkMs());
           // too late, or the round failed: the payout below knows what to do

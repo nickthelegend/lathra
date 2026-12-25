@@ -9,6 +9,7 @@ import { sessionId } from "./digest.js";
 import { LathraError } from "./errors.js";
 import { toStroops } from "./amount.js";
 import type { OracleRef, Session as OnStellar } from "./hub.js";
+import type { AuctionOnStellar } from "./proven.js";
 
 /** The terms of a session, in the server's words. */
 export interface Told {
@@ -26,12 +27,16 @@ export interface Told {
   /** what `seedCommitment` is made of, together with the code of an app that was handed in */
   seedHash?: string;
   beaconRound: number | null;
+  /** an auction that ends with a proof: the contract that checks it. Servers before 0.4 leave this out */
+  proven?: { contract: string } | null;
 }
 /** What `open` sends. A player is an address, "bot" or "free". */
 export interface Asked extends Pick<Told, "app" | "params" | "stake" | "token" | "salt"> {
   opener: string;
   players: string[];
   seconds: number;
+  /** the contract that has to check the end */
+  proven?: string;
 }
 /** A server closes a session some time after the last message, so that the result can be paid out: this long at most. */
 const CLOSING = 600;
@@ -56,6 +61,7 @@ function holdCode(told: Told) {
 /** The server's first answer to the opener: is it the session they asked for? */
 export function holdAsked(told: Told, asked: Asked, bots: string[]) {
   hold("the app", told.app, asked.app);
+  hold("the contract that checks the proof", told.proven?.contract ?? null, asked.proven ?? null);
   holdCode(told);
   hold("the stake", told.stake, asked.stake);
   hold("the token", told.token, asked.token);
@@ -76,6 +82,7 @@ export function holdAsked(told: Told, asked: Asked, bots: string[]) {
 export function holdSame(told: Told, before: Told) {
   for (const [what, k] of [["the session", "id"], ["the app", "app"], ["the stake", "stake"], ["the token", "token"], ["what the app was given", "params"], ["the opener's seat", "opener"],
     ["the number of seconds", "timeoutSecs"], ["the salt", "salt"], ["the hash of its secret", "seedCommitment"]] as const) hold(what, told[k], before[k]);
+  hold("the contract that checks the proof", told.proven?.contract ?? null, before.proven?.contract ?? null);
   hold("the number of players", told.players.length, before.players.length);
   before.players.forEach((p, i) => p && hold(`seat ${i}`, told.players[i], p));
   holdCode(told);
@@ -99,3 +106,15 @@ export function holdOnStellar(on: OnStellar, told: Told, enclave: string, oracle
   hold(its("the oracle"), on.oracle, oracle);
   hold(its("the number of seconds"), on.timeoutAt - on.openedAt, told.timeoutSecs);
 }
+/** The same for an auction that ends with a proof, on its own contract. */
+export function holdAuction(on: AuctionOnStellar, told: Told) {
+  const its = (s: string) => `${s} on Stellar`;
+  hold(its("the stake"), String(on.stake), String(toStroops(told.stake)));
+  hold(its("the token"), on.token, told.token);
+  hold(its("the list of players"), on.players, told.players);
+  hold(its("what is sold"), on.item, told.params.item);
+  hold(its("the reserve"), String(on.reserve), String(reserveOf(told.params)));
+  hold(its("the number of seconds"), on.timeoutAt - on.openedAt, told.timeoutSecs);
+}
+/** An auction's lowest price in stroops, 0 when none is named. */
+export const reserveOf = (params: Record<string, unknown>): bigint => toStroops((params.reserve ?? 0) as string | number);

@@ -129,7 +129,8 @@ function toEnclave(r: Raw): Enclave {
   };
 }
 
-function toStatus(v: unknown): SessionStatus {
+/** @internal */
+export function toStatus(v: unknown): SessionStatus {
   const n = typeof v === "object" && v && "tag" in v ? (v as { tag: string }).tag : v;
   if (n === 0 || n === "Open") return "open";
   if (n === 1 || n === "Settled") return "settled";
@@ -233,8 +234,9 @@ const hybridArgs = (a: HybridCheck) => ({
 /**
  * A node that is a ledger behind says "unknown session" for a moment, and only then it is asked again. An id that doesn't exist looks the
  * same from here, so that `UnknownSession` comes after about 8 seconds. It is refused in the simulation: nothing was sent.
+ * @internal
  */
-async function soon<T>(work: () => Promise<T>): Promise<T> {
+export async function soon<T>(work: () => Promise<T>): Promise<T> {
   for (let i = 1; ; i++) {
     try {
       return await work();

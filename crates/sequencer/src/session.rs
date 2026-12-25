@@ -54,6 +54,8 @@ pub struct Cell {
     pub market: bool,
     pub name: String,
     pub app: Box<dyn App>,
+    /// it ends with a proof, on another contract (`proven.rs`)
+    pub proven: Option<crate::proven::Deal>,
     /// of an app that was handed in
     code: Option<Code>,
     pub params: Value,
@@ -121,6 +123,7 @@ impl Cell {
             id: t.id,
             made: now(),
             market: t.market,
+            proven: None,
             name: t.name,
             code: app.code(),
             app,
@@ -164,9 +167,9 @@ impl Cell {
     pub fn ends_at(&self) -> u64 {
         self.timeout_at.saturating_sub(self.settle_window)
     }
-    /// No more messages: the app said so, or everybody has nothing to add.
-    fn finished(&self) -> bool {
-        self.over || self.votes.iter().all(|v| *v)
+    /// No more messages: the app said so, or everybody has nothing to add. A proof needs every bid, so there only the app says so.
+    pub(crate) fn finished(&self) -> bool {
+        self.over || (self.proven.is_none() && self.votes.iter().all(|v| *v))
     }
     pub fn seed_hash(&self) -> [u8; 32] {
         digest::sha256(&[&self.seed])
@@ -205,7 +208,7 @@ impl Cell {
             self.broadcast(&json!({ "type": "calculating", "calculating": p }));
         }
     }
-    fn fail(&mut self, why: impl Into<String>) {
+    pub(crate) fn fail(&mut self, why: impl Into<String>) {
         self.phase = Phase::Failed;
         self.error = Some(why.into());
         self.wake.notify_one();
@@ -213,7 +216,7 @@ impl Cell {
     }
 
     /// Hands out what the app says. An app that lives by a clock says it anew to who comes back, so only the others are kept.
-    fn deliver(&mut self, say: Say) {
+    pub(crate) fn deliver(&mut self, say: Say) {
         for (to, mut msg) in say.messages {
             if self.market && msg["type"] == "batch" {
                 msg["checkpoint"] = json!(self.checkpoint);
@@ -304,7 +307,7 @@ impl Cell {
 }
 
 /// An app that panics or breaks can end its own session, not the server.
-fn guard<T>(f: impl FnOnce() -> T) -> Result<T, String> {
+pub(crate) fn guard<T>(f: impl FnOnce() -> T) -> Result<T, String> {
     catch_unwind(AssertUnwindSafe(f)).map_err(|why| why.downcast::<Broke>().map_or_else(|_| "the app broke on this".into(), |b| b.0))
 }
 
@@ -327,7 +330,7 @@ pub fn agrees(c: &Cell, chain: &OnChainSession, enclave: &str, oracle: Option<(S
     }
 }
 
-async fn pause(secs: u64) {
+pub(crate) async fn pause(secs: u64) {
     tokio::time::sleep(Duration::from_secs(secs)).await
 }
 
@@ -547,7 +550,7 @@ pub fn adds_up(payouts: &[i128], players: usize, stake: i128) -> Result<(), Stri
 }
 
 /// Heavy work on a session, off the async threads.
-async fn blocking(cell: &Arc<Mutex<Cell>>, work: impl FnOnce(&mut Cell) + Send + 'static) {
+pub(crate) async fn blocking(cell: &Arc<Mutex<Cell>>, work: impl FnOnce(&mut Cell) + Send + 'static) {
     let cell = cell.clone();
     let _ = tokio::task::spawn_blocking(move || work(&mut cell.lock().unwrap())).await;
 }

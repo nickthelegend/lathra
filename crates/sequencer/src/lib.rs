@@ -22,6 +22,7 @@ pub mod perps;
 pub mod plain;
 #[cfg(feature = "practice")]
 pub mod practice;
+pub mod proven;
 pub mod server;
 pub mod session;
 pub mod tee;

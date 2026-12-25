@@ -1,7 +1,7 @@
 /** What the address of a session leads to, for its players and for everybody else. */
 import { expect, it } from "vitest";
-import type { Session } from "@lathra/sdk";
-import { judge, type Raw } from "../../apps/web/src/lib/find";
+import type { AuctionOnStellar, Session } from "@lathra/sdk";
+import { judge, proofOf, type Raw } from "../../apps/web/src/lib/find";
 import { NET } from "../../apps/web/src/lib/net";
 import { plain } from "../../apps/web/src/lib/plain";
 
@@ -33,6 +33,31 @@ it("says when a stake comes back, and only to whose stake is in there", () => {
     for (const who of [B, SOMEBODY, null]) expect(judge("auction", r, chain("open"), who)).toEqual({ is: "stopped", back: null });
   }
   expect(judge("auction", raw("failed"), null, ME)).toEqual({ is: "stopped", back: null });
+});
+// ------------------------------------------------------------ an auction whose end is proven: on a contract of its own, and the bid goes in with the stake
+const proven = (end: NonNullable<Raw["proven"]>["end"] = null) => ({ contract: NET.provenAuction!, end });
+const own = (status: AuctionOnStellar["status"], more: Partial<AuctionOnStellar> = {}) => {
+  const { oracle: _, ...rest } = chain("open", { deposited: [true, true, false, true] });
+  return { ...rest, status, reserve: 0n, commitments: ["00", "ab", "00", "cd"], winner: 0, price: 0n, owed: [0n, 0n, 0n, 0n], ...more } as unknown as AuctionOnStellar;
+};
+it("takes a bidder back to a proven auction from the stake on: there is nothing more to send", () => {
+  for (const phase of ["deposits", "running", "drawing", "signed"] as const) expect(judge("auction", raw(phase, { proven: proven() }), null, ME).is).toBe("mine");
+  expect(judge("auction", raw("deposits", { proven: proven(), deposited: [true, false, true, true] }), null, ME).is).toBe("free");
+  expect(judge("auction", raw("running", { proven: proven() }), null, SOMEBODY).is).toBe("busy");
+});
+it("knows a proven auction from Stellar alone, when the server has forgotten it", () => {
+  for (const status of ["settled", "refunded"] as const) for (const who of [ME, SOMEBODY, null]) expect(judge("auction", null, own(status), who).is).toBe("over");
+  expect(judge("auction", null, own("open"), ME)).toEqual({ is: "stopped", back: { stake: "20 XLM", at: 1000 } });
+  expect(judge("auction", null, own("open"), B)).toEqual({ is: "stopped", back: null });
+  expect(judge("rps", null, own("settled", { players: [ME, B], stake: 100_000_000n }), ME).is).toBe("none");
+});
+it("shows the server's proof only for the end that Stellar has", async () => {
+  const on = { winner: 1, price: 75_000_000n }, end = { winner: 1, price: "7.5", proof: "ab".repeat(256), ms: 210 };
+  const payouts = ["27.5", "12.5", "20", "20"];
+  expect(await proofOf(on, raw("signed", { proven: proven(end) }), payouts, "")).toEqual({ contract: NET.provenAuction, winner: 1, price: "7.5", payouts, proof: end.proof, ms: 210 });
+  for (const said of [proven({ ...end, winner: 2 }), proven({ ...end, price: "7" }), proven(), null]) {
+    expect(await proofOf(on, raw("signed", { proven: said }), payouts, "")).toMatchObject({ winner: 1, price: "7.5", proof: null, ms: null });
+  }
 });
 it("does not take one app's session for another's", () => {
   expect(is(null, null)).toBe("none");

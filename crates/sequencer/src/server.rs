@@ -9,6 +9,8 @@
 //! their seats -> the opener asks for the terms and opens it on SessionHub ->
 //! everybody deposits -> sealed messages over the socket (session.rs) -> the
 //! enclave signs the settlement (ed25519 + ML-DSA-65) that anyone submits.
+//! An auction asked for as `proven` has its own contract and ends with a
+//! zero-knowledge proof in place of the signatures (proven.rs).
 //!
 //! The trading page's older routes, /markets, are in markets.rs.
 use std::{
@@ -37,13 +39,15 @@ use tokio::sync::mpsc::unbounded_channel;
 
 use crate::{
     accounts::Engine,
-    app::{amount, text, Apps},
+    app::{amount, text, App, Apps},
+    apps::auction::Sealed,
     chain::{player_key, Rpc},
     digest::{self, Ctx},
     drand, hosted,
     keys::{EnclaveKeys, OrderEnvelope},
     markets, pace,
     perps::{MAX_LEVERAGE, MM_DIVISOR},
+    proven,
     session::{self, final_randomness, Cell, Phase, Terms, LEAD_ROUNDS, SETTLE_WINDOW},
     tee::TdxQuote,
     watch,
@@ -195,7 +199,7 @@ impl AppState {
             let c = c.lock().unwrap();
             let on = match c.phase {
                 Phase::Seats | Phase::Signed | Phase::Failed => false,
-                Phase::Opening => c.beacon_round > 0,
+                Phase::Opening => c.beacon_round > 0 || c.proven.as_ref().is_some_and(|p| p.watching),
                 _ => true,
             };
             on && now() < c.timeout_at.max(c.made + c.timeout_secs)
@@ -258,6 +262,7 @@ async fn status(State(s): State<Arc<AppState>>) -> Json<Value> {
         "hub": s.cfg.hub, "beacon": s.cfg.beacon, "network": s.cfg.passphrase, "token": s.cfg.token,
         "oracle": { "contract": s.cfg.oracle, "asset": s.cfg.oracle_asset },
         "apps": s.apps.names(),
+        "provenAuction": s.apps.has("auction").then(proven::contract),
         "market": { "symbol": "XLM-PERP", "maxLeverage": MAX_LEVERAGE, "maintenanceMargin": format!("1/{MM_DIVISOR}"), "batchSecs": s.cfg.timing.batch_secs },
     });
     let mut v = match &s.readiness {
@@ -376,7 +381,9 @@ pub(crate) fn session_state(c: &Cell) -> Value {
         // the opener needs it to open the session on Stellar: a drand round that is still to come
         "beaconRound": has_terms.then_some(c.beacon_round),
         "randomAt": has_terms.then(|| drand::round_time(c.beacon_round)),
-        "result": c.settlement.as_ref().map(|r| result(c, r)),
+        "result": c.settlement.as_ref().filter(|_| c.proven.is_none()).map(|r| result(c, r)),
+        // the contract that takes a proof, and the proof with what it is about
+        "proven": c.proven.as_ref().map(|p| json!({ "contract": p.contract, "end": c.settlement })),
     })
 }
 
@@ -414,6 +421,9 @@ struct Create {
     /// from the opening on Stellar to the last message
     #[serde(default = "five_minutes")]
     seconds: u64,
+    /// an auction that ends with a proof (`proven.rs`). SDKs before 0.4 don't ask for it.
+    #[serde(default)]
+    proven: bool,
 }
 fn five_minutes() -> u64 {
     300
@@ -456,8 +466,15 @@ async fn create(State(s): State<Arc<AppState>>, Path(app): Path<String>, Json(re
         Some(salt) => digest::session_id(&req.opener, &salt).expect("the opener is an account"),
         None => return bad("the salt is 32 bytes in hex".into()),
     };
+    if req.proven && (app != "auction" || !s.apps.has(&app)) {
+        return bad("only an auction ends with a proof".into());
+    }
     let (s2, name, params, n) = (s.clone(), app.clone(), req.params.clone(), players.len());
-    let rules = match tokio::task::spawn_blocking(move || s2.apps.open(&name, &params, n, stake)).await {
+    let open = move || match req.proven {
+        true => Sealed::open(&params, n, stake).map(|a| Box::new(a) as Box<dyn App>),
+        false => s2.apps.open(&name, &params, n, stake),
+    };
+    let rules = match tokio::task::spawn_blocking(open).await {
         Ok(Ok(a)) => a,
         Ok(Err(x)) => return err(if s.apps.has(&app) { StatusCode::BAD_REQUEST } else { StatusCode::NOT_FOUND }, x),
         Err(_) => return bad("the app broke on this".into()),
@@ -479,6 +496,7 @@ async fn create(State(s): State<Arc<AppState>>, Path(app): Path<String>, Json(re
     );
     cell.number = Some(number);
     cell.salt = req.salt;
+    cell.proven = req.proven.then(|| proven::Deal { contract: proven::contract(), watching: false });
     let state = session_state(&cell);
     match s.keep(cell) {
         Ok(()) => Json(state).into_response(),
@@ -541,6 +559,13 @@ async fn terms(State(s): State<Arc<AppState>>, Path((app, id)): Session) -> Resp
     let mut c = cell.lock().unwrap();
     match c.phase {
         Phase::Seats => return err(StatusCode::CONFLICT, "not every seat is taken yet"),
+        // no drand number decides here, so nothing has to be fixed: from now on the server looks for it on Stellar
+        Phase::Opening if c.proven.is_some() => {
+            let p = c.proven.as_mut().unwrap();
+            if !std::mem::replace(&mut p.watching, true) {
+                tokio::spawn(proven::run(s.clone(), cell.clone()));
+            }
+        }
         Phase::Opening if c.beacon_round == 0 => {
             c.beacon_round = drand::round_at(now()) + LEAD_ROUNDS;
             tokio::spawn(session::run(s.clone(), e, cell.clone()));
@@ -556,6 +581,9 @@ pub(crate) async fn sign_again(s: &AppState, e: &Enclave, cell: &Mutex<Cell>) ->
         let c = cell.lock().unwrap();
         if c.settlement.is_none() {
             return Err(err(StatusCode::CONFLICT, "trading has not ended"));
+        }
+        if c.proven.is_some() {
+            return Ok(()); // a proof doesn't grow old
         }
         c.number.unwrap()
     };

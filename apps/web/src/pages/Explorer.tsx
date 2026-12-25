@@ -12,7 +12,7 @@ import { isAttested, keepRounds, keptRounds, lookUpRound, recentSessions, sessio
 import { STATE, amount, pot, stateOf } from "../lib/sessionState";
 import { ago, money, shares, short, tokenName, utc } from "../lib/format";
 import { named, type Kind } from "../lib/runs";
-import { AnimatePresence, BtnLink, Indicator, Reveal, motion, useGroupId } from "../motion/kit";
+import { AnimatePresence, Btn, BtnLink, Indicator, Reveal, motion, useGroupId } from "../motion/kit";
 
 const TABS = [
   ["sessions", "Rounds"],
@@ -34,8 +34,8 @@ export function Explorer() {
   useEffect(() => { if (now) setGo(true); }, [now]);
   const rest = useAsync(async (): Promise<Partial<Record<TabId, number>>> => {
     if (!go) return {};
-    const [atts, encl] = await Promise.all([loadQuotes(), readHub().then((h) => h.listEnclaves())]);
-    return { attestations: atts.length, enclaves: encl.length };
+    const [atts, older, encl] = await Promise.all([liveQuotes(), oldQuotes(), readHub().then((h) => h.listEnclaves())]);
+    return { attestations: atts.length + older.length, enclaves: encl.length };
   }, [go]);
   const counts: Partial<Record<TabId, number>> = { ...rest.data, txs: RUNS.length, sessions: rounds.live ? (rounds.rows![0]?.n ?? 0) : undefined };
   const tabs = useRef<HTMLDivElement>(null);
@@ -184,29 +184,32 @@ function useCut<T>(rows: T[], size = 6): [T[], (() => void) | null] {
   return [all ? rows : rows.slice(0, size), !all && rows.length > size ? () => setAll(true) : null];
 }
 
-/** Quotes a SessionHub has verified in a transaction. The one so far sits on a retired hub and says so. */
+/** Quotes a SessionHub has verified in a transaction: the live contract's, then the ones older deployments still hold. */
 type QuoteRow = { att: Attestation; hub: string };
-/** Quotes the live contract holds, then the ones older deployments still do. */
-async function loadQuotes(): Promise<QuoteRow[]> {
-  const live = (await (await readHub()).listAttestations()).map((att) => ({ att, hub: NET.sessionHub }));
+const liveQuotes = async (): Promise<QuoteRow[]> => (await (await readHub()).listAttestations()).map((att) => ({ att, hub: NET.sessionHub }));
+/** Nothing new is written there, so they are read once. */
+let old: Promise<QuoteRow[]> | null = null;
+const oldQuotes = () => (old ??= Promise.all(RETIRED.map(async (r) => {
+  const hub = await readRetiredHub(r.contract);
   // an older hub without this reader is skipped
-  const old = await Promise.all(RETIRED.map(async (r) => (await (await readRetiredHub(r.contract)).listAttestations().catch(() => [])).map((att) => ({ att, hub: r.contract }))));
-  return [...live, ...old.flat()];
-}
+  return (await hub.listAttestations().catch(() => [])).map((att) => ({ att, hub: r.contract }));
+})).then((all) => all.flat(), (e) => { old = null; throw e; }));
 
 function Quotes() {
-  const q = useAsync(loadQuotes);
-  if (q.error) return <Unread error={q.error} retry={q.reload} />;
-  if (!q.data) return <Wait />;
-  if (!q.data.length) return <Blank art="att-none" title="No quote on chain yet."><BtnLink className="btn4 hot xl" to="/explorer/verify">Check a quote</BtnLink></Blank>;
+  const live = useAsync(liveQuotes), before = useAsync(oldQuotes);
+  if (live.error) return <Unread error={live.error} retry={live.reload} />;
+  const rows = [...(live.data ?? []), ...(live.data && before.data ? before.data : [])];
+  if (!live.data || (!rows.length && before.loading)) return <Wait />;
+  if (!rows.length && !before.error) return <Blank art="att-none" title="No quote on chain yet."><BtnLink className="btn4 hot xl" to="/explorer/verify">Check a quote</BtnLink></Blank>;
   return (
     <div className="qt4">
-      {q.data.slice(0, 6).map(({ att, hub }) => (
+      {rows.slice(0, 6).map(({ att, hub }) => (
         <Link key={hub + att.quoteHash} to={`/explorer/attestation/${att.quoteHash}`} className="qt-card">
           <Bytes hex={[att.mrtd, att.rtmr0, att.rtmr1, att.rtmr2, att.rtmr3]} />
           <span className="row4"><b>{att.quoteHash.slice(0, 6)}</b><span className="end">{utc(att.verifiedAt).slice(0, 10)}</span>{machineOf(att.quoteHash) && <span className="c4">Our machine</span>}{hub !== NET.sessionHub && <span className="c4 warn">Old contract</span>}</span>
         </Link>
       ))}
+      {before.error && <Btn className="btn4 xl" onClick={before.reload}>Older ones didn’t load. Try again</Btn>}
       <BtnLink className="btn4 hot xl" to="/explorer/verify">Check a quote</BtnLink>
     </div>
   );
