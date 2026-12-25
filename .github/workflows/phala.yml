@@ -48,7 +48,9 @@ jobs:
             ~/.cargo/git
             target/crates
           key: phala-tests-${{ runner.os }}-${{ hashFiles('crates/Cargo.lock') }}
-      - name: Without the switch, as it ships
+      # with plain accounts, because the encrypted ones take 10 minutes to compile;
+      # the image that ships is asked the same questions in the rehearsal below
+      - name: Without the switch
         run: cargo test --locked -p lathra-sequencer --no-default-features --test tee_quote --test server_gate --test digest_drand_tee
         working-directory: crates
       - name: With the switch
@@ -67,7 +69,7 @@ jobs:
         id: images
         with:
           path: ci/images.tar.zst
-          key: phala-images-${{ hashFiles('crates/Cargo.*', 'crates/.cargo/**', 'crates/sequencer/**', 'crates/verifier/**', 'fixtures/drand/**', 'deploy/phala/Dockerfile', 'deploy/phala/rehearsal/Dockerfile') }}
+          key: phala-images-${{ hashFiles('crates/Cargo.*', 'crates/.cargo/**', 'crates/app/**', 'crates/sequencer/**', 'crates/verifier/**', 'fixtures/drand/**', 'deploy/phala/Dockerfile', 'deploy/phala/rehearsal/Dockerfile') }}
       - uses: actions/cache@v4
         id: dstack
         with:
@@ -108,7 +110,7 @@ jobs:
         with:
           path: ci/images.tar.zst
           fail-on-cache-miss: true
-          key: phala-images-${{ hashFiles('crates/Cargo.*', 'crates/.cargo/**', 'crates/sequencer/**', 'crates/verifier/**', 'fixtures/drand/**', 'deploy/phala/Dockerfile', 'deploy/phala/rehearsal/Dockerfile') }}
+          key: phala-images-${{ hashFiles('crates/Cargo.*', 'crates/.cargo/**', 'crates/app/**', 'crates/sequencer/**', 'crates/verifier/**', 'fixtures/drand/**', 'deploy/phala/Dockerfile', 'deploy/phala/rehearsal/Dockerfile') }}
       - uses: actions/cache/restore@v4
         with:
           path: ci/dstack

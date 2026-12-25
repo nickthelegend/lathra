@@ -17,7 +17,7 @@ required-features = ["fhe"]
 
 [features]
 default = ["fhe"]
-# FHE accounts (tfhe-rs). The TDX image is built without: there the machine itself keeps the accounts secret.
+# FHE accounts (tfhe-rs). The TDX image has them; the public practice server and `pnpm start` are built without.
 fhe = ["dep:tfhe", "dep:bincode"]
 # The unattested practice venue: the --unattested-dev flag, /practice/* routes and
 # plaintext order logging. Compiled out of the default build and of the TDX image.

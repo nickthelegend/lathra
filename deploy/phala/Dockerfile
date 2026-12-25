@@ -11,7 +11,8 @@ COPY crates/app crates/app
 COPY crates/sequencer crates/sequencer
 COPY crates/verifier crates/verifier
 COPY fixtures/drand fixtures/drand
-RUN cd crates && cargo build --release --locked -p lathra-sequencer --bin lathra-sequencer --no-default-features
+# with encrypted accounts, the default (feature `fhe`): the machine's memory is locked, and the accounts in it are encrypted once more
+RUN cd crates && cargo build --release --locked -p lathra-sequencer --bin lathra-sequencer
 
 FROM debian:bookworm-slim@sha256:89752e4ca018819124905ecbc6990f385c0e2aab3b7cf7ccb104d7ad3fc5ab5b
 # from the pinned image above: apt would bring whatever is newest that day
