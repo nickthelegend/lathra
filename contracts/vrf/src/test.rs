@@ -258,7 +258,7 @@ fn a_round_on_the_beacon_gives_the_same_value() {
 }
 
 #[test]
-fn the_round_is_nine_to_twelve_seconds_ahead() {
+fn the_round_is_ten_to_twelve_seconds_ahead() {
     let w = world();
     let start = w.env.ledger().timestamp();
     for n in 0..30u8 {
