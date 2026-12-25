@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
   push:
     branches: [fhe-live]
-    paths: [crates/**, .github/workflows/encrypted.yml]
+    paths: [crates/**, .github/workflows/practice-fhe.yml]
 
 permissions:
   contents: read
