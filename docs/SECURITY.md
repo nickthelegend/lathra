@@ -14,11 +14,11 @@ The operator is whoever runs the server. Without a secure machine you trust them
 | What the app answers you | Yes | No: sealed to a key that your program makes for this one line |
 | Can they use what they read, or tell somebody? | **Yes, if they are dishonest** | Not without changing the program, which changes its measurement |
 | Can they run other code than the app they were handed? | **Yes.** The SDK only makes them put the app's sha256 into the session's hash on Stellar. It can't see what runs | Not without changing the program, which changes its measurement |
-| Can they invent a result? | **Yes: a practice key can sign any payouts that add up to the pot.** Your SDK notices a message of yours that is missing from the log, not a rule that was broken | No: only the measured program holds the signing keys |
+| Can they invent a result? | **Yes: a practice key can sign any payouts that add up to the pot.** Your SDK notices a message of yours that is missing from the log, not a rule that was broken. **Not in the auction:** its contract pays only on [a proof](#the-auctions-proof) | No: only the measured program holds the signing keys |
 | Can they pay anybody outside the session? | No: the contract pays the pot to the session's players only | No: same check |
 | Can they fake a price? | They can't invent one: the contract asks Reflector. They could sign an older real one | Not without changing the program, which changes its measurement |
 | Can they stop the service? | Yes: everybody gets their stake back after the timeout | Yes: same refund |
-| Contract | `practiceHub`: `venue()` returns `practice` | `sessionHub`: `venue()` returns `attested` |
+| Contract | `practiceHub`: `venue()` returns `practice`. The auction: `provenAuction` | `sessionHub`: `venue()` returns `attested`. The auction: `provenAuction` |
 
 On https://lathra-stellar.vercel.app we are the operator. **That server has never run in a secure machine.** On December 25 Lathra ran in a real secure machine for 49 minutes: an auction, a game, private perps with encrypted accounts, and two handed-in apps, all paid out on testnet. That machine is deleted. Stellar checked Intel's proof of it: [its program allowed](https://stellar.expert/explorer/testnet/tx/abf89dd2c4594c10e520387f49b6f2774b0d95d0a6e1fd9290d7b47cb0266f94), [its key registered](https://stellar.expert/explorer/testnet/tx/a18e84ea90f039370b99d5c3f1049f6a019c51e79c78d7e43e7ebd2b6bf48c21). Play with test money and an operator you trust.
 
@@ -61,6 +61,7 @@ In private perps a careful reader can work out much of what a trader did from th
 | Reflector (oracle) | The XLM/USD price it records every 5 minutes | Being quoted wrongly: the contract re-reads the feed and requires the exact signed price |
 | drand League of Entropy | Producing rounds at the scheduled time (threshold BLS) | Choosing values: rounds are verified by pairing check, and committed before they exist |
 | Lathra's VRF key ([VRF.md](VRF.md)) | Proving a draw at all, and soon | Choosing a number or knowing it early: half of it is drand's, from a round that is named only once the proof is on Stellar. The contract takes one proof for a draw |
+| Whoever made the auction proof's key ([ZK.md](ZK.md#the-proofs-key)) | Having thrown away their secret number; one of them is enough | Reading a bid, or holding a stake back |
 | Beacon relayer | Liveness only | Anything else: invalid rounds are rejected on chain |
 | Players | Signing their own deposits and messages | Seeing what anybody else sends |
 
@@ -97,7 +98,7 @@ In private perps a careful reader can work out much of what a trader did from th
   - Mitigation: the admin allowlists a measurement only after `lathra-verifier` reports the TCB status, the CRLs and the RTMR3 event-log replay.
   - This puts the admin in the trust base for *which* platforms count; it is not in the trust base for funds.
   - Moving TCB Info and the CRLs on chain is possible (they are P-256 signed too), but it was cut for transaction size and time.
-- **An app's rules are not checked on chain.** The contract trusts the attested image to keep to them. For an app that was handed in, the image signs its sha256 with the result ([what that proves](#what-the-other-players-see)). That trust is the point of attestation: the image is pinned by measurement, so changing the code changes the measurement.
+- **An app's rules are not checked on chain,** except the auction's, by its proof. The contract trusts the attested image to keep to them. For an app that was handed in, the image signs its sha256 with the result ([what that proves](#what-the-other-players-see)). That trust is the point of attestation: the image is pinned by measurement, so changing the code changes the measurement.
 - **Oracle recency is not enforced on chain.** The contract checks that the signed price is a real Reflector record at that timestamp, not that it is the newest one. The measured image always uses `lastprice`; a modified image would have a different measurement. A future version could require `timestamp ≥ ledger time − 2 × resolution`.
 - **Attestation is not post-quantum.** TDX quotes are ECDSA P-256 under Intel's PKI. The hybrid signature protects settlement against a forger of ed25519; it does not protect registration against a forger of P-256.
 - **One oracle.** Reflector is a single feed. A manipulated or stale Reflector price moves marks, funding and liquidations exactly as it would on any perps venue that uses it.
@@ -113,6 +114,25 @@ To know a [Lathra VRF](VRF.md) number early or to steer it, somebody needs our k
 - **The key is in a file on the server**, in the program that also runs apps from outside. Those run in an interpreter with no way out of their session. Whoever got out all the same would have the key and the paying accounts' test XLM: they could prove as we do, and would know no number early.
 - **A proof is in no answer and no log of the server.** It leaves it only inside `prove`.
 - The contract has had no audit, and the server signs only for draws the contract already has.
+
+## Encrypted accounts
+
+In an encrypted round of private perps the server keeps each trader's position, cost and cash as ciphertexts and calculates on them. [What runs encrypted, what is opened, how long it takes](FHE.md).
+
+- **The key is in the same program.** Whoever can read all of its memory can read the key. So it adds a second lock behind the secure machine, for memory dumps, logs and mistakes. Against us, on our public server, it protects nothing.
+- **Orders are not encrypted this way.** They arrive sealed, are opened inside the server, and are matched there.
+- **Closing a position by force opens every trader's position** inside the server, to find who takes it over.
+- With encrypted accounts, a match is calculated only when there is something to do, and it takes longer the more orders are checked. Both players, and whoever carries the line, can therefore tell roughly how many orders were checked, but not whose they were or what they said.
+- Stellar can't check the calculation.
+
+## The auction's proof
+
+[The auction's contract](ZK.md) pays only on a zero-knowledge proof that this winner and this price follow from the bids that were locked on Stellar. No signature of ours stands in for it.
+
+- **It says nothing about who read the bids.** The server that makes the proof has all of them.
+- **Whoever knows the bids can let the auction end in a refund,** by not proving. So can a bidder who never opens the lock. Every stake then goes back.
+- **The proof's key was made once,** out of secret numbers that had to be thrown away. Whoever kept all of them could prove a wrong winner. The pot would still go to that auction's own players only. [How it was made](ZK.md#the-proofs-key).
+- It is not post-quantum, and gives about 100 bits of security.
 
 ## The machine
 

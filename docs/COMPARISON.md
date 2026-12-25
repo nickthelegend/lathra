@@ -2,6 +2,19 @@
 
 These notes come from public docs, repos and on-chain reads in December 2026; see the links. Where something is not known, this page says so.
 
+## Random numbers
+
+| | Lathra VRF | [Stellar VRF](https://github.com/NibrasD/Stellar-VRF) (NibrasD) | [NebulaVRF](https://github.com/NebulaVRF/vrf-contract) | [Drand-Relay](https://github.com/kaankacar/Drand-Relay) |
+|---|---|---|---|---|
+| Where | testnet | **mainnet**, since December 6 | testnet | testnet until October; you run your own |
+| Knows the number before everybody else | nobody, unless [Stellar's clock lags](VRF.md#what-it-does-not-do) | the operator, seconds before publishing | whoever asks | nobody |
+| Can keep back a number they know | nobody, after our proof is on Stellar | the operator; the fee then goes back | whoever asks | nobody |
+| Calls your contract back | no | **yes** | no | no |
+
+Stellar VRF uses the same two sources, and is on mainnet: take it if you need numbers there today. [The whole table, and how ours works](VRF.md#others).
+
+Under it lies **Lathra's beacon**, a contract that checks drand's rounds. It is the same idea as Drand-Relay, written independently: credit to Drand-Relay, NebulaVRF and VRF-Soroban for showing the BLS12-381 path on Soroban. What ours adds is that a session names its round before the round exists (2 rounds or more ahead), and that `settle` wants that round on chain. A drand round alone is **beacon randomness, not a VRF**: it is public once it is published. In a market, rounds only order fills inside a batch; the clock, not the sequencer, decides which round.
+
 ## Private execution for other people's apps
 
 MagicBlock's Private Ephemeral Rollups are what Lathra wants to be for Stellar: a place where any app can run in private and settle on its chain. They are in production on Solana, for programs of any size, with low latency. **Lathra is much narrower:** sessions of two to six players with one stake each, on testnet, and no secure machine runs now.
@@ -50,20 +63,4 @@ Our demo is far from that size. It is one market on testnet, with test money.
 | Stellars Finance ([$119.3K from the Stellar Community Fund](https://communityfund.stellar.org/project/rec4eS6MWD77p3qgo), [code](https://github.com/stellarsfinance/stellars-finance)) | Perpetuals on assets that don't exist on Stellar, such as BTC | More markets by design, and a liquidity pool as the other side. Its contracts are split by job, which is easier to review than our one large hub | Its page describes no way to hide an order. We could not try it: its site's address did not exist that day, and the code was last changed in January |
 | [tenderbox](https://github.com/TheBenMeadows/tenderbox) | Sealed-bid, single-price auctions for tokenized assets | **No operator can read a bid, because there is none.** A bid is a commitment in the contract until its owner reveals it. It is built for one named customer: an issuer who sells a bill or a fund share to approved investors | Each bid once it is revealed, and before that the deposit, which "shows an upper bound on the bid's cost" |
 
-**tenderbox hides bids better than our auction demo does today**, with less to trust. The price of that: every bidder has to come back and reveal, and in the end each bid is public. In ours nobody comes back, and only the price is told, which is the second highest bid, not whose it was; it pays for that with an operator, or with a secure machine. And it is one of many things a session can do.
-
-## Randomness
-
-| | Lathra beacon | Drand-Relay (kaankacar) | NebulaVRF | VRF-Soroban |
-|---|---|---|---|---|
-| Source | drand quicknet | drand quicknet | the app's own BLS key (commit-reveal) | ECVRF seeded by drand |
-| Verified on chain | yes: BLS12-381 pairing + G1 subgroup check | yes: pairing check, RFC 9380 hash-to-G1 | yes: BLS signature verify | per its SCF #44 plan; delivery status unknown to us |
-| Future-round commitment | yes (≥ 2 rounds by ledger time) | not in its core contract, as far as we read it | commit-reveal by the key holder | n/a |
-| Live relayer | yes, `pnpm relayer` | its testnet feeder stopped in Oct 2026 (latest round on chain about 53 days behind on Dec 17) | yes (testnet; docs list mainnet) | unknown |
-| Wired into sessions | yes: settle requires the session's round on chain and signs its randomness | no | no | no |
-
-Lathra's beacon is the same idea as Drand-Relay, written independently. Credit to Drand-Relay, NebulaVRF and VRF-Soroban for showing the BLS12-381 path on Soroban.
-
-**Lathra VRF** is a second contract, for a number that a page or another contract asks for: our own key's signature and drand's, together. [How it works, and how it compares](VRF.md#others) with Stellar VRF, NebulaVRF and Drand-Relay, which were all there before it.
-
-The beacon is **beacon randomness, not a VRF**: a drand round is public once it is published. Safety comes from committing to a future round. In a market, rounds only order fills inside a batch; the clock, not the sequencer, decides which round.
+**tenderbox hides bids better than our auction demo does today**, with less to trust. The price of that: every bidder has to come back and reveal, and in the end each bid is public. In ours nobody comes back, and only the price is told, which is the second highest bid, not whose it was. [A proof](ZK.md) stops the operator from naming another winner, but not from reading the bids: only a secure machine does that. And it is one of many things a session can do.

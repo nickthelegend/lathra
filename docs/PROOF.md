@@ -2,6 +2,20 @@
 
 Every row is a real transaction on Stellar testnet. Those marked as failed were sent to fail. `pnpm verify` looks each of them up, and compares why a failed one failed with the reason given here. Stellar's node keeps that reason for a week; ours are in [`refusals.json`](proof/refusals.json). Those that matter most are also in the [README](../README.md#proof).
 
+## A random number, December 25
+
+A raffle on [`examples/raffle`](../examples/raffle), played by wallets of ours: ten tickets, 5 XLM each. From the draw to the payout it took 25 seconds.
+
+| Claim | Transaction | Code |
+|---|---|---|
+| The raffle is opened: ten tickets at most, 5 XLM each | [`a08a5ae5…e403`](https://stellar.expert/explorer/testnet/tx/a08a5ae51be3bd849203b5ef0e74f05f0fe1fc025bc6c5448b46fb9a5c3ce403) | [`open`](../examples/raffle/src/lib.rs#L134) |
+| The bets are closed, and the raffle asks for its number. Nobody can know it yet | [`4a8c8d41…7e7d`](https://stellar.expert/explorer/testnet/tx/4a8c8d41f4c2dea0ee0c11e60e1656f016c4879b1ad8cce7e7211eaae38a7e7d) | [`draw`](../contracts/vrf/src/lib.rs#L218) |
+| Our half: the contract checks our key's signature over this draw, and only now names a drand round, 4 ahead | [`28d206b6…3e41`](https://stellar.expert/explorer/testnet/tx/28d206b68f4721c6fec94ad70b43060cd8faf8b4eaeb0afb8cc4f8a77bb93e41) | [`prove`](../contracts/vrf/src/lib.rs#L231) |
+| drand's half: the beacon contract checks that round's signature, and the number is there | [`da29fa22…9cb5`](https://stellar.expert/explorer/testnet/tx/da29fa2210141cda7af6ee4b79ee7998aeea1b7462d26f2e0258358d47749cb5) | [`finish`](../contracts/vrf/src/lib.rs#L252) |
+| The raffle pays its winner the pot, 50 XLM | [`73600d36…fba0`](https://stellar.expert/explorer/testnet/tx/73600d36e64cdb386cc52750da86b0b203e401e1e044d8868fab57fc576afba0) | [`pay`](../examples/raffle/src/lib.rs#L192) |
+
+How the parts fit together, and what this can't do: [Random numbers](VRF.md).
+
 ## Two apps on the engine, December 23 and 24
 
 Played by wallets the test made, with the SDK's five calls ([`apps.testnet.test.ts`](../packages/sdk/test/testnet/apps.testnet.test.ts)). The server was not attested.

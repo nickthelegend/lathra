@@ -1,0 +1,43 @@
+# Accounts that stay encrypted while they are calculated
+
+In private perps every trader has an account of three numbers: position, cost and cash. In an encrypted round each of them is a ciphertext ([TFHE](https://github.com/zama-ai/tfhe-rs), 64-bit signed integers), and the program calculates on the ciphertexts. This is fully homomorphic encryption, FHE: adding, multiplying and comparing numbers without opening them.
+
+See it at [/trade](https://lathra-stellar.vercel.app/trade): choose **Encrypted**, and the page shows what the server holds next to what you see. On your own computer: `pnpm start:encrypted`.
+
+## What runs on encrypted numbers
+
+| Step | The calculation | What is opened |
+|---|---|---|
+| May this order be placed? | `(cash + position × price − cost) × leverage ≥ \|position after it\| × price` | the yes or no |
+| Fill | `position + size`, `cost + size × price` | nothing |
+| Funding | `cash − position × rate` | nothing |
+| Must this account be closed? | `(cash + position × price − cost) × limit < \|position\| × price` | the yes or no. If yes, the position, so that it can be closed, and every other trader's position, to find who takes it over |
+| After a match | – | your own account, for you |
+| The end | `cash + position × price − cost` | both final amounts, which Stellar then pays out |
+
+The code: [`fhe.rs`](../crates/sequencer/src/fhe.rs) for the calculations, [`perps.rs`](../crates/sequencer/src/apps/perps.rs) for the rules, which are the same with and without encryption.
+
+One encrypted number takes 526,872 bytes. The open one takes 8.
+
+## What it does not do
+
+- **Your order is not under FHE.** It arrives sealed, is opened inside the server and matched there. What stays encrypted is the account it changes.
+- **The key is in the same program.** Whoever can read all of its memory can read the key, too. So this is a second lock behind [the secure machine](ARCHITECTURE.md), for memory dumps, logs and mistakes, and not in place of it. On our public server, which is no secure machine, it is no protection against us.
+- **Stellar can't check the calculation.** The contract checks the signatures, the price and that the payouts are the pot.
+- **It is slow,** and it takes longer the more orders are checked. Both players, and whoever carries the line, can therefore tell roughly how many orders were checked, but not whose they were or what they said.
+
+## How long a match takes
+
+| Where | One match |
+|---|---|
+| Apple M4, 10 cores | 22 to 32 seconds |
+| GitHub's Linux machine, 4 threads | 53 seconds |
+| The same, 1 thread | 80 to 88 seconds |
+| The secure machine of December 25, the smallest there is | 344 and 450 seconds |
+<!-- RELEASE: a row for our public server, measured -->
+
+That secure machine paid the round out on Stellar: [98.57 and 101.43 test USDC](https://stellar.expert/explorer/testnet/tx/f669a34a58f1607eb32f39cdf20311e00c466b3a1436f5fe5a474b7860fed4ad).
+
+A quick round, the page's other choice, keeps the same accounts as plain numbers in memory and matches at once.
+
+The library is Zama's, under the BSD-3-Clause-Clear licence. The accounts, the rules and the page are ours.

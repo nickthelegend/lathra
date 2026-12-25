@@ -251,7 +251,7 @@ function called(envelope: string): string | null {
   return Address.fromScAddress(op.func.invokeContract.contractAddress).toString();
 }
 const section = (text: string, from: string) => text.slice(text.indexOf(from), text.indexOf("\n## ", text.indexOf(from) + 5));
-await check("the README's six proofs", () => lookUp(section(readFileSync(`${ROOT}README.md`, "utf8"), "\n## Proof"), 6, true));
+await check("the README's proofs", () => lookUp(section(readFileSync(`${ROOT}README.md`, "utf8"), "\n## Proof"), 10, true));
 await check("the longer list in docs/PROOF.md", async () => {
   const [now, before] = readFileSync(`${ROOT}docs/PROOF.md`, "utf8").split("\n## On contracts since replaced");
   await lookUp(now!, 20, true);

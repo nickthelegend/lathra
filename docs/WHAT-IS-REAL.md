@@ -3,6 +3,8 @@
 | Part | State |
 |---|---|
 | Stakes, settlement and refunds | **Real**, on testnet with test XLM and test USDC |
+| [Random numbers](VRF.md) | **Real**, on testnet: our key's signature and drand's, both checked by the contract. We can refuse to prove a number, or be slow, without knowing it. With real money the lead should be longer than the 4 rounds it has here |
+| [The auction's proof](ZK.md) | **Real**: the contract pays only on a zero-knowledge proof of the winner and the price. The server that makes it reads the bids. It has never run in a secure machine |
 | The auction, rock paper scissors and private perps on the page | **Real**, on a server we run. It is **not attested** |
 | Accounts that stay encrypted while the server calculates on them | **Real**, in private perps: the round **Encrypted** on the trading page, on a second server of ours, one round at a time. Its key is on that server too, so it is **no protection against us**. "The last encrypted round" is a recording of a round we played against our own bot, with its transactions |
 | Your own app on our server | **Real**: hand in a wasm file, open it by its address, play with test money. It can't reach anything outside its session. **That our server runs the code it was handed is our word:** it is not attested and could run other code. The SDK only makes us put the app's sha256 into the session's hash on Stellar before you pay, and into the signed log |
@@ -22,6 +24,7 @@ What the operator can see, line by line: [Security](SECURITY.md#what-can-the-ope
 |---|---|---|
 | **A server without attestation (what runs today)** | Opens the sealed messages, plays by the app's rules and signs the result with an ed25519 and an ML-DSA-65 key. | **The Soroban contract**: both signatures, the deadline, the session's drand number, the oracle price if the app has one, and that the payouts are the pot. **The SDK**, before it sends: also that each message of yours is in the log and the luck was made as promised. Nobody checks what the server reads, nor that it kept to the rules. |
 | **A secure machine (December 23 and 25; none runs now)** | The same, in Intel TDX. Its proof binds the two signing keys and the key that messages are sealed to. | **The Soroban contract**: quote signature, QE report, PCK chain to the pinned Intel root, QE identity, debug bit, measurement allowlist, key binding. TCB, CRLs and the event log are checked off chain by `lathra-verifier` (dcap-qvl). |
+| **A random number (VRF)** | Our key signs the draw; then drand signs a round that did not exist yet. The number is a hash of both. | **The VRF contract**: our signature, before it names the round. **The beacon contract**: drand's. **The SDK**: both once more, and the hash, on your computer. |
 | **Beacon randomness** | drand quicknet. An app's luck is a drand number hashed with a secret the machine committed to before. This is beacon randomness, **not a VRF**. | **The beacon contract**: BLS12-381 pairing plus a G1 subgroup check. **The hub**: the secret's hash is stored when the session opens. |
 
 Private perps trade XLM-PERP: test USDC margin, up to 10x, long or short, market or limit, funding toward the Reflector mark, liquidations against it, and every batch cleared at one price.
