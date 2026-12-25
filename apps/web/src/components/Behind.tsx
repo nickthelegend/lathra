@@ -111,6 +111,7 @@ function Hex({ text }: { text: string }) {
   return <Cipher from={pair[0]} to={text} ms={900} />;
 }
 
+/** `bot`: the other trader is our bot, which shows its own account on the practice venue. Of a person there is nothing to show. */
 export function Behind({ round, bot, about, close }: { round: Round; bot: boolean; about: number | null; close: () => void }) {
   const { seen, calculating } = round;
   const list = useMemo(() => scenes(seen), [seen]);

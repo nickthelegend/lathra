@@ -36,7 +36,7 @@ export function Terminal({ round, mark, prices, status, behind }: { round: Round
         <header><b className="pair">XLM</b><span className="ch-price">${mark ? px(mark) : "…"}</span><NextPrice at={Math.max(prices.at(-1)?.t ?? 0, Number(round.batch?.record.mark.timestamp ?? 0))} /><button type="button" className="link4 end" onClick={() => setPanel("history")}>History</button></header>
         <Chart prices={prices} mark={mark} entry={entry} side={a && a.position < 0 ? "short" : "long"} />
       </section>
-      {behind.on ? <Behind round={round} bot={others(round).every((t) => isBot(status, t))} about={status.accounts?.matchMs ?? null} close={() => behind.set(false)} /> : <Book round={round} status={status} watch={behind.can && !behind.phone ? () => behind.set(true) : undefined} />}
+      {behind.on ? <Behind round={round} bot={status.venue === "practice" && others(round).every((t) => isBot(status, t))} about={status.accounts?.matchMs ?? null} close={() => behind.set(false)} /> : <Book round={round} status={status} watch={behind.can && !behind.phone ? () => behind.set(true) : undefined} />}
       <Ticket t={t} round={round} open={!!sheet} close={() => (setSheet(null), close())} details={() => setPanel(panel === "details" ? null : "details")} detailed={panel === "details"} />
       <section className="pos4" aria-label="Your account">
         {!behind.on && <Stat k="Balance" v={`${money(equity)} USDC`} />}
