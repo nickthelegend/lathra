@@ -26,6 +26,7 @@ pub mod proven;
 pub mod server;
 pub mod session;
 pub mod tee;
+pub mod vrf;
 pub mod watch;
 
 pub use app::{amount, json, text, App, Apps, Say, Value};

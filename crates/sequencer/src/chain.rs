@@ -1,7 +1,7 @@
 //! Read-only Soroban calls over JSON-RPC `simulateTransaction`: the sequencer
 //! checks the on-chain session (players, deposits, enclave key, seed
-//! commitment, drand round) before it deals. It never sends transactions:
-//! players submit open, deposit and settle themselves.
+//! commitment, drand round) before it deals. It sends nothing for a session:
+//! players submit open, deposit and settle themselves. Only `vrf.rs` sends.
 use std::time::{Duration, Instant};
 
 use anyhow::{anyhow, bail, Context, Result};
@@ -124,6 +124,21 @@ pub(crate) fn seats(v: &ScVal) -> Result<(Vec<String>, Vec<bool>, u32)> {
     Ok((players, deposited, status))
 }
 
+/// A call of a contract, as an operation.
+pub(crate) fn invoke(contract: &[u8; 32], func: &str, args: Vec<ScVal>) -> Result<Operation> {
+    Ok(Operation {
+        source_account: None,
+        body: OperationBody::InvokeHostFunction(InvokeHostFunctionOp {
+            host_function: HostFunction::InvokeContract(InvokeContractArgs {
+                contract_address: ScAddress::Contract(ContractId(Hash(*contract))),
+                function_name: ScSymbol(func.try_into()?),
+                args: args.try_into()?,
+            }),
+            auth: VecM::default(),
+        }),
+    })
+}
+
 impl Rpc {
     /// `read_account` must be an existing account (simulation source only; nothing is signed).
     pub fn new(url: &str, read_account: &str) -> Result<Self> {
@@ -134,39 +149,12 @@ impl Rpc {
         })
     }
 
-    pub async fn simulate(&self, contract: &[u8; 32], func: &str, args: Vec<ScVal>) -> Result<ScVal> {
-        let op = Operation {
-            source_account: None,
-            body: OperationBody::InvokeHostFunction(InvokeHostFunctionOp {
-                host_function: HostFunction::InvokeContract(InvokeContractArgs {
-                    contract_address: ScAddress::Contract(ContractId(Hash(*contract))),
-                    function_name: ScSymbol(func.try_into()?),
-                    args: args.try_into()?,
-                }),
-                auth: VecM::default(),
-            }),
-        };
-        let tx = Transaction {
-            source_account: MuxedAccount::Ed25519(Uint256(self.source)),
-            fee: 100,
-            seq_num: SequenceNumber(0),
-            cond: Preconditions::None,
-            memo: Memo::None,
-            operations: vec![op].try_into()?,
-            ext: TransactionExt::V0,
-        };
-        let env = TransactionEnvelope::Tx(TransactionV1Envelope {
-            tx,
-            signatures: VecM::default(),
-        });
-        let body = serde_json::json!({
-            "jsonrpc": "2.0", "id": 1, "method": "simulateTransaction",
-            "params": { "transaction": env.to_xdr_base64(Limits::none())? }
-        });
-        let res: serde_json::Value = self
+    /// One question to the RPC node.
+    pub(crate) async fn call(&self, method: &str, params: serde_json::Value) -> Result<serde_json::Value> {
+        let mut res: serde_json::Value = self
             .http
             .post(&self.url)
-            .json(&body)
+            .json(&serde_json::json!({ "jsonrpc": "2.0", "id": 1, "method": method, "params": params }))
             .timeout(Duration::from_secs(15))
             .send()
             .await
@@ -176,7 +164,24 @@ impl Rpc {
         if let Some(e) = res.get("error") {
             bail!("RPC error: {e}");
         }
-        let r = &res["result"];
+        Ok(res["result"].take())
+    }
+
+    pub async fn simulate(&self, contract: &[u8; 32], func: &str, args: Vec<ScVal>) -> Result<ScVal> {
+        let tx = Transaction {
+            source_account: MuxedAccount::Ed25519(Uint256(self.source)),
+            fee: 100,
+            seq_num: SequenceNumber(0),
+            cond: Preconditions::None,
+            memo: Memo::None,
+            operations: vec![invoke(contract, func, args)?].try_into()?,
+            ext: TransactionExt::V0,
+        };
+        let env = TransactionEnvelope::Tx(TransactionV1Envelope {
+            tx,
+            signatures: VecM::default(),
+        });
+        let r = self.call("simulateTransaction", serde_json::json!({ "transaction": env.to_xdr_base64(Limits::none())? })).await?;
         if let Some(e) = r.get("error").and_then(|e| e.as_str()) {
             let short = e.lines().next().unwrap_or(e);
             bail!("simulation failed: {short}");
