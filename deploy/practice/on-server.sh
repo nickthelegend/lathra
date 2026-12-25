@@ -20,6 +20,8 @@ LATHRA_ENCRYPTED=${both:+/encrypted}
 LATHRA_NEIGHBOUR=${LATHRA_NEIGHBOUR:-}
 COMPOSE_PROFILES=$both
 ENV
+# from here on that file counts, as it does for whoever types a command there later: compose would take the shell's settings first
+unset LATHRA_HOST LATHRA_ORIGIN LATHRA_MACHINE LATHRA_OLD_SDK LATHRA_ENCRYPTED LATHRA_NEIGHBOUR
 cd "$dir"
 case "$here" in "$dir"/build-*) rm -rf "$here" ;; esac
 
