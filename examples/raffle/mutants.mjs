@@ -25,7 +25,7 @@ const MUTANTS = [
   ["anybody buys with anybody's money", ["        buyer.require_auth();\n", ""]],
   ["drawing twice", ["        if raffle.draw.is_some() {\n            return Err(Error::AlreadyDrawn);\n        }\n", ""]],
   ["the refund opens a second early", ["<= deadline", "< deadline"]],
-  ["the list of owners grows", ["            unsold.push_back(nobody.clone());\n", "            let _ = (&nobody, &mut unsold);\n"], ["if ticket == owners.len() {", "if ticket == MOST {"], ["owners.set(ticket, buyer.clone());", "owners.push_back(buyer.clone());"]],
+  ["the list of owners grows", ["            unsold.push_back(nobody.clone());\n", "            let _: (&Address, &mut Vec<Address>) = (&nobody, &mut unsold);\n"], ["if ticket == owners.len() {", "if ticket == MOST {"], ["owners.set(ticket, buyer.clone());", "owners.push_back(buyer.clone());"]],
   ["more tickets are sold than there are", ["            return Err(Error::SoldOut);\n", "            owners.push_back(buyer.clone());\n"]],
   ["a ticket nobody bought is paid back", ["(ticket < sold && owner", "(sold < u32::MAX && owner"]],
   ["an id can be opened again", ["        if env.storage().persistent().has(&Key::Raffle(id.clone())) {\n            return Err(Error::AlreadyOpen);\n        }\n", ""]],
@@ -56,11 +56,19 @@ if (flag === "--write") {
 } else {
   MUTANTS.forEach(broken); // all of them fit, before the first one is compiled
   const crate = fileURLToPath(new URL("../../target/mutant", import.meta.url));
-  let missed = 0;
-  for (const mutant of MUTANTS) {
+  const test = (mutant) => {
     write(crate, mutant);
     const r = spawnSync("cargo", ["test", "--release", "--locked"], { cwd: crate, encoding: "utf8", maxBuffer: 1 << 26, env: { CARGO_TARGET_DIR: `${HERE}target`, ...process.env } });
-    const red = [...r.stdout.matchAll(/^test test::(\w+) \.\.\. FAILED$/gm)].map((m) => m[1]);
+    return { ...r, red: [...(r.stdout ?? "").matchAll(/^test test::(\w+) \.\.\. FAILED$/gm)].map((m) => m[1]) };
+  };
+  const whole = test(["nothing is broken"]);
+  if (whole.status !== 0) {
+    console.error(`The raffle as it is fails its tests, so this would prove nothing: ${whole.red.join(", ") || whole.stderr || whole.error}`);
+    process.exit(1);
+  }
+  let missed = 0;
+  for (const mutant of MUTANTS) {
+    const r = test(mutant), { red } = r;
     // no red test because it did not compile, or did not start, is no catch
     if (!red.length) missed++;
     console.log(red.length ? `  caught  ${mutant[0]}: ${red.slice(0, 3).join(", ")}${red.length > 3 ? ` and ${red.length - 3} more` : ""}` : `  MISSED  ${mutant[0]}${r.status === 0 ? "" : `\n${r.stderr.split("\n").filter((l) => /^error/.test(l)).slice(0, 5).join("\n")}`}`);
