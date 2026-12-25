@@ -15,6 +15,19 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # says within a few minutes whether it compiles, with encrypted accounts and with plain ones
+  check:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.94.0
+      - run: cargo check --locked -p lathra-sequencer --no-default-features --features practice --tests
+        working-directory: crates
+      - run: cargo check --locked -p lathra-sequencer --features practice --tests
+        working-directory: crates
   build:
     strategy:
       matrix:
@@ -30,10 +43,11 @@ jobs:
         run: cargo build --locked --release -p lathra-sequencer --features practice
         working-directory: crates
       - name: How long one step takes here
+        if: github.event_name == 'workflow_dispatch'
         run: ../target/crates/release/fhe-bench
         working-directory: crates
       - name: The same on one processor only
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && github.event_name == 'workflow_dispatch'
         run: taskset -c 0 ../target/crates/release/fhe-bench
         working-directory: crates
       - run: cd target/crates/release && shasum -a 256 lathra-sequencer fhe-bench && ls -l lathra-sequencer

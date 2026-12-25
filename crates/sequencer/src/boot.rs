@@ -160,6 +160,10 @@ async fn serve(apps: Apps) -> anyhow::Result<()> {
         let secs = if matches!(state.readiness, Readiness::Ready(_)) { env("LATHRA_KEYS_SECS", "518400").parse()? } else { 300 };
         tokio::spawn(new_keys(state.clone(), secs));
     }
+    if let (true, Readiness::Ready(e)) = (crate::pace::SLOW, &state.readiness) {
+        let accounts = e.accounts.clone();
+        tokio::task::spawn_blocking(move || crate::pace::measure(&accounts));
+    }
     let app = router(state).merge(evidence);
     #[cfg(feature = "rehearsal")]
     let app = if trust == Trust::TestRoot { tee::rehearsal::label(app) } else { app };

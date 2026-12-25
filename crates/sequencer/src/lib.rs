@@ -16,6 +16,7 @@ pub mod fhe;
 pub mod hosted;
 pub mod keys;
 pub mod markets;
+pub mod pace;
 pub mod perps;
 #[cfg(not(feature = "fhe"))]
 pub mod plain;
@@ -24,6 +25,7 @@ pub mod practice;
 pub mod server;
 pub mod session;
 pub mod tee;
+pub mod watch;
 
 pub use app::{amount, json, text, App, Apps, Say, Value};
 pub use boot::run;

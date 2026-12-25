@@ -42,10 +42,11 @@ use crate::{
     digest::{self, Ctx},
     drand, hosted,
     keys::{EnclaveKeys, OrderEnvelope},
-    markets,
+    markets, pace,
     perps::{MAX_LEVERAGE, MM_DIVISOR},
     session::{self, final_randomness, Cell, Phase, Terms, LEAD_ROUNDS, SETTLE_WINDOW},
     tee::TdxQuote,
+    watch,
 };
 
 /// How long a market lives. One set of values per venue.
@@ -63,13 +64,17 @@ pub struct Timing {
 
 impl Timing {
     /// Short markets, so one person can finish a round in a few minutes.
+    #[cfg(not(feature = "fhe"))]
     pub const SHORT: Timing = Timing { batch_secs: 6, timeout_secs: 900, settle_window_secs: 120, beacon_lead_rounds: 10 };
+    /// On encrypted accounts one match takes up to five minutes, on a single processor. Opening and closing a position may each meet two
+    /// of them, and the last one has to be over well before the timeout.
+    #[cfg(feature = "fhe")]
+    pub const SHORT: Timing = Timing { batch_secs: 30, timeout_secs: 2400, settle_window_secs: 600, beacon_lead_rounds: 10 };
     #[cfg(not(feature = "fhe"))]
     pub const ATTESTED: Timing = Timing::SHORT;
-    /// A 2-trader batch on FHE accounts takes about a minute.
     #[cfg(feature = "fhe")]
     pub const ATTESTED: Timing =
-        Timing { batch_secs: 60, timeout_secs: 3600, settle_window_secs: 300, beacon_lead_rounds: 40 };
+        Timing { batch_secs: 60, timeout_secs: 3600, settle_window_secs: 600, beacon_lead_rounds: 40 };
 }
 
 /// Sessions kept at once: far more than one machine runs, and few enough that a stranger can't fill its memory.
@@ -110,6 +115,10 @@ impl Proof {
             #[cfg(feature = "practice")]
             Proof::Practice(_) => std::env::var_os("LATHRA_OLD_SDK").is_none(),
         }
+    }
+    /// May a trader look at the encrypted accounts while a match runs (`watch.rs`)? On the practice venue only.
+    pub(crate) fn window(&self) -> bool {
+        watch::HERE && !matches!(self, Proof::Tdx { .. })
     }
 }
 
@@ -270,7 +279,7 @@ async fn status(State(s): State<Arc<AppState>>) -> Json<Value> {
                 "pqKeyHash": hex::encode(e.keys.pq_key_hash()),
                 "orderKey": hex::encode(e.keys.order_public),
                 "registered": registered,
-                "accounts": { "scheme": Engine::SCHEME, "keygenMs": e.accounts.keygen_time.as_millis() },
+                "accounts": { "scheme": Engine::SCHEME, "keygenMs": e.accounts.keygen_time.as_millis(), "matchMs": pace::match_ms(), "window": e.proof.window() },
             });
             let more = match &e.proof {
                 Proof::Tdx { measurement, quote_hash, .. } => {
@@ -693,6 +702,7 @@ pub(crate) async fn handle_socket(e: Arc<Enclave>, cell: Arc<Mutex<Cell>>, socke
         }
     });
     // 3. sealed messages: opened here, inside the TD, and nowhere else
+    let back = cell.lock().unwrap().back.clone();
     while let Some(Ok(msg)) = stream.next().await {
         let Message::Text(mut t) = msg else { continue };
         if let Some(line) = &mut theirs {
@@ -703,14 +713,31 @@ pub(crate) async fn handle_socket(e: Arc<Enclave>, cell: Arc<Mutex<Cell>>, socke
                 Err(_) => break,
             }
         }
-        let answer = if t.trim_end().len() > LONGEST {
-            Some(json!({ "type": "error", "message": "too long: 4 KB at most" }))
-        } else if market {
-            markets::on_message(&e, &cell, seat, &address, &t)
-        } else {
-            // off the async threads: an app may think for a moment, and nobody else should wait for that
-            let (e, cell, address) = (e.clone(), cell.clone(), address.clone());
-            tokio::task::spawn_blocking(move || on_message(&e, &cell, seat, &address, &t)).await.unwrap_or(None)
+        let mut first = true;
+        let answer = loop {
+            let free = back.notified();
+            tokio::pin!(free);
+            free.as_mut().enable();
+            let taken = if t.trim_end().len() > LONGEST {
+                Ok(Some(json!({ "type": "error", "message": "too long: 4 KB at most" })))
+            } else if market {
+                markets::on_message(&e, &cell, seat, &address, &t, &tx, first)
+            } else {
+                // off the async threads: an app may think for a moment, and nobody else should wait for that
+                let (e, cell, address, t) = (e.clone(), cell.clone(), address.clone(), t.clone());
+                tokio::task::spawn_blocking(move || on_message(&e, &cell, seat, &address, &t)).await.unwrap_or(Ok(None))
+            };
+            match taken {
+                Ok(answer) => break answer,
+                // a match is being calculated: this message is next, and its sender knows
+                Err(markets::Waits) => {
+                    if first && market {
+                        let _ = tx.send(json!({ "type": "waits" }).to_string());
+                    }
+                    first = false;
+                    free.await;
+                }
+            }
         };
         if let Some(v) = answer {
             let _ = tx.send(v.to_string());
@@ -720,10 +747,13 @@ pub(crate) async fn handle_socket(e: Arc<Enclave>, cell: Arc<Mutex<Cell>>, socke
     cell.lock().unwrap().sockets[seat].retain(|s| !s.same_channel(&tx));
 }
 
-fn on_message(e: &Enclave, cell: &Mutex<Cell>, seat: usize, address: &str, text: &str) -> Option<Value> {
-    match serde_json::from_str::<FromPlayer>(text) {
+fn on_message(e: &Enclave, cell: &Mutex<Cell>, seat: usize, address: &str, text: &str) -> Result<Option<Value>, markets::Waits> {
+    Ok(match serde_json::from_str::<FromPlayer>(text) {
         Ok(FromPlayer::Send { envelope, r#ref }) => {
             let mut c = cell.lock().unwrap();
+            if c.calculating.is_some() {
+                return Err(markets::Waits);
+            }
             let taken = e
                 .keys
                 .open_message(&envelope, &c.id, address)
@@ -740,5 +770,5 @@ fn on_message(e: &Enclave, cell: &Mutex<Cell>, seat: usize, address: &str, text:
             None
         }
         Err(_) => Some(json!({ "type": "error", "message": "unknown message" })),
-    }
+    })
 }

@@ -5,9 +5,11 @@ use std::{sync::Arc, time::Duration};
 use crate::{
     accounts::{shared, Engine},
     app::{json, App, Say, Tick, Value},
-    perps::{Market, Order, STROOPS_PER_MICRO},
+    perps::{clear, Kind, Market, Order, STROOPS_PER_MICRO},
+    watch,
 };
 
+#[derive(Clone)]
 pub struct Perps {
     accounts: Arc<Engine>,
     players: usize,
@@ -25,11 +27,21 @@ impl Perps {
         self.market.as_ref()
     }
 
+    /// Would a match now change nothing? No two orders meet, none waits for an answer, and the price is the last match's. On encrypted
+    /// accounts even such a match takes its time, and whoever orders meanwhile waits for it.
+    pub(crate) fn idle(&self, price: i64) -> bool {
+        self.market.as_ref().is_some_and(|m| {
+            let book: Vec<(&Order, u32)> = m.resting.iter().map(|r| (&r.order, r.remaining)).collect();
+            book.iter().all(|(o, _)| o.kind == Kind::Limit) && clear(&book, price).is_none() && m.batches.last().is_none_or(|b| b.mark_micro == price)
+        })
+    }
+
     /// A trader's own account, for them alone, plus their new private events.
     fn account(&mut self, t: usize) -> Say {
         let Some(m) = self.market.as_ref() else { return Say::nothing() };
         self.accounts.activate();
         let v = m.view(&self.accounts, t);
+        watch::opened(t, "account");
         // one batch makes at most 22 events for a trader; who comes back is told the last ones, and how many there were before
         let from = self.told[t].max(m.private[t].len().saturating_sub(24));
         let msg = json!({
@@ -98,7 +110,9 @@ impl App for Perps {
         self.accounts.activate();
         self.last_price = Some(t.price);
         let Some(m) = self.market.as_mut().filter(|_| !t.last) else { return Say::nothing() };
+        watch::accounts("before", &m.accounts);
         let batch = m.run_batch(&self.accounts, t.mark, t.price, t.drand_round, t.randomness);
+        watch::accounts("after", &m.accounts);
         self.every_account(Say::all(json!({ "type": "batch", "batch": batch })))
     }
 
