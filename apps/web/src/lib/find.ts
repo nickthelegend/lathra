@@ -109,7 +109,7 @@ async function end(app: string, id: string, raw: Raw | null, { session: s, contr
   };
 }
 /** Winner and price as the contract has them. The proof is in the server's answer, and in the transaction that paid. */
-async function proofOf(s: AuctionOnStellar, raw: Raw | null, payouts: string[], txHash: string): Promise<Settled["proven"]> {
+export async function proofOf(s: Pick<AuctionOnStellar, "winner" | "price">, raw: Raw | null, payouts: string[], txHash: string): Promise<Settled["proven"]> {
   const [price, said] = [fromStroops(s.price), raw?.proven?.end];
   const same = said?.winner === s.winner && said.price === price ? said : null;
   const proof = same?.proof ?? (txHash ? await readProven().then((a) => a.endIn(txHash)).then((e) => e.proof, () => null) : null);
