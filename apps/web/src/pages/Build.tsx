@@ -4,6 +4,7 @@
  */
 import { useState } from "react";
 import { Code, Live, foreignRows, tenderRows } from "../components/Run";
+import { Copy } from "../components/Copy";
 import { Asking } from "../components/Tender";
 import { Switch } from "../components/Veil";
 import { Btn, BtnLink, Reveal, TapLink } from "../motion/kit";
@@ -13,11 +14,6 @@ import { STAKE, givenIn, priceOf, useTender } from "../lib/tender";
 import { short } from "../lib/format";
 import { DEPLOY, PAGE_INSTALL, RULES, RULES_INSTALL, roundOf } from "../lib/guide";
 import { TENDER, forget, handIn, keptApp, type Hosted } from "../lib/hosted";
-
-function Copy({ text, label = "Copy" }: { text: string; label?: string }) {
-  const [done, setDone] = useState(false);
-  return <button type="button" className="copy5" onClick={() => void navigator.clipboard.writeText(text).then(() => (setDone(true), setTimeout(() => setDone(false), 1600)))}>{done ? "Copied" : label}</button>;
-}
 
 /** The five calls as text, for an app of somebody's own. */
 const callsOf = (app: string) => `import { connect } from "@lathra/sdk";

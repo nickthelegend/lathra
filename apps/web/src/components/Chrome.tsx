@@ -4,7 +4,7 @@ import { Mark } from "./Art";
 import { NET, contractUrl } from "../lib/net";
 import { Btn, BtnLink, Indicator, SPRING, motion, useReducedMotion } from "../motion/kit";
 
-const LINKS = [["/build", "Build"], ["/demos", "Demos"], ["/explorer", "Explorer"], ["/docs", "Docs"]] as const;
+const LINKS = [["/random", "Random"], ["/build", "Build"], ["/demos", "Demos"], ["/explorer", "Explorer"], ["/docs", "Docs"]] as const;
 
 /** Hyperliquid-style bar: logo, links left, network + one action right. */
 export function Nav() {
@@ -47,7 +47,7 @@ export function Nav() {
           ))}
         </nav>
         <div className="nav-cta">
-          {!/^\/($|build|trade|demos\/)/.test(at) && <BtnLink className="btn4 hot sm" to="/build">Build with it</BtnLink>}
+          {!/^\/($|random|build|trade|demos\/)/.test(at) && <BtnLink className="btn4 hot sm" to="/build">Build with it</BtnLink>}
         </div>
         <Btn className="btn small menu-btn" aria-expanded={open} aria-label="Menu" onClick={() => setOpen((o) => !o)}>
           {open ? "Close" : "Menu"}
@@ -57,7 +57,7 @@ export function Nav() {
   );
 }
 
-const FOOT = [["/build", "Build"], ["/demos", "Demos"], ["/explorer", "Explorer"], ["/explorer/verify", "Verify a quote"], ["/proof", "Proof"], ["/docs", "Docs"], ["/docs/security", "Security"]] as const;
+const FOOT = [["/random", "Random"], ["/build", "Build"], ["/demos", "Demos"], ["/explorer", "Explorer"], ["/explorer/verify", "Verify a quote"], ["/proof", "Proof"], ["/docs", "Docs"], ["/docs/security", "Security"]] as const;
 
 /** Logo and links. The landing page ends on the name itself, as large as the screen allows. */
 export function Footer({ big = false }: { big?: boolean }) {

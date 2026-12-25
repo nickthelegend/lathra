@@ -1,4 +1,4 @@
-/** What an app gets from Lathra, as things to press: the locks first. Every answer comes from this browser or from the contract on testnet. */
+/** What an app gets from Lathra, as things to press: random numbers first, then the locks. Every answer comes from this browser or from the contract on testnet. */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { hybridKeygen, parseTdxQuote, signHybrid, LathraError, openSealed, seal, sealingKeys, type Sealed } from "@lathra/sdk";
@@ -7,6 +7,7 @@ import { QuotePlate } from "./QuotePlate";
 import { Cell, silent, type Say } from "./Cell";
 import { Fhe, Zk } from "./Locks";
 import { More } from "./More";
+import { Numbers } from "./Raffle";
 import { Btn, BtnLink, motion } from "../motion/kit";
 import { NET, readHub, txUrl } from "../lib/net";
 import { hexOf } from "../lib/format";
@@ -163,6 +164,7 @@ export function Gets() {
     <section className="gets" id="gets">
       <h2>What your app gets</h2>
       <div className={`gets-in ${THREE_LOCKS ? "locks" : ""}`}>
+        <Numbers />
         {THREE_LOCKS && <Fhe />}
         <Machine />
         {THREE_LOCKS && <Zk />}

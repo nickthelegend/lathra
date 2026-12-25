@@ -1,90 +1,85 @@
-/** A number that drand hasn't made yet when it is asked for, checked by a contract on Stellar; then the same one with one bit of its round changed. */
-import { useState } from "react";
-import { LathraError, fetchRound, roundAt, roundTime, type DrandRound } from "@lathra/sdk";
-import { silent, type Say } from "./Cell";
-import { AnimatePresence, Btn, TapLink, motion } from "../motion/kit";
-import { readBeacon } from "../lib/net";
+/** The landing's draw: the lines a developer writes, the ball, and the three transactions as they land. The same draw goes on at /random. */
+import { Orb } from "./Orb";
+import { Btn, TapLink, motion } from "../motion/kit";
+import { draw, dueAt, goOn, ready, useRandom, type Random } from "../lib/random";
+import { PAGE_LINES } from "../lib/lines";
+import { NET, txUrl } from "../lib/net";
+import { short } from "../lib/format";
+import { useNow } from "../lib/useNow";
 
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const no = (round: number) => `drand no. ${round.toLocaleString("en-US")}`;
-
-/** drand makes a number every three seconds. This waits for one that is still two away. */
-async function coming(tell: (round: number) => void): Promise<DrandRound> {
-  const here = roundAt(Math.floor(Date.now() / 1000)), there = (await fetchRound("latest")).round;
-  const right = Math.abs(here - there) < 4; // this computer's clock
-  const round = (right ? here : there) + 2;
-  tell(round);
-  await wait(right ? Math.max(0, roundTime(round) * 1000 - Date.now()) + 300 : 3_000);
-  for (let tries = 0; ; tries++) {
-    try {
-      return await fetchRound(round);
-    } catch (e) {
-      if (tries === 5) throw e;
-      await wait(700);
-    }
-  }
+/** The one button. After a draw that got stuck it asks for the same number again. */
+export function Press({ r: { server, bad, drawn: d, step } }: { r: Random }) {
+  const now = useNow();
+  const later = !!bad?.freeAt && bad.freeAt > now;
+  if (bad && d.id && d.mine) return <Btn className="btn4 hot xl" disabled={later} onClick={() => void goOn()}>Ask again</Btn>;
+  return <Btn className="btn4 hot xl" disabled={!server?.ready || later || !!step} onFocus={() => void ready()} onClick={() => void draw()}>{d.mine && !step && d.number !== null ? "Draw again" : "Draw 1 to 100"}</Btn>;
 }
 
-export function useDraw() {
-  const [round, setRound] = useState<DrandRound | null>(null);
-  const [say, setSay] = useState<Say>(null);
-  const [busy, setBusy] = useState(false);
-  async function check(r: DrandRound) {
-    setSay({ word: "Asking Stellar" });
-    try {
-      await (await readBeacon()).verifyRound(r);
-      setRound(r);
-      setSay({ word: "Checked", good: true });
-    } catch (e) {
-      setSay(e instanceof LathraError && e.code === "InvalidSignature" ? { word: "Refused", why: "One bit was wrong.", good: false } : silent(e));
-    }
-  }
-  async function draw() {
-    setBusy(true);
-    setRound(null);
-    setSay({ word: "Not drawn yet" });
-    const r = await coming((n) => setSay({ word: "Not drawn yet", why: no(n) })).catch(() => null);
-    if (r) await check(r);
-    else setSay({ word: "No answer", why: "drand did not answer.", good: false });
-    setBusy(false);
-  }
-  async function cheat() {
-    setBusy(true);
-    await check({ ...round!, round: round!.round ^ 1 });
-    setBusy(false);
-  }
-  return { round, say, busy, draw, cheat };
+/** Why there is no number, in the server's own words, and when it goes on. */
+export function Why({ r: { server, bad, step } }: { r: Random }) {
+  const now = useNow();
+  if (step) return null;
+  const said = bad ?? (server && !server.ready ? { why: server.reason ?? "This server draws no numbers.", freeAt: server.freeAt } : null);
+  if (!said) return null;
+  const left = said.freeAt ? Math.ceil((said.freeAt - now) / 1000) : 0;
+  return <p className="rn-why" role="status"><span>{said.why}</span>{left > 0 && <b>{left > 90 ? `${Math.ceil(left / 60)} min` : `${left} s`}</b>}</p>;
 }
 
-export function Draw({ round, say, busy, cheat }: ReturnType<typeof useDraw>) {
-  const roll = round ? Number(BigInt(`0x${round.randomness}`) % 100n) + 1 : null;
+const WORDS = /(\/\/[^\n]*)|("(?:[^"\\]|\\.)*")|\b(import|from|const|let|await)\b|\b(connect|random|draw|number)(?=\()/g;
+/** Enough colour to read the lines by. */
+export function Painted({ text }: { text: string }) {
+  const out: React.ReactNode[] = [];
+  let at = 0;
+  for (const m of text.matchAll(WORDS)) {
+    out.push(text.slice(at, m.index), <span key={m.index} className={m[1] ? "c" : m[2] ? "s" : m[3] ? "k" : "f"}>{m[0]}</span>);
+    at = m.index + m[0].length;
+  }
+  return <>{out}{text.slice(at)}</>;
+}
+
+export const Tick = () => <svg viewBox="0 0 24 24"><motion.path d="M6 12.5l4 4 8-9" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.3 }} /></svg>;
+
+/** The last line is too long for this card. */
+const NARROW = PAGE_LINES.replace("} = await ", "} =\n  await ").replace("({ min", "({\n    min").split("\n");
+
+function Foot({ r: { drawn: d, step } }: { r: Random }) {
+  const now = useNow(250);
+  const left = d.round ? Math.ceil((dueAt(d.round) - now) / 1000) : 0;
+  if (step) return <p className="s5-foot"><b>{step === "waiting" && left > 0 ? `${left} s` : <i aria-hidden="true" />}</b></p>;
+  const [say, said] = d.ms ? [`${(d.ms / 1000).toFixed(1)} s`, "It took"] : d.mine ? ["See it", ""] : ["Dec 25", "Drawn on"];
+  return <TapLink className="s5-foot" to="/random" aria-label={`${said} ${say}. See the draw`.trim()}><b>{say}</b></TapLink>;
+}
+
+export function Draw() {
+  const r = useRandom();
+  const { drawn: d, step } = r;
+  const rows = [
+    { name: d.mine ? "Your draw" : "The draw", tx: d.txs.draw, done: !!d.id && step !== "sending", now: step === "sending" },
+    { name: "Our proof", tx: d.txs.prove, done: !!d.proof, now: step === "proving" },
+    { name: "drand’s number", tx: d.txs.finish, done: !!d.drand, now: step === "waiting" || step === "checking" },
+  ];
   return (
-    <div className="num5-stage">
-      <div className="h5-side src">
-        <h3>You write</h3>
-        <pre className="snip">
-          <code><span className="k">const</span> round = <span className="f">futureRound</span>(30);</code>
-          <code><span className="k">const</span> {"{ result: id }"} = <span className="k">await</span></code>
-          <code>{"  "}beacon.<span className="f">commit</span>(me, round, tag);</code>
-          <code className="gap"><i>{"// 30 seconds later"}</i></code>
-          <code><span className="k">await</span> beacon.<span className="f">submit</span>(Number(round));</code>
-          <code><span className="k">await</span> beacon.<span className="f">reveal</span>(id);</code>
-        </pre>
-      </div>
-      <div className={`ball5 ${busy ? "busy" : ""}`}>
-        <img src="/art/v4/feat-beacon.webp" width={1000} height={1239} alt="A glass ball with points of pink light" />
-        <AnimatePresence mode="popLayout">{roll !== null && <motion.b key={round!.round} className="roll" initial={{ opacity: 0, scale: 0.6 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} transition={{ type: "spring", stiffness: 300, damping: 22 }}>{roll}</motion.b>}</AnimatePresence>
-      </div>
-      <div className="h5-side net">
-        <h3>Stellar checks it</h3>
-        <div className={`said5 ${say?.good === true ? "ok" : say?.good === false ? "no" : ""}`}>
-          <div role="status">
-            <b>{say?.word ?? "Nobody can pick it."}</b>
-            {say?.why ? <span>{say.why}</span> : round && <TapLink className="link4" to="/explorer?tab=beacon">{no(round.round)}</TapLink>}
-          </div>
-          {round && <Btn className="btn4" disabled={busy} onClick={() => void cheat()}>Change one bit</Btn>}
+    <>
+      <div className="num5-stage">
+        <div className="h5-side src">
+          <h3>You write</h3>
+          <pre className="snip">{NARROW.map((line, i) => <code key={i} className={step && i >= NARROW.length - 3 ? "lit" : ""}><Painted text={line || " "} /></code>)}</pre>
+        </div>
+        <Orb number={d.number} step={step} />
+        <div className="h5-side net">
+          <h3>Stellar checks it</h3>
+          <ol className="s5">
+            {rows.map((x) => (
+              <li key={x.name} className={x.done ? "done" : x.now ? "now" : ""}>
+                <i aria-hidden="true">{x.done && <Tick />}</i><span>{x.name}</span>
+                {x.tx && <a href={txUrl(NET, x.tx)} target="_blank" rel="noreferrer" aria-label={`${x.name}: the transaction`}>{short(x.tx, 6, 4)}</a>}
+              </li>
+            ))}
+          </ol>
+          <Foot r={r} />
         </div>
       </div>
-    </div>
+      <Why r={r} />
+    </>
   );
 }

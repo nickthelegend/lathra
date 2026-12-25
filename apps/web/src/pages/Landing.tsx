@@ -1,7 +1,8 @@
-/** What Lathra gives a Stellar app: numbers nobody can pick, then secrets, then everything around them. */
+/** What Lathra gives a Stellar app: random numbers with a proof, then secrets, then everything around them. */
 import { useEffect, useState } from "react";
 import { DEMOS, START, Theirs, Yours, useSealed, useTurns, type Demo, type Said } from "../components/Minis";
-import { Draw, useDraw } from "../components/Draw";
+import { Draw, Press } from "../components/Draw";
+import { ready, useRandom } from "../lib/random";
 import { Gets } from "../components/Gets";
 import { CheckLink, Code, Snippet, tenderRows } from "../components/Run";
 import { Asking } from "../components/Tender";
@@ -9,7 +10,7 @@ import { usePlace } from "../lib/place";
 import { TENDER } from "../lib/hosted";
 import { priceOf, useTender } from "../lib/tender";
 import { Switch } from "../components/Veil";
-import { AnimatePresence, Btn, BtnLink, EASE, TapLink, motion, usePulse, useReducedMotion } from "../motion/kit";
+import { AnimatePresence, BtnLink, EASE, TapLink, motion, usePulse, useReducedMotion } from "../motion/kit";
 
 export function Landing() {
   return (
@@ -27,18 +28,18 @@ export function Landing() {
 /** The apps on this page. /demos has them all. */
 const ORDER = ["auction", "perps"] as const satisfies Demo[];
 
-/** A number nobody can pick, drawn on the first screen: the lines for it, the number, and what Stellar said. */
+/** A random number with a proof, drawn on the first screen: the lines for it, the number, and its three transactions. */
 function Hero() {
-  const d = useDraw();
+  const r = useRandom();
   return (
-    <section className="h5 num5">
+    <section className="h5 num5" onPointerEnter={() => void ready()}>
       <h1>Random numbers <br className="tight" />and secrets <br className="wide" />for <br className="tight" />any Stellar app.</h1>
       <div className="row4 mid h5-act">
-        <Btn className="btn4 hot xl" disabled={d.busy} onClick={() => void d.draw()}>{d.round ? "Draw again" : "Draw 1 to 100"}</Btn>
-        <BtnLink className="btn4 xl" to="/build">Build with it</BtnLink>
-        <BtnLink className="btn4 xl" to="/demos">Try a demo</BtnLink>
+        <Press r={r} />
+        <BtnLink className="btn4 xl" to="/build">Build</BtnLink>
+        <BtnLink className="btn4 xl" to="/demos">Demos</BtnLink>
       </div>
-      <Draw {...d} />
+      <Draw />
     </section>
   );
 }
