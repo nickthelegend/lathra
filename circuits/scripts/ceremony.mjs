@@ -130,7 +130,7 @@ async function main() {
       if (!contract) throw new Error("no contract is named in ceremony.json yet: --contract C...");
       const { contractKey } = await import("./onchain.mjs");
       if (!(await contractKey(contract)).equals(keyBytes(vk))) throw new Error(`${contract} has another key`);
-      say(`And so has the contract on Stellar, ${contract}.\nWith one honest person among the ${before.length - 1} above, nobody can prove a wrong winner.`);
+      say(`And so has the contract on Stellar, ${contract}.\nWith one honest person among the ${before.length - 1} above, and one among those who made the public file, nobody can prove a wrong winner.`);
       return;
     }
     if (done >= 0) throw new Error("this key is finished; nobody can add to it");
