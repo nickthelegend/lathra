@@ -48,4 +48,5 @@ if [ -n "$both" ]; then
 else
   compose rm --stop --force encrypted >/dev/null 2>&1 || true
 fi
-docker images --format '{{.Repository}}:{{.Tag}}' | grep '^hk-lathra-api:' | grep -vE ":($commit|before)\$" | xargs -r docker rmi >/dev/null
+# there may be no older one
+docker images --format '{{.Repository}}:{{.Tag}}' | { grep '^hk-lathra-api:' || true; } | { grep -vE ":($commit|before)\$" || true; } | xargs -r docker rmi >/dev/null
