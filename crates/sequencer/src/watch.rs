@@ -21,7 +21,7 @@ pub use nowhere::*;
 
 /// So many bytes of a ciphertext are shown.
 #[cfg(all(feature = "fhe", feature = "practice"))]
-const PIECE: usize = 40;
+const PIECE: usize = 32;
 
 #[cfg(all(feature = "fhe", feature = "practice"))]
 mod here {
@@ -157,10 +157,11 @@ mod here {
         made
     }
 
-    /// A step that ends in a yes or a no, opened because the match depends on it. Only the account's own trader hears which.
+    /// A step that ends in a yes or a no, opened because the match depends on it. Only the account's own trader hears which. The other
+    /// one hears that there was an answer: lines that carry as many messages say nothing to whoever passes them on.
     pub fn ask(seat: usize, name: &str, work: impl FnOnce() -> bool) -> bool {
         let yes = step(seat, name, work);
-        tell(Some(seat), "opened", json!({ "of": name, "yes": yes }), None);
+        tell(Some(seat), "opened", json!({ "of": name, "yes": yes }), Some(json!({ "of": "answer" })));
         yes
     }
 
@@ -177,8 +178,9 @@ mod here {
         for (seat, a) in all.iter().enumerate() {
             let sealed = |ct| {
                 let bytes = bincode::serialize(ct).expect("ciphertexts serialise");
-                // a ciphertext starts with its format's own lengths, the same in each. This is out of the middle, from the numbers themselves
-                let mid = bytes.len() / 2;
+                // It is 32 blocks, and each starts with its format's own lengths, the same in every ciphertext. This is out of the
+                // middle of the 17th, from the numbers themselves
+                let mid = bytes.len() / 2 + bytes.len() / 64;
                 json!({ "bytes": bytes.len(), "piece": hex::encode(&bytes[mid..mid + PIECE]), "hash": hex::encode(ct_digest(ct)) })
             };
             let v = json!({ "when": when, "position": sealed(&a.pos), "cost": sealed(&a.cost), "cash": sealed(&a.cash) });
@@ -254,8 +256,8 @@ mod tests {
         assert_eq!(mine.len(), 3);
         assert_eq!((&mine[2]["of"], &mine[2]["yes"]), (&json!("margin"), &json!(true)));
         let theirs: Vec<&Value> = all.iter().filter(|m| m["who"] == "other").collect();
-        // two steps begin and end, and the account is opened for its own trader
-        assert_eq!(theirs.len(), 5);
+        // two steps begin and end, one of them has an answer, and the account is opened for its own trader
+        assert_eq!(theirs.len(), 6);
         for m in theirs {
             assert!(m.get("step").is_none() && m.get("yes").is_none(), "{m}");
         }
@@ -283,6 +285,6 @@ mod tests {
         w.listen(0, tx);
         let all = heard(&mut rx);
         assert_eq!(all.iter().map(|m| m["what"].as_str().unwrap()).collect::<Vec<_>>(), ["arrived", "begin"]);
-        assert_eq!((&all[0]["bytes"], all[0]["piece"].as_str().unwrap().len()), (&json!(134), 80));
+        assert_eq!((&all[0]["bytes"], all[0]["piece"].as_str().unwrap().len()), (&json!(134), 64));
     }
 }

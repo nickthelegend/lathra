@@ -52,7 +52,7 @@ export function Trade() {
   }, [round.error, check]);
 
   return (
-    <main className="tr" data-phase={phase}>
+    <main className={`tr ${watched ? "watched" : ""}`} data-phase={phase}>
       <h1 className="sr">Trade XLM-PERP</h1>
       {live ? <Terminal round={round} mark={mark} prices={prices} status={status!} behind={behind} />
         : phase === "paid" ? <Paid round={round} again={() => nav("/trade")} />

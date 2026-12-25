@@ -1,13 +1,15 @@
 /* trade, behind the curtain: left what you see, right what the server holds */
-.term4.with5 { grid-template: 330px minmax(0, 1fr) auto auto / 390px minmax(0, 1fr); }
+.term4.with5 { grid-template: 306px minmax(0, 1fr) auto auto / 390px minmax(0, 1fr); }
 .with5 .you5 { grid-area: 1 / 1; }
 .with5 .ch4 { grid-area: 2 / 1; }
 .with5 .tk4 { grid-area: 3 / 1; }
 .with5 .pos4 { grid-area: 4 / 1; }
 .with5 .bh5 { grid-area: 1 / 2 / 5 / 3; }
 
-.you5 { display: grid; grid-template-rows: 70px repeat(3, 1fr); padding: 0 22px 8px; border-radius: 20px; background: var(--panel); }
+.you5 { display: grid; grid-template-rows: 66px repeat(3, 76px); padding: 0 22px; border-radius: 20px; background: var(--panel); }
 :is(.you5, .bh5) h2 { margin: 0; align-self: center; font-size: 28px; line-height: 1; letter-spacing: -0.035em; font-weight: 600; }
+.you5 header { display: flex; align-items: center; justify-content: space-between; }
+.you5 header b { font-size: 22px; font-variant-numeric: tabular-nums; }
 .own5 { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0; border-top: 1px solid var(--hair); }
 .own5 span { font-size: 18px; color: var(--ink-2); }
 .own5 b { font-size: 40px; line-height: 1; letter-spacing: -0.045em; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -29,22 +31,22 @@
 .with5 .tk-size i { font-size: 16px; }
 .with5 .tk-box input[type="range"] { height: 34px; }
 .with5 .btn4.go { min-height: 54px; }
-.with5 .pos4 { padding: 10px; gap: 6px 16px; }
-.with5 .pos4 .st4 { min-height: 0; }
-.with5 .pos4 .st4 b { font-size: 20px; }
+.with5 .pos4 { display: block; padding: 10px; }
+.with5 .pos4 .row4 { margin: 0; }
 .with5 .dt4 { right: auto; left: 414px; }
 
 .bh5 { display: flex; flex-direction: column; min-width: 0; padding: 0 28px 16px; border-radius: 20px; background: var(--panel); overflow: hidden; }
-.bh5 > header { flex: none; display: flex; align-items: center; gap: 18px; height: 70px; }
+.bh5 > header { flex: none; display: flex; align-items: center; gap: 18px; height: 66px; }
 .bh5 > header .btn4 { margin-left: auto; }
 .bh-clock { position: relative; display: flex; align-items: baseline; gap: 8px; margin: 0; padding-bottom: 6px; font-size: 16px; color: var(--ink-2); white-space: nowrap; }
 .bh-clock b { min-width: 3.2ch; font-size: 22px; line-height: 1; color: var(--ink); font-variant-numeric: tabular-nums; }
 .bh-clock small { font-size: 16px; }
 .bh-clock i { position: absolute; inset: auto 0 0; height: 3px; border-radius: 3px; background: var(--accent); transform-origin: 0 0; }
 .bh-rows { flex: none; margin: 0; padding: 0; list-style: none; }
-.bh-rows li { display: grid; grid-template-columns: 116px minmax(0, 1fr) auto; align-items: center; gap: 20px; height: 84px; border-top: 1px solid var(--hair); }
+.bh-rows li { display: grid; grid-template-columns: 116px minmax(0, 1fr) auto; align-items: center; gap: 20px; height: 76px; border-top: 1px solid var(--hair); }
 .bh-rows b { font-size: 20px; font-weight: 600; }
-.bh-hex { font-family: var(--mono); font-size: 19px; line-height: 1.4; color: #ff6cbf; overflow-wrap: anywhere; max-height: 2.8em; overflow: hidden; }
+.bh-hex { font-family: var(--mono); font-size: 18px; line-height: 1.35; color: #ff6cbf; white-space: nowrap; overflow: hidden; }
+.bh-hex small { display: block; font-size: 14px; color: var(--ink-3); }
 .bh-size { display: grid; justify-items: end; font-size: 20px; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .bh-size small { font-size: 16px; color: var(--ink-2); }
 .bh-rows .them { grid-template-columns: 116px repeat(3, minmax(0, 1fr)); height: 52px; }
@@ -70,3 +72,6 @@
 .bh-line li[aria-current] { color: var(--ink); font-weight: 600; border-color: var(--accent); }
 .bh5 > footer { flex: none; display: flex; justify-content: space-between; align-items: baseline; gap: 20px; padding-top: 12px; border-top: 1px solid var(--hair); font-size: 18px; }
 .bh5 > footer small { font-size: 16px; color: var(--ink-2); }
+
+/* it is watched to the end: nothing is drawn over it */
+.tr.watched .unattested::after { display: none; }

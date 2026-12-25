@@ -145,7 +145,7 @@ export interface Calculating {
   about: number | null;
 }
 
-/** One of an account's three numbers as the server holds it: its size, 40 bytes out of its middle, and its sha256. In hex. */
+/** One of an account's three numbers as the server holds it: its size, 32 bytes out of its middle, and its sha256. In hex. */
 export interface SealedNumber {
   bytes: number;
   piece: string;
@@ -161,8 +161,8 @@ export type WatchMsg = { type: "watch"; who: "you" | "other" | "all"; /** the se
   | { what: "account"; when: "start" | "before" | "after"; position: SealedNumber; cost: SealedNumber; cash: SealedNumber }
   | { what: "step"; step?: WatchStep }
   | { what: "took"; step?: WatchStep; ms: number }
-  /** decrypted in there, and what for. `yes`: the answer, of your own account only */
-  | { what: "opened"; of: "order" | "margin" | "closing" | "position" | "account" | "payout"; yes?: boolean }
+  /** decrypted in there, and what for. `yes`: the answer, of your own account only; of the other's it is just an `answer` */
+  | { what: "opened"; of: "answer" | "order" | "margin" | "closing" | "position" | "account" | "payout"; yes?: boolean }
   | { what: "signed"; of: "match" | "payout"; root: string; signature: string; bytes: number; pqSignature: string; pqBytes: number }
   | { what: "end"; ms: number }
 );

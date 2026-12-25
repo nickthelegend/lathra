@@ -25,8 +25,8 @@ export function Terminal({ round, mark, prices, status, behind }: { round: Round
     <div className={`term4 ${behind.on ? "with5" : ""}`}>
       {behind.on && (
         <section className="you5" aria-label="What you see">
-          <h2>You see</h2>
-          <Own k="Position" v={Math.abs(a?.position ?? 0).toLocaleString("en-US")} unit="XLM" side={a?.position ? (a.position > 0 ? "long" : "short") : undefined} />
+          <header><h2>You see</h2>{!!a?.position && <b className={pnl >= 0 ? "up" : "down"}>{signed(pnl)}</b>}</header>
+          <Own k="Position" v={Math.abs(a?.position ?? 0).toLocaleString("en-US")} unit={a?.position ? (a.position > 0 ? "XLM long" : "XLM short") : "XLM"} side={a?.position ? (a.position > 0 ? "long" : "short") : undefined} />
           <Own k="Cost" v={money(Math.abs(a?.cost ?? 0) / 1e6)} unit="USDC" />
           <Own k="Cash" v={money(a ? a.cash / 1e6 : MARGIN)} unit="USDC" />
         </section>
@@ -38,8 +38,8 @@ export function Terminal({ round, mark, prices, status, behind }: { round: Round
       {behind.on ? <Behind round={round} bot={others(round).every((t) => isBot(status, t))} about={status.accounts?.matchMs ?? null} close={() => behind.set(false)} /> : <Book round={round} status={status} watch={behind.can ? () => behind.set(true) : undefined} />}
       <Ticket t={t} round={round} open={!!sheet} close={() => (setSheet(null), close())} details={() => setPanel(panel === "details" ? null : "details")} detailed={panel === "details"} />
       <section className="pos4" aria-label="Your account">
-        <Stat k="Balance" v={`${money(equity)} USDC`} />
-        {behind.on ? !!a?.position && <Stat k="Profit" v={signed(pnl)} tone={pnl >= 0 ? "up" : "down"} /> : a?.position ? (
+        {!behind.on && <Stat k="Balance" v={`${money(equity)} USDC`} />}
+        {behind.on ? null : a?.position ? (
           <>
             <Stat k={a.position > 0 ? "Long" : "Short"} v={`${Math.abs(a.position).toLocaleString("en-US")} XLM`} />
             <Stat k="Entry" v={px(entry!)} />

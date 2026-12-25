@@ -51,7 +51,7 @@ function scenes(seen: WatchMsg[], them: string): Scene[] {
     else if (m.what === "opened" && m.of === "order" && m.who === "you") add({ station: "Opens", say: "The server opens your order", sub: "to match it", chip: "your order", hold: 2200 });
     else if (m.what === "step") last = add({ station: "Calculates", say: m.step ? ASKS[m.step] : `Calculating for ${them}`, sub: "on the sealed account", since: m.at, hold: 700 });
     else if (m.what === "took" && last) last.ms = m.ms;
-    else if (m.what === "opened" && m.yes !== undefined && last) (last.chip = m.yes ? "yes" : "no"), (last.hold = 1300);
+    else if (m.what === "opened" && m.yes !== undefined && last) (last.chip = m.yes ? "yes" : "no"), (last.hold = 1900);
     else if (m.what === "opened" && m.of === "account" && m.who === "you" && out.length) add({ station: "Calculates", say: "Your account is opened", sub: "for you alone", chip: "your numbers", hold: 2000 });
     else if (m.what === "opened" && m.of === "payout" && m.who === "you") add({ station: "Signs", say: "Both final amounts are opened", sub: "for the payout", chip: "both amounts", hold: 2000 });
     else if (m.what === "opened" && m.of === "position" && m.who === "you") add({ station: "Calculates", say: "Your position is opened", sub: "a position is being closed", chip: "your position", hold: 2000 });
@@ -115,13 +115,13 @@ export function Behind({ round, bot, about, close }: { round: Round; bot: boolea
         {NUMBERS.map(([k, name]) => (
           <li key={k}>
             <b>{name}</b>
-            <span className="bh-hex">{mine ? <Hex text={mine[k].piece} /> : <i className="bar4" />}</span>
+            <span className="bh-hex">{mine ? <><Hex text={mine[k].piece.slice(-64)} /><small>sha256 {mine[k].hash}</small></> : <i className="bar4" />}</span>
             <span className="bh-size">{mine ? <>{mine[k].bytes.toLocaleString("en-US")}<small>bytes</small></> : null}</span>
           </li>
         ))}
         <li className="them">
           <b>{bot ? "Bot" : "Them"}</b>
-          {NUMBERS.map(([k]) => <span key={k} className="bh-hex">{theirs ? <Hex text={theirs[k].piece.slice(0, 22)} /> : <i className="bar4" />}</span>)}
+          {NUMBERS.map(([k]) => <span key={k} className="bh-hex">{theirs ? <Hex text={theirs[k].piece.slice(-22)} /> : <i className="bar4" />}</span>)}
         </li>
       </ul>
       <div className={`bh-now ${calculating ? "on" : ""}`} role="status">
