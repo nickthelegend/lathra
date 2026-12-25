@@ -1,0 +1,41 @@
+# Builds the practice server whose private perps keep their accounts encrypted (the feature `fhe`), to be tried on a computer.
+# No release: the files stay with the run.
+name: Encrypted practice server
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [fhe-live]
+    paths: [crates/**, .github/workflows/encrypted.yml]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        os: [macos-15, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.94.0
+      - name: Build
+        run: cargo build --locked --release -p lathra-sequencer --features practice
+        working-directory: crates
+      - name: How long one step takes here
+        run: ../target/crates/release/fhe-bench
+        working-directory: crates
+      - run: cd target/crates/release && shasum -a 256 lathra-sequencer fhe-bench && ls -l lathra-sequencer
+      - uses: actions/upload-artifact@v4
+        with:
+          name: encrypted-${{ runner.os }}
+          path: |
+            target/crates/release/lathra-sequencer
+            target/crates/release/fhe-bench
