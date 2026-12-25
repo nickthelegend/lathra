@@ -280,7 +280,9 @@ export function useRound(venue: Venue, ask: () => Promise<Place>, kp: Keypair, m
   /** an order or a cancellation of this browser waits for it */
   const [waits4it, setWaits4it] = useState(false);
   /** what the server says it holds and does, for the view behind the curtain */
+  /** the server's steps, their times turned into this browser's clock by the message that was fastest */
   const [seen, setSeen] = useState<WatchMsg[]>([]);
+  const behindBy = useRef(Infinity);
   /** the round the server no longer knows: it stays gone when a new server shows up */
   const [gone, setGone] = useState<string>();
   /** the venue cannot be reached at the moment */
@@ -396,7 +398,7 @@ export function useRound(venue: Venue, ask: () => Promise<Place>, kp: Keypair, m
 
   // the market's socket: orders out as ciphertext, this trader's account and every batch in
   useEffect(() => {
-    setState(null); setAccount(null); setEvents([]); setBatch(null); setSent(null); setTaken([]); setFilled(null); setAway(false); setVoted(false); setPaid(null); setCalculating(null); setWaits4it(false); setSeen([]);
+    setState(null); setAccount(null); setEvents([]); setBatch(null); setSent(null); setTaken([]); setFilled(null); setAway(false); setVoted(false); setPaid(null); setCalculating(null); setWaits4it(false); setSeen([]); behindBy.current = Infinity;
     if (!marketId || !status?.orderKey || !seq) return;
     leaving.current = false;
     flying.current = [];
@@ -475,7 +477,10 @@ export function useRound(venue: Venue, ask: () => Promise<Place>, kp: Keypair, m
         if ("state" in m) (tries = 0), (trading = m.state.phase === "trading"), setAway(false), setState(m.state);
         else if (m.type === "calculating") setCalculating(clockOf(m.calculating));
         else if (m.type === "waits") setWaits4it(true);
-        else if (m.type === "watch") setSeen((l) => (m.news.length ? [...l, ...m.news].slice(-400) : l));
+        else if (m.type === "watch" && m.news.length) {
+          const by = (behindBy.current = Math.min(behindBy.current, ...m.news.map((n) => Date.now() - n.at)));
+          setSeen((l) => [...l, ...m.news.map((n) => ({ ...n, at: n.at + by }))].slice(-400));
+        }
         else if (m.type === "batch") setCalculating(null), setBatch({ record: m.batch, at: Date.now() }), setTaken([]), setState((s) => s && { ...s, batches: [m.batch, ...s.batches].slice(0, 50) });
         else if (m.type === "account") {
           setAccount(m), setTaken([]); // it lists every order that waits, so what was taken before it is in there or matched

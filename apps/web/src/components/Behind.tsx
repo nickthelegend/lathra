@@ -161,7 +161,7 @@ function Panel({ say, sub, hex, since, ms, chip }: Partial<Scene> & { say: strin
     <motion.div className="bh-scene" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.12 } }} transition={SPRING}>
       <div>
         <b>{say}</b>
-        <span>{sub}{ms !== undefined ? ` · ${secs(ms)}` : since ? <> · <Running /></> : null}</span>
+        <span>{sub}{ms !== undefined ? ` · ${secs(ms)}` : since ? <> · <Running since={since} /></> : null}</span>
         {hex && <code>{hex.slice(0, 56)}</code>}
       </div>
       {chip && <motion.p className="bh-chip" initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={SPRING}><small>opened</small><b className={chip.length > 3 ? "long" : ""}>{chip}</b></motion.p>}
@@ -169,10 +169,9 @@ function Panel({ say, sub, hex, since, ms, chip }: Partial<Scene> & { say: strin
   );
 }
 
-/** Counts from when this picture came up; the server's own time takes its place as soon as the step is over. */
-function Running() {
-  const t0 = useRef(Date.now());
-  return <>{secs(Math.max(0, useNow(100) - t0.current))}</>;
+/** How long the step runs already. The server's own time takes its place as soon as the step is over. */
+function Running({ since }: { since: number }) {
+  return <>{secs(Math.max(0, useNow(100) - since))}</>;
 }
 
 /** That a match is being calculated, for how long already, and how long it takes here. */
