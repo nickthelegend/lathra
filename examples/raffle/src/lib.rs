@@ -10,7 +10,7 @@
 #![no_std]
 use soroban_sdk::{
     contract, contractclient, contracterror, contractevent, contractimpl, contracttype, token::TokenClient, Address,
-    BytesN, Env,
+    BytesN, Env, Vec,
 };
 
 /// What a contract needs of Lathra VRF.
@@ -23,9 +23,13 @@ pub trait Vrf {
 
 pub const PROOF_WITHIN: u64 = 3_600;
 pub const PAY_WITHIN: u64 = 86_400;
-/// Sales end within 30 days, so nobody's money waits longer.
+/// Sales end within 30 days. Money can wait a day longer: a winner has that long to be paid.
 pub const LONGEST: u64 = 30 * 86_400;
-const KEEP_LEDGERS: u32 = 35 * 17_280;
+/// Tickets of one raffle. Their owners are one entry of 44 bytes each, which every `buy` writes anew.
+pub const MOST: u32 = 100;
+const DAY_LEDGERS: u32 = 17_280;
+/// Whose name is on a ticket that isn't sold. As long as any owner's.
+const NOBODY: &str = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
 
 #[contracterror]
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
@@ -44,6 +48,7 @@ pub enum Error {
     RefundNotOpen = 10,
     /// No such ticket, or it was paid back.
     UnknownTicket = 11,
+    SoldOut = 12,
 }
 
 #[contracttype]
@@ -60,7 +65,8 @@ pub enum Status {
 pub struct Raffle {
     pub price: i128,
     pub closes_at: u64,
-    pub tickets: u64,
+    /// sold so far
+    pub tickets: u32,
     pub draw: Option<BytesN<32>>,
     pub status: Status,
 }
@@ -70,7 +76,9 @@ enum Key {
     Vrf,
     Token,
     Raffle(BytesN<32>),
-    Ticket(BytesN<32>, u64),
+    /// By ticket, the owners. One entry, and always as long as on the first day: two people who buy in the same ledger name the same
+    /// entries and the same number of bytes, whoever comes first. A paid back ticket has this contract's own name.
+    Owners(BytesN<32>),
 }
 
 #[contractevent]
@@ -78,7 +86,7 @@ pub struct Won {
     #[topic]
     pub raffle: BytesN<32>,
     pub winner: Address,
-    pub ticket: u64,
+    pub ticket: u32,
     pub pot: i128,
 }
 
@@ -86,10 +94,21 @@ pub struct Won {
 pub struct Raffles;
 
 fn save(env: &Env, id: &BytesN<32>, raffle: &Raffle) {
-    let key = Key::Raffle(id.clone());
-    env.storage().persistent().set(&key, raffle);
-    env.storage().persistent().extend_ttl(&key, KEEP_LEDGERS, KEEP_LEDGERS);
-    env.storage().instance().extend_ttl(KEEP_LEDGERS / 2, KEEP_LEDGERS);
+    env.storage().persistent().set(&Key::Raffle(id.clone()), raffle);
+}
+
+/// The entries live until everything can be over, and five days longer. `open` pays for that. `buy` looks again, and pays only if the
+/// ledgers came faster than one in five seconds. Whatever is left behind longer is archived, not lost: Stellar brings it back when it is used.
+fn keep(env: &Env, id: &BytesN<32>, raffle: &Raffle) {
+    let ledgers = ((raffle.closes_at - env.ledger().timestamp() + PAY_WITHIN) / 5) as u32 + 5 * DAY_LEDGERS;
+    for key in [Key::Raffle(id.clone()), Key::Owners(id.clone())] {
+        env.storage().persistent().extend_ttl(&key, ledgers - DAY_LEDGERS, ledgers);
+    }
+    env.storage().instance().extend_ttl(ledgers - DAY_LEDGERS, ledgers);
+}
+
+fn owners(env: &Env, id: &BytesN<32>) -> Vec<Address> {
+    env.storage().persistent().get(&Key::Owners(id.clone())).unwrap()
 }
 
 fn vrf(env: &Env) -> VrfClient<'_> {
@@ -108,30 +127,43 @@ impl Raffles {
         env.storage().instance().set(&Key::Token, &token);
     }
 
-    pub fn open(env: Env, id: BytesN<32>, price: i128, closes_at: u64) -> Result<(), Error> {
+    /// `most` tickets, 100 at most. Whoever opens an id first sets its terms, and pays the rent of everything that is stored until five days
+    /// after the end: the longer the sale and the more tickets, the more (44 bytes each). A buyer pays none, unless Stellar's ledgers come faster.
+    pub fn open(env: Env, id: BytesN<32>, price: i128, most: u32, closes_at: u64) -> Result<(), Error> {
         let now = env.ledger().timestamp();
         if env.storage().persistent().has(&Key::Raffle(id.clone())) {
             return Err(Error::AlreadyOpen);
         }
-        if price <= 0 || closes_at <= now || closes_at > now + LONGEST {
+        if price <= 0 || most == 0 || most > MOST || closes_at <= now || closes_at > now + LONGEST {
             return Err(Error::BadTerms);
         }
-        save(&env, &id, &Raffle { price, closes_at, tickets: 0, draw: None, status: Status::Open });
+        let raffle = Raffle { price, closes_at, tickets: 0, draw: None, status: Status::Open };
+        save(&env, &id, &raffle);
+        let (nobody, mut unsold) = (Address::from_str(&env, NOBODY), Vec::new(&env));
+        for _ in 0..most {
+            unsold.push_back(nobody.clone());
+        }
+        env.storage().persistent().set(&Key::Owners(id.clone()), &unsold);
+        keep(&env, &id, &raffle);
         Ok(())
     }
 
     /// Returns the ticket's number.
-    pub fn buy(env: Env, id: BytesN<32>, buyer: Address) -> Result<u64, Error> {
+    pub fn buy(env: Env, id: BytesN<32>, buyer: Address) -> Result<u32, Error> {
         buyer.require_auth();
         let mut raffle = Self::raffle(env.clone(), id.clone())?;
         if env.ledger().timestamp() >= raffle.closes_at {
             return Err(Error::SalesOver);
         }
-        let (ticket, key) = (raffle.tickets, Key::Ticket(id.clone(), raffle.tickets));
-        env.storage().persistent().set(&key, &buyer);
-        env.storage().persistent().extend_ttl(&key, KEEP_LEDGERS, KEEP_LEDGERS);
+        let (ticket, mut owners) = (raffle.tickets, owners(&env, &id));
+        if ticket == owners.len() {
+            return Err(Error::SoldOut);
+        }
+        owners.set(ticket, buyer.clone());
+        env.storage().persistent().set(&Key::Owners(id.clone()), &owners);
         raffle.tickets += 1;
         save(&env, &id, &raffle);
+        keep(&env, &id, &raffle);
         token(&env).transfer(&buyer, &env.current_contract_address(), &raffle.price);
         Ok(ticket)
     }
@@ -158,8 +190,8 @@ impl Raffles {
     pub fn pay(env: Env, id: BytesN<32>) -> Result<Address, Error> {
         let mut raffle = Self::playing(&env, &id)?;
         let draw = raffle.draw.clone().ok_or(Error::NotDrawn)?;
-        let ticket = vrf(&env).number(&draw, &0, &(raffle.tickets - 1));
-        let winner: Address = env.storage().persistent().get(&Key::Ticket(id.clone(), ticket)).unwrap();
+        let ticket = vrf(&env).number(&draw, &0, &(raffle.tickets as u64 - 1)) as u32;
+        let winner = Self::owner(env.clone(), id.clone(), ticket).unwrap();
         let pot = raffle.price * raffle.tickets as i128;
         raffle.status = Status::Paid;
         save(&env, &id, &raffle);
@@ -169,7 +201,7 @@ impl Raffles {
     }
 
     /// Pays one ticket back to its owner. The first refund ends the raffle.
-    pub fn refund(env: Env, id: BytesN<32>, ticket: u64) -> Result<(), Error> {
+    pub fn refund(env: Env, id: BytesN<32>, ticket: u32) -> Result<(), Error> {
         let mut raffle = Self::raffle(env.clone(), id.clone())?;
         match raffle.status {
             Status::Paid => return Err(Error::Over),
@@ -184,21 +216,30 @@ impl Raffles {
                 }
             }
         }
-        let key = Key::Ticket(id.clone(), ticket);
-        let owner: Address = env.storage().persistent().get(&key).ok_or(Error::UnknownTicket)?;
-        env.storage().persistent().remove(&key);
+        let owner = Self::owner(env.clone(), id.clone(), ticket).ok_or(Error::UnknownTicket)?;
+        let mut owners = owners(&env, &id);
+        owners.set(ticket, env.current_contract_address());
+        env.storage().persistent().set(&Key::Owners(id.clone()), &owners);
         raffle.status = Status::Refunding;
         save(&env, &id, &raffle);
         token(&env).transfer(&env.current_contract_address(), &owner, &raffle.price);
         Ok(())
     }
 
+    /// What decides here, and what is paid with. Both were chosen by whoever deployed this contract: look before you buy.
+    pub fn vrf_and_token(env: Env) -> (Address, Address) {
+        (vrf(&env).address, token(&env).address)
+    }
+
     pub fn raffle(env: Env, id: BytesN<32>) -> Result<Raffle, Error> {
         env.storage().persistent().get(&Key::Raffle(id)).ok_or(Error::UnknownRaffle)
     }
 
-    pub fn owner(env: Env, id: BytesN<32>, ticket: u64) -> Option<Address> {
-        env.storage().persistent().get(&Key::Ticket(id, ticket))
+    /// Nobody, if the ticket isn't sold or was paid back.
+    pub fn owner(env: Env, id: BytesN<32>, ticket: u32) -> Option<Address> {
+        let sold = Self::raffle(env.clone(), id.clone()).ok()?.tickets;
+        let owner = owners(&env, &id).get(ticket)?;
+        (ticket < sold && owner != env.current_contract_address()).then_some(owner)
     }
 }
 

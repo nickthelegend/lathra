@@ -17,6 +17,7 @@ soroban-sdk = { version = "30.0.0", features = ["testutils"] }
 lathra-vrf = { path = "../../contracts/vrf" }
 lathra-beacon = { path = "../../contracts/beacon" }
 serde_json = "1"
+stellar-strkey = "1.0.0"
 
 [profile.release]
 opt-level = "z"
