@@ -1,0 +1,172 @@
+/** Behind the curtain: what the server really holds while it calculates on encrypted accounts, next to what the trader sees.
+    Everything here comes from the server as it happens (`WatchMsg`); a time on the screen is the time it took there. */
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { SealedNumber, SequencerStatus, WatchMsg, WatchStep } from "@lathra/sdk";
+import { AnimatePresence, SPRING, motion } from "../motion/kit";
+import { OWN_SERVER } from "../lib/net";
+import type { Round } from "../lib/round";
+import { clock, wait } from "../lib/format";
+import { useNow } from "../lib/useNow";
+import { Cipher } from "./Veil";
+
+const STATIONS = ["Arrives", "Opens", "Calculates", "Signs", "Pays"] as const;
+type Station = (typeof STATIONS)[number];
+
+/** One picture in the panel below the numbers. */
+interface Scene {
+  id: number;
+  station: Station;
+  say: string;
+  sub: string;
+  /** bytes that belong to it */
+  hex?: string;
+  /** when the server began it, for a step that still runs */
+  since?: number;
+  /** how long it took there */
+  ms?: number;
+  /** what was opened */
+  chip?: string;
+  /** it stays at least this long, so it can be read */
+  hold: number;
+}
+
+const ASKS: Record<WatchStep, string> = {
+  margin: "Is the margin enough?",
+  fill: "Adding your trade",
+  funding: "Paying the funding",
+  closing: "Must it be closed?",
+  equity: "What is it worth?",
+};
+const size = (n: number) => `${n.toLocaleString("en-US")} bytes`;
+export const secs = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
+
+/** The server's messages as pictures, one after the other. */
+function scenes(seen: WatchMsg[], them: string): Scene[] {
+  const out: Scene[] = [];
+  const add = (s: Omit<Scene, "id">) => out[out.push({ ...s, id: out.length }) - 1];
+  /** the step that runs; an order may arrive in the middle of it */
+  let last: Scene | null = null;
+  for (const m of seen) {
+    if (m.what === "arrived" && m.who === "you") add({ station: "Arrives", say: "Your order arrives sealed", sub: size(m.bytes), hex: m.piece, hold: 2200 });
+    else if (m.what === "opened" && m.of === "order" && m.who === "you") add({ station: "Opens", say: "The server opens your order", sub: "to match it", chip: "your order", hold: 2200 });
+    else if (m.what === "step") last = add({ station: "Calculates", say: m.step ? ASKS[m.step] : `Calculating for ${them}`, sub: "on the sealed account", since: m.at, hold: 700 });
+    else if (m.what === "took" && last) last.ms = m.ms;
+    else if (m.what === "opened" && m.yes !== undefined && last) (last.chip = m.yes ? "yes" : "no"), (last.hold = 1300);
+    else if (m.what === "opened" && m.of === "account" && m.who === "you" && out.length) add({ station: "Calculates", say: "Your account is opened", sub: "for you alone", chip: "your numbers", hold: 2000 });
+    else if (m.what === "opened" && m.of === "payout" && m.who === "you") add({ station: "Signs", say: "Both final amounts are opened", sub: "for the payout", chip: "both amounts", hold: 2000 });
+    else if (m.what === "opened" && m.of === "position" && m.who === "you") add({ station: "Calculates", say: "Your position is opened", sub: "a position is being closed", chip: "your position", hold: 2000 });
+    else if (m.what === "signed") add({ station: "Signs", say: "Signed twice", sub: `Ed25519, ${size(m.bytes)} · ML-DSA-65, ${size(m.pqBytes)}`, hex: m.pqSignature, hold: m.of === "payout" ? 2400 : 2000 });
+  }
+  return out;
+}
+
+/** Plays the pictures in order. One that is over makes room for the next, but not before it could be read. */
+function usePlay(list: Scene[]): Scene | null {
+  const [at, setAt] = useState(() => Math.max(0, list.length - 1));
+  const shown = useRef(Date.now());
+  const i = Math.min(at, list.length - 1);
+  useEffect(() => {
+    if (at > list.length) setAt(Math.max(0, list.length - 1)); // a new line: the story starts again
+    if (i + 1 >= list.length) return;
+    // far behind: hurry
+    const hold = list[i].hold / (list.length - i > 6 ? 2 : 1);
+    const id = setTimeout(() => ((shown.current = Date.now()), setAt(i + 1)), Math.max(0, shown.current + hold - Date.now()));
+    return () => clearTimeout(id);
+  }, [list, at, i]);
+  return list[i] ?? null;
+}
+
+const KEY = "lathra.behind";
+/** Is the view on? Only a server that has the window can show it, and there it is until somebody hides it. */
+export function useBehind(status: SequencerStatus | null) {
+  const [off, setOff] = useState(() => localStorage.getItem(KEY) === "off");
+  const set = (on: boolean) => (localStorage.setItem(KEY, on ? "on" : "off"), setOff(!on));
+  return { can: !!status?.accounts?.window, on: !!status?.accounts?.window && !off, set };
+}
+export type BehindView = ReturnType<typeof useBehind>;
+
+const NUMBERS = [["position", "Position"], ["cost", "Cost"], ["cash", "Cash"]] as const;
+type Held = Record<(typeof NUMBERS)[number][0], SealedNumber>;
+const held = (seen: WatchMsg[], who: "you" | "other") => (seen.filter((m) => m.what === "account" && m.who === who) as (WatchMsg & Held)[]).at(-1) ?? null;
+
+/** Holds the last text, so the next one can be written over it. */
+function Hex({ text }: { text: string }) {
+  const [pair, setPair] = useState([text, text]);
+  if (pair[1] !== text) setPair([pair[1], text]);
+  return <Cipher from={pair[0]} to={text} ms={900} />;
+}
+
+export function Behind({ round, bot, about, close }: { round: Round; bot: boolean; about: number | null; close: () => void }) {
+  const { seen, calculating } = round;
+  const them = bot ? "the bot" : "the other trader";
+  const list = useMemo(() => scenes(seen, them), [seen, them]);
+  const scene = usePlay(list);
+  const mine = held(seen, "you"), theirs = held(seen, "other");
+  const paying = round.state?.phase === "settlement-signed" && scene === list.at(-1);
+  const station: Station | null = paying ? "Pays" : scene?.station ?? null;
+  return (
+    <section className="bh5" aria-label="What the server holds">
+      <header>
+        <h2>The server holds</h2>
+        <Clock calculating={calculating} about={about} />
+        <button type="button" className="btn4 sm" onClick={close}>Hide</button>
+      </header>
+      <ul className="bh-rows">
+        {NUMBERS.map(([k, name]) => (
+          <li key={k}>
+            <b>{name}</b>
+            <span className="bh-hex">{mine ? <Hex text={mine[k].piece} /> : <i className="bar4" />}</span>
+            <span className="bh-size">{mine ? <>{mine[k].bytes.toLocaleString("en-US")}<small>bytes</small></> : null}</span>
+          </li>
+        ))}
+        <li className="them">
+          <b>{bot ? "Bot" : "Them"}</b>
+          {NUMBERS.map(([k]) => <span key={k} className="bh-hex">{theirs ? <Hex text={theirs[k].piece.slice(0, 22)} /> : <i className="bar4" />}</span>)}
+        </li>
+      </ul>
+      <div className={`bh-now ${calculating ? "on" : ""}`} role="status">
+        <AnimatePresence mode="popLayout" initial={false}>
+          {paying ? <Panel key="pays" say="Paying out" sub="on Stellar" />
+            : scene ? <Panel key={scene.id} {...scene} />
+            : <Panel key="none" say="Send an order" sub={about ? `One match takes about ${wait(about)} here` : "and watch"} />}
+        </AnimatePresence>
+      </div>
+      <ol className="bh-line">
+        {STATIONS.map((s) => <li key={s} aria-current={s === station ? "step" : undefined}>{s}</li>)}
+      </ol>
+      <footer><span>Your account stays encrypted while it calculates.</span><small>The key is on {OWN_SERVER ? "this" : "our"} server too.</small></footer>
+    </section>
+  );
+}
+
+function Panel({ say, sub, hex, since, ms, chip }: Partial<Scene> & { say: string; sub: string }) {
+  return (
+    <motion.div className="bh-scene" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.12 } }} transition={SPRING}>
+      <div>
+        <b>{say}</b>
+        <span>{sub}{ms !== undefined ? ` · ${secs(ms)}` : since ? <> · <Running /></> : null}</span>
+        {hex && <code>{hex.slice(0, 56)}</code>}
+      </div>
+      {chip && <motion.p className="bh-chip" initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={SPRING}><small>opened</small><b className={chip.length > 3 ? "long" : ""}>{chip}</b></motion.p>}
+    </motion.div>
+  );
+}
+
+/** Counts from when this picture came up; the server's own time takes its place as soon as the step is over. */
+function Running() {
+  const t0 = useRef(Date.now());
+  return <>{secs(Math.max(0, useNow(100) - t0.current))}</>;
+}
+
+/** That a match is being calculated, for how long already, and how long it takes here. */
+export function Clock({ calculating, about }: { calculating: Round["calculating"]; about: number | null }) {
+  const now = useNow(200);
+  if (!calculating) return null;
+  const ms = Math.max(0, now - calculating.since), of = calculating.about ?? about;
+  return (
+    <p className="bh-clock">
+      <span>Calculating</span><b>{clock(ms / 1000)}</b>{of && <small>of about {wait(of)}</small>}
+      {of && <i style={{ scale: `${Math.min(1, ms / of)} 1` }} />}
+    </p>
+  );
+}

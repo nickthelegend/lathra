@@ -1,6 +1,7 @@
 /** The room behind the curtain: chart, hidden book, ticket and account. */
 import { useEffect, useMemo, useState } from "react";
 import { MAX_LEVERAGE, liquidationPrice, type BatchRecord, type OperatorView, type OrderKind, type PerpOrder, type PrivateEvent, type RestingOrder, type SequencerStatus, type Side } from "@lathra/sdk";
+import { Behind, Clock, type BehindView } from "../components/Behind";
 import { Cipher, Curtain, Switch, orderText } from "../components/Veil";
 import { AnimatePresence, Btn, SPRING, motion, useReducedMotion } from "../motion/kit";
 import { STAKE, isBot, type Price, type Round } from "../lib/round";
@@ -10,7 +11,7 @@ import { useNow } from "../lib/useNow";
 
 const MARGIN = Number(STAKE) / 1e7;
 
-export function Terminal({ round, mark, prices, status }: { round: Round; mark: number | null; prices: Price[]; status: SequencerStatus }) {
+export function Terminal({ round, mark, prices, status, behind }: { round: Round; mark: number | null; prices: Price[]; status: SequencerStatus; behind: BehindView }) {
   const [sheet, setSheet] = useState<Side | null>(null);
   const [panel, setPanel] = useState<"history" | "details" | null>(null);
   const a = round.account;
@@ -21,16 +22,24 @@ export function Terminal({ round, mark, prices, status }: { round: Round; mark: 
   const close = () => setPanel(null);
   const open = (side: Side) => (t.setSide(side), setSheet(side));
   return (
-    <div className="term4">
+    <div className={`term4 ${behind.on ? "with5" : ""}`}>
+      {behind.on && (
+        <section className="you5" aria-label="What you see">
+          <h2>You see</h2>
+          <Own k="Position" v={Math.abs(a?.position ?? 0).toLocaleString("en-US")} unit="XLM" side={a?.position ? (a.position > 0 ? "long" : "short") : undefined} />
+          <Own k="Cost" v={money(Math.abs(a?.cost ?? 0) / 1e6)} unit="USDC" />
+          <Own k="Cash" v={money(a ? a.cash / 1e6 : MARGIN)} unit="USDC" />
+        </section>
+      )}
       <section className="ch4" aria-label="Price">
         <header><b className="pair">XLM</b><span className="ch-price">${mark ? px(mark) : "…"}</span><NextPrice at={Math.max(prices.at(-1)?.t ?? 0, Number(round.batch?.record.mark.timestamp ?? 0))} /><button type="button" className="link4 end" onClick={() => setPanel("history")}>History</button></header>
         <Chart prices={prices} mark={mark} entry={entry} side={a && a.position < 0 ? "short" : "long"} />
       </section>
-      <Book round={round} status={status} />
+      {behind.on ? <Behind round={round} bot={others(round).every((t) => isBot(status, t))} about={status.accounts?.matchMs ?? null} close={() => behind.set(false)} /> : <Book round={round} status={status} watch={behind.can ? () => behind.set(true) : undefined} />}
       <Ticket t={t} round={round} open={!!sheet} close={() => (setSheet(null), close())} details={() => setPanel(panel === "details" ? null : "details")} detailed={panel === "details"} />
       <section className="pos4" aria-label="Your account">
         <Stat k="Balance" v={`${money(equity)} USDC`} />
-        {a?.position ? (
+        {behind.on ? !!a?.position && <Stat k="Profit" v={signed(pnl)} tone={pnl >= 0 ? "up" : "down"} /> : a?.position ? (
           <>
             <Stat k={a.position > 0 ? "Long" : "Short"} v={`${Math.abs(a.position).toLocaleString("en-US")} XLM`} />
             <Stat k="Entry" v={px(entry!)} />
@@ -38,8 +47,8 @@ export function Terminal({ round, mark, prices, status }: { round: Round; mark: 
           </>
         ) : <span className="flat4">No position</span>}
         <div className="row4 end">
-          {!!a?.position && <Btn className="btn4" onClick={() => round.order({ side: a.position > 0 ? "short" : "long", kind: "market", size: Math.abs(a.position), leverage: MAX_LEVERAGE })}>Close</Btn>}
-          <Btn className="btn4 white" onClick={round.cashOut}>Cash out</Btn>
+          {!!a?.position && <Btn className="btn4" disabled={round.phase !== "trading" || round.waits} onClick={() => round.order({ side: a.position > 0 ? "short" : "long", kind: "market", size: Math.abs(a.position), leverage: MAX_LEVERAGE })}>Close</Btn>}
+          <Btn className="btn4 white" disabled={round.phase !== "trading"} onClick={round.cashOut}>{round.phase === "trading" ? "Cash out" : round.calculating && !round.state?.settlement ? "Waits for this match" : "Paying out"}</Btn>
         </div>
       </section>
       {sheet && <button type="button" className="shade4" aria-label="Close the order" onClick={() => (setSheet(null), close())} />}
@@ -135,11 +144,17 @@ function Chart({ prices, mark, entry, side }: { prices: Price[]; mark: number | 
   );
 }
 
+const others = (round: Round) => round.state!.traders.filter((_, i) => i !== round.mine);
+/** One of the account's three numbers, as its trader sees it. */
+function Own({ k, v, unit, side }: { k: string; v: string; unit: string; side?: Side }) {
+  return <p className="own5"><span>{k}</span><b className={side}>{v}<small>{unit}</small></b></p>;
+}
+
 type View = "operator" | "network";
 
 /** Where a public order book would be: the curtain, with every waiting order as a sealed slip.
     It parts for each match, or when you peek behind it. */
-function Book({ round, status }: { round: Round; status: SequencerStatus }) {
+function Book({ round, status, watch }: { round: Round; status: SequencerStatus; watch?: () => void }) {
   const practice = status.venue === "practice";
   const [peek, setPeek] = useState<View | null>(null);
   const [part, setPart] = useState(false);
@@ -156,10 +171,10 @@ function Book({ round, status }: { round: Round; status: SequencerStatus }) {
   return (
     <section className={`book4 ${peek ? "peeking" : ""}`} aria-label="Order book, hidden">
       <header>
-        {!peek ? <Countdown at={round.batch?.at ?? (waits(status).slow ? round.since : null)} secs={status.market.batchSecs} slow={waits(status).slow} />
+        {!peek ? waits(status).slow ? <Slow round={round} about={status.accounts?.matchMs ?? null} /> : <Countdown at={round.batch?.at ?? null} secs={status.market.batchSecs} />
           : practice ? <Switch id="peek" label="Who is looking" value={peek} onChange={setPeek} options={[["operator", "Operator"], ["network", "Network"]]} />
           : <b>Network</b>}
-        <button type="button" className="btn4 sm" onClick={() => setPeek(peek ? null : practice ? "operator" : "network")}>{peek ? "Hide" : "Peek"}</button>
+        <button type="button" className="btn4 sm" onClick={watch ?? (() => setPeek(peek ? null : practice ? "operator" : "network"))}>{peek ? "Hide" : "Peek"}</button>
       </header>
       <div className="bk-room">
         <div className="bk-core" />
@@ -241,12 +256,15 @@ function Network({ round }: { round: Round }) {
   );
 }
 
-/** `slow`: on encrypted accounts a match itself takes minutes, so its time is counted instead of a standing 0. */
-function Countdown({ at, secs, slow }: { at: number | null; secs: number; slow: boolean }) {
+/** On encrypted accounts a match itself takes a while, and only comes when there is something to match. */
+function Slow({ round, about }: { round: Round; about: number | null }) {
+  if (round.calculating) return <Clock calculating={round.calculating} about={about} />;
+  return <p className="count4"><small>{round.taken.length ? "Your order is next" : "Ready"}</small></p>;
+}
+
+function Countdown({ at, secs }: { at: number | null; secs: number }) {
   const now = useNow(250);
-  const past = at ? (now - at) / 1000 - secs : 0;
-  if (slow && past > 0) return <p className="count4 slow"><small>Matching</small><b>{clock(past)}</b><i>Takes a few minutes</i></p>;
-  const left = at ? Math.max(0, Math.ceil(-past)) : null;
+  const left = at ? Math.max(0, Math.ceil(secs - (now - at) / 1000)) : null;
   return <p className="count4"><small>Next match</small><b>{left ?? "…"}</b></p>;
 }
 
@@ -324,7 +342,7 @@ function Ticket({ t, round, open, close, details, detailed }: { t: TicketState; 
         {kind === "limit" && <input className="tk-limit" inputMode="decimal" aria-label="Limit price in dollars" value={t.limit} onChange={(e) => t.setLimit(e.target.value)} />}
       </div>
       <div className="tk-go">
-        <Btn className={`btn4 xl go ${side}`} disabled={!t.ok} onClick={() => { round.order(t.order); close(); }}>{orderText(t.order)}</Btn>
+        <Btn className={`btn4 xl go ${side}`} disabled={!t.ok || round.waits} onClick={() => { round.order(t.order); close(); }}>{round.waits ? "Waits for this match" : orderText(t.order)}</Btn>
         <Btn className="btn4 more" aria-expanded={detailed} onClick={details}>Details</Btn>
       </div>
       <Resting orders={round.account?.openOrders ?? []} cancel={round.cancel} />
