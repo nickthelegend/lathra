@@ -6,6 +6,8 @@
 #
 #   scripts/deploy-testnet.sh              beacon, attested hub, practice hub
 #   scripts/deploy-testnet.sh hub practice only the named ones, on the recorded beacon
+#   scripts/deploy-testnet.sh vrf          the VRF, on the recorded beacon, with the public key
+#                                          of $LATHRA_VRF_KEY_FILE (scripts/vrf-key.ts makes one)
 set -euo pipefail
 source "$(dirname "$0")/lib/tx.sh"
 SRC="${LATHRA_DEPLOYER:-lathra-deployer}"
@@ -15,11 +17,15 @@ OUT="$ROOT/target/wasm"
 WANT="${*:-beacon hub practice}"
 wants() { [[ " $WANT " == *" $1 "* ]]; }
 
+build() { (cd "$ROOT/contracts" && stellar contract build "$@" >/dev/null 2>&1); }
+if wants beacon; then build --package lathra-beacon --out-dir "$OUT"; fi
+if wants vrf; then
+  VRF_KEY="$(cd "$ROOT" && pnpm exec tsx scripts/vrf-key.ts "${LATHRA_VRF_KEY_FILE:?Setup required: LATHRA_VRF_KEY_FILE, a file outside the repository}")"
+  build --package lathra-vrf --out-dir "$OUT"
+fi
 # One crate, two contracts: only the practice one is built with --features practice.
-(cd "$ROOT/contracts" &&
-  stellar contract build --package lathra-beacon --out-dir "$OUT" >/dev/null 2>&1 &&
-  stellar contract build --package lathra-session-hub --out-dir "$OUT" >/dev/null 2>&1 &&
-  stellar contract build --package lathra-session-hub --features practice --out-dir "$OUT/practice" >/dev/null 2>&1)
+if wants hub; then build --package lathra-session-hub --out-dir "$OUT"; fi
+if wants practice; then build --package lathra-session-hub --features practice --out-dir "$OUT/practice"; fi
 ADMIN="$(stellar keys address "$SRC" 2>/dev/null)"
 
 # deploy <name in testnet.json> <wasm file> [constructor args...]; the address ends up in $TX_RESULT
@@ -36,4 +42,5 @@ if wants beacon; then deploy beacon "$OUT/lathra_beacon.wasm"; fi
 BEACON="$(recorded beacon)"
 if wants hub; then deploy sessionHub "$OUT/lathra_session_hub.wasm" --admin "$ADMIN" --beacon "$BEACON"; fi
 if wants practice; then deploy practiceHub "$OUT/practice/lathra_session_hub.wasm" --admin "$ADMIN" --beacon "$BEACON"; fi
-node -e 'const d=JSON.parse(require("fs").readFileSync(process.argv[1]));for(const k of ["beacon","sessionHub","practiceHub"])if(d[k])console.log(k.padEnd(12),d[k].contract)' "$FILE"
+if wants vrf; then deploy vrf "$OUT/lathra_vrf.wasm" --public_key "$VRF_KEY" --beacon "$BEACON"; fi
+node -e 'const d=JSON.parse(require("fs").readFileSync(process.argv[1]));for(const k of ["beacon","sessionHub","practiceHub","vrf"])if(d[k])console.log(k.padEnd(12),d[k].contract)' "$FILE"
