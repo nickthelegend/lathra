@@ -28,11 +28,13 @@ after(() => { rmSync(dir, { recursive: true }); setTimeout(() => process.exit(),
 
 test("it begins with nobody, and with a drand number that is fixed", () => {
   const at = new Date(Date.now() + 86_400_000).toISOString();
-  assert.match(run(["--begin", "auction-00.zkey", "--drand-at", "2024-01-01T00:00:00Z"]).said, /still to come/);
-  const r = run(["--begin", "auction-00.zkey", "--drand-at", at]);
-  assert.ok(r.ok, r.said);
+  assert.match(run(["--begin", "auction-00.zkey"]).said, /fix the drand number/);
+  assert.match(run(["--drand-at", "2024-01-01T00:00:00Z"]).said, /still to come/);
+  assert.ok(run(["--drand-at", at]).ok);
   assert.ok(JSON.parse(readFileSync(settings, "utf8")).drandRound > 34_000_000);
-  assert.match(run(["--begin", "other.zkey", "--drand-at", at]).said, /fixed already/);
+  assert.match(run(["--drand-at", at]).said, /fixed already/);
+  const r = run(["--begin", "auction-00.zkey"]);
+  assert.ok(r.ok, r.said);
 });
 test("two people take part, one after the other", () => {
   const first = run(["auction-00.zkey"], `Ada\n${keys}\n`);

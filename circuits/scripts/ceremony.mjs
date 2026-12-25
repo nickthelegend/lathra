@@ -6,7 +6,8 @@
  *   pnpm ceremony --check [file]        from the circuit and the public file to the key in the contract, with everybody who took part
  *
  * and for whoever runs it:
- *   pnpm ceremony --begin <first file> --drand-at <time>    fixes the drand number of the last step before anybody knows it
+ *   pnpm ceremony --drand-at <time>                         fixes the drand number of the last step before anybody knows it
+ *   pnpm ceremony --begin <first file>                      makes the file the first person gets
  *   pnpm ceremony --finish <the last file>                  adds that number and puts the key into the prover and the contract
  *
  * Needs Node 22 and nothing else; the packages install themselves. `--settings <file>` takes another ceremony.json (the tests do).
@@ -89,6 +90,16 @@ async function main() {
   // where the finished key goes; the tests of this script have their own place
   const { KEY, VK_RS } = settings.out ? { KEY: join(settings.out, "key"), VK_RS: join(settings.out, "vk.rs") } : places;
   const drand = await import("./drand.mjs");
+  if (o["drand-at"]) {
+    const at = Date.parse(o["drand-at"]) / 1000;
+    if (!(at > Date.now() / 1000)) throw new Error("--drand-at takes a time that is still to come, like 2026-12-26T18:30:00Z");
+    if (settings.drandRound) throw new Error(`the drand number is fixed already: ${settings.drandRound}`);
+    settings.drandRound = drand.roundAt(at);
+    writeFileSync(o.settings, JSON.stringify(settings, null, 2) + "\n");
+    say(`The last step will use drand's number ${settings.drandRound}, which comes at ${new Date(drand.timeOf(settings.drandRound) * 1000).toISOString()}. Publish ${o.settings} before that.`);
+    return;
+  }
+  const over = () => settings.drandRound && drand.timeOf(settings.drandRound) <= Date.now() / 1000;
   const dir = mkdtempSync(join(tmpdir(), "lathra-ceremony-"));
   try {
     const circuit = compile(dir);
@@ -98,13 +109,10 @@ async function main() {
 
     if (o.begin) {
       if (!file || existsSync(file)) throw new Error("name a file that does not exist yet, like auction-00.zkey");
-      const at = Date.parse(o["drand-at"] ?? "") / 1000;
-      if (!(at > Date.now() / 1000)) throw new Error("--drand-at takes a time that is still to come, like 2026-12-26T18:30:00Z");
-      if (settings.drandRound) throw new Error(`the drand number is fixed already: ${settings.drandRound}`);
+      if (!settings.drandRound) throw new Error("fix the drand number of the last step first: --drand-at <time>");
+      if (over()) throw new Error("the number for the last step is out, so nobody can take part any more");
       await snarkjs.zKey.newZKey(held(circuit.r1cs), held(ptau), file);
-      settings.drandRound = drand.roundAt(at);
-      writeFileSync(o.settings, JSON.stringify(settings, null, 2) + "\n");
-      say(`${file} is the first file; nobody took part yet. The last step will use drand's number ${settings.drandRound}, which comes at ${new Date(drand.timeOf(settings.drandRound) * 1000).toISOString()}. Publish ${o.settings} before that.`);
+      say(`${file} is the first file; nobody took part yet.`);
       return;
     }
 
@@ -148,7 +156,7 @@ async function main() {
     }
 
     // whoever adds something after that number is known could choose it to fit
-    if (settings.drandRound && drand.timeOf(settings.drandRound) <= Date.now() / 1000) throw new Error("the number for the last step is out, so nobody can take part any more");
+    if (over()) throw new Error("the number for the last step is out, so nobody can take part any more");
     const { name, secret } = await ask();
     const out = join(dirname(last), next(basename(last)));
     if (existsSync(out)) throw new Error(`${out} exists already`);
