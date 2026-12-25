@@ -6,7 +6,10 @@ use super::*;
 use lathra_beacon::{Beacon, BeaconClient as RealBeacon};
 use soroban_sdk::{
     crypto::bls12_381::Bls12381Fr,
-    testutils::{storage::Persistent as _, Address as _, EnvTestConfig, Ledger},
+    testutils::{
+        storage::{Instance as _, Persistent as _},
+        Address as _, EnvTestConfig, Ledger,
+    },
     U256,
 };
 use std::{panic::catch_unwind, string::String, vec::Vec};
@@ -155,6 +158,21 @@ fn a_seed_is_drawn_once_for_good() {
     w.env.ledger().with_mut(|l| l.sequence_number += left + 1_000);
     again();
     assert_eq!(w.vrf.value(&id), Some(value));
+}
+
+/// Whoever draws after a quiet week must not find the rent of the code on the bill.
+#[test]
+fn only_prove_pays_for_the_contracts_own_storage() {
+    let w = world();
+    let left = || w.env.as_contract(&w.vrf.address, || w.env.storage().instance().get_ttl());
+    let before = left();
+    let id = w.draw(1);
+    assert_eq!(left(), before);
+    w.vrf.prove(&id, &w.sign(&id));
+    assert_eq!(left(), KEEP_LEDGERS);
+    w.env.ledger().with_mut(|l| l.sequence_number += 2 * DAY_LEDGERS);
+    w.vrf.finish(&id, &w.drand(ROUND));
+    assert_eq!(left(), KEEP_LEDGERS - 2 * DAY_LEDGERS);
 }
 
 #[test]

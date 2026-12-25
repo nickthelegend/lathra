@@ -51,7 +51,7 @@ pub const LEAD_ROUNDS: u64 = 4;
 
 const DAY_LEDGERS: u32 = 17_280;
 const KEEP_LEDGERS: u32 = 30 * DAY_LEDGERS;
-const RENEW_BELOW: u32 = 23 * DAY_LEDGERS;
+const RENEW_BELOW: u32 = 29 * DAY_LEDGERS;
 
 #[contracterror]
 #[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
@@ -192,7 +192,6 @@ fn save(env: &Env, id: &BytesN<32>, draw: &Draw) {
     let key = Key::Draw(id.clone());
     env.storage().persistent().set(&key, draw);
     env.storage().persistent().extend_ttl(&key, RENEW_BELOW, KEEP_LEDGERS);
-    env.storage().instance().extend_ttl(RENEW_BELOW, KEEP_LEDGERS);
 }
 
 #[contractimpl]
@@ -236,6 +235,9 @@ impl Vrf {
         let round = current + LEAD_ROUNDS;
         (draw.proof, draw.round) = (Some(proof), Some(round));
         save(&env, &id, &draw);
+        // The rent of the contract's own code: here only, so that a caller's draw
+        // costs the same every time.
+        env.storage().instance().extend_ttl(RENEW_BELOW, KEEP_LEDGERS);
         Proven { id, round }.publish(&env);
         Ok(round)
     }
