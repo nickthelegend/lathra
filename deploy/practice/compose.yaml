@@ -1,5 +1,6 @@
-# The practice venue behind Traefik. No port of the server is opened, only the apps people hand in are
-# stored (32 files of 512 KB at most), and there is no secret to give it.
+# The practice venue behind Traefik. No port of the server is opened, and only the apps people hand in are
+# stored (32 files of 512 KB at most). Its only secrets are the two files for random numbers, `key` and `payers` in
+# LATHRA_VRF_DIR (README.md). Without them everything else runs, and whoever asks for a number reads "Setup required".
 name: lathra
 services:
   api:
@@ -8,10 +9,12 @@ services:
       LATHRA_ORIGIN: ${LATHRA_ORIGIN:?the page that may use it, such as https://lathra-stellar.vercel.app}
       LATHRA_MACHINE: ${LATHRA_MACHINE:-}
       LATHRA_OLD_SDK: ${LATHRA_OLD_SDK:-}
+      LATHRA_VRF_KEY_FILE: /vrf/key
+      LATHRA_VRF_PAYER_FILE: /vrf/payers
     restart: unless-stopped
     init: true
     read_only: true
-    volumes: ["apps:/apps"]
+    volumes: ["apps:/apps", "${LATHRA_VRF_DIR:-/opt/hk/lathra/vrf}:/vrf:ro"]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     mem_limit: 256m

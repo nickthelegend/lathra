@@ -13,6 +13,7 @@
  *
  * Environment: PORT (8790), LATHRA_SEQUENCER_BIN, LATHRA_ORIGIN (the page that may use it), LATHRA_COMMIT, LATHRA_BOTS (4), LATHRA_MACHINE,
  * LATHRA_APPS_DIR (where the apps people hand in stay; without it they are gone after a start, and a secure machine gets none),
+ * LATHRA_VRF_KEY_FILE and LATHRA_VRF_PAYER_FILE (random numbers, docs/VRF.md: both files belong to this user alone, mode 600),
  * LATHRA_NET (another Stellar network than testnet: a file, for the rehearsal).
  * `kill -USR2`: takes no new rounds, so that it can be replaced when /health says `playing: 0`.
  */
@@ -46,7 +47,9 @@ const say = (line: string) => console.log(`${new Date().toISOString().slice(0, 1
 
 const stopping = new AbortController();
 const apps = process.env.LATHRA_APPS_DIR;
-const sequencer = spawn(bin, ["--unattested-dev"], { env: { PATH: process.env.PATH, PORT: String(INSIDE), LATHRA_BIND: "127.0.0.1", RUST_LOG: "warn", ...(old && { LATHRA_OLD_SDK: "1" }), ...(apps && { LATHRA_APPS_DIR: apps }), ...elsewhere }, stdio: ["ignore", "inherit", "inherit"] });
+/** Names of files and a sum, handed on as they are. Without the first two the server says "Setup required" to whoever wants a random number. */
+const random = Object.fromEntries(["LATHRA_VRF_KEY_FILE", "LATHRA_VRF_PAYER_FILE", "LATHRA_VRF_DAILY_XLM", "LATHRA_VRF"].flatMap((name) => (process.env[name] ? [[name, process.env[name]]] : [])));
+const sequencer = spawn(bin, ["--unattested-dev"], { env: { PATH: process.env.PATH, PORT: String(INSIDE), LATHRA_BIND: "127.0.0.1", RUST_LOG: "warn", ...(old && { LATHRA_OLD_SDK: "1" }), ...(apps && { LATHRA_APPS_DIR: apps }), ...random, ...elsewhere }, stdio: ["ignore", "inherit", "inherit"] });
 function stop(code: number, why: string) {
   if (stopping.signal.aborted) return;
   say(why);
