@@ -48,7 +48,7 @@ The server then passes `/machine` on to it and says so in `/status`. It can't re
 
 ## Random numbers
 
-The server proves draws of [Lathra VRF](../../docs/VRF.md) and pays for two transactions of each. For that the main container reads two files, which are in no image, in no environment variable and not in the second container: the VRF's key, and the accounts that pay, one secret seed a line. Both have mode 600 and belong to the container's user (1000). Hand them over by pipe, so that they are on no screen:
+The server proves draws of [Lathra VRF](../../docs/VRF.md) and pays for two transactions of each. For that the main container reads two files, which are in no image, in no environment variable and not in the second container: the VRF's key, and the accounts that pay, one secret seed a line. Both have mode 600 and belong to the container's user (1000). If one is missing or others may read it, `deploy.sh` says "Setup required" before it sends, builds or stops anything. Hand them over by pipe, so that they are on no screen:
 
 ```bash
 ssh root@SERVER 'install -d -m 700 -o 1000 -g 1000 /opt/hk/lathra/vrf'

@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # The part of deploy.sh that runs on the server, in the unpacked commit: image, then containers. deploy.sh starts it, and CI does
-# (.github/workflows/practice-fhe.yml). Settings: deploy.sh. LATHRA_DIR is where compose.yaml, .env and the way back live.
+# (.github/workflows/practice-both.yml). Settings: deploy.sh. LATHRA_DIR is where compose.yaml, .env and the way back live.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 commit="${1:?commit}" here=$PWD dir="${LATHRA_DIR:?}" both=${LATHRA_ENCRYPTED:+encrypted}
+bash deploy/practice/vrf-files.sh "$dir"
 [ "$(df --output=avail -k / | tail -1)" -gt 10485760 ] || { echo 'Less than 10 GB free on the server: not building.' >&2; exit 1; }
 
 # the same commit once more (another setting) keeps its image, and 'before' stays the version before it; but not an image without the second program
