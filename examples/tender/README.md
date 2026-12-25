@@ -14,7 +14,7 @@ Build it, hand it in, and play a round with four throwaway wallets on testnet:
 ```sh
 rustup target add wasm32-unknown-unknown
 CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$HOME=~" cargo build --release --target wasm32-unknown-unknown
-npm install --no-save @stellar/stellar-sdk https://github.com/nickthelegend/lathra/releases/download/v0.3.1/lathra-sdk-0.3.1.tgz
+npm install --no-save @stellar/stellar-sdk https://github.com/nickthelegend/lathra/releases/download/v0.4.0/lathra-sdk-0.4.0.tgz
 npx lathra deploy target/wasm32-unknown-unknown/release/tender.wasm
 node play.mjs tender@…
 ```
