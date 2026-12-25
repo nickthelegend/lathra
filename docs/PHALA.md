@@ -2,7 +2,7 @@
 
 This page takes you from nothing to a private round on Stellar testnet, on a machine whose owner can't look inside. You don't write any code. You run one script, one step at a time.
 
-**Where things stand:** no machine is running. We rented a real one twice, for about an hour each time: on 23 December 2026 with private perps only, and on 25 December with every app and encrypted accounts (commit [`9574b42`](https://github.com/nickthelegend/lathra/tree/9574b42)). Both passed every check, were used and deleted: [what that showed](#what-the-real-machine-added).
+**Where things stand:** no machine is running. We rented a real one twice: on 23 December 2026 with private perps only, and on 25 December for 49 minutes with an auction, a game, private perps with encrypted accounts and two handed-in apps (commit [`9574b42`](https://github.com/nickthelegend/lathra/tree/9574b42)). Both passed every check, were used and deleted: [what that showed](#what-the-real-machine-added).
 
 | | |
 |---|---|
@@ -442,7 +442,7 @@ Our script never opens the file; it hands the path to Phala's program, which enc
 | What the line to it still tells | Who speaks, how often and when, and when a match of perps begins and ends. Not what is said, and not how long it is ([sizes](SECURITY.md)) |
 | Who you trust | Intel, and Phala to run its machines properly |
 | Money | One tdx.small: $1.46 a day. [For 5, 10 or 20 days](#what-it-costs) |
-| State | Private perps ran in one on 23 December 2026, every app on 25 December. Both are deleted |
+| State | Private perps ran in one on 23 December 2026; an auction, a game, private perps and two handed-in apps on 25 December. Both are deleted. The auction with a proof has not run in one |
 
 ## What the rehearsal proves
 

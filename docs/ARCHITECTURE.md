@@ -64,7 +64,7 @@ Luck: nobody can choose it. The secret is fixed before the opening, and the dran
 | Contract | `sessionHub` | `practiceHub`: the same source, built with the `practice` feature |
 | How a signing key gets in | `register_enclave`: a TDX quote the contract verifies | `register_practice_key`: the key signs for itself, valid one day |
 | Who can read messages | nobody outside the machine | whoever runs it |
-| Runs today | no. Commit [`ec37a2b`](https://github.com/nickthelegend/lathra/tree/ec37a2b) ran on a rented TDX machine on December 23, with private perps only. The version with apps has not run in one yet | yes: `pnpm start`, and the public server |
+| Runs today | no. On December 25 Lathra ran in a real secure machine for 49 minutes: an auction, a game, private perps with encrypted accounts, and two handed-in apps, all paid out on testnet. That machine is deleted. [Its transactions](PROOF.md#the-secure-machine-december-25) | yes: `pnpm start`, and the public server |
 
 Everything after the registration is the same code in both. A practice key means nothing to the attested contract.
 
@@ -90,7 +90,7 @@ The page and the SDK know one address, the public server's. While a secure machi
 
 ## The attested build
 
-The same program without the unattested mode: it takes sessions only behind a quote that the hub accepts, and sealed lines only. The one that ran on December 23 also kept the accounts of private perps encrypted in memory (tfhe-rs, `src/accounts.rs`), with the key in the same machine, so this added no privacy and made a match slow: 266 to 290 s on the machine's one core. Today's image keeps them as plain numbers, like every app's.
+The same program without the unattested mode: it takes sessions only behind a quote that the hub accepts, and sealed lines only. Its image keeps the accounts of private perps encrypted in memory (tfhe-rs, `src/accounts.rs`) and calculates on them. The key is in the same machine, so this adds no privacy there, and it makes a match slow: 344 and 450 s on the machine's one core on December 25. The other apps' numbers are plain.
 
 ## Private perps, the app with a price
 
