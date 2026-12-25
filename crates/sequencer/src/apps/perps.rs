@@ -86,6 +86,7 @@ impl App for Perps {
     fn on_start(&mut self, session: u64) -> Say {
         self.accounts.activate();
         self.market = Some(Market::new(&self.accounts, String::new(), session, (0..self.players).map(|i| format!("seat {i}")).collect(), self.stake));
+        watch::accounts("start", &self.market.as_ref().unwrap().accounts);
         self.every_account(Say::nothing())
     }
 

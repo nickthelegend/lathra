@@ -401,7 +401,7 @@ pub async fn run(s: Arc<AppState>, e: Arc<Enclave>, cell: Arc<Mutex<Cell>>) {
         c.phase = Phase::Running;
         c.tell_state();
         let app = &mut c.app;
-        match guard(|| app.on_start(number)) {
+        match guard(|| watch::through(&c.window, || app.on_start(number))) {
             Ok(say) => c.deliver(say),
             Err(why) => c.fail(why),
         }
