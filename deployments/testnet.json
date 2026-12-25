@@ -88,5 +88,13 @@
     "deployTx": "08540d6a171c6c9e4030d0c5ddf53e004687915a9f7273b6276eee79305a5dde",
     "deployedAt": "2026-12-22T05:08:58.633Z",
     "note": "UNATTESTED practice build of v3 (cargo feature `practice`)"
+  },
+  "provenAuction": {
+    "contract": "CAVSPJMID5LLE5TACQYB2PT2HJ4OFQGWK7ZZM2QRM6CZVF66IWH7WS64",
+    "wasmHash": "5b59fd8c1484448303499adb288d448c36b310bf306db7377bd34ba735b5e8f2",
+    "uploadTx": "5809cbbfba63a37114ef81519bf589f9d5a57c974ac497fc045db56ea36ff3c2",
+    "deployTx": "cd051d88c6556d0617b92fac74d0dfb8c6a55d7544689a097e567d4d9abce754",
+    "deployedAt": "2026-12-25T06:09:35.213Z",
+    "note": "TRIAL key, made on one computer for tests; the one people use comes after the ceremony"
   }
 }

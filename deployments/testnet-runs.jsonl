@@ -571,3 +571,5 @@
 {"at":"2026-12-24T11:08:08.026Z","label":"top-up: open_session 12402661392500063125, which that wallet could not have paid","tx":"cbe7d368c2958ea6805662e75dccd754c23eea4a875279a634657ab12e2e4d02","result":{"charged":0.0790982}}
 {"at":"2026-12-24T11:11:45.814Z","label":"rps 259c1fd4bb52f155: refund, the server is gone for good","tx":"6682c4c9092222cdb6a1b3cfd65c91a4214aa7390b77124c77b22d19b60313e1","result":["10","10"]}
 {"at":"2026-12-24T11:15:01.094Z","label":"rps 39160ba5e27f2fe3: refund, the server is gone and comes back, knowing nothing","tx":"31be35842913144ab0b1b2d875b47e6c6a158dbb4f253df82da6d5c550f422ca","result":["10","10"]}
+{"at":"2026-12-25T06:09:31.314Z","label":"upload provenAuction wasm","tx":"5809cbbfba63a37114ef81519bf589f9d5a57c974ac497fc045db56ea36ff3c2","result":"5b59fd8c1484448303499adb288d448c36b310bf306db7377bd34ba735b5e8f2"}
+{"at":"2026-12-25T06:09:35.180Z","label":"deploy provenAuction","tx":"cd051d88c6556d0617b92fac74d0dfb8c6a55d7544689a097e567d4d9abce754","result":"CAVSPJMID5LLE5TACQYB2PT2HJ4OFQGWK7ZZM2QRM6CZVF66IWH7WS64"}

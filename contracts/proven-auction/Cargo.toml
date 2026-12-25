@@ -15,3 +15,5 @@ soroban-sdk = { workspace = true }
 
 [dev-dependencies]
 soroban-sdk = { workspace = true, features = ["testutils"] }
+# the server's own prover: what the tests settle with are the real thing
+lathra-auction-proof = { path = "../../crates/auction-proof" }
