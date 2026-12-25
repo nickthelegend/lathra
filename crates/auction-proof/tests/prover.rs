@@ -40,7 +40,7 @@ fn a_proof_is_never_the_same_twice() {
     assert!((0..8).all(|i| one[i * 32..][..32] != two[i * 32..][..32]));
 }
 
-/// The browser makes the same commitment (`packages/sdk/test/unit/auction.test.ts`).
+/// The browser makes the same commitment (`packages/sdk/test/unit/proven.test.ts`).
 #[test]
 fn a_commitment_is_the_same_everywhere() {
     let c = commitment(&SESSION, 1, &bids(&[120])[0]).unwrap();

@@ -4,13 +4,15 @@
  */
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, hexToBytes, utf8ToBytes } from "@noble/hashes/utils.js";
-import { StrKey } from "@stellar/stellar-sdk";
+import { Address, StrKey, TransactionBuilder, scValToNative } from "@stellar/stellar-sdk";
 import { Buffer } from "buffer";
 import { poseidon5 } from "poseidon-lite/poseidon5";
+import { fromStroops } from "./amount.js";
 import { ContractHandle, type Sent, type Signer } from "./chain.js";
-import { PROVEN_ERRORS } from "./errors.js";
+import { LathraError, PROVEN_ERRORS } from "./errors.js";
 import { soon, toStatus, type SessionStatus } from "./hub.js";
 import type { LathraNetwork } from "./networks.js";
+import { HORIZON_TESTNET } from "./usdc.js";
 
 /** How an auction ended, with its proof. */
 export interface End {
@@ -42,6 +44,8 @@ export interface AuctionOnStellar {
   /** the part of `payouts` that could not be paid: `claim` pays it */
   owed: bigint[];
 }
+/** The codes with which the contract refuses an end that is not true, or that is none. Nobody can be paid by it, now or later. */
+export const FALSE_END = ["ProofRefused", "BadResult", "BadProof"];
 /** What a bidder keeps to themselves until every commitment is on Stellar. */
 export interface SecretBid {
   /** stroops; 0 passes */
@@ -49,6 +53,9 @@ export interface SecretBid {
   /** 32 bytes, hex, the first one 0 */
   blinding: string;
 }
+
+/** Stroops. The seller can end up with twice the stake, and no account on Stellar holds more than that. */
+export const MAX_AUCTION_STAKE = (2n ** 63n - 1n) / 2n;
 
 const DOMAIN = BigInt(`0x${bytesToHex(utf8ToBytes("lathra/bid/v1"))}`);
 const hex64 = (n: bigint) => n.toString(16).padStart(64, "0");
@@ -99,11 +106,25 @@ export class ProvenAuction {
     return soon(() => this.getSession(id));
   }
   /**
-   * Asks the contract whether this is how the auction ended, without a transaction: nothing, or a LathraError `ProofRefused`. It works after
-   * the payout, too, so anybody can try another winner or another price.
+   * Asks the contract whether this winner and this price follow from the bids, without a transaction: nothing, or a LathraError
+   * `ProofRefused`. It works after the payout, too, so anybody can try another winner or another price. A yes is about the bids and not about
+   * the money: the contract says it for an auction that is still open or was refunded as well. `getSession` tells whether it was paid.
    */
   async check(id: bigint, end: End): Promise<void> {
     await this.h.read("check", endArgs(id, end));
+  }
+  /** The end that a `settle` transaction paid out, its proof with it, from the ledger's own record. */
+  async endIn(txHash: string): Promise<End> {
+    const { net, contractId } = this.h;
+    const r = await fetch(`${net.horizon ?? HORIZON_TESTNET}/transactions/${txHash}`);
+    if (!r.ok) throw new Error(`Stellar has no transaction ${txHash} (${r.status})`);
+    const { envelope_xdr } = (await r.json()) as { envelope_xdr: string };
+    const outer = TransactionBuilder.fromXDR(envelope_xdr, net.passphrase);
+    const op = ("innerTransaction" in outer ? outer.innerTransaction : outer).operations[0];
+    const call = op?.type === "invokeHostFunction" && op.func.type === "hostFunctionTypeInvokeContract" ? op.func.invokeContract : null;
+    if (!call || Address.fromScAddress(call.contractAddress).toString() !== contractId || String(call.functionName) !== "settle") throw new Error(`${txHash} did not settle a proven auction`);
+    const [, winner, price, proof] = call.args.map((a) => scValToNative(a) as unknown);
+    return { winner: Number(winner), price: big(price), proof: bytesToHex(proof as Uint8Array) };
   }
   /** The session's name in proofs, as the contract makes it. */
   async proofSession(id: bigint): Promise<string> {
@@ -118,6 +139,7 @@ export class ProvenAuction {
   /** The signer is the creator, and one of the players. */
   async open(creator: string, a: { salt: string; item: string; token: string; players: string[]; stake: bigint; reserve: bigint; timeoutSecs: number }): Promise<Sent<bigint>> {
     const { salt, timeoutSecs, ...rest } = a;
+    if (a.stake > MAX_AUCTION_STAKE) throw new LathraError("InvalidStake", `the stake is at most ${fromStroops(MAX_AUCTION_STAKE)}: the seller can end up with twice as much, and no account on Stellar holds more`);
     const s = await this.h.write<bigint>("open", { creator, salt: buf(salt), ...rest, timeout_secs: BigInt(timeoutSecs) });
     return { ...s, result: BigInt(s.result) };
   }

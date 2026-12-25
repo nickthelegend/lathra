@@ -110,6 +110,9 @@ pub struct Sealed {
     bids: Vec<Option<Bid>>,
 }
 
+/// As in the contract.
+const MAX_STAKE: i128 = i64::MAX as i128 / 2;
+
 /// The key takes a moment to read, and one is enough for all auctions.
 fn prover() -> &'static Prover {
     static PROVER: OnceLock<Prover> = OnceLock::new();
@@ -139,8 +142,8 @@ impl Sealed {
 
 impl App for Sealed {
     fn open(params: &Value, players: usize, stake: i128) -> Result<Self, String> {
-        if stake > i64::MAX as i128 {
-            return Err("this stake is more than a Stellar amount holds".into());
+        if stake > MAX_STAKE {
+            return Err(format!("the stake is at most {}: the seller can end up with twice as much, and no account on Stellar holds more", text(MAX_STAKE)));
         }
         Ok(Sealed { stake, reserve: reserve(params, stake)?, session: [0; 32], commitments: Vec::new(), bids: vec![None; players] })
     }

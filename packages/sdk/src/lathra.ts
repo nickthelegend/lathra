@@ -20,7 +20,7 @@ import { SealedLine } from "./line.js";
 import { checkMachine } from "./machine.js";
 import { TESTNET, practiceNet, usualServer, type LathraNetwork } from "./networks.js";
 import { verifyHybrid } from "./pq.js";
-import { ProvenAuction, commitBid, payoutsOf, proofSession, secretBid, type AuctionOnStellar, type End, type SecretBid } from "./proven.js";
+import { FALSE_END, ProvenAuction, commitBid, payoutsOf, proofSession, secretBid, type AuctionOnStellar, type End, type SecretBid } from "./proven.js";
 import { roundTxs, type RoundTx } from "./round-txs.js";
 import { seal, sealedHash, type Sealed } from "./seal.js";
 import { askMessage, authMessage, type SequencerAttestation, type SequencerStatus } from "./sequencer.js";
@@ -89,8 +89,10 @@ export interface Proven {
   price: string;
   /** by seat, in whole tokens */
   payouts: string[];
-  /** 256 bytes, hex. null: it was paid while the server was away from us, and only the transaction has it */
+  /** 256 bytes, hex. null: it was paid while the server was away from us, and the transaction could not be read either */
   proof: string | null;
+  /** how long the server took to make it, in milliseconds, by its own clock. null: it did not say */
+  ms: number | null;
 }
 /** As it comes from the server. */
 interface Signed extends Result {
@@ -122,7 +124,7 @@ export interface State {
 }
 type Status = SequencerStatus & { apps?: string[] };
 interface Raw extends Omit<State, "players" | "proven">, Told {
-  proven?: { contract: string; end: { winner: number; price: string; proof: string } | null } | null;
+  proven?: { contract: string; end: { winner: number; price: string; proof: string; ms?: number } | null } | null;
   players: (string | null)[];
   deposited: boolean[];
   done: boolean[];
@@ -136,6 +138,8 @@ export interface Tx {
 export interface Paid {
   txHash: string;
   txs: Tx[];
+  /** in a proven auction: the bid Stellar has your commitment to. It is an earlier one of yours if that landed first, though it had seemed to fail */
+  bid?: string;
 }
 export interface Receipt {
   /** exactly what left this computer */
@@ -173,7 +177,7 @@ const now = () => Date.now() / 1000;
 const isId = (s: string) => /^[0-9a-f]{16}$/.test(s);
 
 /** A bid that is committed to and not told yet has to live through a reload of the page: without it nobody can prove the auction's end. */
-const inHere = new Map<string, SecretBid>();
+const inHere = new Map<string, SecretBid[]>();
 /** The browser's own memory. Where there is none, or it is full or not allowed, a bid lives as long as this page. */
 function inBrowser<T>(use: (s: Storage) => T): T | null {
   try {
@@ -182,14 +186,20 @@ function inBrowser<T>(use: (s: Storage) => T): T | null {
     return null;
   }
 }
-function keep(who: string, s: SecretBid | null) {
-  if (s) inHere.set(who, s);
-  else inHere.delete(who);
-  inBrowser((b) => (s ? b.setItem(`lathra-bid-${who}`, JSON.stringify([String(s.bid), s.blinding])) : b.removeItem(`lathra-bid-${who}`)));
+/** Every bid this device made for a seat, until the session ends: which of them landed is only known from Stellar. */
+function kept(who: string): SecretBid[] {
+  const there = inBrowser((b) => (JSON.parse(b.getItem(`lathra-bid-${who}`) ?? "[]") as [string, string][]).map(([bid, blinding]) => ({ bid: BigInt(bid), blinding })));
+  const all = [...(inHere.get(who) ?? []), ...(there ?? [])];
+  return all.filter((s, i) => all.findIndex((o) => o.blinding === s.blinding) === i);
 }
-function kept(who: string): SecretBid | null {
-  const [bid, blinding] = (JSON.parse(inBrowser((b) => b.getItem(`lathra-bid-${who}`)) ?? "[]") as string[]);
-  return inHere.get(who) ?? (bid && blinding ? { bid: BigInt(bid), blinding } : null);
+function keep(who: string, s: SecretBid) {
+  const all = [s, ...kept(who).filter((o) => o.blinding !== s.blinding)];
+  inHere.set(who, all);
+  inBrowser((b) => b.setItem(`lathra-bid-${who}`, JSON.stringify(all.map((s) => [String(s.bid), s.blinding]))));
+}
+function forget(who: string) {
+  inHere.delete(who);
+  inBrowser((b) => b.removeItem(`lathra-bid-${who}`));
 }
 
 /** One player at one server. */
@@ -412,6 +422,9 @@ export class Session {
   private readonly who: string;
   /** the end, once the contract has said yes to it */
   private accepted: Proven | null = null;
+  private asking: Promise<void> | null = null;
+  /** the bid that Stellar has our commitment to */
+  private bid: SecretBid | null = null;
   /** opens our commitment for the machine, once every commitment is on Stellar */
   private telling: Promise<void> | null = null;
   /** the server changed the terms before this player had paid */
@@ -429,7 +442,7 @@ export class Session {
     const s = new Session(l, raw);
     await s.dial();
     // this page was loaded anew after it had paid, maybe before it had told the machine its bid
-    if (raw.proven && kept(s.who)) s.tellBid();
+    if (raw.proven && kept(s.who).length) s.tellBid();
     return s;
   }
 
@@ -545,7 +558,7 @@ export class Session {
     this.raw = raw;
     this.tell("state", this.state);
     if (raw.result && !before.result) this.tell("result", raw.result);
-    if (raw.proven?.end && !before.proven?.end) void this.askContract();
+    if (raw.proven?.end) this.asking ??= this.askContract();
     if (raw.phase === "failed" && before.phase !== "failed") this.tell("error", new Error(raw.error ?? "the session failed"));
     for (const w of this.waiters.splice(0)) w();
   }
@@ -617,7 +630,10 @@ export class Session {
     if (this.raw.phase === "opening" && opens) await (this.raw.proven ? this.openAuction(txs) : this.openOnStellar(txs));
     const s = await this.until((s) => s.phase !== "opening" || (txs.some((t) => t.what === "opened") && s.opener === this.you));
     if (s.phase === "failed") throw this.lied ?? new Error(s.error ?? "the session failed");
-    if (s.proven) return { txHash: await this.join(txs, s, secret, () => (opens ? Promise.resolve() : bring(this.raw.token))), txs };
+    if (s.proven) {
+      const txHash = await this.join(txs, s, secret, () => (opens ? Promise.resolve() : bring(this.raw.token)));
+      return { txHash, txs, ...(this.bid && { bid: fromStroops(this.bid.bid) }) };
+    }
     if (!s.deposited[this.you]) {
       holdOnStellar(await hub.newSession(this.number), this.raw, this.l.enclave, this.oracle);
       if (!opens) await bring(this.raw.token);
@@ -639,12 +655,12 @@ export class Session {
       if (bid !== undefined) throw new Error("you sell here, the others bid");
       return null;
     }
+    if (bid === undefined && this.raw.deposited[this.you]) return null; // it came with the stake
     if (bid === undefined) throw new Error("a bidder's stake goes in together with their bid: deposit({ bid })");
     const amount = toStroops(bid);
     if (amount < 0n || amount > toStroops(this.raw.stake)) throw new Error(`a bid is at most the stake, ${this.raw.stake}`);
     // a deposit that seemed to fail may have landed: the same bid keeps its secret
-    const before = kept(this.who);
-    return before?.bid === amount ? before : secretBid(amount);
+    return kept(this.who).find((s) => s.bid === amount) ?? secretBid(amount);
   }
   private async openAuction(txs: Tx[]) {
     const { address, auction } = this.l;
@@ -659,29 +675,46 @@ export class Session {
       if ((e as LathraError).code !== "SessionExists") throw e;
     }
   }
-  private commitment(s: SecretBid) {
+  /** What Stellar has of our bid in a proven auction, hex, as long as this device has the bid. */
+  get commitment(): string | null {
+    return this.bid && this.commit(this.bid);
+  }
+  /** Which of the bids made here is the one on Stellar? */
+  private findBid(on: AuctionOnStellar): SecretBid | null {
+    if (!this.bid && on.deposited[this.you]) {
+      this.bid = kept(this.who).find((s) => this.commit(s) === on.commitments[this.you]) ?? null;
+      if (this.bid) this.tell("state", this.state);
+    }
+    return this.bid;
+  }
+  private commit(s: SecretBid) {
     return commitBid(proofSession(this.l.net, this.l.net.provenAuction!, this.number), this.you, s);
   }
   /** Stake and commitment, in one transaction. */
   private async join(txs: Tx[], s: Raw, secret: SecretBid | null, bring: () => Promise<void>): Promise<string> {
     const { address } = this.l;
     const auction = this.l.auction!;
-    const on = await auction.newSession(this.number);
+    let on = await auction.newSession(this.number);
     let hash: string | null = null;
     if (!on.deposited[this.you]) {
       holdAuction(on, s);
       await bring();
-      const before = kept(this.who);
       if (secret) keep(this.who, secret); // before it is on Stellar: without it the commitment is worth nothing
       try {
-        hash = await this.sent(txs, "deposit", () => auction.join(this.number, address, secret && this.commitment(secret)));
+        hash = await this.sent(txs, "deposit", () => auction.join(this.number, address, secret && this.commit(secret)));
       } catch (e) {
         if ((e as LathraError).code !== "AlreadyDeposited") throw e;
-        if (secret) keep(this.who, before); // it came with an earlier bid
+      }
+      // with which bid? It is ours if the call just landed, else an earlier one's. The node we ask may be a moment behind
+      for (let i = 0; !(on = await auction.getSession(this.number)).deposited[this.you]; i++) {
+        if (i === 20) throw new Error("your stake is in, but Stellar's RPC does not show it yet. Ask again in a moment");
+        await sleep(1000);
       }
     }
-    if (this.you && !kept(this.who)) throw new Error("your stake is in, and the bid it came with is not on this device: only the page that sent it can open it");
-    if (this.you) this.tellBid();
+    if (this.you) {
+      if (this.findBid(on)) this.tellBid();
+      else if (!this.bidsAreIn) throw new Error("your stake is in, and the bid it came with is not on this device: only the page that sent it can open it");
+    }
     return hash ?? this.found("deposit", address);
   }
   /**
@@ -695,18 +728,22 @@ export class Session {
     });
   }
   private async opened() {
-    let secret: SecretBid;
     for (;;) {
       const on = await this.l.auction!.getSession(this.number).catch((e) => (e instanceof LathraError ? null : Promise.reject(e)));
-      if (this.over || (on && (on.status !== "open" || now() > on.timeoutAt)) || this.raw.phase === "failed") return;
-      if (on?.deposited.every(Boolean)) {
-        secret = kept(this.who)!;
-        if (on.commitments[this.you] !== this.commitment(secret)) throw new Error("Stellar has another commitment than this device: your bid was not sent");
-        break;
+      if (this.over || this.bidsAreIn || (on && (on.status !== "open" || now() > on.timeoutAt))) return;
+      const mine = on && this.findBid(on);
+      if (on?.deposited[this.you] && !mine) throw new Error("Stellar has another commitment than this device: your bid was not sent");
+      if (mine && on!.deposited.every(Boolean)) {
+        // after a reload it may have been there already, and the last bid ends the bidding while this one is on its way
+        await this.send({ bid: fromStroops(mine.bid), blinding: mine.blinding }).catch((e) => (this.bidsAreIn ? undefined : Promise.reject(e)));
+        return;
       }
       await Promise.race([sleep(4000), new Promise<void>((r) => this.waiters.push(r))]);
     }
-    await this.send({ bid: fromStroops(secret.bid), blinding: secret.blinding });
+  }
+  /** The machine has every bid, or needs none any more. */
+  private get bidsAreIn() {
+    return ["drawing", "signed", "failed"].includes(this.raw.phase);
   }
   /** The private perps are the one app with a price. */
   private get oracle() {
@@ -769,7 +806,8 @@ export class Session {
       const { result } = this.raw;
       const on = this.raw.proven ? await this.closed() : null;
       const proven = on && !refunded ? this.proofOf(on) : null;
-      keep(this.who, null);
+      if (proven && !proven.proof) proven.proof = await this.l.auction!.endIn(txHash).then((e) => e.proof, () => null);
+      forget(this.who);
       this.close();
       return { payouts, you: payouts[this.you], txHash, txs, refunded, result: refunded ? null : result, proven, owed: fromStroops(on?.owed[this.you] ?? 0n) };
     };
@@ -803,9 +841,9 @@ export class Session {
         if (code === "WalletRefused") throw e; // asked again only when settle() is called again
         if (phase === "failed" && code === "UnknownSession") throw new Error(error ?? "the session failed");
         // the server named an end that is not true. Nobody can be paid by it, and when the time is over the stakes go back
-        if (code === "ProofRefused") refused = true;
+        if (this.raw.proven && FALSE_END.includes(code)) refused = true;
         // that somebody else was first is on Stellar in a moment; not there yet, not over yet, or a server that is away: none is a reason to give up
-        if (!["UnknownSession", "TimeoutNotReached", "ProofRefused"].includes(code) && !(e instanceof ServerError)) {
+        else if (!["UnknownSession", "TimeoutNotReached"].includes(code) && !(e instanceof ServerError)) {
           if (!(e instanceof LathraError || e instanceof SentError) || (on ? ++failed === 5 : ++unread === 25)) throw e;
         }
         wait = 2500;
@@ -814,33 +852,51 @@ export class Session {
     }
   }
 
-  /** The end of a proven auction as the server tells it. */
+  /** The end of a proven auction as the server tells it. null: it told none, or something else. */
   private get told(): End | null {
-    const end = this.raw.proven?.end;
-    return end ? { ...end, price: toStroops(end.price) } : null;
+    const { winner, price, proof } = this.raw.proven?.end ?? {};
+    if (!Number.isInteger(winner) || winner! < 0 || winner! >= this.raw.players.length || !/^[0-9a-f]{512}$/.test(String(proof))) return null;
+    try {
+      return { winner: winner!, price: toStroops(price!), proof: proof! };
+    } catch {
+      return null;
+    }
+  }
+  private get mustTell(): End {
+    if (this.told) return this.told;
+    throw new LathraError("BadResult", "the server named an end that is none: no such seat, no amount or no proof");
   }
   /** An end the contract has or accepts. Who gets what is worked out here, as it does. */
   private proofOf(on: Pick<End, "winner" | "price">): Proven {
     const { told } = this;
     const payouts = payoutsOf(this.raw.players.length, toStroops(this.raw.stake), on).map(fromStroops);
-    return { contract: this.l.net.provenAuction!, winner: on.winner, price: fromStroops(on.price), payouts, proof: told?.winner === on.winner && told.price === on.price ? told.proof : null };
+    const same = told?.winner === on.winner && told.price === on.price;
+    return { contract: this.l.net.provenAuction!, winner: on.winner, price: fromStroops(on.price), payouts, proof: same ? told.proof : null, ms: (same && this.raw.proven?.end?.ms) || null };
   }
   private async askContract() {
-    const end = this.told!;
-    for (let i = 1; ; i++) {
+    await sleep(0); // on a page that was loaded after the end: whoever opens the session is listening then
+    for (let i = 1; !this.over; i++) {
       try {
+        const end = this.mustTell;
         await this.l.auction!.check(this.number, end);
         this.accepted = this.proofOf(end);
-        return this.tell("proof", this.accepted);
+        break;
       } catch (e) {
-        if (e instanceof LathraError || i === 5) return this.tell("error", e as Error);
+        // a node that is behind, or none that answers: that says nothing about the proof
+        if (FALSE_END.includes((e as LathraError).code)) return this.tell("error", e as Error);
+        if (i === 5) {
+          this.asking = null; // once more when the server speaks again
+          return this.tell("error", e as Error);
+        }
       }
       await sleep(1500 * i);
     }
+    if (this.accepted) this.tell("proof", this.accepted);
   }
   /** Nothing to check first: the contract does, and a wrong end is refused before anything is sent. */
-  private payByProof(txs: Tx[]): Promise<string> {
-    return this.sent(txs, "settled", () => this.l.auction!.settle(this.number, this.told!));
+  private async payByProof(txs: Tx[]): Promise<string> {
+    const end = this.mustTell;
+    return this.sent(txs, "settled", () => this.l.auction!.settle(this.number, end));
   }
   /** The auction on Stellar after its end. The node we ask may be a moment behind. */
   private async closed(): Promise<AuctionOnStellar> {

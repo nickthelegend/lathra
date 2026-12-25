@@ -288,6 +288,14 @@ fn sealed(bids: &[i128], reserve: &str) -> (Sealed, Vec<Value>) {
     (a, says)
 }
 
+/// The seller can end up with twice the stake, and no account on Stellar holds more than `i64::MAX`.
+#[test]
+fn a_proven_auctions_stake_can_be_paid_out_twice_over() {
+    let open = |stake: i128| Sealed::open(&json!({ "item": "a lamp" }), 3, stake).map(|_| ());
+    assert_eq!(open(i64::MAX as i128 / 2), Ok(()));
+    assert!(open(i64::MAX as i128 / 2 + 1).unwrap_err().starts_with("the stake is at most 461168601842.7387903:"));
+}
+
 #[test]
 fn a_proven_auction_from_the_bids_to_the_proof() {
     let (mut a, says) = sealed(&[12 * T, 7 * T + 5, 0], "2");

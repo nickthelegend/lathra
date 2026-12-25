@@ -4,7 +4,10 @@
 //!
 //! seats -> opening -> deposits -> running -> drawing (it proves) -> signed (the proof is there), or failed. Seats, sealed messages and
 //! who is told what are the same as in every session (`session.rs`).
-use std::sync::{Arc, Mutex};
+use std::{
+    sync::{Arc, Mutex},
+    time::Instant,
+};
 
 use anyhow::{bail, Result};
 use serde_json::json;
@@ -19,7 +22,7 @@ use crate::{
 };
 
 /// deployments/testnet.json
-const TESTNET: &str = "CAVSPJMID5LLE5TACQYB2PT2HJ4OFQGWK7ZZM2QRM6CZVF66IWH7WS64";
+const TESTNET: &str = "CBEHWZVU7BSXJNRR6FVXA23FY76DQPQRJLZGYFIKZBSOL7J4F67CMFEC";
 /// How long it looks for a session on Stellar after the opener said they would open it.
 const OPENING_SECS: u64 = 600;
 
@@ -176,15 +179,16 @@ pub async fn run(s: Arc<AppState>, cell: Arc<Mutex<Cell>>) {
     blocking(&cell, move |c| {
         let app = &mut c.app;
         let made = guard(|| {
+            let began = Instant::now();
             let (claim, proof) = app.as_sealed().expect("a sealed auction").prove()?;
-            Ok::<_, String>((claim, proof, app.finish([0; 32])))
+            Ok::<_, String>((claim, proof, began.elapsed(), app.finish([0; 32])))
         });
-        let (claim, proof, (payouts, say)) = match made.and_then(|x| x) {
+        let (claim, proof, took, (payouts, say)) = match made.and_then(|x| x) {
             Ok(x) => x,
             Err(why) => return c.fail(format!("{why}: the stakes go back when the time is over")),
         };
         c.settlement = Some(json!({
-            "winner": claim.winner, "price": text(claim.price as i128), "proof": hex::encode(proof),
+            "winner": claim.winner, "price": text(claim.price as i128), "proof": hex::encode(proof), "ms": took.as_millis() as u64,
             "payouts": payouts.into_iter().map(text).collect::<Vec<_>>(),
         }));
         c.deliver(say);

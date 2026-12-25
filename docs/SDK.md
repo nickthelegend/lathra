@@ -90,6 +90,7 @@ interface Terms {
   token?: "XLM" | "USDC" | string;                     // or the address of a token contract. Default "XLM"
   params?: Record<string, unknown>;                    // for the app. Public.
   seconds?: number;                                    // from the opening on Stellar to the last message, 30 to 3600. Default 300
+  proven?: false;                                      // an auction without a proof, see "auction" below
 }
 ```
 
@@ -108,7 +109,8 @@ interface LiveSession {
   number: bigint;
   you: number;                                         // your seat
   state: State;                                        // always the latest
-  deposit(): Promise<Paid>;
+  deposit(o?: { bid }): Promise<Paid>;                 // a bid only in a proven auction
+  commitment: string | null;                           // and what Stellar has of it, hex
   send(message: object): Promise<Receipt>;
   on(event, handler): () => void;                      // the function it returns takes the handler off
   settle(): Promise<Settled>;
@@ -123,6 +125,7 @@ interface State {
   stake: string; token: string;
   endsAt: number | null;                               // last moment for messages, unix seconds. Known once it is open on Stellar
   randomAt: number | null;                             // when drand publishes this session's number, unix seconds
+  proven: string | null;                               // the contract that pays only on a proof, when this is such an auction
 }
 type Phase =
   | "seats"      // waiting for players
@@ -137,8 +140,8 @@ type Phase =
 ## 2. deposit
 
 ```ts
-s.deposit(): Promise<Paid>
-interface Paid { txHash: string; txs: Tx[] }            // txHash: your deposit. txs: all this call sent
+s.deposit(o?: { bid: string | number }): Promise<Paid>    // a bidder in a proven auction puts the bid in here
+interface Paid { txHash: string; txs: Tx[]; bid?: string }    // txHash: your deposit. txs: all this call sent
 interface Tx { what: "key" | "opened" | "deposit" | "random" | "settled" | "refunded"; txHash: string }
 ```
 
@@ -170,6 +173,7 @@ the server's key is the server's.
 | `"state"` | `State` | the phase, a seat or a deposit changed |
 | `"tx"` | `Tx` | this client sent a transaction and it is on the ledger |
 | `"result"` | `Result` | the machine signed the result. Also at once, when it is there already |
+| `"proof"` | `Proven` | an auction's contract accepts this end. Also at once, when it is there already |
 | `"error"` | `Error` | the line was lost (it comes back by itself), or the session failed |
 
 ```ts
@@ -188,7 +192,7 @@ interface Result {
 
 ```ts
 s.settle(): Promise<Settled>
-interface Settled { payouts: string[]; you: string; txHash: string; txs: Tx[]; refunded: boolean; result: Result | null }
+interface Settled { payouts: string[]; you: string; txHash: string; txs: Tx[]; refunded: boolean; result: Result | null; proven: Proven | null; owed: string }
 ```
 
 Says that you have nothing more to send, waits for the result, checks it, and pays it out. A session ends when the app is over, when every
@@ -207,7 +211,10 @@ Seats are numbers from 0. Amounts are whole tokens as text, up to 7 places.
 ### auction
 
 A sealed auction. Seat 0 sells, the others bid. The highest bid wins and pays the **second** highest, so bidding what it is worth to you is the
-best you can do. Everybody puts in the same stake, the seller too, because the contract asks for it; no bid can be higher than it.
+best you can do. Everybody puts in the same stake, the seller too; no bid can be higher than it.
+
+Its end is **proven**. A contract of its own holds the stakes, and it pays only when a zero knowledge proof shows that this winner and this price
+follow from the sealed bids. The proof tells nothing else about them. So nobody, whoever runs the server included, can name another winner.
 
 ```ts
 const s = await lathra.open("auction", {
@@ -215,24 +222,60 @@ const s = await lathra.open("auction", {
   stake: 20,
   params: { item: "One night in the lighthouse", reserve: "2" },    // item: 1 to 80 characters. reserve: optional, public
 });
+await s.deposit({ bid: "7.5" });                        // your bid belongs to your stake: no send()
+const { proven } = await s.settle();                    // { winner: 1, price: "7", proof: "2f1c…", … }
 ```
 
-| You send | Who | |
-|---|---|---|
-| `{ bid: "7.5" }` | a bidder, once | more than 0, at most the stake. Final. |
-| `{ pass: true }` | a bidder, once | looks the same to everybody else |
+**`deposit({ bid })`** for a bidder: 0 up to the stake, final. **0 passes**, and looks the same to everybody else. The seller calls
+`deposit()`. A commitment to the bid goes on Stellar with the stake, and `s.commitment` is what it shows. Only when every commitment is there does
+your SDK send the machine the bid itself, sealed. Until then the bid lives on this device: a page that is loaded anew goes on by itself, another
+device can't, and then everybody gets the stake back. If a deposit seemed to fail and you try again with another bid, the one that got onto
+Stellar counts, and `Paid.bid` says which.
+
+**On a tie the lowest seat wins** and pays that bid. There is no drand number and no `result` event.
 
 | You get | Who | |
 |---|---|---|
-| `{ type: "taken", bid: "7.5" }` | the bidder | your bid is in. `bid: null` for a pass |
-| `{ type: "bidder", seat: 2, in: 1, of: 3 }` | everybody | seat 2 has sent something. Not what. |
+| `{ type: "taken", bid: "7.5" }` | the bidder | your bid is with the machine. `bid: null` for a pass |
+| `{ type: "bidder", seat: 2, in: 1, of: 3 }` | everybody | seat 2's bid is there. Not what it is. |
 | `{ type: "sold", winner: 2, price: "7" }` | everybody, at the end | `price` is the second highest bid, or the reserve when nobody else reached it |
 | `{ type: "unsold" }` | everybody, at the end | no bid reached the reserve |
 | `{ type: "yours", won: true, bid: "7.5", price: "7" }` | each bidder, at the end | `won: false`, `price: null` when you lost |
 
-With one bidder and no reserve the price is 0, so set a reserve. The session ends when every bidder has sent something, or when the time is over. The winner gets the stake minus the price, the seller the stake plus the
-price, everybody else the stake. Two equal highest bids: drand's number picks the winner, who then pays that bid. Whose bid the price was, and every other bid, is never told
-to anybody, not even after the end. What everybody can see: who won and the price, which is somebody's bid, not whose.
+One more event, `"proof"`: the contract was asked and accepts this end. Its handler gets what `settle` returns as `proven`:
+
+```ts
+interface Proven {
+  contract: string;
+  winner: number; price: string;                       // a seat, or 0: not sold
+  payouts: string[];
+  proof: string | null;                                // 256 bytes, hex. null when it could not be read
+  ms: number | null;                                   // how long the server took to make it, by its own clock
+}
+```
+
+If the server names an end the contract refuses, `"error"` gets a `LathraError` with the code `ProofRefused`, `BadResult` or `BadProof`, nobody is
+paid by it, and `settle` sends the stakes back when the time is over.
+
+Anybody can ask the contract about an end, without a transaction and also after the payout:
+
+```ts
+import { ProvenAuction, TESTNET, toStroops } from "@lathra/sdk";
+
+const auction = await ProvenAuction.connect(TESTNET);
+await auction.check(s.number, { winner: 1, price: toStroops("7"), proof });    // throws ProofRefused for any other winner or price
+```
+
+A yes means that this winner and this price follow from the bids. It doesn't mean that anybody was paid: the contract says yes for an auction
+that is still open or was refunded, too. `auction.getSession(id)` has the status.
+
+With one bidder and no reserve the price is 0, so set a reserve. The winner gets the stake minus the price, the seller the stake plus the price,
+everybody else the stake. An account that can't take its payout holds up nobody: `settle` names the amount in `owed`, and `lathra.claim(s.id)` gets
+it later. What everybody can see: who won and the price, which is somebody's bid, not whose. Every other bid is never told to anybody, not even
+after the end; the machine that makes the proof has to read them all.
+
+`proven: false` in the terms opens the auction the way every other app runs, with a signed result: there you `send({ bid })`, `send({ pass: true })`
+passes, and drand's number decides a tie.
 
 ### rps
 
