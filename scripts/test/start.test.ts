@@ -6,11 +6,15 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { createServer, type Server } from "node:http";
 import { networkInterfaces } from "node:os";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { sequencerBinary } from "../lib/sequencer.js";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const ipv6 = Object.values(networkInterfaces()).flat().some((a) => a?.address === "::1");
 const ADDRESSES = ["127.0.0.1", "0.0.0.0", ...(ipv6 ? ["::1", "::"] : [])];
+
+// compiled here if there is no ready-made one for this source, which takes minutes
+beforeAll(async () => void (await sequencerBinary()), 900_000);
 
 const open: Server[] = [];
 let app: ChildProcess | undefined;

@@ -80,7 +80,8 @@ jobs:
           docker run -d --name traefik --network coolify -p 443:443 -v /var/run/docker.sock:/var/run/docker.sock:ro traefik:v3.6 \
             --providers.docker=true --providers.docker.exposedbydefault=false --entrypoints.https.address=:443 \
             --certificatesresolvers.letsencrypt.acme.email=nobody@example.org --certificatesresolvers.letsencrypt.acme.storage=/tmp/acme.json \
-            --certificatesresolvers.letsencrypt.acme.tlschallenge=true --certificatesresolvers.letsencrypt.acme.caserver=https://127.0.0.1:1/
+            --certificatesresolvers.letsencrypt.acme.tlschallenge=true --certificatesresolvers.letsencrypt.acme.caserver=https://127.0.0.1:1/ \
+            || { echo "Who holds port 443 here:"; sudo ss -tanp | grep ':443 '; exit 1; }
           docker run -d --init --name ticker --network coolify node:22-bookworm-slim node -e '
             const lines = new Set();
             const tick = () => `id: ${Math.floor(Date.now() / 10000) * 10}\ndata: {}\n\n`;

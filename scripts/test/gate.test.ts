@@ -31,9 +31,12 @@ let port: number;
 let gate: Gate;
 let url: string;
 let venue: SequencerClient;
+let program: string;
+// compiled here if there is no ready-made one for this source, which takes minutes
+beforeAll(async () => void (program = await sequencerBinary()), 900_000);
 beforeAll(async () => {
   inside = (await freePort(24_000, 500))!;
-  sequencer = spawn(await sequencerBinary(), ["--unattested-dev"], { env: { ...process.env, PORT: String(inside), LATHRA_BIND: "127.0.0.1", LATHRA_VRF_KEY_FILE: undefined }, stdio: "ignore" });
+  sequencer = spawn(program, ["--unattested-dev"], { env: { ...process.env, PORT: String(inside), LATHRA_BIND: "127.0.0.1", LATHRA_VRF_KEY_FILE: undefined }, stdio: "ignore" });
   const direct = new SequencerClient(`http://127.0.0.1:${inside}`);
   while (!(await direct.status().then((x) => x.ready, () => false))) await new Promise((r) => setTimeout(r, 300));
 }, 90_000);
