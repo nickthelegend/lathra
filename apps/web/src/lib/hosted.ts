@@ -5,7 +5,7 @@ import { SEQUENCER_URL } from "./net";
 import { plain } from "./plain";
 
 /** The address of public/tender.wasm. `pnpm example` holds the two together. */
-export const TENDER = "tender@d32514c18ddb7626fb15391880a63660ade5de15e1b77940787735c7d560b81f";
+export const TENDER = "tender@629d198d49e0c6c13860ca73a98d6c25b48f55e5c08eb46d7b40ae4406e3ce0d";
 
 export interface Hosted {
   address: string;
