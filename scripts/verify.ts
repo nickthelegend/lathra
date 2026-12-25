@@ -14,7 +14,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 import { Address, TransactionBuilder, rpc, xdr } from "@stellar/stellar-sdk";
-import { BeaconContract, HUB_ERRORS, PriceFeed, ProvenAuction, SessionHub, TESTNET, fetchRound, formatPrice, hexToBytes, practiceNet, reasonOf, toStroops, type LathraError } from "../packages/sdk/src/index.js";
+import { BeaconContract, HUB_ERRORS, PriceFeed, ProvenAuction, SessionHub, TESTNET, Vrf, checkRandom, fetchRound, formatPrice, hexToBytes, practiceNet, reasonOf, toStroops, type LathraError } from "../packages/sdk/src/index.js";
 import { REFUSED } from "./lib/refused.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -81,10 +81,10 @@ if (!rust) console.log(`\n${RUST}\nThe parts that work without it run now.`);
 
 // ------------------------------------------------------------ 1. live
 title(1, "On Stellar testnet, right now");
-type Deployed = Record<"sessionHub" | "practiceHub" | "beacon" | "provenAuction", { contract: string; wasmHash: string }>;
+type Deployed = Record<"sessionHub" | "practiceHub" | "beacon" | "provenAuction" | "vrf", { contract: string; wasmHash: string }>;
 const d = JSON.parse(readFileSync(`${ROOT}deployments/testnet.json`, "utf8")) as Deployed;
 const server = new rpc.Server(TESTNET.rpcUrl);
-for (const [name, c] of [["attested hub", d.sessionHub], ["practice hub", d.practiceHub], ["beacon", d.beacon], ["proven auction", d.provenAuction]] as const) {
+for (const [name, c] of [["attested hub", d.sessionHub], ["practice hub", d.practiceHub], ["beacon", d.beacon], ["proven auction", d.provenAuction], ["VRF", d.vrf]] as const) {
   await check(`the ${name} ${c.contract.slice(0, 6)}…${c.contract.slice(-4)} runs the program named in deployments/testnet.json`, async () => {
     const wasm = await server.getContractWasmByContractId(c.contract);
     must(createHash("sha256").update(wasm).digest("hex") === c.wasmHash, "its sha256 differs");
@@ -155,6 +155,22 @@ await check("the beacon checks drand's newest round", async () => {
   must(!passed, "it also accepts another round's signature");
   return `round ${now.round}. With another round's signature it refuses`;
 });
+const drawn = { id: "629c5d1c125e926c1c5f9566fb642f2aad4b105d3d4e8ad75be172f06edfce1d", number: 60 }; // 1 to 100, drawn on December 25 (deployments/testnet-runs.jsonl)
+await check(`the random number of draw ${drawn.id.slice(0, 8)}… follows from our signature and drand's`, async () => {
+  const [vrf, mine] = await Promise.all([Vrf.connect(TESTNET), checkRandom(drawn.id, { min: 1, max: 100 })]); // both signatures and the hash, on this computer
+  const { signature } = await fetchRound(mine.round);
+  must(mine.number === drawn.number && (await vrf.number(drawn.id, 1, 100)) === drawn.number, "it is another number");
+  must((await vrf.check(drawn.id, mine.proof, mine.round, signature)) === mine.value, "the contract comes to another value");
+  const bent = mine.proof.slice(0, -1) + (parseInt(mine.proof.at(-1)!, 16) ^ 1).toString(16);
+  for (const [what, proof, round] of [["a proof with a changed bit", bent, mine.round], ["another drand round", mine.proof, mine.round - 1]] as const) {
+    const passed = await vrf.check(drawn.id, proof, round, signature).then(() => true, (e: Error) => {
+      if (!/Crypto|InvalidRoundSignature/.test(e.message)) throw e;
+      return false;
+    });
+    must(!passed, `the contract also takes ${what}`);
+  }
+  return `${drawn.number}. With a changed bit in the proof, or another round, the contract refuses`;
+});
 await check("Reflector gives the price", async () => {
   const feed = await PriceFeed.connect(TESTNET);
   const [p, decimals] = await Promise.all([feed.last(), feed.decimals()]);
@@ -175,7 +191,7 @@ for (const [hub, what, id, paid] of [
     return `settled, paid ${got}`;
   });
 }
-const LIVE = [d.sessionHub.contract, d.practiceHub.contract, d.beacon.contract, d.provenAuction.contract];
+const LIVE = [d.sessionHub.contract, d.practiceHub.contract, d.beacon.contract, d.provenAuction.contract, d.vrf.contract];
 /** What Stellar's node said about the failures we cite, read while it still knew: it forgets the reason after about a week. */
 const kept = JSON.parse(readFileSync(`${ROOT}docs/proof/refusals.json`, "utf8")) as { read: string; events: Record<string, string[]> };
 const FORGOTTEN = "Stellar's node has forgotten why, and docs/proof/refusals.json doesn't have it";
@@ -260,8 +276,9 @@ for (const [name, cwd, only] of [["SDK", "packages/sdk", ["test/unit"]], ["bots"
 // ------------------------------------------------------------ 3. and 4. Rust
 if (rust) {
   title(3, "Contract tests. The first time, Rust compiles for a few minutes");
-  await cargo("the beacon, the attested hub and the proven auction", ["--release"], "contracts");
+  await cargo("the beacon, the attested hub, the proven auction and the VRF", ["--release"], "contracts");
   await cargo("the practice hub", ["--release", "-p", "lathra-session-hub", "--features", "practice"], "contracts");
+  await cargo("the raffle that the VRF decides", ["--release"], "examples/raffle");
   if (all) {
     title(4, "The engine with its three apps, the auction's prover, and the off-chain quote checker. The first time, Rust compiles for a few minutes");
     await cargo("all of it", ["-p", "lathra-app", "-p", "lathra-auction-proof", "-p", "lathra-sequencer", "-p", "lathra-verifier", "--no-default-features", "--features", "lathra-sequencer/practice"], "crates");
