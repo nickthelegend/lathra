@@ -7,6 +7,8 @@ import { Gets } from "../components/Gets";
 import { CheckLink, Code, Snippet, tenderRows } from "../components/Run";
 import { Asking } from "../components/Tender";
 import { usePlace } from "../lib/place";
+import { MACHINE } from "../lib/machines";
+import { NET, txUrl } from "../lib/net";
 import { TENDER } from "../lib/hosted";
 import { priceOf, useTender } from "../lib/tender";
 import { Switch } from "../components/Veil";
@@ -136,7 +138,7 @@ function Operator() {
       <div className="scene-top"><h2>{clear ? <>On our server, <br className="tight" />we could look.</> : <>In a secure machine, <br className="tight" />we {at?.attested ? "can’t" : "couldn’t"}.</>}</h2></div>
       <div className="scene-bar">
         <Switch id="oper" label="Server" value={v} onChange={setV} options={[["practice", "Our public server"], ["attested", "A secure machine"]]} />
-        {clear ? <span className="c4 warn">Never attested</span> : at?.attested ? <span className="c4">Attested. Checked in your browser just now</span> : <><TapLink className="c4" to="/proof">Proven Dec 23, before the apps</TapLink><span className="c4 warn">With the apps: not yet</span></>}
+        {clear ? <span className="c4 warn">Never attested</span> : at?.attested ? <span className="c4">Attested. Checked in your browser just now</span> : <><a className="c4" href={txUrl(NET, MACHINE.tx)} target="_blank" rel="noreferrer">Proven Dec 25, with the apps</a><span className="c4 warn">Since deleted</span></>}
         {!clear && at?.attested ? <CheckLink machine={at.machine!} /> : <BtnLink className="link4" to="/docs/security">Compare</BtnLink>}
       </div>
     </section>

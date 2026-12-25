@@ -1,7 +1,9 @@
 /** One claim, one transaction: /proof, the README and the submission form may not drift apart. */
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { CLAIMS, MAIN } from "../../apps/web/src/lib/claims.js";
+import { MACHINE, machineOf } from "../../apps/web/src/lib/machines.js";
 import { REFUSED } from "../lib/refused.js";
 
 const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
@@ -54,4 +56,10 @@ it("the Verify page's two quotes are the machine's own and Intel's sample, byte 
   const { quote } = JSON.parse(read("docs/proof/2026-12-23/attestation.json")) as { quote: string };
   expect(file("apps/web/public/samples/our_machine_2026-12-23.bin")).toBe(quote.replace(/^0x/, ""));
   expect(file("apps/web/public/samples/tdx_quote_v4.bin")).toBe(file("fixtures/dcap/tdx_quote"));
+});
+
+it("the landing's quote is the one of December 25's machine, as Stellar has it", () => {
+  const quote = readFileSync(new URL(`../../apps/web/public${MACHINE.quote}`, import.meta.url));
+  expect(machineOf(createHash("sha256").update(quote).digest("hex"))?.ran).toBe("Dec 25");
+  expect(read("docs/WHAT-IS-REAL.md")).toContain(`/tx/${MACHINE.tx}`);
 });
