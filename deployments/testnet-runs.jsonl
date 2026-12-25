@@ -690,3 +690,20 @@
 {"at":"2026-12-25T09:20:26.394Z","label":"raffle trial: buy, simulated before the others sent","tx":"effacc4d2b65af0c384335afe15100bf07e4991c488fc7ccec0f9387ab4495f4","result":0}
 {"at":"2026-12-25T09:30:25.775Z","label":"raffle trial: pay, 100 tickets sold","tx":"3d09f33a82a9492fca8006e6601f54689cb1989ea7ec8258d89fcde5985360f0","result":"GAHW3JOPTV6YB5YJJGZNSI4AGFYFEH5HOQIW3WMYJNIDBCYS4VBUJY3T"}
 {"at":"2026-12-25T10:31:03.182Z","label":"raffle trial: refund, 100 tickets sold, 20 simulated before any was sent","tx":"108d3b4bb282c85036699075991df03a8feb3935a165d6b1170de215a8659bd4","result":"100 of 100"}
+{"at":"2026-12-25T10:31:24.399Z","label":"upload raffle wasm","tx":null,"result":"d7c87ca1161ac6af6a85cf78c0eb91519b368f0e9da56b248be087a6aa08ac32"}
+{"at":"2026-12-25T10:31:32.618Z","label":"deploy raffle","tx":"ed4674d2e069a548701f5bcca1bae333286695f1e4ef6066c38e1fa7858351cb","result":"CDFWG73G4REKGQL52OCFVUPEBPRE2I6MFKG2G4SWQVKM55XPVB4FHPZA"}
+{"at":"2026-12-25T10:31:55.341Z","label":"raffle: open, 10 tickets of 5 XLM","tx":"a08a5ae51be3bd849203b5ef0e74f05f0fe1fc025bc6c5448b46fb9a5c3ce403","result":"3f8d523f4fa009a253845266292848015fcca5349cf72bdea0c4996b835a1672"}
+{"at":"2026-12-25T10:32:01.111Z","label":"raffle: buy","tx":"c788ffb76348b14ea988e6c4b0654f7b548e3eb2e89c81c98535354eec2883d8","result":1}
+{"at":"2026-12-25T10:32:01.114Z","label":"raffle: buy","tx":"600576cc4e8cf228b8eec4ac2f3ed8f68a9eb460bd76fd638329301123c4130f","result":2}
+{"at":"2026-12-25T10:32:01.115Z","label":"raffle: buy","tx":"672e0d72619c5f92994f91c25ca15986d35d0a1e08e4cbb06687ebff926ff8a8","result":3}
+{"at":"2026-12-25T10:32:01.115Z","label":"raffle: buy","tx":"11dc9f455d704a51e48b9e6116603c0123499323082d12753e344791cc479b57","result":4}
+{"at":"2026-12-25T10:32:01.115Z","label":"raffle: buy","tx":"759af163ad61c5edd238089df1ec771b8f4dfe6d361918d8a270709cc7b96957","result":0}
+{"at":"2026-12-25T10:32:11.145Z","label":"raffle: buy","tx":"d8f57bb44fc903e704f8646f396208fa0658de810a742027975cda4f73436809","result":5}
+{"at":"2026-12-25T10:32:11.147Z","label":"raffle: buy","tx":"365faf9f42273296d59f0f6a99f7ec3fcb5bada213231255040d298a42ca5acd","result":6}
+{"at":"2026-12-25T10:32:11.147Z","label":"raffle: buy","tx":"1dee96af562f1c5ee4e387ac74788890c401341652b64a711edce467ae7e2fb7","result":9}
+{"at":"2026-12-25T10:32:11.148Z","label":"raffle: buy","tx":"e57211e2a8a2798dca9b69ab5375a5ee5cf2349bef2e89da3551e668a1bd4e1f","result":7}
+{"at":"2026-12-25T10:32:11.148Z","label":"raffle: buy","tx":"98d3179a9a19e5e36b7c316394183c40964fdb1023a16a97caa2962423bd9650","result":8}
+{"at":"2026-12-25T10:33:15.920Z","label":"raffle: draw","tx":"4a8c8d41f4c2dea0ee0c11e60e1656f016c4879b1ad8cce7e7211eaae38a7e7d","result":"b51c90159af03c0f765f9aa677d7669998559d654e0fee68b2a2e4436bf4e60a"}
+{"at":"2026-12-25T10:33:35.839Z","label":"raffle: prove","tx":"28d206b68f4721c6fec94ad70b43060cd8faf8b4eaeb0afb8cc4f8a77bb93e41","result":"b51c90159af03c0f765f9aa677d7669998559d654e0fee68b2a2e4436bf4e60a"}
+{"at":"2026-12-25T10:33:35.840Z","label":"raffle: finish","tx":"da29fa2210141cda7af6ee4b79ee7998aeea1b7462d26f2e0258358d47749cb5","result":"b51c90159af03c0f765f9aa677d7669998559d654e0fee68b2a2e4436bf4e60a"}
+{"at":"2026-12-25T10:33:41.623Z","label":"raffle: pay, 50 XLM","tx":"73600d36e64cdb386cc52750da86b0b203e401e1e044d8868fab57fc576afba0","result":"GDT7GQP2IWDRTJOJQ66JH5CHFQRGHOMK2T44WTHNQDYCOAACAHZX6MHS"}

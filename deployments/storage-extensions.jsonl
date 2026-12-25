@@ -84,3 +84,5 @@
 {"at":"2026-12-25T07:35:21.013Z","contract":"proven auction","tx":"3685207aa61d149e05f147ca1b9b0a877dacf75d2411dc1763f15b9907db1c96","ledger":6432092,"entries":2,"until":"2027-06-23","xlm":34.44313169999987}
 {"at":"2026-12-25T07:43:05.904Z","contract":"proven auction","tx":"92e9333ce82fa408097dcbc45eda6173ab82545757ccd057e5df2d0b8fb8006d","ledger":6432185,"entries":2,"until":"2027-06-23","xlm":34.44312010000067}
 {"at":"2026-12-25T09:10:35.767Z","contract":"VRF","tx":"598b30742788fbab4bd07b4f46c9e9a30fa2f75b60dd5045e2e22b7c25da5b2e","ledger":6433235,"entries":18,"until":"2027-06-23","xlm":23.61855309999919}
+{"at":"2026-12-25T10:34:05.822Z","contract":"raffle","tx":"bb0195a5f12653166351d8e6d1a8c7f0d5e13cb9423a9541799c9385275af084","ledger":6434237,"entries":4,"until":"2027-06-23","xlm":16.645344400001704}
+{"at":"2026-12-25T10:34:16.118Z","contract":"VRF","tx":"3c14f6f77e8accca4e523db51fba7b8f41efaaedb3308799123968fc668949d6","ledger":6434239,"entries":6,"until":"2027-06-23","xlm":0.5911686999988888}

@@ -3,6 +3,10 @@
 Everybody pays the same for a ticket. When sales are over, [Lathra VRF](../../contracts/vrf) picks one ticket, and its owner gets the pot.
 Nobody runs it: there is no admin, no fee, and anybody may send every call but `buy`, which the buyer signs.
 
+It is on testnet, for test XLM, at [`CDFWG73G…B4FHPZA`](https://stellar.expert/explorer/testnet/contract/CDFWG73G4REKGQL52OCFVUPEBPRE2I6MFKG2G4SWQVKM55XPVB4FHPZA). Its first round, on December 25: five wallets bought ten tickets,
+[sales closed and the draw was fixed](https://stellar.expert/explorer/testnet/tx/4a8c8d41f4c2dea0ee0c11e60e1656f016c4879b1ad8cce7e7211eaae38a7e7d), [our proof](https://stellar.expert/explorer/testnet/tx/28d206b68f4721c6fec94ad70b43060cd8faf8b4eaeb0afb8cc4f8a77bb93e41) and [drand's signature](https://stellar.expert/explorer/testnet/tx/da29fa2210141cda7af6ee4b79ee7998aeea1b7462d26f2e0258358d47749cb5) made the number, and
+[50 XLM went to the owner of ticket 5](https://stellar.expert/explorer/testnet/tx/73600d36e64cdb386cc52750da86b0b203e401e1e044d8868fab57fc576afba0), 31.5 seconds after the draw.
+
 ```rust
 let draw = vrf.draw(&env.current_contract_address(), &id);   // sales are over, the bets are fixed
 // about half a minute later, once Lathra's server and drand have signed
@@ -74,5 +78,7 @@ contracts with a real drand round:
 cargo test --release
 node mutants.mjs       # breaks one rule at a time: each time a test has to turn red
 ```
+
+The program on testnet is CI's build on Linux, sha256 `d7c87ca1…`; CI builds it again and compares. A Mac may order its functions differently.
 
 No audit has looked at this contract. Use test money.

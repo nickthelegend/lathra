@@ -123,5 +123,13 @@
     "uploadTx": "8407c09a0a03f7647c3e9b02bf2cba1c2fe40b95b9eb2b45461a9585b97c6bc2",
     "deployTx": "f831f2657d20ed516106910816cd4163fcc407389ebebfd22d4fc94b3be348a6",
     "deployedAt": "2026-12-25T08:01:51.274Z"
+  },
+  "raffle": {
+    "contract": "CDFWG73G4REKGQL52OCFVUPEBPRE2I6MFKG2G4SWQVKM55XPVB4FHPZA",
+    "wasmHash": "d7c87ca1161ac6af6a85cf78c0eb91519b368f0e9da56b248be087a6aa08ac32",
+    "uploadTx": "6bce73e59b76afbd62477a4031c386dd10bc46f3c05120ae9e90f9ede8e904ba",
+    "deployTx": "ed4674d2e069a548701f5bcca1bae333286695f1e4ef6066c38e1fa7858351cb",
+    "deployedAt": "2026-12-25T10:31:32.656Z",
+    "note": "built by CI on Linux; the program was uploaded for the trial of the same day"
   }
 }
