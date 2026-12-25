@@ -76,9 +76,11 @@ impl Timing {
     pub const SHORT: Timing = Timing { batch_secs: 30, timeout_secs: 2400, settle_window_secs: 600, beacon_lead_rounds: 10 };
     #[cfg(not(feature = "fhe"))]
     pub const ATTESTED: Timing = Timing::SHORT;
+    /// 30 minutes to trade and 15 to be paid out. The one processor there has room for one round of private perps at a time, so somebody who
+    /// walks away should not hold the place for long, and the match that runs when trading ends takes 7 to 8 minutes (tests/server_gate.rs).
     #[cfg(feature = "fhe")]
     pub const ATTESTED: Timing =
-        Timing { batch_secs: 60, timeout_secs: 3600, settle_window_secs: 600, beacon_lead_rounds: 40 };
+        Timing { batch_secs: 60, timeout_secs: 2700, settle_window_secs: 900, beacon_lead_rounds: 40 };
 }
 
 /// Sessions kept at once: far more than one machine runs, and few enough that a stranger can't fill its memory.

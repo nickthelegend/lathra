@@ -5,6 +5,11 @@ use lathra_sequencer::{
     server::{router, AppState, Config, Readiness, Timing},
     tee,
 };
+#[cfg(feature = "fhe")]
+use lathra_sequencer::{
+    session::{Cell, Terms},
+    Apps, Value,
+};
 use tower::ServiceExt;
 
 fn app() -> axum::Router {
@@ -82,4 +87,35 @@ async fn an_attested_sequencer_has_no_operator_view() {
         let (s, _) = call("GET", uri, "").await;
         assert_eq!(s, 404, "{uri}");
     }
+}
+
+/// A round of private perps at a secure machine lasts 45 minutes, as Stellar counts them, and trading ends 15 minutes before that. With what
+/// the machine of December 25 took, a position can be opened and closed, and the match that began just before the end is over and paid out
+/// with time to spare. After the 45 minutes anybody may send the stakes back.
+#[cfg(feature = "fhe")]
+#[test]
+fn a_round_at_the_machine_leaves_time_for_its_last_match() {
+    const MATCH: u64 = 450;
+    const CASH_OUT: u64 = 75;
+    let t = Timing::ATTESTED;
+    let terms = Terms {
+        id: "00000000000000ff".into(),
+        market: true,
+        name: "perps".into(),
+        params: Value::Null,
+        opener: 0,
+        players: ["ann", "bot"].map(|p| Some(p.to_string())).to_vec(),
+        stake: 1_000_000_000,
+        token: "T".into(),
+        timeout_secs: t.timeout_secs,
+        settle_window: t.settle_window_secs,
+    };
+    let mut c = Cell::new(terms, Apps::lathra().open("perps", &Value::Null, 2, 1_000_000_000).unwrap());
+    let opened = 1_800_000_000;
+    c.timeout_at = opened + c.timeout_secs;
+    assert_eq!((c.timeout_at - opened, c.ends_at() - opened), (45 * 60, 30 * 60));
+
+    let first = t.beacon_lead_rounds * 3; // nobody trades before the round's random number is there
+    assert!(c.ends_at() - opened - first >= 2 * (t.batch_secs + MATCH), "one match to open a position and one to close it");
+    assert!(c.timeout_at - c.ends_at() >= (MATCH + CASH_OUT) * 3 / 2, "the last match and the payout, should both take half as long again");
 }
