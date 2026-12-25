@@ -180,7 +180,7 @@ await step("Build", async (p) => {
   await p.locator(".code5", { hasText: "settle" }).waitFor();
   const install = await text(".b5-bar code");
   await p.locator(".b5-top").getByText("Your rules", { exact: true }).click();
-  await p.locator(".rust", { hasText: "impl App for Hands" }).waitFor();
+  await p.locator(".rust", { hasText: "impl App for Tender" }).waitFor();
   await p.locator(".b5-top").getByText("Deploy", { exact: true }).click();
   await p.getByRole("button", { name: "Try our example" }).waitFor();
   return `"${install}", three functions of rules, and "${await text(".b5-bar code")}"`;
@@ -307,12 +307,12 @@ if (process.argv.includes("--apps")) {
     await p.locator(".drop5 input").setInputFiles({ name: "notes.wasm", mimeType: "application/wasm", buffer: Buffer.from("not a program") });
     const no = await p.locator(".drop5 [role=alert]").innerText();
     await p.getByRole("button", { name: "Try our example" }).click();
-    const bar = p.locator(".b5-bar code", { hasText: /^hands@[0-9a-f]{64}$/ });
+    const bar = p.locator(".b5-bar code", { hasText: /^tender@[0-9a-f]{64}$/ });
     await bar.waitFor();
-    await p.getByRole("button", { name: "rock", exact: true }).click();
+    await p.getByRole("button", { name: "Seal it" }).click();
     const pay = p.locator('.counts a[href*="/tx/"]');
     await pay.waitFor({ timeout: 240_000 });
-    const word = p.locator(".t-word", { hasText: /win|draw/ });
+    const word = p.locator(".t-word", { hasText: /^(The job is yours|Somebody asked less)$/ });
     await word.waitFor();
     await p.locator(".code5 li.done").nth(4).waitFor();
     await whole(p);

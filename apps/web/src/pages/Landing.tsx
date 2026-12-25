@@ -2,9 +2,11 @@
 import { useEffect, useState } from "react";
 import { DEMOS, START, Theirs, Yours, useSealed, useTurns, type Demo, type Said } from "../components/Minis";
 import { Gets } from "../components/Gets";
-import { CheckLink, Code, Snippet, Table } from "../components/Run";
+import { CheckLink, Code, Snippet, tenderRows } from "../components/Run";
+import { Asking } from "../components/Tender";
 import { usePlace } from "../lib/place";
-import { usePlay } from "../lib/play";
+import { TENDER } from "../lib/hosted";
+import { priceOf, useTender } from "../lib/tender";
 import { Switch } from "../components/Veil";
 import { AnimatePresence, BtnLink, EASE, TapLink, motion, usePulse, useReducedMotion } from "../motion/kit";
 
@@ -66,13 +68,13 @@ function Swap({ id, children }: { id: string; children: React.ReactNode }) {
 
 /** The five calls beside themselves, running. */
 function Five() {
-  const play = usePlay("rps");
+  const play = useTender();
   return (
     <section className="five5" id="calls">
       <h2>Now run it.</h2>
       <div className="five-in">
-        <Code p={play.p} />
-        <Table {...play} />
+        <Code p={play.p} rows={tenderRows(TENDER, priceOf(play.p) ?? "6.5")} />
+        <Asking {...play} />
       </div>
       <BtnLink className="btn4 xl" to="/build">Open the whole example</BtnLink>
     </section>

@@ -1,12 +1,11 @@
-/** Apps people hand in on /build, and our example among them: docs/BUILD.md's rock paper scissors, compiled (pnpm example). */
-import { appAddress, connect, deploy, type Terms } from "@lathra/sdk";
-import { Keypair } from "@stellar/stellar-sdk";
-import { useEffect, useRef, useState } from "react";
-import type { Hand } from "../components/Minis";
-import { NotConnected } from "./lathra";
-import { NET, SEQUENCER_URL } from "./net";
+/** Apps people hand in on /build, and our example among them: the sealed tender of examples/tender, compiled (pnpm example). */
+import { deploy, type Lathra } from "@lathra/sdk";
+import { NotConnected, type Terms } from "./lathra";
+import { SEQUENCER_URL } from "./net";
 import { plain } from "./plain";
-import type { usePlay } from "./play";
+
+/** The address of public/tender.wasm. `pnpm example` holds the two together. */
+export const TENDER = "tender@d32514c18ddb7626fb15391880a63660ade5de15e1b77940787735c7d560b81f";
 
 export interface Hosted {
   address: string;
@@ -19,43 +18,21 @@ export const keptApp = () => JSON.parse(sessionStorage.getItem(KEPT) ?? "null") 
 export const forget = () => (sessionStorage.removeItem(KEPT), null);
 
 const bytes = async (r: { arrayBuffer(): Promise<ArrayBuffer> }) => new Uint8Array(await r.arrayBuffer());
+const send = (wasm: Uint8Array, name: string) => deploy(wasm, { name, server: SEQUENCER_URL }).catch((e: Error) => {
+  throw new NotConnected(e.message.includes("does not answer") ? "Our server doesn’t answer." : plain(e.message));
+});
+const ours = async () => send(await bytes(await fetch("/tender.wasm")), "tender");
 /** Null: our example. */
 export async function handIn(file: File | null): Promise<Hosted> {
-  const ours = await bytes(await fetch("/hands.wasm"));
-  const wasm = file ? await bytes(file) : ours;
-  const name = (file?.name ?? "hands").replace(/\.wasm$/, "").toLowerCase().replace(/[^a-z0-9-]+/g, "-").slice(0, 40) || "app";
-  const address = await deploy(wasm, { name, server: SEQUENCER_URL }).catch((e: Error) => {
-    throw new NotConnected(e.message.includes("does not answer") ? "Our server doesn’t answer." : plain(e.message));
-  });
-  const app = { address, example: address.endsWith(appAddress("x", ours).slice(1)) };
+  const name = file?.name.replace(/\.wasm$/, "").toLowerCase().replace(/[^a-z0-9-]+/g, "-").slice(0, 40) || "app";
+  const address = await (file ? send(await bytes(file), name) : ours());
+  const app = { address, example: address.split("@")[1] === TENDER.split("@")[1] };
   sessionStorage.setItem(KEPT, JSON.stringify(app));
   return app;
 }
-
-/** The server's bots don't know other people's apps. So a second test wallet of this browser takes the free seat and shows some hand. */
-export function useRival(play: ReturnType<typeof usePlay>): ReturnType<typeof usePlay> {
-  const rival = useRef<Keypair | null>(null);
-  const [bad, setBad] = useState<string | null>(null);
-  const { id } = play.p;
-  useEffect(() => {
-    const kp = rival.current;
-    if (!id || !kp) return;
-    rival.current = null;
-    void (async () => {
-      const s = await (await connect(kp, { server: SEQUENCER_URL, net: NET })).open(id);
-      await s.deposit();
-      await s.send({ hand: (["rock", "paper", "scissors"] satisfies Hand[])[crypto.getRandomValues(new Uint32Array(1))[0] % 3] });
-      await s.settle();
-    })().catch((e: Error) => setBad(`The other seat: ${e.message}`));
-  }, [id]);
-  return {
-    ...play,
-    p: bad && !play.p.end && !play.p.bad ? { ...play.p, now: null, bad: { why: bad, soft: false } } : play.p,
-    start: (terms, message) => {
-      rival.current = Keypair.random();
-      setBad(null);
-      return play.start((me): Terms => ({ ...terms(me), players: [me, "free"] }), message);
-    },
-    again: () => (setBad(null), play.again()),
-  };
-}
+/** A server keeps the apps that were played last. If our example is not among them any more, it gets the file again. */
+export const openApp = (l: Lathra, app: string, terms: Terms) => l.open(app, terms).catch(async (e: Error) => {
+  if (app !== TENDER || !e.message.includes("doesn't have this app")) throw e;
+  await ours();
+  return l.open(app, terms);
+});
