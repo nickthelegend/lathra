@@ -187,6 +187,14 @@ await step("The raffle behind it", async (p) => {
   const won = p.locator(".rn-raffle .won");
   await won.waitFor();
   const paid = await p.locator(".rn-raffle").getByRole("link", { name: "Paid out" }).getAttribute("href");
+  // the two calls and the ten tickets are one screen
+  for (const [width, height] of [[1440, 900], [1366, 768], [390, 844]] as const) {
+    if (!SHOTS) break;
+    await p.setViewportSize({ width, height });
+    await p.evaluate(`scrollTo({ top: document.querySelector("${width > 1100 ? ".rn-duo" : ".rn-raffle"}").getBoundingClientRect().top + scrollY - 61, behavior: "instant" })`);
+    await picture(p, `random-raffle-${width}`);
+  }
+  await p.setViewportSize({ width: 1440, height: 900 });
   return `"${await text(".rn-raffle h2")}" ${await text(".rn-raffle footer p")}, ${paid}`;
 });
 /** Says what the page says with other answers of the server than it gives now. Only here: on the page nothing stands in for anything. */
