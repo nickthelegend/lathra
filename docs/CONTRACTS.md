@@ -31,6 +31,8 @@ What they did: [docs/PROOF.md](PROOF.md#on-contracts-since-replaced).
 |---|---|
 | `contracts/session-hub` | Escrow: TDX quote, hybrid signatures, oracle check, settle, refund. The `practice` feature builds the unattested version |
 | `contracts/beacon` | drand quicknet verification, future-round commit and reveal |
+| `contracts/vrf` | Random numbers from two signatures, ours and drand's ([how](VRF.md)) |
+| `examples/raffle` | A contract that uses them: tickets, a pot, refunds |
 | `crates/sequencer` | The engine: `app.rs` (what an app is), `session.rs` (seats, sealed messages, the clock, the two signatures), `apps/` (auction, rock paper scissors, private perps), HTTP and WebSocket |
 | `crates/verifier` | `lathra-verifier`: dcap-qvl TCB and CRL checks, key binding, RTMR3 replay |
 | `packages/sdk` | `@lathra/sdk`: the five calls ([docs](SDK.md)) |

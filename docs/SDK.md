@@ -309,6 +309,34 @@ openSealed(secret: string, sealed: Sealed, sessionId: string, player: string): o
 const { key, secret } = sealingKeys();                                                   // a throwaway pair, hex
 ```
 
+## Random numbers
+
+One number with a proof, for a page or for a contract. How it works, and what it does not do: [VRF.md](VRF.md).
+
+```ts
+const { number, id, value, txs } = await lathra.random({ min: 1, max: 100 });
+```
+
+- `number` is from `min` to `max`, both included: whole numbers, 0 at least. `value` is the 32 bytes it is cut from.
+- `txs` has the three transactions: `draw` is yours, `prove` and `finish` are the server's. `null` means that somebody else sent it.
+- `seed`, 32 bytes as hex or raw: one number for each seed of an account. Left out, it is a new one. A second time it is `AlreadyDrawn`.
+- `id`, of a draw that is on Stellar already, from a contract of yours or from before the page was closed: gets its number and draws nothing.
+
+Before anything is paid, it asks the server whether it proves draws now. Before you get the number, it checks both signatures and the hash here.
+If the server is gone after `prove`, your account sends `finish` itself.
+
+```ts
+import { checkRandom, Vrf } from "@lathra/sdk";
+
+await checkRandom(id, { min: 1, max: 100 });           // from Stellar and drand alone; throws if something is false
+
+const vrf = await Vrf.connect(TESTNET, signer);        // the single steps
+const { result } = await vrf.draw(address, seed);
+await vrf.get(result);                                 // { caller, seed, drawnAt, proof, round, value }
+await vrf.finish(result);                              // once it is proved and its round is out
+await vrf.check(result, proof, round, signature);      // the contract checks them: a changed bit is refused
+```
+
 ## The server's routes
 
 | Route | |
@@ -321,6 +349,8 @@ const { key, secret } = sealingKeys();                                          
 | `POST /apps/:app/sessions/:id/seat` | takes a free seat |
 | `POST /apps/:app/sessions/:id/terms` | the opener, and nobody else, asks right before opening it on Stellar: names the drand number, about 39 seconds away |
 | `POST /apps/:app/sessions/:id/settlement` | signs the result again, for the session's current number on Stellar |
+| `GET /vrf` | whether the server proves random draws now: `{ ready, contract, reason, freeIn }` |
+| `POST /vrf/:id` | makes the number of a draw that is on Stellar, and answers when it is a step further, or after 12 seconds: `{ step, prove, finish, round, roundAt, value }`, `step` being `proving`, `waiting` or `finished`. Ask until it is `finished`. Nothing to sign |
 | `GET /apps/:app/sessions/:id/ws` | the players' line: a signed challenge first, then sealed pieces of one size. A line without a key is refused |
 
 ### Limits
@@ -339,6 +369,7 @@ starts anew about once a day. The 32 apps that were used last stay. It takes:
 | Sessions at the same time | 12 in all, 2 for a wallet, 5 for a network address |
 | New sessions | 20 an hour for a network address |
 | Lines | 12 for a network address |
+| Random numbers | 30 an hour for a network address, 120 for a caller; 20 XLM of fees a day in all |
 | Apps handed in | 20 an hour for a network address, 4 at the same moment. The bots play only our own |
 
 Every server holds an app that was handed in to these:
