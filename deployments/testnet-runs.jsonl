@@ -685,3 +685,8 @@
 {"at":"2026-12-25T08:39:40.728Z","label":"vrf draw, by a server","tx":"bec0aae8f852732d1878d03b2c9dad8505d9c9f7b5bcfe8735380262d74554ab","result":"033eee44af26fb64176c8ab99ac76c67106fca0e1fdf0d1c0eb11aee3110a12a"}
 {"at":"2026-12-25T08:39:40.729Z","label":"vrf prove, by a server","tx":"116a3bcfbc69982d76c5c28e5fbea48fb95db852429279a4b31789ebc2266c50","result":6}
 {"at":"2026-12-25T08:39:40.729Z","label":"vrf finish, by a server","tx":"1ea8ed9135d47748f5430b3fd29782034d6276e7fcb3be8bebb754d412d59bb6","result":6}
+{"at":"2026-12-25T09:20:26.390Z","label":"raffle trial: buy, simulated before the others sent","tx":"a490faac113b155adcaf49130ff53e0b63c3721fc9949927fda9523959034f43","result":1}
+{"at":"2026-12-25T09:20:26.393Z","label":"raffle trial: buy, simulated before the others sent","tx":"4966f1d4e8c99ed0756b71c10b9ac2cbf1081893eec785c0a8918846b6f0ad53","result":2}
+{"at":"2026-12-25T09:20:26.394Z","label":"raffle trial: buy, simulated before the others sent","tx":"effacc4d2b65af0c384335afe15100bf07e4991c488fc7ccec0f9387ab4495f4","result":0}
+{"at":"2026-12-25T09:30:25.775Z","label":"raffle trial: pay, 100 tickets sold","tx":"3d09f33a82a9492fca8006e6601f54689cb1989ea7ec8258d89fcde5985360f0","result":"GAHW3JOPTV6YB5YJJGZNSI4AGFYFEH5HOQIW3WMYJNIDBCYS4VBUJY3T"}
+{"at":"2026-12-25T10:31:03.182Z","label":"raffle trial: refund, 100 tickets sold, 20 simulated before any was sent","tx":"108d3b4bb282c85036699075991df03a8feb3935a165d6b1170de215a8659bd4","result":"100 of 100"}

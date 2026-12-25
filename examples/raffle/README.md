@@ -31,8 +31,29 @@ ticket nobody has bought yet has a placeholder for a name. That is on purpose. B
 it touches and how many bytes it may write. With an entry for each ticket, two people who buy in the same ledger would both name the next
 one, and the second would fail. With a list that grows, the second would write a few bytes more than it may, and fail too. Here both get a ticket.
 
-The price of that is paid by whoever opens the raffle: `open` writes the whole list and its rent until five days after the end. What `open`,
-`buy`, `refund` and `pay` cost with 100 tickets gets measured on testnet and written here.
+Tried on testnet on December 25: three wallets simulated `buy` before any of them sent it, and all three got a ticket, each another one, in the same
+ledger ([1](https://stellar.expert/explorer/testnet/tx/effacc4d2b65af0c384335afe15100bf07e4991c488fc7ccec0f9387ab4495f4),
+[2](https://stellar.expert/explorer/testnet/tx/a490faac113b155adcaf49130ff53e0b63c3721fc9949927fda9523959034f43),
+[3](https://stellar.expert/explorer/testnet/tx/4966f1d4e8c99ed0756b71c10b9ac2cbf1081893eec785c0a8918846b6f0ad53)). The same with a list that grows: one got a
+ticket, and [two failed](https://stellar.expert/explorer/testnet/tx/0c896adcf5abeccdc9923a5f96f62a0015724c4257137f53392f8dde4897280c), 896 bytes to write where 852 were allowed.
+Then 20 wallets bought 200 tickets of two raffles, up to 20 in one ledger, and none failed.
+
+The price of that is paid by whoever opens the raffle: `open` writes the whole list, and its rent until five days after the end.
+
+## What it costs
+
+In XLM, measured on testnet on December 25, with 100 tickets:
+
+| Call | Cost |
+| --- | --- |
+| `open`, for a sale of 1, 7 or 30 days | 0.048, 0.088 or 0.24 |
+| `buy` | 0.0012 |
+| `draw` | 0.015, and the server pays 0.009 for the number |
+| [`pay`](https://stellar.expert/explorer/testnet/tx/3d09f33a82a9492fca8006e6601f54689cb1989ea7ec8258d89fcde5985360f0) | 0.0009 |
+| [`refund`](https://stellar.expert/explorer/testnet/tx/108d3b4bb282c85036699075991df03a8feb3935a165d6b1170de215a8659bd4), each ticket | 0.0012 |
+
+With 10 tickets, `open` for a day costs 0.009. The very first ticket of a new contract costs 0.011, because its balance is a new entry. The contract's
+own code needs rent, too: the first `open` that reaches further than what is paid adds up to 3.3 XLM for 30 days. All of this moves with the network's prices.
 
 ## What to know before you use it
 
