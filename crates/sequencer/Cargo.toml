@@ -17,7 +17,7 @@ required-features = ["fhe"]
 
 [features]
 default = ["fhe"]
-# FHE accounts (tfhe-rs). The TDX image is built without: there the machine itself keeps the accounts secret.
+# FHE accounts (tfhe-rs). The TDX image has them; the public practice server and `pnpm start` are built without.
 fhe = ["dep:tfhe", "dep:bincode"]
 # The unattested practice venue: the --unattested-dev flag, /practice/* routes and
 # plaintext order logging. Compiled out of the default build and of the TDX image.
@@ -28,6 +28,7 @@ rehearsal = []
 
 [dependencies]
 lathra-app = { path = "../app" }
+lathra-auction-proof = { path = "../auction-proof" }
 # runs the apps somebody hands in (src/hosted.rs): plain Rust, no JIT
 # portable-dispatch: a plain loop. The faster way needs a compiler that turns each step into a jump. Where it doesn't, as in our quick
 # practice build, an app's steps pile up on the server's own stack until the whole server dies.

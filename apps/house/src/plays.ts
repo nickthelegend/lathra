@@ -10,7 +10,7 @@ export const chance = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 **
 export const thinkMs = (luck = chance()) => 2000 + luck * 6000;
 
 /** Null: there is nothing for this seat to send. */
-export function play(app: string, seat: number, stake: string, luck = chance()): object | null {
+export function play(app: string, seat: number, stake: string, luck = chance()): { bid?: string; hand?: string } | null {
   if (app === "auction") {
     if (seat === 0) return null; // it sells
     // what the thing is worth to this bot: between 20% and 90% of the stake

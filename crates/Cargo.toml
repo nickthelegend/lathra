@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["app", "sequencer", "verifier"]
+members = ["app", "auction-proof", "sequencer", "verifier"]
 
 [workspace.package]
 version = "0.1.0"
@@ -27,6 +27,15 @@ opt-level = 3
 opt-level = 3
 [profile.practice.package.wasmi_ir]
 opt-level = 3
+# the prover of the auction's result
+[profile.practice.package.ark-ff]
+opt-level = 3
+[profile.practice.package.ark-ec]
+opt-level = 3
+[profile.practice.package.ark-poly]
+opt-level = 3
+[profile.practice.package.ark-bn254]
+opt-level = 3
 
 # tfhe and the interpreter are slow without optimisation; keep them optimised in test builds too.
 [profile.dev.package.tfhe]
@@ -40,4 +49,12 @@ opt-level = 3
 [profile.dev.package.wasmi_core]
 opt-level = 3
 [profile.dev.package.wasmi_ir]
+opt-level = 3
+[profile.dev.package.ark-ff]
+opt-level = 3
+[profile.dev.package.ark-ec]
+opt-level = 3
+[profile.dev.package.ark-poly]
+opt-level = 3
+[profile.dev.package.ark-bn254]
 opt-level = 3

@@ -75,6 +75,10 @@ pub trait App: Send {
         None
     }
     #[doc(hidden)]
+    fn as_sealed(&mut self) -> Option<&mut crate::apps::auction::Sealed> {
+        None
+    }
+    #[doc(hidden)]
     fn as_perps(&self) -> Option<&crate::apps::perps::Perps> {
         None
     }

@@ -8,7 +8,7 @@ import type { LathraNetwork } from "./networks.js";
 import { throttled } from "./throttle.js";
 
 export interface RoundTx {
-  what: "opened" | "deposit" | "checkpoint" | "settled" | "refunded";
+  what: "opened" | "deposit" | "checkpoint" | "settled" | "refunded" | "claimed";
   txHash: string;
   /** unix seconds */
   at: number;

@@ -5,7 +5,7 @@ import { openApp } from "./hosted";
 import { NotConnected, link, type Session, type Settled, type State, type Terms, type Tx } from "./lathra";
 import { plain } from "./plain";
 import { usePlace } from "./place";
-import type { Sealed } from "@lathra/sdk";
+import { FALSE_END, type Proven, type Sealed } from "@lathra/sdk";
 
 export const CALLS = ["open", "on", "deposit", "send", "settle"] as const;
 export type Call = (typeof CALLS)[number];
@@ -19,6 +19,12 @@ export interface Play {
   mine: object | null;
   /** exactly what left this browser */
   sealed: Sealed | null;
+  /** what Stellar has of a sealed bid, hex, in an auction that ends with a proof */
+  commitment: string | null;
+  /** the transaction that put it there, with this player's stake */
+  paid: string | null;
+  /** how such an auction ended, once Stellar's contract has said yes to it */
+  proof: Proven | null;
   id: string | null;
   you: number;
   state: State | null;
@@ -30,9 +36,11 @@ export interface Play {
   attested?: boolean;
   /** the line to the server is lost, and it is being tried again */
   away: boolean;
+  /** the server named an end that Stellar's contract refuses */
+  lied: boolean;
   bad: { why: string; soft: boolean } | null;
 }
-const FRESH: Play = { now: null, done: {}, mine: null, sealed: null, id: null, you: 0, state: null, heard: [], txs: [], end: null, away: false, bad: null };
+const FRESH: Play = { now: null, done: {}, mine: null, sealed: null, commitment: null, paid: null, proof: null, id: null, you: 0, state: null, heard: [], txs: [], end: null, away: false, lied: false, bad: null };
 /** The session this tab is in, so that a reload comes back to it. */
 const kept = (app: string) => `lathra.play.${app}`;
 interface Kept { id: string; message: object; sent: boolean }
@@ -82,17 +90,21 @@ export function usePlay(app: string, shown?: Pick<Terms, "stake" | "params">, id
       up({ id: s.id, you: s.you, state: s.state, attested: s.attested });
       sessionStorage.setItem(kept(app), JSON.stringify({ id: s.id, message, sent }));
       await step("on", async () => {
-        s.on("state", (state) => up({ state, away: false }));
-        s.on("error", () => up({ away: true }));
-        s.on("tx", (t) => up((q) => ({ txs: [...q.txs, t] })));
+        s.on("state", (state) => up({ state, commitment: s.commitment, away: false }));
+        s.on("error", (e) => up(FALSE_END.includes((e as { code?: string }).code ?? "") ? { lied: true } : { away: true }));
+        s.on("tx", (t) => up((q) => ({ txs: [...q.txs, t], ...(t.what === "deposit" && { paid: t.txHash }) })));
+        s.on("proof", (proof) => up({ proof }));
         s.on("message", (m, replay) => up((q) => ({ heard: replay && q.heard.some((h) => JSON.stringify(h) === JSON.stringify(m)) ? q.heard : [...q.heard, m] })));
       });
+      const { proven } = s.state;
       await step("deposit", async () => {
-        const d = await s.deposit();
+        const d = await s.deposit(proven ? { bid: (message as { bid?: string } | null)?.bid } : {});
+        up({ commitment: s.commitment, paid: d.txHash, ...(d.bid && { mine: { bid: d.bid } }) }); // it can be an earlier one that landed first
         await running(s);
         return d;
       }, (d) => d.txs);
-      if (message && !sent) {
+      // in a proven auction the bid belongs to the stake, and the session sends it by itself
+      if (message && !sent && !proven) {
         await step("send", async () => {
           const r = await s.send(message);
           up({ sealed: r.sealed });

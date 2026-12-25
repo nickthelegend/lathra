@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["session-hub", "beacon"]
+members = ["session-hub", "beacon", "proven-auction"]
 
 [workspace.package]
 version = "0.1.0"
@@ -25,3 +25,19 @@ lto = true
 [profile.release-with-logs]
 inherits = "release"
 debug-assertions = true
+
+# for the proofs the proven auction's tests make
+[profile.dev.package.ark-ff]
+opt-level = 3
+[profile.dev.package.ark-ec]
+opt-level = 3
+[profile.dev.package.ark-poly]
+opt-level = 3
+[profile.dev.package.ark-bn254]
+opt-level = 3
+[profile.dev.package.wasmi]
+opt-level = 3
+[profile.dev.package.wasmi_core]
+opt-level = 3
+[profile.dev.package.wasmi_ir]
+opt-level = 3

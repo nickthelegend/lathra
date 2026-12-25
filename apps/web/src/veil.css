@@ -1,5 +1,5 @@
 /* The veil: landing and trade are scenes, not pages of cards. */
-:root { --nav: 60px; --glass: rgba(19, 12, 25, 0.78); --rim: inset 0 1px 0 rgba(255, 255, 255, 0.09), inset 0 0 0 1px rgba(246, 238, 247, 0.07); }
+:root { --nav: 61px; --glass: rgba(19, 12, 25, 0.78); --rim: inset 0 1px 0 rgba(255, 255, 255, 0.09), inset 0 0 0 1px rgba(246, 238, 247, 0.07); }
 .nav-links a { font-size: 16px; }
 .brand small { font-family: var(--sans); font-size: 14px; letter-spacing: 0; text-transform: none; padding: 1px 8px; }
 

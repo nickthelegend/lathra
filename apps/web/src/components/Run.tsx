@@ -1,10 +1,10 @@
 /** The five calls, running for real: each line of the code lights up when the network has done it. And what the demos' screens share. */
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { Demo, Hand, Said } from "./Minis";
 import { AnimatePresence, BtnLink, SPRING, motion } from "../motion/kit";
 import { Back } from "./Door";
-import { NET, OWN_SERVER, txUrl } from "../lib/net";
+import { NET, OWN_SERVER, contractUrl, txUrl } from "../lib/net";
 import { short } from "../lib/format";
 import { secs, type Call, type Play } from "../lib/play";
 import type { Tx } from "../lib/lathra";
@@ -37,7 +37,7 @@ export const foreignRows = (app: string): Row[] => lines(shortApp(app), <>lathra
 
 /** What a developer writes for each of the three apps (docs/SDK.md). The perps page came first and talks to the older client. */
 export const LINES: { [D in Demo]: (said: Said) => Row[] } = {
-  auction: ({ auction }) => [FIRST, open("auction", <>{"  "}players: [seller, me, {str('"free"')}],<br />{"  "}stake: {str(20)},<br /></>), ...middle(<>bid: {str(`"${auction.bid}"`)}</>), LAST],
+  auction: ({ auction }) => [FIRST, open("auction", <>{"  "}players: [seller, me, {str('"free"')}],<br />{"  "}stake: {str(20)},<br /></>), middle(null)[0], ["deposit", <>{kw("await")} s.{fn("deposit")}({"{ "}bid: {str(`"${auction.bid}"`)}{" }"});</>], LAST],
   rps: ({ rps }) => lines("rps", <>me, {str('"bot"')}</>, stake(10), <>hand: {str(`"${rps.hand}"`)}</>),
   perps: ({ perps }) => [
     [null, <>{kw("const")} seq = {kw("new")} {fn("SequencerClient")}(url);</>],
@@ -48,7 +48,7 @@ export const LINES: { [D in Demo]: (said: Said) => Row[] } = {
   ],
 };
 /** In the first screen: the same lines, with the one that carries the player's choice lit. */
-export const Snippet = ({ app, said }: { app: Demo; said: Said }) => <pre className="snip">{LINES[app](said).map(([call, line], i) => <code key={i} className={call === "send" ? "lit" : ""}>{line}</code>)}</pre>;
+export const Snippet = ({ app, said }: { app: Demo; said: Said }) => <pre className="snip">{LINES[app](said).map(([call, line], i) => <code key={i} className={call === (app === "auction" ? "deposit" : "send") ? "lit" : ""}>{line}</code>)}</pre>;
 
 /** The code, one row per call. A row carries its own transactions and how long it took here. */
 export function Code({ p, rows }: { p: Play | null; rows: Row[] }) {
@@ -105,6 +105,23 @@ export function Counts({ p }: { p: Play }) {
   );
 }
 
+/** What Stellar has of this player's bid, and nobody can read or change. */
+export const Commitment = ({ p }: { p: Play }) => p.commitment && <p className="trail"><a href={p.paid ? txUrl(NET, p.paid) : contractUrl(NET, NET.provenAuction!)} target="_blank" rel="noreferrer">On Stellar<code>{short(p.commitment, 6, 6)}</code></a></p>;
+
+/** How long something takes, while it does. */
+export function Clock() {
+  const t0 = useRef(performance.now());
+  const [ms, set] = useState(0);
+  useEffect(() => {
+    let raf = requestAnimationFrame(function tick(t) {
+      set(Math.max(0, t - t0.current));
+      raf = requestAnimationFrame(tick);
+    });
+    return () => cancelAnimationFrame(raf);
+  }, []);
+  return <span className="zk-t">{(ms / 1000).toFixed(1)} s</span>;
+}
+
 /** Seconds until drand publishes the number this session waits for. */
 export function Drand({ at }: { at: number | null }) {
   const [now, setNow] = useState(() => Date.now() / 1000);
@@ -127,9 +144,11 @@ export function Trust({ what, attested }: { what: string; attested?: boolean }) 
 }
 
 /** The server went quiet in the middle, or gave the session up: what happens to this player's stake. null: all is well. */
-export function lost({ state: s, you, end, bad, away }: Play): ReactNode {
-  if (!s || end || bad || s.phase === "signed" || !(away || s.phase === "failed")) return null;
+export function lost({ state: s, you, end, bad, away, lied }: Play): ReactNode {
+  if (!s || end || bad) return null;
+  if (!lied && (s.phase === "signed" || !(away || s.phase === "failed"))) return null;
   const back = s.endsAt && s.players[you]?.paid && <Back at={s.endsAt + PAID_BACK} stake={`${s.stake} ${s.token}`} />;
+  if (lied) return <>Stellar refused the server’s result. {back}</>;
   if (s.phase === "failed") return back || "What was paid in comes back.";
   return <>The server went quiet. {back || "Trying again"}</>;
 }

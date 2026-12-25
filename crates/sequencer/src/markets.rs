@@ -12,6 +12,7 @@ use axum::{
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
+use tokio::sync::mpsc::UnboundedSender;
 
 use crate::{
     chain::player_key,
@@ -19,7 +20,11 @@ use crate::{
     keys::{order_aad, OrderEnvelope},
     server::{err, handle_socket, now, sign_again, AppState, Enclave},
     session::{agrees, run, Cell, Phase, Terms},
+    watch,
 };
+
+/// Not now: the session's app is away, calculating.
+pub(crate) struct Waits;
 
 const APP: &str = "perps";
 
@@ -122,6 +127,7 @@ pub(crate) fn public_state(c: &Cell) -> Value {
         "checkpoint": c.checkpoint,
         "settlement": c.settlement,
         "settleVotes": c.votes,
+        "calculating": c.progress(),
     })
 }
 
@@ -206,13 +212,25 @@ enum FromTrader {
     Cancel { order: u64 },
     /// stop trading and settle, once every trader of the market has asked
     Settle,
+    /// show me what the server holds of mine while it calculates (`watch.rs`)
+    Watch,
+    /// the other trader may see my account, as ciphertext
+    Show,
 }
 
-/// What a trader sent. The answer goes to them alone; `accepted` and `cancelled` come from the app itself.
-pub(crate) fn on_message(e: &Enclave, cell: &Mutex<Cell>, seat: usize, address: &str, text: &str) -> Option<Value> {
+/// What a trader sent. The answer goes to them alone; `accepted` and `cancelled` come from the app itself. `Err`: a match is being
+/// calculated, and this waits for it. `first`: it has not waited yet.
+pub(crate) fn on_message(e: &Enclave, cell: &Mutex<Cell>, seat: usize, address: &str, text: &str, line: &UnboundedSender<String>, first: bool) -> Result<Option<Value>, Waits> {
     let error = |m: String| Some(json!({ "type": "error", "message": m }));
     let mut c = cell.lock().unwrap();
-    match serde_json::from_str::<FromTrader>(text) {
+    let said = serde_json::from_str::<FromTrader>(text);
+    if let (Ok(FromTrader::Order { envelope }), true) = (&said, first) {
+        c.window.arrived(seat, envelope);
+    }
+    if c.calculating.is_some() && matches!(said, Ok(FromTrader::Order { .. } | FromTrader::Cancel { .. })) {
+        return Err(Waits);
+    }
+    Ok(match said {
         Ok(FromTrader::Order { envelope }) => {
             let taken = e
                 .keys
@@ -222,6 +240,7 @@ pub(crate) fn on_message(e: &Enclave, cell: &Mutex<Cell>, seat: usize, address: 
                 .and_then(|order| c.message(seat, &envelope, &json!({ "order": order })).map(|_| order));
             match taken {
                 Ok(_order) => {
+                    c.window.opened_order(seat);
                     #[cfg(feature = "practice")]
                     crate::practice::saw(e, &mut c, seat, _order, &envelope);
                     None
@@ -236,10 +255,22 @@ pub(crate) fn on_message(e: &Enclave, cell: &Mutex<Cell>, seat: usize, address: 
         Ok(FromTrader::Settle) => {
             if c.phase == Phase::Running {
                 c.done(seat);
-                return None;
+                None
+            } else {
+                error("nothing to settle: trading is not on".into())
             }
-            error("nothing to settle: trading is not on".into())
+        }
+        Ok(FromTrader::Watch) if watch::HERE => {
+            c.window.listen(seat, line.clone());
+            None
+        }
+        Ok(FromTrader::Watch) => error("this server has no window".into()),
+        Ok(FromTrader::Show) => {
+            if e.proof.may_show() {
+                c.window.show(seat);
+            }
+            None
         }
         Err(_) => error("unknown message".into()),
-    }
+    })
 }

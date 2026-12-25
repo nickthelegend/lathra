@@ -8,6 +8,9 @@
  *   3. starts the web app
  *   4. runs three labelled bots to play against: one of them trades, all of them bid
  *
+ * `pnpm start:encrypted` is the same with a server that keeps every account of Private perps encrypted and calculates on it (TFHE).
+ * A match then takes seconds instead of a moment (25 s on an Apple M4), and the trading page shows what the server holds meanwhile.
+ *
  * Nothing is sent to Stellar until someone opens a round.
  *
  * Ctrl-C stops all of it. The attested sequencer is not this: it needs an
@@ -28,6 +31,7 @@ import { sequencerBinary } from "./lib/sequencer.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const inDocker = process.env.LATHRA_WEB === "preview";
+const encrypted = process.argv.includes("--encrypted");
 
 const children: ChildProcess[] = [];
 const stopping = new AbortController();
@@ -101,13 +105,15 @@ async function main() {
     origin: (o) => /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(o),
   });
   const venue = async () => {
-    const bin = await sequencerBinary();
+    const bin = await sequencerBinary(encrypted);
     // it reads its contract as it starts, and Stellar's public RPC turns readers away when it is busy
     let tries = 0;
     const launch = () =>
       run("sequencer", bin, ["--unattested-dev"], ROOT, {
         PORT: String(inside),
         LATHRA_BIND: "127.0.0.1",
+        // one player on their own computer: no need to let it rest between two matches
+        ...(encrypted && { LATHRA_BATCH_SECS: process.env.LATHRA_BATCH_SECS ?? "6" }),
       }, (said) => {
         if (!/RPC error|error sending request/i.test(said) || ++tries > 12) return false;
         if (tries === 1) console.log("Stellar's public RPC is busy. Trying again...");
@@ -147,7 +153,7 @@ async function main() {
 
   UNATTESTED PRACTICE VENUE. Real rules, real testnet stakes, real settlement,
   but this computer runs the server, so whoever runs it can read every message.
-  You play against bots:
+${encrypted ? "  Accounts are encrypted while it calculates. The key is in the same program.\n" : ""}  You play against bots:
 ${keys.map((k) => `    ${k.publicKey()}`).join("\n")}
 
   Ctrl-C stops everything.

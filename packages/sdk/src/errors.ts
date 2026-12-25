@@ -56,6 +56,28 @@ export const BEACON_ERRORS: Record<number, string> = {
   9: "AlreadyCommitted",
 };
 
+/** The proven auction's. */
+export const PROVEN_ERRORS: Record<number, string> = {
+  1: "ProofRefused",
+  2: "BadResult",
+  3: "InvalidPlayers",
+  4: "InvalidStake",
+  5: "InvalidReserve",
+  6: "InvalidTimeout",
+  7: "InvalidItem",
+  8: "SessionExists",
+  9: "UnknownSession",
+  10: "SessionNotOpen",
+  11: "SessionTimedOut",
+  12: "TimeoutNotReached",
+  13: "NotAPlayer",
+  14: "AlreadyDeposited",
+  15: "BadCommitment",
+  16: "NotFunded",
+  17: "NothingToClaim",
+  18: "ShortDelivery",
+};
+
 /** A contract call that the chain (or its simulation) refused. */
 export class LathraError extends Error {
   constructor(
@@ -78,5 +100,6 @@ export function explain(e: unknown, table: Record<number, string>): LathraError 
   if (/secp256r1|ecdsa/i.test(text)) return new LathraError("SignatureInvalid", "a P-256 signature in the quote did not verify");
   if (/ml.?dsa/i.test(text)) return new LathraError("PqSignatureInvalid", "the enclave's ML-DSA-65 signature did not verify");
   if (/ed25519/i.test(text)) return new LathraError("SignatureInvalid", "the enclave signature did not verify");
+  if (table === PROVEN_ERRORS && /Error\(Crypto, /.test(text)) return new LathraError("BadProof", "that is no proof: its numbers are no points of the curve");
   return new LathraError("Rpc", text.split("\n")[0].slice(0, 400));
 }

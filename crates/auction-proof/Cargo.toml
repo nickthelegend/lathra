@@ -1,0 +1,22 @@
+[package]
+name = "lathra-auction-proof"
+description = "Proves the end of a sealed auction without telling the bids: Groth16 over BN254 for circuits/auction.circom"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+ark-bn254 = "=0.5.0"
+ark-ec = "=0.5.0"
+ark-ff = "=0.5.0"
+ark-poly = "=0.5.0"
+light-poseidon = "=0.4.0"
+rand = "0.8"
+# the sequencer has it for the apps that are handed in; here it runs the program circom made to work out the circuit's wires
+wasmi = { version = "2.0.6", default-features = false, features = ["std", "validate", "portable-dispatch"] }
+
+[dev-dependencies]
+hex = "0.4"
+serde_json = "1"

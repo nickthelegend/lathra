@@ -4,7 +4,9 @@ import { Boil } from "./Minis";
 import { Cell, type Say } from "./Cell";
 import { AnimatePresence, Btn, BtnLink, SPRING, motion } from "../motion/kit";
 import { NET, txUrl } from "../lib/net";
-import { ACCOUNT, KEY_MADE, SHOWN, askEnd } from "../lib/locks";
+import { ACCOUNT } from "../lib/locks";
+import { SHOWN, askEnd } from "../lib/ends";
+import { KEY_MADE } from "../lib/proofKey";
 
 const Bow = () => <svg viewBox="0 0 340 290" fill="none" aria-hidden="true"><defs><linearGradient id="bow" x1="0" x2="1"><stop offset="0" stopColor="#cfc5d5" /><stop offset=".22" stopColor="#8a7f93" /><stop offset=".5" stopColor="#3a3242" /><stop offset=".78" stopColor="#8a7f93" /><stop offset="1" stopColor="#2a2331" /></linearGradient></defs><path d="M54 290V136a116 104 0 0 1 232 0V290" stroke="url(#bow)" strokeWidth="46" /></svg>;
 
