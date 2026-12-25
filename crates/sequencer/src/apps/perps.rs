@@ -138,3 +138,29 @@ impl App for Perps {
         Some(self)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_match_that_changes_nothing_is_idle() {
+        let mut p = Perps::open(&Value::Null, 2, 1_000_000_000).unwrap();
+        p.on_start(7);
+        let say = |p: &mut Perps, seat, order| p.on_message(seat, &json!({ "order": order })).map(|_| ()).unwrap();
+        assert!(p.idle(120_000), "nobody ordered");
+        say(&mut p, 1, json!({ "side": "short", "kind": "limit", "size": 100, "limit": 121_000, "leverage": 5 }));
+        assert!(p.idle(120_000), "one side only");
+        say(&mut p, 0, json!({ "side": "long", "kind": "limit", "size": 100, "limit": 119_000, "leverage": 5 }));
+        assert!(p.idle(120_000), "they don't meet");
+        say(&mut p, 0, json!({ "side": "long", "kind": "limit", "size": 50, "limit": 121_000, "leverage": 5 }));
+        assert!(!p.idle(120_000), "now they do");
+        let tick = |price| Tick { mark: Default::default(), price, drand_round: 1, randomness: [0; 32], last: false };
+        p.on_tick(&tick(120_000));
+        assert!(p.market().unwrap().batches[0].cleared);
+        assert!(p.idle(120_000), "the rest waits as it did");
+        assert!(!p.idle(120_500), "a new price may close somebody's position");
+        say(&mut p, 0, json!({ "side": "long", "kind": "market", "size": 5, "leverage": 5 }));
+        assert!(!p.idle(120_000), "a market order is answered by the next match");
+    }
+}

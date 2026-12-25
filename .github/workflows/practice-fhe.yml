@@ -42,6 +42,10 @@ jobs:
       - name: Build
         run: cargo build --locked --release -p lathra-sequencer --features practice
         working-directory: crates
+      - name: Its own tests, on encrypted accounts
+        if: runner.os == 'Linux'
+        run: cargo test --locked --release -p lathra-sequencer --features practice
+        working-directory: crates
       - name: How long one step takes here
         if: github.event_name == 'workflow_dispatch'
         run: ../target/crates/release/fhe-bench

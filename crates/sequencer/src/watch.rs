@@ -220,3 +220,69 @@ mod nowhere {
     pub fn opened(_seat: usize, _of: &str) {}
     pub fn accounts(_when: &str, _all: &[Account]) {}
 }
+
+#[cfg(all(test, feature = "fhe", feature = "practice"))]
+mod tests {
+    use serde_json::json;
+    use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver};
+
+    use super::*;
+    use crate::keys::OrderEnvelope;
+
+    fn heard(rx: &mut UnboundedReceiver<String>) -> Vec<Value> {
+        std::iter::from_fn(|| rx.try_recv().ok()).map(|m| serde_json::from_str(&m).unwrap()).collect()
+    }
+    fn a_match(w: &std::sync::Arc<Window>) {
+        w.begin();
+        through(w, || {
+            assert!(ask(0, "margin", || true));
+            assert!(!ask(1, "closing", || false));
+            step(1, "fill", || ());
+            opened(1, "account");
+        });
+        w.end(7);
+    }
+
+    #[test]
+    fn the_other_traders_steps_and_answers_stay_untold() {
+        let w = Window::new(2);
+        let (tx, mut rx) = unbounded_channel();
+        w.listen(0, tx);
+        a_match(&w);
+        let all = heard(&mut rx);
+        let mine: Vec<&Value> = all.iter().filter(|m| m["who"] == "you").collect();
+        assert_eq!(mine.len(), 3);
+        assert_eq!((&mine[2]["of"], &mine[2]["yes"]), (&json!("margin"), &json!(true)));
+        let theirs: Vec<&Value> = all.iter().filter(|m| m["who"] == "other").collect();
+        // two steps begin and end, and the account is opened for its own trader
+        assert_eq!(theirs.len(), 5);
+        for m in theirs {
+            assert!(m.get("step").is_none() && m.get("yes").is_none(), "{m}");
+        }
+        assert!(!all.iter().any(|m| m["who"] == "other" && m["of"] == "closing"));
+    }
+
+    #[test]
+    fn with_three_traders_nothing_about_the_others_goes_out() {
+        let w = Window::new(3);
+        let (tx, mut rx) = unbounded_channel();
+        w.listen(2, tx);
+        w.arrived(0, &OrderEnvelope { eph: [1; 32], nonce: [2; 12], ct: vec![3; 90] });
+        a_match(&w);
+        let whats: Vec<Value> = heard(&mut rx).into_iter().map(|m| m["what"].clone()).collect();
+        assert_eq!(whats, ["begin", "end"]);
+    }
+
+    #[test]
+    fn who_comes_in_the_middle_hears_this_match_and_not_the_one_before() {
+        let w = Window::new(2);
+        a_match(&w);
+        w.arrived(0, &OrderEnvelope { eph: [1; 32], nonce: [2; 12], ct: vec![3; 90] });
+        w.begin();
+        let (tx, mut rx) = unbounded_channel();
+        w.listen(0, tx);
+        let all = heard(&mut rx);
+        assert_eq!(all.iter().map(|m| m["what"].as_str().unwrap()).collect::<Vec<_>>(), ["arrived", "begin"]);
+        assert_eq!((&all[0]["bytes"], all[0]["piece"].as_str().unwrap().len()), (&json!(134), 80));
+    }
+}
