@@ -16,6 +16,24 @@ To always compile it yourself: `LATHRA_BUILD=source pnpm start`. With Docker: `d
 
 [A clean Linux machine on GitHub](../.github/workflows/fresh-clone.yml) follows the README, plays a round in Chrome and times each step: [the times](../TESTING.md#from-a-fresh-clone).
 
+## With encrypted accounts
+
+```bash
+pnpm start:encrypted
+```
+
+The same, with a server that keeps every account of Private perps encrypted (TFHE) and calculates on it: position, cost and cash. `/trade` then shows, next to what you see, what the server holds: the bytes of each number, the step that runs and its real time, and everything that is opened.
+
+| One match | |
+|---|---|
+| Apple M4, 10 cores | about 25 seconds |
+| GitHub's Linux machine, 4 threads | 53 seconds |
+| The same, 1 thread | 86 seconds |
+
+The page measures your computer when it starts and says the time before you play. An order or a Cash out that comes in the middle waits for the match.
+
+**What this protects, and what it doesn't.** Your order is not encrypted this way: it arrives sealed, and the server opens it to match it. What stays encrypted is the account it changes. The server opens yes or no for your margin and for a forced close, your own account for you after each match, and both final amounts for the payout. The key is in the same program, so whoever runs the server could use it.
+
 ## Check it
 
 ```bash

@@ -1,4 +1,4 @@
-# Builds the practice sequencer that `pnpm start` downloads, and attaches it to a release.
+# Builds the practice sequencers that `pnpm start` and `pnpm start:encrypted` download, and attaches them to a release.
 # Run it by hand after changing crates/, then put the printed hashes in scripts/lib/prebuilt.json.
 # Running it again on the same source must give the same bytes, or it fails.
 name: Sequencer binary
@@ -15,7 +15,7 @@ jobs:
       matrix:
         os: [macos-15, ubuntu-22.04]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@master
@@ -32,13 +32,17 @@ jobs:
         run: |
           export RUSTFLAGS="--remap-path-prefix=$PWD=/lathra --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo"
           cargo build --locked --profile practice -p lathra-sequencer --bin lathra-sequencer --no-default-features --features practice
-      - name: Hash it, and compare with the pinned one
-        run: pnpm exec tsx scripts/prebuilt.ts check target/crates/practice/lathra-sequencer
+          cargo build --locked --release -p lathra-sequencer --bin lathra-sequencer --no-default-features --features practice,fhe
+      - name: Hash them, and compare with the pinned ones
+        run: |
+          pnpm exec tsx scripts/prebuilt.ts check target/crates/practice/lathra-sequencer
+          pnpm exec tsx scripts/prebuilt.ts check target/crates/release/lathra-sequencer encrypted
       - name: Compress
         run: |
           mkdir out
-          name=$(node -p '`lathra-sequencer-${process.platform}-${process.arch}`')
-          gzip -9 -n -c target/crates/practice/lathra-sequencer > "out/$name.gz"
+          here=$(node -p '`${process.platform}-${process.arch}`')
+          gzip -9 -n -c target/crates/practice/lathra-sequencer > "out/lathra-sequencer-$here.gz"
+          gzip -9 -n -c target/crates/release/lathra-sequencer > "out/lathra-sequencer-encrypted-$here.gz"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.os }}
@@ -69,5 +73,5 @@ jobs:
         run: |
           tag=$(pnpm exec tsx scripts/prebuilt.ts tag)
           gh release view "$tag" >/dev/null 2>&1 && { echo "$tag exists"; exit 0; }
-          gh release create "$tag" out/*.gz --target "$GITHUB_SHA" --prerelease --title "Practice sequencer" \
-            --notes "The UNATTESTED practice sequencer, built by run $GITHUB_RUN_ID from $GITHUB_SHA. \`pnpm start\` downloads it and checks it against scripts/lib/prebuilt.json."
+          gh release create "$tag" out/*.gz --target "$GITHUB_SHA" --prerelease --title "Practice sequencers" \
+            --notes "The UNATTESTED practice sequencers, built by run $GITHUB_RUN_ID from $GITHUB_SHA. \`pnpm start\` and \`pnpm start:encrypted\` download them and check them against scripts/lib/prebuilt.json."
