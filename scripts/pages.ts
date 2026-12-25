@@ -12,7 +12,7 @@
 import { mkdirSync } from "node:fs";
 import { Keypair, TransactionBuilder, hash } from "@stellar/stellar-sdk";
 import { chromium, type Page } from "playwright-core";
-import { SessionHub, TESTNET, practiceNet } from "../packages/sdk/src/index.js";
+import { SessionHub, TESTNET, fetchRound, practiceNet, roundAt } from "../packages/sdk/src/index.js";
 
 const BASE = process.env.BASE ?? "http://localhost:5180";
 const SHOTS = process.env.SHOTS;
@@ -136,20 +136,19 @@ await step("Home", async (p) => {
   await p.waitForFunction((was) => document.querySelector(".h5-side.net .line")?.textContent !== was, before);
   return `${await text("h1")} A bid of 7.5 is in the code and the network gets other bytes`;
 });
-/** The landing's four: the button that works, the one that breaks it, and the only answer that counts as refused. */
-const FOUR = [
+/** The landing's tiles: the button that works, the one that breaks it, and the only answer that counts as refused. */
+const TILES = [
   ["g-seal", "Open it", "Another key", "Stays shut"], // asks no contract: the browser tries a wrong key
   ["g-tee", "Ask the contract", "Break one bit", "Refused: A signature doesn't match."],
   ["g-sig", "Ask the contract", "Leave one out", "Refused: The post-quantum one is missing."],
-  ["g-rand", "Draw 1 to 100", "Cheat", "Refused: Not drand's number for that round."],
 ] as const;
 const press = (p: Page, cell: string, name: string) => p.locator(`.${cell}`).getByRole("button", { name }).and(p.locator(":not([disabled])")).click();
-async function works(p: Page, [cell, good]: (typeof FOUR)[number]) {
+async function works(p: Page, [cell, good]: (typeof TILES)[number]) {
   await press(p, cell, good);
   await p.locator(`.${cell}.ok`).waitFor();
 }
 /** Waits for the words, not for the colour: "No answer" is red as well. It is a result of its own, neither passed nor refused, and an error here. */
-async function refused(p: Page, [cell, , bad, want]: (typeof FOUR)[number]) {
+async function refused(p: Page, [cell, , bad, want]: (typeof TILES)[number]) {
   await press(p, cell, bad);
   const end = p.locator(`.${cell} .get-say`, { hasText: /^(Refused|Stays shut|No answer)/ });
   await end.waitFor();
@@ -157,22 +156,46 @@ async function refused(p: Page, [cell, , bad, want]: (typeof FOUR)[number]) {
   if (said !== want) throw new Error(`${bad}: "${said}" instead of "${want}"`);
   return `${bad}: ${said}`;
 }
+/** The first screen's number: one that drand hasn't made when the button is pressed. */
+async function drawn(p: Page) {
+  await p.getByRole("button", { name: /^Draw (1 to 100|again)$/ }).click();
+  const why = p.locator(".said5 [role=status] span", { hasText: "drand no." });
+  await why.waitFor();
+  const coming = Number((await why.innerText()).replace(/\D/g, "")), now = roundAt(Math.floor(Date.now() / 1000));
+  if (coming <= now) throw new Error(`drand no. ${coming} was public already, the newest is ${now}`);
+  await p.locator(".said5.ok b", { hasText: /^Checked$/ }).waitFor();
+  const link = await p.locator(".said5 a").innerText(), n = Number(await p.locator(".roll").innerText());
+  if (Number(link.replace(/\D/g, "")) !== coming) throw new Error(`asked for ${coming} and got ${link}`);
+  if (n !== Number(BigInt(`0x${(await fetchRound(coming)).randomness}`) % 100n) + 1) throw new Error(`${n} is not what drand's number gives`);
+  return `${n}, from ${link}, which was not out when it was asked for`;
+}
+async function oneBit(p: Page) {
+  await p.getByRole("button", { name: "Change one bit" }).click();
+  const end = p.locator(".said5.no [role=status]");
+  await end.waitFor();
+  const said = (await end.locator("b, span").allInnerTexts()).join(": ");
+  if (said !== "Refused: One bit was wrong.") throw new Error(`"${said}" instead of "Refused"`);
+  return said;
+}
+await step("A number", async (p) => `${await drawn(p)}. One bit changed: ${await oneBit(p)}`);
 await step("What an app gets", async (p) => {
   const saw: string[] = [];
-  for (const one of FOUR) await works(p, one), saw.push(await refused(p, one));
+  for (const one of TILES) await works(p, one), saw.push(await refused(p, one));
   return saw.join("; ");
 });
 await step("The same with Stellar cut off", async (p) => {
   await open("/");
   const saw: string[] = [], rpc = "https://soroban-testnet.stellar.org/**";
-  for (const one of FOUR.slice(1)) {
-    await works(p, one);
+  const cut = async (name: string, no: () => Promise<string>) => {
     await p.route(rpc, (r) => r.abort());
-    const failed = await refused(p, one).then((said) => `passed (${said})`, (e: Error) => e.message);
+    const failed = await no().then((said) => `passed (${said})`, (e: Error) => e.message);
     await p.unroute(rpc);
     if (!failed.includes('"No answer')) throw new Error(`a silent node has to fail the check, but: ${failed}`);
-    saw.push(`${one[2]}: no answer`);
-  }
+    saw.push(`${name}: no answer`);
+  };
+  for (const one of TILES.slice(1)) await works(p, one), await cut(one[2], () => refused(p, one));
+  await drawn(p);
+  await cut("Change one bit", () => oneBit(p));
   return `${saw.join(", ")}. The check above fails on each`;
 });
 await step("Build", async (p) => {
