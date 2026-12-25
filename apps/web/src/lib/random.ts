@@ -4,9 +4,9 @@
  * on after a reload: the number belongs to the draw on Stellar, not to the tab.
  */
 import { useSyncExternalStore } from "react";
-import { Vrf, checkRandom, connect, fetchRound, hexToBytes, bytesToHex, keypairSigner, newSeed, numberIn, roundTime, type Lathra, type Making } from "@lathra/sdk";
+import { Vrf, balances, checkRandom, connect, fetchRound, hexToBytes, bytesToHex, keypairSigner, newSeed, numberIn, roundTime, type Lathra, type Making } from "@lathra/sdk";
 import { Buffer } from "buffer";
-import { wallet } from "./lathra";
+import { hasWallet, wallet } from "./lathra";
 import { NET, SEQUENCER_URL } from "./net";
 import { plain } from "./plain";
 
@@ -23,6 +23,8 @@ export interface Drawn {
   drand: string | null;
   signature: string | null;
   txs: Txs;
+  /** the address of the test wallet that was made for this draw, if one was */
+  wallet: string | null;
   /** Unix seconds, by Stellar's clock */
   at: number | null;
   /** from the press to the checked number, if this page was there all the time */
@@ -31,8 +33,8 @@ export interface Drawn {
   /** both signatures and the hash were checked in this browser */
   checked: boolean;
 }
-/** `sending`: the visitor's own transaction. `proving` and `waiting` are the server's words, `checking` starts when drand's number is due. */
-export type Step = "sending" | "proving" | "waiting" | "checking";
+/** `making`: a test wallet, for whoever has none. `sending`: the visitor's own transaction. `proving` and `waiting` are the server's words, `checking` starts when drand's number is due. */
+export type Step = "making" | "sending" | "proving" | "waiting" | "checking";
 export interface Trouble {
   why: string;
   /** Unix ms from which on it is worth another try */
@@ -62,7 +64,7 @@ const FIRST = {
     finish: "fc9ea4f818448ef65f371645fb6407e03e760a54369f3a2daa6edd5339af10de",
   },
 };
-const NOTHING: Drawn = { id: null, number: null, proof: null, round: null, drand: null, signature: null, txs: { draw: null, prove: null, finish: null }, at: null, ms: null, mine: false, checked: false };
+const NOTHING: Drawn = { id: null, number: null, proof: null, round: null, drand: null, signature: null, txs: { draw: null, prove: null, finish: null }, wallet: null, at: null, ms: null, mine: false, checked: false };
 
 const REST: Drawn = { ...NOTHING, id: FIRST.id, number: FIRST.number, txs: FIRST.txs };
 let state: Random = { drawn: REST, step: null, since: 0, server: null, bad: null };
@@ -145,6 +147,8 @@ async function follow(k: Kept & { id: string }, here: boolean) {
   set({ step: "proving" });
   // from `prove` on nobody needs the server any more: if it goes quiet, this wallet sends `finish` itself
   const vrf = await Vrf.connect(NET, keypairSigner(wallet(), NET.passphrase));
+  // a question needs no account
+  const read = await readVrf();
   let due = 0;
   const step = async () => {
     const m = await ask(id);
@@ -153,18 +157,22 @@ async function follow(k: Kept & { id: string }, here: boolean) {
       learn({ round: m.round });
       set({ step: "waiting" });
       // the proof is on Stellar now, for everybody
-      void vrf.get(id).then((d) => d?.proof && state.drawn.id === id && learn({ proof: d.proof }), () => undefined);
+      void read.get(id).then((d) => d?.proof && state.drawn.id === id && learn({ proof: d.proof }), () => undefined);
       due = window.setTimeout(() => state.drawn.id === id && state.step === "waiting" && set({ step: "checking" }), Math.max(0, m.roundAt! * 1000 - Date.now()));
     }
     return m;
   };
-  if (!here && (await vrf.get(id))?.value) await step().catch(() => undefined); // only for the links
-  else await vrf.made(id, step).then((m) => note({ finish: m.finish })).finally(() => clearTimeout(due));
+  if (!here && (await read.get(id))?.value) await step().catch(() => undefined); // only for the links
+  else await vrf.made(id, step).then((m) => note({ finish: m.finish }), async (e: Error) => {
+    // two can send `finish` at the same time, and only the first one counts. The number is there all the same
+    if (!(await read.get(id).catch(() => null))?.value) throw e;
+  }).finally(() => clearTimeout(due));
   set({ step: "checking" });
   // both check our signature, drand's and the hash in this browser before they name a number; the second one needs no server
-  const { number, value } = here ? await (await player()).random({ ...SPAN, id }) : await checkRandom(id, { ...SPAN, net: NET });
-  const d = (await vrf.get(id))!;
-  const { randomness, signature } = await fetchRound(d.round!);
+  const [{ number, value }, [d, { randomness, signature }]] = await Promise.all([
+    here ? player().then((l) => l.random({ ...SPAN, id })) : checkRandom(id, { ...SPAN, net: NET }),
+    read.get(id).then(async (d) => [d!, await fetchRound(d!.round!)] as const),
+  ]);
   if (d.value !== value) throw new Error("Stellar has another number for this draw.");
   learn({ number, proof: d.proof, round: d.round, drand: randomness, signature, at: d.drawnAt, ms: here ? Date.now() - k.since : null, checked: true });
   set({ step: null });
@@ -175,17 +183,29 @@ const failed = (e: unknown) => {
   set({ step: null, bad: { why: plain(message.split(" The draw stays on Stellar")[0]), freeAt: after(freeIn) } });
 };
 
-/** Testnet's faucet gives the test wallet its account while the visitor looks around. If that fails, the press does it again and says why. */
-export const ready = () => player().then((l) => l.fund(NET.nativeToken, 0n)).catch(() => undefined);
+/** Testnet's faucet gives a new wallet its account. Only after a press: a visitor who draws nothing gets none. */
+async function account(l: Lathra, address: string, isNew: boolean) {
+  const missing = isNew || (await balances(address, NET.horizon).then(() => false, (e: { response?: { status?: number } }) => e.response?.status === 404));
+  if (missing) {
+    set({ step: "making" });
+    learn({ wallet: address });
+  }
+  await l.fund(NET.nativeToken, 0n).catch((e: Error) => {
+    const code = /HTTP (\d+)/.exec(e.message)?.[1];
+    learn({ wallet: null });
+    throw new Refusal(code ? `Testnet’s faucet says no (HTTP ${code}), so there is no test wallet yet.` : "Testnet’s faucet doesn’t answer, so there is no test wallet yet.");
+  });
+  set({ step: "sending" });
+}
 
 /** The visitor's one press. */
 export async function draw() {
   if (state.step) return;
-  const me = wallet();
+  const isNew = !hasWallet(), me = wallet();
   const k: Kept = { seed: newSeed(), caller: me.publicKey(), since: Date.now(), txs: NOTHING.txs };
-  set({ step: "sending", since: k.since, bad: null, drawn: { ...NOTHING, mine: true } });
+  set({ step: isNew ? "making" : "sending", since: k.since, bad: null, drawn: { ...NOTHING, mine: true, wallet: isNew ? k.caller : null } });
   try {
-    await (await player()).fund(NET.nativeToken, 0n);
+    await account(await player(), k.caller, isNew);
     keep(k);
     const sent = await (await Vrf.connect(NET, keypairSigner(me, NET.passphrase))).draw(k.caller, k.seed);
     k.id = sent.result;

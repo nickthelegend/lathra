@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { DEMOS, START, Theirs, Yours, useSealed, useTurns, type Demo, type Said } from "../components/Minis";
 import { Draw, Press } from "../components/Draw";
-import { ready, useRandom } from "../lib/random";
+import { useRandom } from "../lib/random";
 import { Gets } from "../components/Gets";
 import { CheckLink, Code, Snippet, tenderRows } from "../components/Run";
 import { Asking } from "../components/Tender";
@@ -34,10 +34,10 @@ const ORDER = ["auction", "perps"] as const satisfies Demo[];
 function Hero() {
   const r = useRandom();
   return (
-    <section className="h5 num5" onPointerEnter={() => void ready()}>
+    <section className="h5 num5">
       <h1>Random numbers <br className="tight" />and secrets <br className="wide" />for <br className="tight" />any Stellar app.</h1>
       <div className="row4 mid h5-act">
-        <Press r={r} />
+        <Press r={r} tells />
         <BtnLink className="btn4 xl" to="/build">Build</BtnLink>
         <BtnLink className="btn4 xl" to="/demos">Demos</BtnLink>
       </div>

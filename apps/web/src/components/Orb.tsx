@@ -4,7 +4,7 @@ import { AnimatePresence, motion, useReducedMotion } from "../motion/kit";
 import type { Step } from "../lib/random";
 
 /** How fast the points in the ball go round, and how close together they are. It changes when a step lands, and says nothing more than that. */
-const PACE: Record<Step, [speed: number, spread: number]> = { sending: [0.35, 1], proving: [0.7, 0.92], waiting: [1.1, 0.78], checking: [2.2, 0.5] };
+const PACE: Record<Step, [speed: number, spread: number]> = { making: [0.25, 1], sending: [0.35, 1], proving: [0.7, 0.92], waiting: [1.1, 0.78], checking: [2.2, 0.5] };
 const COUNT = 190;
 interface Point { x: number; y: number; z: number; size: number }
 const points = (): Point[] => Array.from({ length: COUNT }, () => {

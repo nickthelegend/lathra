@@ -4,14 +4,14 @@
  */
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Orb } from "../components/Orb";
-import { Painted, Press, Tick, Why } from "../components/Draw";
+import { Cross, Painted, Press, SAYS, Tick, Wallet, Why } from "../components/Draw";
 import { Copy } from "../components/Copy";
 import { Tickets, raffleTx, readRound, type Played } from "../components/Raffle";
 import { Curtain, Switch } from "../components/Veil";
 import { AnimatePresence, Btn, BtnLink, EASE, TapLink, motion, useReducedMotion } from "../motion/kit";
-import { bend, dueAt, ready, roundUrl, useRandom, type Bit, type Random as State } from "../lib/random";
+import { bend, dueAt, roundUrl, useRandom, type Bit, type Random as State } from "../lib/random";
 import { CONTRACT_LINES, PAGE_LINES } from "../lib/lines";
-import { NET, contractUrl, deployment, txUrl } from "../lib/net";
+import { NET, accountUrl, contractUrl, deployment, txUrl } from "../lib/net";
 import { short } from "../lib/format";
 import { useNow } from "../lib/useNow";
 
@@ -20,8 +20,7 @@ export function Random() {
     <main className="land">
       <Stage />
       <Sentence />
-      <Lines />
-      <Raffle />
+      <Calls />
     </main>
   );
 }
@@ -31,20 +30,28 @@ function Stage() {
   const { drawn: d, step } = r;
   const [bit, setBit] = useState<Bit | null>(null);
   useEffect(() => setBit(null), [d.id, step]);
-  useEffect(() => void (r.server?.ready && ready()), [r.server?.ready]);
   const no = bit?.step === "refused";
   return (
     <section className={`rn ${no ? "no" : ""}`} data-step={step ?? "rest"}>
       <Say r={r} bit={bit} />
       <div className="rn-stage">
         <div className="rn-side l">
-          <Piece name={d.mine ? "Your draw" : "The draw"} hex={d.id && (d.txs.draw || d.checked) ? d.id : null} size={32} tx={d.txs.draw} now={step === "sending"} done={!!d.id && step !== "sending"} />
+          {d.wallet && (
+            <div className={`rn-wallet piece ${step === "making" ? "now" : "done"}`}>
+              <header>
+                <i aria-hidden="true">{step !== "making" && <Tick />}</i>
+                <b><Wallet step={step} /></b>
+                {step !== "making" && <a href={accountUrl(NET, d.wallet)} target="_blank" rel="noreferrer" aria-label="Your test wallet: the account">{short(d.wallet, 4, 4)}</a>}
+              </header>
+            </div>
+          )}
+          <Piece name={d.mine ? "Your draw" : "The draw"} hex={d.id} size={32} tx={d.txs.draw} now={step === "sending"} done={!!d.id && step !== "sending"} />
           <Piece name="Our proof" hex={d.proof} size={96} tx={d.txs.prove} now={step === "proving"} done={!!d.proof} bit={bit}>
-            <BitButton off={!d.checked || !!step} bit={bit} onClick={() => (bit && bit.step !== "asking" ? setBit(null) : void bend(d, setBit))} />
+            <BitButton off={!d.checked || !!step} bit={bit} onClick={() => (bit?.step === "refused" ? setBit(null) : void bend(d, setBit))} />
           </Piece>
         </div>
         <Orb number={d.number} step={step} bad={no}>
-          {step ? <Took since={r.since} /> : <Press r={r} />}
+          <Press r={r} />
         </Orb>
         <div className="rn-side r">
           <Piece name="drand’s number" kind="drand" hex={d.drand} size={32} tx={d.txs.finish} now={step === "waiting" || step === "checking"} done={!!d.drand} />
@@ -62,9 +69,7 @@ function Say({ r: { drawn: d, step }, bit }: { r: State; bit: Bit | null }) {
   const say = bit?.step === "refused" ? "One bit changed. Refused."
     : bit?.step === "asking" ? "Asking Stellar."
     : bit ? "No answer."
-    : step === "sending" || step === "proving" ? "We can’t hide a number we don’t like."
-    : step === "waiting" ? "We don’t know it either."
-    : step === "checking" ? "Checking both signatures."
+    : step ? SAYS[step]
     : d.mine && d.checked ? "Checked on Stellar."
     : null;
   return (
@@ -79,17 +84,11 @@ function Say({ r: { drawn: d, step }, bit }: { r: State; bit: Bit | null }) {
   );
 }
 
-/** The real time since the press. */
-function Took({ since }: { since: number }) {
-  const now = useNow(100);
-  return <span className="rn-t" aria-hidden="true">{Math.max(0, (now - since) / 1000).toFixed(1)} s</span>;
-}
-
 /** Beside drand's bytes: how long until its round is out, and afterwards how long all of it took. */
 function Beside({ r: { drawn: d, step } }: { r: State }) {
   const now = useNow(250);
   const left = d.round ? Math.ceil((dueAt(d.round) - now) / 1000) : 0;
-  const [big, small]: [ReactNode, ReactNode] = step === "waiting" && left > 0 ? [left, "seconds"] : step ? [null, null] : d.ms ? [`${(d.ms / 1000).toFixed(1)} s`, <><span className="wide">from press to proof</span><span className="tight">took</span></>] : !d.mine && d.checked ? ["Dec 25", "Drawn on"] : [null, null];
+  const [big, small]: [ReactNode, ReactNode] = step === "waiting" && left > 0 ? [left, "seconds"] : step ? [null, null] : d.ms ? [`${(d.ms / 1000).toFixed(1)} s`, <><span className="wide">from press to number</span><span className="tight">took</span></>] : !d.mine && d.checked ? ["Dec 25", "Drawn on"] : [null, null];
   if (big === null) return <div className="rn-clock" />;
   return (
     <dl className={`rn-clock ${step ? "live" : ""}`}>
@@ -106,7 +105,7 @@ function Piece({ name, hex, size, tx, now, done, kind = "", bit, children }: { n
   return (
     <div className={`piece ${kind} ${done ? "done" : now ? "now" : ""} ${bit?.step === "refused" ? "no" : ""}`}>
       <header>
-        <i aria-hidden="true">{done && <Tick />}</i>
+        <i aria-hidden="true">{bit?.step === "refused" ? <Cross /> : done && <Tick />}</i>
         <b>{name}</b>
         {tx && <a href={txUrl(NET, tx)} target="_blank" rel="noreferrer" aria-label={`${name}: the transaction`}>{short(tx, 6, 4)}</a>}
       </header>
@@ -127,7 +126,7 @@ function BitButton({ off, bit, onClick }: { off: boolean; bit: Bit | null; onCli
   if (off) return <div className="bit" />;
   return (
     <div className="bit">
-      <Btn className="btn4" disabled={bit?.step === "asking"} onClick={onClick}>{bit && bit.step !== "asking" ? "Put it back" : "Change one bit"}</Btn>
+      <Btn className="btn4" disabled={bit?.step === "asking"} onClick={onClick}>{bit?.step === "refused" ? "Put it back" : bit?.step === "silent" ? "Try again" : "Change one bit"}</Btn>
       {bit && <p><span className={bit.real ? "ok" : ""}>As it was: {bit.real ? "accepted" : bit.step === "asking" ? "asking" : "no answer"}</span>{bit.real && <span className={bit.step === "refused" ? "no" : ""}>Changed: {bit.step === "refused" ? "refused" : bit.step === "asking" ? "asking" : "no answer"}</span>}</p>}
     </div>
   );
@@ -151,47 +150,42 @@ function Sentence() {
   );
 }
 
-function Lines() {
-  const [side, setSide] = useState<"page" | "contract">("page");
-  const text = side === "page" ? PAGE_LINES : CONTRACT_LINES;
-  return (
-    <section className="rn-lines">
-      <h2>Two calls.</h2>
-      <div className="b5-code">
-        <div className="b5-top">
-          <Switch id="rn-side" label="Code" value={side} onChange={setSide} options={[["page", "Your page"], ["contract", "Your contract"]]} />
-          <Copy text={text} label="Copy code" />
-        </div>
-        <pre className="rn-code" tabIndex={0} aria-label={side === "page" ? "TypeScript" : "Rust"}><code><Painted text={text} /></code></pre>
-        <div className="b5-bar"><TapLink className="link4" to={side === "page" ? "/docs/vrf#from-a-page" : "/docs/vrf#from-a-contract"}>The whole of it</TapLink><BtnLink className="btn4" to="/build">Build with it</BtnLink></div>
-      </div>
-    </section>
-  );
-}
-
 const TRAIL = [["Sales closed", "draw"], ["Our proof", "prove"], ["drand’s number", "finish"], ["Paid out", "pay"]] as const;
-
-function Raffle() {
+/** The two calls, and a raffle that was decided by them. */
+function Calls() {
+  const [side, setSide] = useState<"page" | "contract">("contract");
+  const text = side === "page" ? PAGE_LINES : CONTRACT_LINES;
   const [r, setR] = useState<Played | null>(null);
   const [away, setAway] = useState(false);
   const read = () => (setAway(false), void readRound().then(setR, () => setAway(true)));
   useEffect(read, []);
   return (
-    <section className="rn-raffle">
-      <header>
+    <section className="rn-duo">
+      <div className="rn-calls">
+        <h2>Two calls.</h2>
+        <div className="b5-code">
+          <div className="b5-top">
+            <Switch id="rn-side" label="Code" value={side} onChange={setSide} options={[["contract", "Your contract"], ["page", "Your page"]]} />
+            <Copy text={text} />
+          </div>
+          <pre className="rn-code" tabIndex={0} aria-label={side === "page" ? "TypeScript" : "Rust"}><code><Painted text={text} /></code></pre>
+        </div>
+        <footer><BtnLink className="btn4" to="/build">Build with it</BtnLink><TapLink className="link4" to={side === "page" ? "/docs/vrf#from-a-page" : "/docs/vrf#from-a-contract"}>The whole of it</TapLink></footer>
+      </div>
+      <div className="rn-raffle">
         <h2>{r ? `Ticket ${r.ticket} won.` : "A real raffle."}</h2>
-        <span className="c4">Our own test wallets</span>
-      </header>
-      <Tickets r={r} links />
-      {away ? <p className="rn-why"><span>Stellar did not answer.</span><Btn className="btn4" onClick={read}>Try again</Btn></p> : (
-        <footer>
-          <p>{r ? <>{r.pot}<small>XLM to its owner</small></> : <span className="skeleton" />}</p>
-          <ul className="trail">
-            {TRAIL.map(([say, step]) => <li key={step}><a href={txUrl(NET, raffleTx(step))} target="_blank" rel="noreferrer">{say}</a></li>)}
-          </ul>
-          <a className="btn4" href={contractUrl(NET, deployment.raffle.contract)} target="_blank" rel="noreferrer">The contract</a>
-        </footer>
-      )}
+        <Tickets r={r} links />
+        {away ? <footer><span role="alert">Stellar did not answer.</span><Btn className="btn4" onClick={read}>Try again</Btn></footer> : (
+          <footer>
+            <p>{r ? <>{r.pot}<small>XLM to its owner</small></> : <span className="skeleton" />}</p>
+            <span className="c4">Our own test wallets</span>
+            <a className="link4" href={contractUrl(NET, deployment.raffle.contract)} target="_blank" rel="noreferrer">The contract</a>
+            <ul className="trail">
+              {TRAIL.map(([say, step]) => <li key={step}><a href={txUrl(NET, raffleTx(step))} target="_blank" rel="noreferrer">{say}</a></li>)}
+            </ul>
+          </footer>
+        )}
+      </div>
     </section>
   );
 }

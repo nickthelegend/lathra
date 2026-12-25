@@ -28,13 +28,13 @@ export const readRound = () => (round ??= (async () => {
 /** The raffle's transactions, as deployments/testnet-runs.jsonl names them. */
 export const raffleTx = (step: "draw" | "prove" | "finish" | "pay") => RUNS.find((x) => x.label.startsWith(`raffle: ${step}`) && x.tx)!.tx!;
 
-/** The winning ticket stands out once Stellar has named it. */
+/** The winning ticket stands out once Stellar has named it. In two rows it goes up less, so that it lies over no other one. */
 export function Tickets({ r, links = false }: { r: Played | null; links?: boolean }) {
   const wallets = [...new Set(r?.owners)];
   return (
     <ol className="tickets">
       {Array.from({ length: r?.tickets ?? 10 }, (_, t) => (
-        <motion.li key={t} className={r?.ticket === t ? "won" : ""} style={{ "--w": r ? wallets.indexOf(r.owners[t]!) : 0 } as CSSProperties} initial={false} animate={{ y: r?.ticket === t ? -22 : 0 }} transition={SPRING}>
+        <motion.li key={t} className={r?.ticket === t ? "won" : ""} style={{ "--w": r ? wallets.indexOf(r.owners[t]!) : 0 } as CSSProperties} initial={false} animate={{ y: r?.ticket === t ? (links ? -12 : -22) : 0 }} transition={SPRING}>
           <b>{t}</b>
           {links && r && <a href={accountUrl(NET, r.owners[t]!)} target="_blank" rel="noreferrer" aria-label={`Ticket ${t}: its owner`}>{r.owners[t]!.slice(-4)}</a>}
         </motion.li>

@@ -8,6 +8,7 @@ export type { LiveSession as Session, Settled, State, Terms, Tx } from "@lathra/
 /** The page is newer than the server it talks to, or the server is away. Said as it is, never played over. */
 export class NotConnected extends Error {}
 
+export const hasWallet = () => localStorage.getItem("lathra.burner") !== null;
 /** The same test wallet as the trading page. It lives in this browser only. */
 export function wallet(): Keypair {
   const kept = localStorage.getItem("lathra.burner");
