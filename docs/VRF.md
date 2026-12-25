@@ -5,6 +5,9 @@ On testnet, at [`CBV7DHOW…4ID66ZZ`](https://stellar.expert/explorer/testnet/co
 The contract is [230 lines of code](../contracts/vrf/src/lib.rs), without its comments. It has no admin, holds no money, and nobody can replace its code or its key.
 No audit has looked at it.
 
+A Mac builds this source into the program that is live, sha256 `c4305bab…`, while Linux puts four small helper functions in another order and gets
+`8a079840…`, for the very same source: [this CI job](https://github.com/nickthelegend/lathra/actions/runs/51759929461/job/160012620083) builds it on a Mac and compares.
+
 **We can't hide a number we don't like. We don't know it either.** Our proof is on Stellar before the number exists, and from then on
 anybody can finish it. To know a number early or to steer it, somebody needs our key and most of drand's operators, or Stellar validators who hold
 the ledger's clock back several ledgers in a row.
