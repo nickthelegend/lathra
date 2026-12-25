@@ -1,0 +1,12 @@
+{
+  "name": "@lathra/circuits",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The circuit of Lathra's proven auction, its setup and its checks",
+  "type": "module",
+  "license": "MIT",
+  "devDependencies": {
+    "poseidon-lite": "0.3.0",
+    "snarkjs": "0.7.6"
+  }
+}

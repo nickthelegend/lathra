@@ -1144,6 +1144,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "lathra-proven-auction"
+version = "0.1.0"
+dependencies = [
+ "soroban-sdk",
+]
+
+[[package]]
 name = "lathra-session-hub"
 version = "0.1.0"
 dependencies = [
