@@ -4,9 +4,11 @@ extern crate std;
 use super::*;
 use lathra_auction_proof::{commitment, hammer, Bid, Claim, Prover};
 use soroban_sdk::{
-    testutils::{Address as _, IssuerFlags, Ledger},
+    auth::{Context, CustomAccountInterface},
+    crypto::Hash,
+    testutils::{Address as _, IssuerFlags, Ledger, MockAuth, MockAuthInvoke},
     token::{StellarAssetClient, TokenClient},
-    vec, InvokeError,
+    vec, IntoVal, InvokeError, Val,
 };
 use std::{sync::OnceLock, vec::Vec as StdVec};
 
@@ -372,7 +374,7 @@ fn what_can_be_opened() {
     is(try_open(vec![e, p[0].clone(), p[1].clone(), p[1].clone()], 200, 0, 600, "a"), Error::InvalidPlayers);
     is(try_open(vec![e, p[1].clone(), p[2].clone()], 200, 0, 600, "a"), Error::InvalidPlayers);
     is(try_open(vec![e, p[0].clone(), a.hub.address.clone()], 200, 0, 600, "a"), Error::InvalidPlayers);
-    for stake in [0, -1, i64::MAX as i128 + 1] {
+    for stake in [0, -1, MAX_STAKE + 1, i64::MAX as i128, i128::MAX] {
         is(try_open(three(), stake, 0, 600, "a"), Error::InvalidStake);
     }
     is(try_open(three(), 200, -1, 600, "a"), Error::InvalidReserve);
@@ -381,7 +383,7 @@ fn what_can_be_opened() {
     is(try_open(three(), 200, 0, 7 * 86_400 + 1, "a"), Error::InvalidTimeout);
     is(try_open(three(), 200, 0, 600, ""), Error::InvalidItem);
     is(try_open(three(), 200, 0, 600, &"a".repeat(321)), Error::InvalidItem);
-    let id = try_open(some(6), i64::MAX as i128, i64::MAX as i128, 7 * 86_400, &"a".repeat(320)).unwrap().unwrap();
+    let id = try_open(some(6), MAX_STAKE, MAX_STAKE, 7 * 86_400, &"a".repeat(320)).unwrap().unwrap();
     assert_eq!(id, a.hub.session_id_for(&p[0], &salt));
     is(try_open(three(), 200, 0, 60, "a"), Error::SessionExists);
 }
@@ -448,6 +450,131 @@ fn a_claim_is_for_one_player_in_one_session() {
     is(a.hub.try_claim(&7, &a.players[2]), Error::UnknownSession);
     assert_eq!(a.hub.claim(&a.id, &a.players[2]), 200);
     assert_eq!(a.has(&a.hub.address), 600, "the other session's stakes are all there");
+}
+
+// ------------------------------------------------------------------ odd accounts, odd tokens, odd amounts
+
+/// An account whose signature check ends an auction: in the middle of a transfer, when the token can't be called again.
+#[contract]
+struct Meddler;
+#[contracttype]
+#[derive(Clone)]
+struct Plan {
+    hub: Address,
+    id: u64,
+    /// none: a refund
+    end: Option<BytesN<256>>,
+}
+#[contractimpl]
+impl Meddler {
+    pub fn plan(env: Env, plan: Plan) {
+        env.storage().instance().set(&0, &plan);
+    }
+}
+#[contractimpl]
+impl CustomAccountInterface for Meddler {
+    type Signature = Val;
+    type Error = Error;
+    fn __check_auth(env: Env, _payload: Hash<32>, _signature: Val, _calls: Vec<Context>) -> Result<(), Error> {
+        let plan: Plan = env.storage().instance().get(&0).unwrap();
+        let hub = ProvenAuctionClient::new(&env, &plan.hub);
+        match plan.end {
+            Some(proof) => hub.settle(&plan.id, &1, &75, &proof),
+            None => hub.refund(&plan.id),
+        }
+        Ok(())
+    }
+}
+
+/// Whoever calls from inside a transfer of the same token ends nothing. Otherwise everybody would have to claim what they could have had at once.
+#[test]
+fn it_can_not_be_ended_from_inside_a_transfer() {
+    for refund in [false, true] {
+        let a = Auction::full(&[120, 75], 0);
+        let meddler = a.env.register(Meddler, ());
+        a.issuer.mint(&meddler, &10);
+        let end = (!refund).then(|| a.prove(a.id));
+        MeddlerClient::new(&a.env, &meddler).plan(&Plan { hub: a.hub.address.clone(), id: a.id, end });
+        if refund {
+            a.later(TIMEOUT);
+        }
+        let args = (&meddler, &a.players[2], 1i128).into_val(&a.env);
+        let transfer = MockAuthInvoke { contract: &a.token, fn_name: "transfer", args, sub_invokes: &[] };
+        a.env.set_auths(&[MockAuth { address: &meddler, invoke: &transfer }.into()]);
+        assert!(TokenClient::new(&a.env, &a.token).try_transfer(&meddler, &a.players[2], &1).is_err());
+        assert_eq!((a.session().status, a.moved(), a.has(&meddler)), (Status::Open, StdVec::from([-200; 3]), 10));
+        // called as anybody else calls it, it pays everybody
+        if refund {
+            a.hub.refund(&a.id);
+        } else {
+            a.settle();
+        }
+        assert_eq!(a.moved(), if refund { [0, 0, 0] } else { [75, -75, 0] });
+        assert_eq!(a.session().owed, vec![&a.env, 0, 0, 0]);
+    }
+}
+
+/// A token that keeps one unit of every transfer for itself, once it is told to.
+#[contract]
+struct Skimming;
+#[contractimpl]
+impl Skimming {
+    pub fn mint(env: Env, to: Address, amount: i128) {
+        env.storage().persistent().set(&to, &(Self::balance(env.clone(), to.clone()) + amount));
+    }
+    pub fn keep(env: Env, part: i128) {
+        env.storage().instance().set(&0, &part);
+    }
+    pub fn balance(env: Env, id: Address) -> i128 {
+        env.storage().persistent().get(&id).unwrap_or(0)
+    }
+    pub fn transfer(env: Env, from: Address, to: Address, amount: i128) {
+        from.require_auth();
+        let part: i128 = env.storage().instance().get(&0).unwrap_or(0);
+        Self::mint(env.clone(), from, -amount);
+        Self::mint(env, to, amount - part);
+    }
+}
+
+#[test]
+fn a_token_that_delivers_less_does_not_take_from_other_sessions() {
+    let mut a = Auction::new(&[120, 75], 0);
+    a.token = a.env.register(Skimming, ());
+    let token = SkimmingClient::new(&a.env, &a.token);
+    a.players.iter().for_each(|p| token.mint(p, &START));
+    let (one, two) = (a.open(2), a.open(3));
+    (0..3).for_each(|seat| a.join(one, seat));
+    token.keep(&1);
+    is(a.hub.try_join(&two, &a.players[0], &None), Error::ShortDelivery);
+    assert_eq!(a.moved(), [-200; 3], "nothing was taken");
+    assert!(!a.hub.get_session(&two).deposited.get_unchecked(0));
+    // more than was asked for harms nobody
+    token.keep(&-1);
+    a.join(two, 0);
+    assert_eq!(a.has(&a.hub.address), 3 * STAKE + STAKE + 1);
+}
+
+/// The largest stake, all of it bid, and a seller with an ordinary Stellar account, which holds no more than `i64::MAX`.
+#[test]
+fn the_largest_payout_fits_an_account() {
+    let mut a = Auction::new(&[MAX_STAKE as u64, MAX_STAKE as u64], 0);
+    // the issuer of another asset: an account of the ledger, not a contract
+    let seller = a.env.register_stellar_asset_contract_v2(Address::generate(&a.env)).issuer().address();
+    a.issuer.trust(&seller);
+    a.players[0] = seller.clone();
+    a.issuer.mint(&seller, &MAX_STAKE);
+    a.players[1..].iter().for_each(|p| a.issuer.mint(p, &(MAX_STAKE - START)));
+    a.id = a.hub.open(&seller, &BytesN::from_array(&a.env, &[5; 32]), &a.item(), &a.token, &a.all(), &MAX_STAKE, &0, &TIMEOUT);
+    (0..3).for_each(|seat| a.join(a.id, seat));
+    let session = a.hub.proof_session(&a.id).to_array();
+    let (c, p) = prover().end(&session, MAX_STAKE as u64, 0, &a.bids).unwrap();
+    assert_eq!((c.winner, c.price as i128), (1, MAX_STAKE));
+    a.hub.settle(&a.id, &1, &MAX_STAKE, &BytesN::from_array(&a.env, &p));
+    assert_eq!(a.has(&seller), i64::MAX as i128 - 1);
+    assert_eq!((a.has(&a.players[1]), a.has(&a.players[2])), (0, MAX_STAKE));
+    assert_eq!(a.session().owed, vec![&a.env, 0, 0, 0]);
+    // and an account does not hold more: this is what a larger stake could have led to
+    assert!(a.issuer.try_mint(&seller, &2).is_err());
 }
 
 // ------------------------------------------------------------------ the key

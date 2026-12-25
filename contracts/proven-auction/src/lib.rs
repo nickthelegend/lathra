@@ -11,7 +11,8 @@
 //! - Somebody who can't be paid, because their account is closed for example, holds up nobody: their amount stays here for them, and
 //!   `claim` pays it to the same address later.
 //!
-//! What it does not do: it can't make anybody prove anything, so whoever knows the bids can let an auction end in a refund.
+//! What it does not do: it can't make anybody prove anything, so whoever knows the bids can let an auction end in a refund. And it can't
+//! protect a token from its own issuer: one that may claw it back can take it from this contract, too.
 #![no_std]
 
 mod groth16;
@@ -26,6 +27,8 @@ pub const MIN_PLAYERS: u32 = 2;
 pub const MAX_PLAYERS: u32 = BIDDERS as u32 + 1;
 pub const MIN_TIMEOUT_SECS: u64 = 60;
 pub const MAX_TIMEOUT_SECS: u64 = 7 * 86_400;
+/// The seller can end up with twice the stake, and an account on Stellar holds at most `i64::MAX` of a token.
+pub const MAX_STAKE: i128 = i64::MAX as i128 / 2;
 /// 80 characters of four bytes
 pub const MAX_ITEM_BYTES: u32 = 320;
 /// Session ids: first 8 bytes of sha256(domain || creator XDR || salt), the same as SessionHub's.
@@ -46,7 +49,7 @@ pub enum Error {
     BadResult = 2,
     /// 2 to 6 different players, and whoever opens it is one of them.
     InvalidPlayers = 3,
-    /// The stake is more than 0 and fits a Stellar amount.
+    /// The stake is more than 0 and at most `MAX_STAKE`.
     InvalidStake = 4,
     /// The reserve is between 0 and the stake.
     InvalidReserve = 5,
@@ -70,6 +73,8 @@ pub enum Error {
     NotFunded = 16,
     /// Nothing is waiting for this player here.
     NothingToClaim = 17,
+    /// The token took the stake from the player and delivered less of it here.
+    ShortDelivery = 18,
 }
 
 #[contracttype]
@@ -228,6 +233,11 @@ fn proven(env: &Env, s: &Session, winner: u32, price: i128, proof: &BytesN<256>)
 fn pay(env: &Env, s: &mut Session) {
     let tok = token::Client::new(env, &s.token);
     let me = env.current_contract_address();
+    // Inside a transfer of this token (an account's signature check can call us from there) no payout would go through, though everybody can
+    // be paid. This call fails there, too, and with it all of it: then nothing has ended yet.
+    if s.payouts.iter().any(|amount| amount > 0) {
+        tok.balance(&me);
+    }
     for (seat, amount) in s.payouts.clone().iter().enumerate() {
         let seat = seat as u32;
         let paid = amount == 0 || matches!(tok.try_transfer(&me, s.players.get_unchecked(seat), &amount), Ok(Ok(())));
@@ -264,7 +274,7 @@ impl ProvenAuction {
                 return Err(Error::InvalidPlayers);
             }
         }
-        if stake <= 0 || stake > i64::MAX as i128 {
+        if stake <= 0 || stake > MAX_STAKE {
             return Err(Error::InvalidStake);
         }
         if reserve < 0 || reserve > stake {
@@ -335,7 +345,13 @@ impl ProvenAuction {
         s.deposited.set(seat, true);
         s.commitments.set(seat, commitment.clone());
         save(&env, &s);
-        token::Client::new(&env, &s.token).transfer(&player, env.current_contract_address(), &s.stake);
+        // a token that keeps a part for itself would have the rest paid out of other sessions' stakes
+        let (tok, me) = (token::Client::new(&env, &s.token), env.current_contract_address());
+        let before = tok.balance(&me);
+        tok.transfer(&player, &me, &s.stake);
+        if tok.balance(&me) - before < s.stake {
+            return Err(Error::ShortDelivery);
+        }
         Deposited { id, player, amount: s.stake, commitment }.publish(&env);
         Ok(())
     }
