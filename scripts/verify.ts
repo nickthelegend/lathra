@@ -14,7 +14,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 import { Address, TransactionBuilder, rpc, xdr } from "@stellar/stellar-sdk";
-import { BeaconContract, HUB_ERRORS, PriceFeed, ProvenAuction, SessionHub, TESTNET, Vrf, checkRandom, fetchRound, formatPrice, hexToBytes, practiceNet, reasonOf, toStroops, type LathraError } from "../packages/sdk/src/index.js";
+import { BeaconContract, ContractHandle, HUB_ERRORS, PriceFeed, ProvenAuction, SessionHub, TESTNET, Vrf, checkRandom, fetchRound, formatPrice, hexToBytes, practiceNet, reasonOf, toStroops, type LathraError } from "../packages/sdk/src/index.js";
 import { REFUSED } from "./lib/refused.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -81,10 +81,10 @@ if (!rust) console.log(`\n${RUST}\nThe parts that work without it run now.`);
 
 // ------------------------------------------------------------ 1. live
 title(1, "On Stellar testnet, right now");
-type Deployed = Record<"sessionHub" | "practiceHub" | "beacon" | "provenAuction" | "vrf", { contract: string; wasmHash: string }>;
+type Deployed = Record<"sessionHub" | "practiceHub" | "beacon" | "provenAuction" | "vrf" | "raffle", { contract: string; wasmHash: string }>;
 const d = JSON.parse(readFileSync(`${ROOT}deployments/testnet.json`, "utf8")) as Deployed;
 const server = new rpc.Server(TESTNET.rpcUrl);
-for (const [name, c] of [["attested hub", d.sessionHub], ["practice hub", d.practiceHub], ["beacon", d.beacon], ["proven auction", d.provenAuction], ["VRF", d.vrf]] as const) {
+for (const [name, c] of [["attested hub", d.sessionHub], ["practice hub", d.practiceHub], ["beacon", d.beacon], ["proven auction", d.provenAuction], ["VRF", d.vrf], ["raffle", d.raffle]] as const) {
   await check(`the ${name} ${c.contract.slice(0, 6)}…${c.contract.slice(-4)} runs the program named in deployments/testnet.json`, async () => {
     const wasm = await server.getContractWasmByContractId(c.contract);
     must(createHash("sha256").update(wasm).digest("hex") === c.wasmHash, "its sha256 differs");
@@ -171,6 +171,20 @@ await check(`the random number of draw ${drawn.id.slice(0, 8)}… follows from o
   }
   return `${drawn.number}. With a changed bit in the proof, or another round, the contract refuses`;
 });
+const round = { id: "3f8d523f4fa009a253845266292848015fcca5349cf72bdea0c4996b835a1672", ticket: 5, winner: "GDT7GQP2IWDRTJOJQ66JH5CHFQRGHOMK2T44WTHNQDYCOAACAHZX6MHS" }; // December 25
+await check(`the raffle ${round.id.slice(0, 8)}… paid the owner of the ticket that its number names`, async () => {
+  const [raffles, vrf] = await Promise.all([ContractHandle.connect(TESTNET, d.raffle.contract, {}), Vrf.connect(TESTNET)]);
+  const id = Buffer.from(round.id, "hex");
+  const [vrfAndToken, about, owner] = await Promise.all([
+    raffles.read<[string, string]>("vrf_and_token", {}),
+    raffles.read<{ tickets: number; price: bigint; draw: Uint8Array; status: { tag: string } }>("raffle", { id }),
+    raffles.read<string>("owner", { id, ticket: round.ticket }),
+  ]);
+  must(vrfAndToken[0] === d.vrf.contract && vrfAndToken[1] === TESTNET.nativeToken, "it asks another VRF, or takes another token");
+  must(about.status.tag === "Paid" && owner === round.winner, `it is ${about.status.tag}, and the ticket is ${owner}'s`);
+  must((await vrf.number(Buffer.from(about.draw).toString("hex"), 0, about.tickets - 1)) === round.ticket, "the number names another ticket");
+  return `ticket ${round.ticket} of 0 to ${about.tickets - 1}, ${(Number(about.price) * about.tickets) / 1e7} XLM`;
+});
 await check("Reflector gives the price", async () => {
   const feed = await PriceFeed.connect(TESTNET);
   const [p, decimals] = await Promise.all([feed.last(), feed.decimals()]);
@@ -191,7 +205,7 @@ for (const [hub, what, id, paid] of [
     return `settled, paid ${got}`;
   });
 }
-const LIVE = [d.sessionHub.contract, d.practiceHub.contract, d.beacon.contract, d.provenAuction.contract, d.vrf.contract];
+const LIVE = [d.sessionHub.contract, d.practiceHub.contract, d.beacon.contract, d.provenAuction.contract, d.vrf.contract, d.raffle.contract];
 /** What Stellar's node said about the failures we cite, read while it still knew: it forgets the reason after about a week. */
 const kept = JSON.parse(readFileSync(`${ROOT}docs/proof/refusals.json`, "utf8")) as { read: string; events: Record<string, string[]> };
 const FORGOTTEN = "Stellar's node has forgotten why, and docs/proof/refusals.json doesn't have it";
