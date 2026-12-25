@@ -23,6 +23,7 @@ export function Terminal({ round, mark, prices, status, behind }: { round: Round
   const open = (side: Side) => (t.setSide(side), setSheet(side));
   return (
     <div className={`term4 ${behind.on ? "with5" : ""}`}>
+      {behind.can && behind.phone && <Switch id="tab5" label="What to look at" className="tab5" value={behind.on ? "server" : "chart"} onChange={(v) => behind.set(v === "server")} options={[["chart", "Chart"], ["server", <>Server{round.calculating && <i />}</>]]} />}
       {behind.on && (
         <section className="you5" aria-label="What you see">
           <header><h2>You see</h2>{!!a?.position && <b className={pnl >= 0 ? "up" : "down"}>{signed(pnl)}</b>}</header>
@@ -35,7 +36,7 @@ export function Terminal({ round, mark, prices, status, behind }: { round: Round
         <header><b className="pair">XLM</b><span className="ch-price">${mark ? px(mark) : "…"}</span><NextPrice at={Math.max(prices.at(-1)?.t ?? 0, Number(round.batch?.record.mark.timestamp ?? 0))} /><button type="button" className="link4 end" onClick={() => setPanel("history")}>History</button></header>
         <Chart prices={prices} mark={mark} entry={entry} side={a && a.position < 0 ? "short" : "long"} />
       </section>
-      {behind.on ? <Behind round={round} bot={others(round).every((t) => isBot(status, t))} about={status.accounts?.matchMs ?? null} close={() => behind.set(false)} /> : <Book round={round} status={status} watch={behind.can ? () => behind.set(true) : undefined} />}
+      {behind.on ? <Behind round={round} bot={others(round).every((t) => isBot(status, t))} about={status.accounts?.matchMs ?? null} close={() => behind.set(false)} /> : <Book round={round} status={status} watch={behind.can && !behind.phone ? () => behind.set(true) : undefined} />}
       <Ticket t={t} round={round} open={!!sheet} close={() => (setSheet(null), close())} details={() => setPanel(panel === "details" ? null : "details")} detailed={panel === "details"} />
       <section className="pos4" aria-label="Your account">
         {!behind.on && <Stat k="Balance" v={`${money(equity)} USDC`} />}

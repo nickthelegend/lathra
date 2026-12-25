@@ -34,14 +34,14 @@ const ASKS: Record<WatchStep, string> = {
   margin: "Is the margin enough?",
   fill: "Adding your trade",
   funding: "Paying the funding",
-  closing: "Must it be closed?",
+  closing: "Liquidate?",
   equity: "What is it worth?",
 };
 const size = (n: number) => `${n.toLocaleString("en-US")} bytes`;
 export const secs = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 
-/** The server's messages as pictures, one after the other. */
-function scenes(seen: WatchMsg[], them: string): Scene[] {
+/** The server's messages as pictures, one after the other. Of the other trader's steps it tells only if that is our bot. */
+function scenes(seen: WatchMsg[]): Scene[] {
   const out: Scene[] = [];
   const add = (s: Omit<Scene, "id">) => out[out.push({ ...s, id: out.length }) - 1];
   /** the step that runs; an order may arrive in the middle of it */
@@ -49,7 +49,7 @@ function scenes(seen: WatchMsg[], them: string): Scene[] {
   for (const m of seen) {
     if (m.what === "arrived" && m.who === "you") add({ station: "Arrives", say: "Your order arrives sealed", sub: size(m.bytes), hex: m.piece, hold: 2200 });
     else if (m.what === "opened" && m.of === "order" && m.who === "you") add({ station: "Opens", say: "The server opens your order", sub: "to match it", chip: "your order", hold: 2200 });
-    else if (m.what === "step") last = add({ station: "Calculates", say: m.step ? ASKS[m.step] : `Calculating for ${them}`, sub: "on the sealed account", since: m.at, hold: 700 });
+    else if (m.what === "step") last = add({ station: "Calculates", say: m.step ? ASKS[m.step] : "Calculating for the bot", sub: "on the sealed account", since: m.at, hold: 700 });
     else if (m.what === "took" && last) last.ms = m.ms;
     else if (m.what === "opened" && m.yes !== undefined && last) (last.chip = m.yes ? "yes" : "no"), (last.hold = 1900);
     else if (m.what === "opened" && m.of === "account" && m.who === "you" && out.length) add({ station: "Calculates", say: "Your account is opened", sub: "for you alone", chip: "your numbers", hold: 2000 });
@@ -57,6 +57,9 @@ function scenes(seen: WatchMsg[], them: string): Scene[] {
     else if (m.what === "opened" && m.of === "position" && m.who === "you") add({ station: "Calculates", say: "Your position is opened", sub: "a position is being closed", chip: "your position", hold: 2000 });
     else if (m.what === "signed") add({ station: "Signs", say: "Signed twice", sub: `Ed25519, ${size(m.bytes)} · ML-DSA-65, ${size(m.pqBytes)}`, hex: m.pqSignature, hold: m.of === "payout" ? 2400 : 2000 });
   }
+  // your own steps are done, and the match goes on: that is all there is to say
+  const end = seen.at(-1);
+  if (last?.ms !== undefined && end && (end.what === "took" || end.what === "opened") && !seen.some((m) => m.who === "other")) add({ station: "Calculates", say: "Calculating", sub: "the rest of the match", hold: 0 });
   return out;
 }
 
@@ -80,11 +83,20 @@ function usePlay(list: Scene[]): Scene | null {
 }
 
 const KEY = "lathra.behind";
-/** Is the view on? Only a server that has the window can show it, and there it is until somebody hides it. */
+const PHONE = matchMedia("(max-width: 860px)");
+/** Is the view on? Only a server that has the window can show it. There it is on until somebody hides it; on a phone, where it takes the
+    chart's place, the chart comes first. */
 export function useBehind(status: SequencerStatus | null) {
-  const [off, setOff] = useState(() => localStorage.getItem(KEY) === "off");
-  const set = (on: boolean) => (localStorage.setItem(KEY, on ? "on" : "off"), setOff(!on));
-  return { can: !!status?.accounts?.window, on: !!status?.accounts?.window && !off, set };
+  const [said, setSaid] = useState(() => localStorage.getItem(KEY));
+  const [phone, setPhone] = useState(PHONE.matches);
+  useEffect(() => {
+    const look = () => setPhone(PHONE.matches);
+    PHONE.addEventListener("change", look);
+    return () => PHONE.removeEventListener("change", look);
+  }, []);
+  const set = (on: boolean) => (localStorage.setItem(KEY, on ? "on" : "off"), setSaid(on ? "on" : "off"));
+  const can = !!status?.accounts?.window;
+  return { can, on: can && (phone ? said === "on" : said !== "off"), phone, set };
 }
 export type BehindView = ReturnType<typeof useBehind>;
 
@@ -101,8 +113,7 @@ function Hex({ text }: { text: string }) {
 
 export function Behind({ round, bot, about, close }: { round: Round; bot: boolean; about: number | null; close: () => void }) {
   const { seen, calculating } = round;
-  const them = bot ? "the bot" : "the other trader";
-  const list = useMemo(() => scenes(seen, them), [seen, them]);
+  const list = useMemo(() => scenes(seen), [seen]);
   const scene = usePlay(list);
   const mine = held(seen, "you"), theirs = held(seen, "other");
   const paying = round.state?.phase === "settlement-signed" && scene === list.at(-1);
@@ -122,10 +133,12 @@ export function Behind({ round, bot, about, close }: { round: Round; bot: boolea
             <span className="bh-size">{mine ? <>{mine[k].bytes.toLocaleString("en-US")}<small>bytes</small></> : null}</span>
           </li>
         ))}
-        <li className="them">
-          <b>{bot ? "Bot" : "Them"}</b>
-          {NUMBERS.map(([k]) => <span key={k} className="bh-hex">{theirs ? <Hex text={theirs[k].piece.slice(-22)} /> : <i className="bar4" />}</span>)}
-        </li>
+        {bot && (
+          <li className="them">
+            <b>Bot</b>
+            {NUMBERS.map(([k]) => <span key={k} className="bh-hex">{theirs ? <Hex text={theirs[k].piece.slice(-22)} /> : <i className="bar4" />}</span>)}
+          </li>
+        )}
       </ul>
       <div className={`bh-now ${calculating ? "on" : ""}`} role="status">
         <AnimatePresence mode="popLayout" initial={false}>

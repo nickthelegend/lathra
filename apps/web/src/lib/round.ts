@@ -475,7 +475,7 @@ export function useRound(venue: Venue, ask: () => Promise<Place>, kp: Keypair, m
         if ("state" in m) (tries = 0), (trading = m.state.phase === "trading"), setAway(false), setState(m.state);
         else if (m.type === "calculating") setCalculating(clockOf(m.calculating));
         else if (m.type === "waits") setWaits4it(true);
-        else if (m.type === "watch") setSeen((l) => [...l, m].slice(-400));
+        else if (m.type === "watch") setSeen((l) => (m.news.length ? [...l, ...m.news].slice(-400) : l));
         else if (m.type === "batch") setCalculating(null), setBatch({ record: m.batch, at: Date.now() }), setTaken([]), setState((s) => s && { ...s, batches: [m.batch, ...s.batches].slice(0, 50) });
         else if (m.type === "account") {
           setAccount(m), setTaken([]); // it lists every order that waits, so what was taken before it is in there or matched

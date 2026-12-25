@@ -152,17 +152,18 @@ export interface SealedNumber {
   hash: string;
 }
 /**
- * What a practice server with encrypted accounts holds and does while it calculates, as it happens (`crates/sequencer/src/watch.rs`).
- * `who`: whose account it is about. Of the `other` trader's there is ciphertext and time, never which step or what came out.
+ * What a server with encrypted accounts holds of yours and does with it while it calculates (`crates/sequencer/src/watch.rs`).
+ * `who`: whose account it is about. The `other` trader's shows only if they let it, as our bot does: ciphertext and time, never which
+ * step or what came out.
  */
-export type WatchMsg = { type: "watch"; who: "you" | "other" | "all"; /** the server's clock, in unix ms */ at: number } & (
+export type WatchMsg = { who: "you" | "other" | "all"; /** the server's clock, in unix ms */ at: number } & (
   | { what: "arrived"; bytes: number; piece: string }
   | { what: "begin" }
   | { what: "account"; when: "start" | "before" | "after"; position: SealedNumber; cost: SealedNumber; cash: SealedNumber }
   | { what: "step"; step?: WatchStep }
   | { what: "took"; step?: WatchStep; ms: number }
-  /** decrypted in there, and what for. `yes`: the answer, of your own account only; of the other's it is just an `answer` */
-  | { what: "opened"; of: "answer" | "order" | "margin" | "closing" | "position" | "account" | "payout"; yes?: boolean }
+  /** decrypted in there, and what for. `yes`: the answer, of your own account only */
+  | { what: "opened"; of: "order" | "margin" | "closing" | "position" | "account" | "payout"; yes?: boolean }
   | { what: "signed"; of: "match" | "payout"; root: string; signature: string; bytes: number; pqSignature: string; pqBytes: number }
   | { what: "end"; ms: number }
 );
@@ -220,7 +221,7 @@ export type ServerMsg =
   | { type: "calculating"; calculating: Calculating }
   /** the order or cancellation just sent waits for the match that is being calculated */
   | { type: "waits" }
-  | WatchMsg
+  | { type: "watch"; news: WatchMsg[] }
   | AccountMsg
   | { type: "error"; message: string };
 
@@ -260,6 +261,8 @@ export interface MarketSocket {
   settle: () => void;
   /** Asks to be told what the server holds while it calculates, if its status says it has a window. */
   watch: () => void;
+  /** Lets the other trader see this account too, as ciphertext, and how long is calculated on it. For a bot. */
+  show: () => void;
   close: () => void;
 }
 
@@ -383,6 +386,7 @@ export class SequencerClient {
       },
       settle: () => send({ type: "settle" }),
       watch: () => send({ type: "watch" }),
+      show: () => send({ type: "show" }),
       cancel: (id) => send({ type: "cancel", order: id }),
       close: () => {
         closing = true;

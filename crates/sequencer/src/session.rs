@@ -585,11 +585,18 @@ async fn calculate<T: 'static>(
         c.back.notify_waiters();
     });
     tokio::pin!(done);
-    // a line that says nothing for minutes looks dead, to the page and to every proxy on the way
-    while pace::SLOW {
-        tokio::select! {
-            _ = &mut done => return,
-            _ = pause(20) => cell.lock().unwrap().tell_progress(),
+    if pace::SLOW {
+        let window = cell.lock().unwrap().window.clone();
+        let mut beats = tokio::time::interval(Duration::from_millis(watch::BEAT));
+        for n in 1u64.. {
+            tokio::select! {
+                _ = &mut done => return,
+                _ = beats.tick() => window.beat(),
+            }
+            // a line that says nothing for minutes looks dead, to the page and to every proxy on the way
+            if n % (20_000 / watch::BEAT) == 0 {
+                cell.lock().unwrap().tell_progress();
+            }
         }
     }
     let _ = done.await;

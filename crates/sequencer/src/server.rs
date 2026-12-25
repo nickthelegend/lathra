@@ -116,9 +116,9 @@ impl Proof {
             Proof::Practice(_) => std::env::var_os("LATHRA_OLD_SDK").is_none(),
         }
     }
-    /// May a trader look at the encrypted accounts while a match runs (`watch.rs`)? On the practice venue only.
-    pub(crate) fn window(&self) -> bool {
-        watch::HERE && !matches!(self, Proof::Tdx { .. })
+    /// May a trader show the other one their encrypted account (`watch.rs`)? Our bot does, and only on the practice venue.
+    pub(crate) fn may_show(&self) -> bool {
+        !matches!(self, Proof::Tdx { .. })
     }
 }
 
@@ -279,7 +279,7 @@ async fn status(State(s): State<Arc<AppState>>) -> Json<Value> {
                 "pqKeyHash": hex::encode(e.keys.pq_key_hash()),
                 "orderKey": hex::encode(e.keys.order_public),
                 "registered": registered,
-                "accounts": { "scheme": Engine::SCHEME, "keygenMs": e.accounts.keygen_time.as_millis(), "matchMs": pace::match_ms(), "window": e.proof.window() },
+                "accounts": { "scheme": Engine::SCHEME, "keygenMs": e.accounts.keygen_time.as_millis(), "matchMs": pace::match_ms(), "window": watch::HERE },
             });
             let more = match &e.proof {
                 Proof::Tdx { measurement, quote_hash, .. } => {

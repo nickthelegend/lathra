@@ -2,28 +2,32 @@
 //! and after, each step with the time it really took, and everything that is opened on the way. It reads and tells. Nothing here
 //! changes a number, a decision or an answer.
 //!
-//! Only the practice build with encrypted accounts has it (`HERE`); anywhere else these functions do nothing. It goes out on a trader's
-//! own sealed line, once they ask for it (`{ "type": "watch" }`), and it differs by who looks:
+//! Only a build with encrypted accounts has it (`HERE`); anywhere else these functions do nothing. It goes out on a trader's own sealed
+//! line, once they ask for it (`{ "type": "watch" }`):
 //!
-//! - of your own account you see the steps and the answers;
-//! - of the other trader's you see ciphertext, its size and hash, and that something is being calculated for so long. Not what, and
-//!   never an answer;
-//! - with more than two traders nothing about the others goes out at all: which ciphertext changed would say who traded.
+//! - It is about the trader's own account: its ciphertexts, its steps, what is opened.
+//! - Of anybody else it says nothing. Which steps run for them, and for how long, would say that they ordered, and how much there was to
+//!   check. A trader can let the other one see that too (`{ "type": "show" }`), as our bot does on the practice venue. Then there is
+//!   ciphertext, and that something was calculated for so long. Not what, and never an answer.
+//! - While a match runs, every line gets one piece at every beat, with news in it or without: whoever passes the lines on counts the
+//!   same on each, and learns nothing about who had how much to calculate.
 use serde_json::Value;
 
 /// Is there a window in this build?
-pub const HERE: bool = cfg!(all(feature = "fhe", feature = "practice"));
+pub const HERE: bool = cfg!(feature = "fhe");
+/// How often a line gets its news while a match runs, in milliseconds.
+pub const BEAT: u64 = 500;
 
-#[cfg(all(feature = "fhe", feature = "practice"))]
+#[cfg(feature = "fhe")]
 pub use here::*;
-#[cfg(not(all(feature = "fhe", feature = "practice")))]
+#[cfg(not(feature = "fhe"))]
 pub use nowhere::*;
 
 /// So many bytes of a ciphertext are shown.
-#[cfg(all(feature = "fhe", feature = "practice"))]
+#[cfg(feature = "fhe")]
 const PIECE: usize = 32;
 
-#[cfg(all(feature = "fhe", feature = "practice"))]
+#[cfg(feature = "fhe")]
 mod here {
     use std::{
         cell::RefCell,
@@ -35,52 +39,102 @@ mod here {
     use tokio::sync::mpsc::UnboundedSender;
 
     use super::{Value, PIECE};
-    use crate::{accounts::Account, fhe::ct_digest, keys::OrderEnvelope};
+    use crate::{
+        accounts::Account,
+        fhe::ct_digest,
+        keys::{OrderEnvelope, ANSWER},
+    };
 
     #[derive(Default)]
     struct Seat {
-        lines: Vec<UnboundedSender<String>>,
+        /// each line of this trader's, and how much of `log` it has
+        lines: Vec<(UnboundedSender<String>, usize)>,
         /// since the last match but one ended: who comes in the middle sees what they missed
         log: Vec<String>,
         /// so much of it was there when the last match ended
         ended: usize,
+        /// this trader shows the others their account, as ciphertext
+        shown: bool,
+    }
+
+    impl Seat {
+        /// One piece for every line, with as much news as fits.
+        fn piece(&mut self) {
+            let log = &self.log;
+            self.lines.retain_mut(|(line, heard)| {
+                let (from, mut size) = (*heard, 30);
+                while let Some(m) = log.get(*heard).filter(|m| *heard == from || size + m.len() < ANSWER) {
+                    size += m.len() + 1;
+                    *heard += 1;
+                }
+                line.send(format!(r#"{{"type":"watch","news":[{}]}}"#, log[from..*heard].join(","))).is_ok()
+            });
+        }
+        /// All of it at once.
+        fn rest(&mut self) {
+            while self.lines.iter().any(|(_, heard)| *heard < self.log.len()) {
+                self.piece();
+            }
+        }
+    }
+
+    #[derive(Default)]
+    struct Seats {
+        all: Vec<Seat>,
+        /// a match runs: news waits for the next beat
+        busy: bool,
     }
 
     /// One session's window.
-    pub struct Window(Mutex<Vec<Seat>>);
+    pub struct Window(Mutex<Seats>);
 
     impl Window {
         pub fn new(seats: usize) -> Arc<Self> {
-            Arc::new(Window(Mutex::new((0..seats).map(|_| Seat::default()).collect())))
+            Arc::new(Window(Mutex::new(Seats { all: (0..seats).map(|_| Seat::default()).collect(), busy: false })))
         }
 
         /// From now on `line` hears what the trader in this seat may see, after what it has missed of this match.
         pub fn listen(&self, seat: usize, line: UnboundedSender<String>) {
             let mut seats = self.0.lock().unwrap();
-            let s = &mut seats[seat];
-            for m in &s.log {
-                let _ = line.send(m.clone());
+            let busy = seats.busy;
+            let s = &mut seats.all[seat];
+            s.lines.push((line, 0));
+            if !busy {
+                s.rest();
             }
-            s.lines.push(line);
+        }
+        /// The trader in this seat lets the other one see their ciphertexts, and how long is calculated on them.
+        pub fn show(&self, seat: usize) {
+            self.0.lock().unwrap().all[seat].shown = true;
         }
 
         fn tell(&self, of: Option<usize>, what: &str, mine: Value, theirs: Option<Value>) {
             let mut seats = self.0.lock().unwrap();
-            let two = seats.len() == 2;
-            for (i, s) in seats.iter_mut().enumerate() {
+            let busy = seats.busy;
+            // with more than two, which ciphertext changed would say who traded
+            let shown = seats.all.len() == 2 && of.is_some_and(|o| seats.all[o].shown);
+            for (i, s) in seats.all.iter_mut().enumerate() {
                 let (who, more) = match of {
                     Some(o) if o != i => match &theirs {
-                        Some(v) if two => ("other", v),
+                        Some(v) if shown => ("other", v),
                         _ => continue,
                     },
                     Some(_) => ("you", &mine),
                     None => ("all", &mine),
                 };
-                let mut msg = json!({ "type": "watch", "what": what, "who": who, "at": now_ms() });
+                let mut msg = json!({ "what": what, "who": who, "at": now_ms() });
                 msg.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
-                let msg = msg.to_string();
-                s.lines.retain(|l| l.send(msg.clone()).is_ok());
-                s.log.push(msg);
+                s.log.push(msg.to_string());
+                if !busy {
+                    s.rest();
+                }
+            }
+        }
+        /// To be called every `BEAT` while a match runs.
+        pub fn beat(&self) {
+            let mut seats = self.0.lock().unwrap();
+            if seats.busy {
+                seats.all.iter_mut().for_each(Seat::piece);
             }
         }
 
@@ -94,15 +148,22 @@ mod here {
             self.tell(Some(seat), "opened", json!({ "of": "order" }), Some(json!({ "of": "order" })));
         }
         pub fn begin(&self) {
-            for s in self.0.lock().unwrap().iter_mut() {
+            let mut seats = self.0.lock().unwrap();
+            for s in seats.all.iter_mut() {
                 s.log.drain(..s.ended);
+                s.lines.iter_mut().for_each(|(_, heard)| *heard -= s.ended);
                 s.ended = 0;
             }
+            seats.busy = true;
+            drop(seats);
             self.tell(None, "begin", json!({}), None);
         }
         pub fn end(&self, ms: u64) {
             self.tell(None, "end", json!({ "ms": ms }), None);
-            for s in self.0.lock().unwrap().iter_mut() {
+            let mut seats = self.0.lock().unwrap();
+            seats.busy = false;
+            for s in seats.all.iter_mut() {
+                s.rest();
                 s.ended = s.log.len();
             }
         }
@@ -157,11 +218,10 @@ mod here {
         made
     }
 
-    /// A step that ends in a yes or a no, opened because the match depends on it. Only the account's own trader hears which. The other
-    /// one hears that there was an answer: lines that carry as many messages say nothing to whoever passes them on.
+    /// A step that ends in a yes or a no, opened because the match depends on it. Only the account's own trader hears of it.
     pub fn ask(seat: usize, name: &str, work: impl FnOnce() -> bool) -> bool {
         let yes = step(seat, name, work);
-        tell(Some(seat), "opened", json!({ "of": name, "yes": yes }), Some(json!({ "of": "answer" })));
+        tell(Some(seat), "opened", json!({ "of": name, "yes": yes }), None);
         yes
     }
 
@@ -189,7 +249,7 @@ mod here {
     }
 }
 
-#[cfg(not(all(feature = "fhe", feature = "practice")))]
+#[cfg(not(feature = "fhe"))]
 mod nowhere {
     use std::sync::Arc;
 
@@ -204,6 +264,8 @@ mod nowhere {
             Arc::new(Window)
         }
         pub fn listen(&self, _seat: usize, _line: UnboundedSender<String>) {}
+        pub fn show(&self, _seat: usize) {}
+        pub fn beat(&self) {}
         pub fn arrived(&self, _seat: usize, _e: &OrderEnvelope) {}
         pub fn opened_order(&self, _seat: usize) {}
         pub fn begin(&self) {}
@@ -223,45 +285,83 @@ mod nowhere {
     pub fn accounts(_when: &str, _all: &[Account]) {}
 }
 
-#[cfg(all(test, feature = "fhe", feature = "practice"))]
+#[cfg(all(test, feature = "fhe"))]
 mod tests {
     use serde_json::json;
     use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver};
 
     use super::*;
-    use crate::keys::OrderEnvelope;
+    use crate::keys::{OrderEnvelope, ANSWER};
 
-    fn heard(rx: &mut UnboundedReceiver<String>) -> Vec<Value> {
-        std::iter::from_fn(|| rx.try_recv().ok()).map(|m| serde_json::from_str(&m).unwrap()).collect()
+    /// The news in what came on a line, and in how many pieces.
+    fn heard(rx: &mut UnboundedReceiver<String>) -> (Vec<Value>, usize) {
+        let pieces: Vec<String> = std::iter::from_fn(|| rx.try_recv().ok()).collect();
+        assert!(pieces.iter().all(|p| p.len() <= ANSWER));
+        let news = pieces.iter().flat_map(|p| serde_json::from_str::<Value>(p).unwrap()["news"].as_array().unwrap().clone()).collect();
+        (news, pieces.len())
     }
+    fn order() -> OrderEnvelope {
+        OrderEnvelope { eph: [1; 32], nonce: [2; 12], ct: vec![3; 90] }
+    }
+    /// Seat 1 has two orders to check, seat 0 one.
     fn a_match(w: &std::sync::Arc<Window>) {
         w.begin();
         through(w, || {
             assert!(ask(0, "margin", || true));
+            assert!(ask(1, "margin", || true));
+            w.beat();
             assert!(!ask(1, "closing", || false));
             step(1, "fill", || ());
+            w.beat();
             opened(1, "account");
         });
         w.end(7);
     }
 
     #[test]
-    fn the_other_traders_steps_and_answers_stay_untold() {
+    fn nothing_about_a_person_goes_out_to_the_other() {
         let w = Window::new(2);
         let (tx, mut rx) = unbounded_channel();
         w.listen(0, tx);
+        w.arrived(1, &order());
+        w.opened_order(1);
         a_match(&w);
-        let all = heard(&mut rx);
-        let mine: Vec<&Value> = all.iter().filter(|m| m["who"] == "you").collect();
-        assert_eq!(mine.len(), 3);
-        assert_eq!((&mine[2]["of"], &mine[2]["yes"]), (&json!("margin"), &json!(true)));
-        let theirs: Vec<&Value> = all.iter().filter(|m| m["who"] == "other").collect();
-        // two steps begin and end, one of them has an answer, and the account is opened for its own trader
-        assert_eq!(theirs.len(), 6);
+        let (all, _) = heard(&mut rx);
+        assert!(all.iter().all(|m| m["who"] != "other"));
+        let whats: Vec<&str> = all.iter().map(|m| m["what"].as_str().unwrap()).collect();
+        assert_eq!(whats, ["begin", "step", "took", "opened", "end"]);
+        assert_eq!((&all[3]["of"], &all[3]["yes"]), (&json!("margin"), &json!(true)));
+    }
+
+    #[test]
+    fn every_line_gets_as_many_pieces_whoever_had_more_to_calculate() {
+        let w = Window::new(2);
+        let ((a, mut ra), (b, mut rb)) = (unbounded_channel(), unbounded_channel());
+        w.listen(0, a);
+        w.listen(1, b);
+        a_match(&w);
+        let ((few, n), (many, m)) = (heard(&mut ra), heard(&mut rb));
+        assert!(few.len() < many.len());
+        assert_eq!((n, m), (3, 3));
+    }
+
+    #[test]
+    fn a_bot_that_shows_itself_is_seen_without_names_and_answers() {
+        let w = Window::new(2);
+        let (tx, mut rx) = unbounded_channel();
+        w.listen(0, tx);
+        w.show(1);
+        a_match(&w);
+        let theirs: Vec<Value> = heard(&mut rx).0.into_iter().filter(|m| m["who"] == "other").collect();
+        // three steps begin and end, and the account is opened for its own trader
+        assert_eq!(theirs.len(), 7);
         for m in theirs {
             assert!(m.get("step").is_none() && m.get("yes").is_none(), "{m}");
         }
-        assert!(!all.iter().any(|m| m["who"] == "other" && m["of"] == "closing"));
+        // it doesn't see the other one for it
+        let (tx, mut rx) = unbounded_channel();
+        w.listen(1, tx);
+        assert!(heard(&mut rx).0.iter().all(|m| m["who"] != "other"));
     }
 
     #[test]
@@ -269,9 +369,11 @@ mod tests {
         let w = Window::new(3);
         let (tx, mut rx) = unbounded_channel();
         w.listen(2, tx);
-        w.arrived(0, &OrderEnvelope { eph: [1; 32], nonce: [2; 12], ct: vec![3; 90] });
+        w.show(0);
+        w.show(1);
+        w.arrived(0, &order());
         a_match(&w);
-        let whats: Vec<Value> = heard(&mut rx).into_iter().map(|m| m["what"].clone()).collect();
+        let whats: Vec<Value> = heard(&mut rx).0.into_iter().map(|m| m["what"].clone()).collect();
         assert_eq!(whats, ["begin", "end"]);
     }
 
@@ -279,11 +381,12 @@ mod tests {
     fn who_comes_in_the_middle_hears_this_match_and_not_the_one_before() {
         let w = Window::new(2);
         a_match(&w);
-        w.arrived(0, &OrderEnvelope { eph: [1; 32], nonce: [2; 12], ct: vec![3; 90] });
+        w.arrived(0, &order());
         w.begin();
         let (tx, mut rx) = unbounded_channel();
         w.listen(0, tx);
-        let all = heard(&mut rx);
+        w.beat();
+        let (all, _) = heard(&mut rx);
         assert_eq!(all.iter().map(|m| m["what"].as_str().unwrap()).collect::<Vec<_>>(), ["arrived", "begin"]);
         assert_eq!((&all[0]["bytes"], all[0]["piece"].as_str().unwrap().len()), (&json!(134), 64));
     }

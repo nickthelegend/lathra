@@ -211,8 +211,10 @@ enum FromTrader {
     Cancel { order: u64 },
     /// stop trading and settle, once every trader of the market has asked
     Settle,
-    /// show me what the server holds while it calculates (`watch.rs`)
+    /// show me what the server holds of mine while it calculates (`watch.rs`)
     Watch,
+    /// the other trader may see my account, as ciphertext
+    Show,
 }
 
 /// What a trader sent. The answer goes to them alone; `accepted` and `cancelled` come from the app itself. `Err`: a match is being
@@ -257,13 +259,17 @@ pub(crate) fn on_message(e: &Enclave, cell: &Mutex<Cell>, seat: usize, address: 
                 error("nothing to settle: trading is not on".into())
             }
         }
-        Ok(FromTrader::Watch) => match e.proof.window() {
-            true => {
-                c.window.listen(seat, line.clone());
-                None
+        Ok(FromTrader::Watch) if watch::HERE => {
+            c.window.listen(seat, line.clone());
+            None
+        }
+        Ok(FromTrader::Watch) => error("this server has no window".into()),
+        Ok(FromTrader::Show) => {
+            if e.proof.may_show() {
+                c.window.show(seat);
             }
-            false => error("this server has no window".into()),
-        },
+            None
+        }
         Err(_) => error("unknown message".into()),
     })
 }
