@@ -65,12 +65,15 @@ function usePlay(list: Scene[]): Scene | null {
   const [at, setAt] = useState(() => Math.max(0, list.length - 1));
   const shown = useRef(Date.now());
   const i = Math.min(at, list.length - 1);
+  // the first picture gets its time too, and so does the answer to a step, which comes when its picture has long been up
+  const news = list.length ? `${i} ${list[i].chip}` : "";
+  useEffect(() => void (shown.current = Date.now()), [news]);
   useEffect(() => {
     if (at > list.length) setAt(Math.max(0, list.length - 1)); // a new line: the story starts again
     if (i + 1 >= list.length) return;
     // far behind: hurry
     const hold = list[i].hold / (list.length - i > 6 ? 2 : 1);
-    const id = setTimeout(() => ((shown.current = Date.now()), setAt(i + 1)), Math.max(0, shown.current + hold - Date.now()));
+    const id = setTimeout(() => setAt(i + 1), Math.max(0, shown.current + hold - Date.now()));
     return () => clearTimeout(id);
   }, [list, at, i]);
   return list[i] ?? null;

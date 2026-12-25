@@ -1,10 +1,29 @@
 /* trade, behind the curtain: left what you see, right what the server holds */
-.term4.with5 { grid-template: 306px minmax(0, 1fr) auto auto / 390px minmax(0, 1fr); }
-.with5 .you5 { grid-area: 1 / 1; }
-.with5 .ch4 { grid-area: 2 / 1; }
-.with5 .tk4 { grid-area: 3 / 1; }
-.with5 .pos4 { grid-area: 4 / 1; }
-.with5 .bh5 { grid-area: 1 / 2 / 5 / 3; }
+@media (min-width: 861px) {
+  .term4.with5 { grid-template: 306px minmax(0, 1fr) auto auto / 390px minmax(0, 1fr); }
+  .with5 .you5 { grid-area: 1 / 1; }
+  .with5 .ch4 { grid-area: 2 / 1; }
+  .with5 .tk4 { grid-area: 3 / 1; }
+  .with5 .pos4 { grid-area: 4 / 1; }
+  .with5 .bh5 { grid-area: 1 / 2 / 5 / 3; }
+  .with5 .ch4 header { padding: 12px 20px 0; gap: 10px; }
+  .with5 .ch-price { font-size: 28px; }
+  .with5 :is(.pair, .ch-next) { font-size: 16px; }
+  .with5 .ch4 .link4 { display: none; }
+  .with5 .plot4 { min-height: 70px; }
+  .with5 :is(.gr4, .hr4) { display: none; }
+  .with5 .tk4 { gap: 8px; padding: 10px; overflow: visible; }
+  .with5 .tk-box { padding: 8px 14px 0; }
+  .with5 .tk-box:has(.tk-lev), .with5 .tk-kind { display: none; }
+  .with5 .tk-size { width: auto !important; }
+  .with5 .tk-size input { width: 6ch; font-size: 26px; text-align: right; margin-right: 6px; }
+  .with5 .tk-size i { font-size: 16px; }
+  .with5 .tk-box input[type="range"] { height: 34px; }
+  .with5 .btn4.go { min-height: 54px; }
+  .with5 .pos4 { display: block; padding: 10px; }
+  .with5 .pos4 .row4 { margin: 0; }
+  .with5 .dt4 { right: auto; left: 414px; }
+}
 
 .you5 { display: grid; grid-template-rows: 66px repeat(3, 76px); padding: 0 22px; border-radius: 20px; background: var(--panel); }
 :is(.you5, .bh5) h2 { margin: 0; align-self: center; font-size: 28px; line-height: 1; letter-spacing: -0.035em; font-weight: 600; }
@@ -17,23 +36,6 @@
 .own5 .long { color: var(--long); }
 .own5 .short { color: var(--short); }
 
-.with5 .ch4 header { padding: 12px 20px 0; gap: 10px; }
-.with5 .ch-price { font-size: 28px; }
-.with5 :is(.pair, .ch-next) { font-size: 16px; }
-.with5 .ch4 .link4 { display: none; }
-.with5 .plot4 { min-height: 70px; }
-.with5 :is(.gr4, .hr4) { display: none; }
-.with5 .tk4 { gap: 8px; padding: 10px; overflow: visible; }
-.with5 .tk-box { padding: 8px 14px 0; }
-.with5 .tk-box:has(.tk-lev), .with5 .tk-kind { display: none; }
-.with5 .tk-size { width: auto !important; }
-.with5 .tk-size input { width: 6ch; font-size: 26px; text-align: right; margin-right: 6px; }
-.with5 .tk-size i { font-size: 16px; }
-.with5 .tk-box input[type="range"] { height: 34px; }
-.with5 .btn4.go { min-height: 54px; }
-.with5 .pos4 { display: block; padding: 10px; }
-.with5 .pos4 .row4 { margin: 0; }
-.with5 .dt4 { right: auto; left: 414px; }
 
 .bh5 { display: flex; flex-direction: column; min-width: 0; padding: 0 28px 16px; border-radius: 20px; background: var(--panel); overflow: hidden; }
 .bh5 > header { flex: none; display: flex; align-items: center; gap: 18px; height: 66px; }
@@ -75,3 +77,55 @@
 
 /* it is watched to the end: nothing is drawn over it */
 .tr.watched .unattested::after { display: none; }
+
+/* a phone: your three numbers in one row, and the same three as the server has them under it */
+@media (max-width: 860px) {
+  .with5 .ch4 { order: -1; min-height: 0; }
+  .with5 .ch4 .link4 { display: none; }
+  .with5 .plot4 { min-height: 56px; }
+  .with5 .pos4 { padding: 0; background: none; }
+  .with5 .pos4 .row4 { width: 100%; }
+  .with5 .pos4 .btn4 { flex: 1; min-height: 50px; }
+  .you5 { flex: none; grid-template: auto / repeat(3, auto); justify-content: space-between; gap: 4px 12px; margin: 0 12px; padding: 12px 16px; }
+  .you5 header { grid-column: 1 / -1; }
+  :is(.you5, .bh5) h2 { font-size: 20px; }
+  .you5 header b { font-size: 18px; }
+  .own5 { display: grid; gap: 2px; justify-content: start; border: 0; }
+  .own5 span { font-size: 14px; }
+  .own5 b { font-size: 23px; }
+  .own5 b small { margin-left: 4px; font-size: 13px; }
+  .bh5 { flex: none; margin: 0 12px; padding: 0 16px 10px; }
+  .bh5 > header { gap: 10px; height: 52px; }
+  .bh5 > header .btn4 { min-height: 36px; padding: 0 14px; font-size: 15px; }
+  .bh-clock { gap: 6px; font-size: 14px; padding-bottom: 4px; }
+  .bh-clock span { display: none; }
+  .bh-clock b { font-size: 18px; }
+  .bh-clock small { font-size: 14px; }
+  .bh-rows li { grid-template-columns: 62px minmax(0, 1fr) auto; gap: 10px; height: 36px; }
+  .bh-rows b, .them b { font-size: 15px; }
+  .bh-hex { font-size: 14px; }
+  .bh-hex small { display: none; }
+  .bh-size { display: flex; align-items: baseline; gap: 4px; font-size: 14px; }
+  .bh-size small { font-size: 13px; }
+  .bh-rows .them { display: none; }
+  .bh-now { flex: none; height: 118px; min-height: 0; margin-top: 4px; border-radius: 16px; }
+  .bh-scene { gap: 12px; padding: 0 16px; }
+  .bh-scene > div { gap: 4px; }
+  .bh-scene > div > b { font-size: 24px; }
+  .bh-scene > div > span { font-size: 15px; }
+  .bh-scene code { font-size: 13px; }
+  .bh-chip { min-width: 78px; min-height: 66px; padding: 6px 14px 8px; border-radius: 14px; }
+  .bh-chip small { font-size: 13px; }
+  .bh-chip b { font-size: 28px; }
+  .bh-chip b.long { font-size: 16px; }
+  .bh-line { padding: 10px 0 6px; font-size: 14px; }
+  .bh-line li { padding-bottom: 3px; border-width: 2px; }
+  .bh5 > footer { gap: 12px; padding-top: 8px; font-size: 13px; line-height: 1.25; }
+  .bh5 > footer small { flex: none; max-width: 40%; font-size: 13px; }
+}
+@media (max-width: 860px) and (max-height: 740px) {
+  .bh-now { height: 84px; }
+  .bh-rows li { height: 30px; }
+  .bh5 > header { height: 42px; }
+  .with5 .plot4 { min-height: 30px; }
+}
