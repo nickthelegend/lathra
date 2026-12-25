@@ -30,6 +30,8 @@ The same, with a server that keeps every account of Private perps encrypted (TFH
 | GitHub's Linux machine, 4 threads | 53 seconds |
 | The same, 1 thread | 86 seconds |
 
+On https://lathra-stellar.vercel.app/trade/encrypted one round at a time runs like this, for whoever comes first, and everybody else can watch the last one we recorded ([how that server is set up](https://github.com/nickthelegend/lathra/blob/main/deploy/practice/README.md)).
+
 The page measures your computer when it starts and says the time before you play. An order or a Cash out that comes in the middle waits for the match.
 
 **What this protects, and what it doesn't.** Your order is not encrypted this way: it arrives sealed, and the server opens it to match it. How long a match takes tells both players roughly how many orders were checked, before it is over. What stays encrypted is the account it changes. The server opens yes or no for your margin and for a forced close, your own account for you after each match, and both final amounts for the payout. The key is in the same program, so whoever runs the server could use it.

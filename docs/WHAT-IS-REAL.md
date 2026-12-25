@@ -4,6 +4,7 @@
 |---|---|
 | Stakes, settlement and refunds | **Real**, on testnet with test XLM and test USDC |
 | The auction, rock paper scissors and private perps on the page | **Real**, on a server we run. It is **not attested** |
+| Accounts that stay encrypted while the server calculates on them | **Real**, in private perps: the round **Encrypted** on the trading page, on a second server of ours, one round at a time. Its key is on that server too, so it is **no protection against us**. "The last encrypted round" is a recording of a round we played against our own bot, with its transactions |
 | Your own app on our server | **Real**: hand in a wasm file, open it by its address, play with test money. It can't reach anything outside its session. **That our server runs the code it was handed is our word:** it is not attested and could run other code. The SDK only makes us put the app's sha256 into the session's hash on Stellar before you pay, and into the signed log |
 | A message, hidden from the network and from everybody reading Stellar | **Real**: what a player sends and what the app answers is ciphertext in pieces of one size (a message over 1,792 bytes takes two or three). At the end everybody sees the payouts. [What stays public](SECURITY.md#what-stays-public) |
 | A message, hidden from the other players | **Real by the app's rules, and it rests on the operator.** Each player gets only what the rules name for them. The machine has every message, so without attestation nothing proves this to you |

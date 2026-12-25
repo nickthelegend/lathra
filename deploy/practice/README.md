@@ -6,7 +6,7 @@ The page is https://lathra-stellar.vercel.app and its server is https://lathra-a
 
 ## What runs there
 
-One container without root, with a read-only disk and no secret, but one folder for the apps people hand in (the volume `apps`, 32 files of 512 KB at most): the sequencer, four bots, and the gate (`apps/house/src/gate.ts`). The sequencer is the program GitHub Actions built from this source; the image build compares its sha256 with `scripts/lib/prebuilt.json`. `/health` says which commit runs.
+The main container, without root, with a read-only disk and no secret, but one folder for the apps people hand in (the volume `apps`, 32 files of 512 KB at most): the sequencer, four bots, and the gate (`apps/house/src/gate.ts`). The sequencer is the program GitHub Actions built from this source; the image build compares its sha256 with `scripts/lib/prebuilt.json`. `/health` says which commit runs.
 
 - **Keys** are made in memory at every start and written nowhere. The first visitor after a start registers the new key on the practice contract, which takes any key.
 - **Who may use it:** a page on any address may use the apps (`/apps`, `/sessions`, `/status`, `/attestation`). The trading page's own routes (`/markets`) and the operator's window answer our page only.
@@ -17,6 +17,18 @@ One container without root, with a read-only disk and no secret, but one folder 
 - **When the server starts anew**, open sessions stop. The contract still holds the stakes, and the page offers the refund after the timeout.
 - **When something is wrong**, `/health` says what (`ok`, `why`) and the log says it once. It still answers with 200: Docker marks a container with a failing check, the proxy then takes it off its address, and the page could no longer tell anybody why. If the sequencer does not answer for a minute, the container ends and Docker starts it again.
 - It starts anew by itself when nobody plays and it is 20 hours old or has had 300 sessions. The sequencer keeps every session in memory.
+
+## The second container: a round on encrypted accounts
+
+It runs only when `deploy.sh` is told to (`LATHRA_ENCRYPTED=1`). It is the same image with the program of `pnpm start:encrypted`: private perps whose accounts stay encrypted while the server calculates on them. The proxy passes `/encrypted/` on to it, and on `/trade` people choose between **Quick** and **Encrypted**.
+
+- **One round at a time.** A match takes one processor for minutes. The page says how long one takes before the start, from the server's own measurement, and when the place is taken it says when it is free at the latest: 10 minutes to trade and 10 to pay out.
+- **The last encrypted round** is there for everybody else. After each new version the server plays one round itself, with a throwaway account against its own bot, and keeps what its own player was sent, with the times and the transactions (`apps/house/src/record.ts`, the volume `rounds`). A visitor's round is never recorded. The main container serves the file, so it is there without the second one, too.
+- **It stays out of the way.** One processor, but only while nobody else on the server wants it (`cpu_shares: 2`), and 600 MB. If it needs more, it ends alone and starts anew.
+- **It watches a neighbour.** With `LATHRA_NEIGHBOUR=https://…`, an event stream with one event every few seconds, it takes no new round while those come more than 3 seconds late or not at all, and for 5 minutes after. A round that is on goes on.
+- **It is not attested,** and its key is on the same server: we could read these accounts as well.
+
+GitHub tries both containers with every change here, with real rounds: [`practice-both.yml`](../../.github/workflows/practice-both.yml).
 
 ## A secure machine beside it
 
@@ -42,7 +54,15 @@ LATHRA_HOST=lathra-api.201-18-198-162.sslip.io LATHRA_ORIGIN=https://lathra-stel
   deploy/practice/deploy.sh root@SERVER
 ```
 
-It lets the sessions being played finish, replaces the container and asks `/health` from outside.
+It lets the sessions being played finish, replaces the container and asks `/health` from outside. With the second container:
+
+```bash
+LATHRA_ENCRYPTED=1 LATHRA_NEIGHBOUR=https://mochlos-api.201-18-198-162.sslip.io/api/ticks/stream \
+LATHRA_HOST=lathra-api.201-18-198-162.sslip.io LATHRA_ORIGIN=https://lathra-stellar.vercel.app \
+  deploy/practice/deploy.sh root@SERVER
+```
+
+Every setting is said anew each time: without `LATHRA_ENCRYPTED=1` the second container is taken away.
 
 ```bash
 deploy/practice/page.sh
@@ -52,10 +72,20 @@ It builds the page here, looks for keys and paths in it, and uploads only the bu
 
 ## Going back
 
+**Only the second container.** On the server, in `/opt/hk/lathra`. The page then says that there is no live round, and still shows the recorded one:
+
+```bash
+docker compose --profile encrypted stop encrypted
+```
+
+`start` instead of `stop` brings it back.
+
 **The server.** `deploy.sh` keeps the image that ran before as `hk-lathra-api:before`, so going back is a restart and not a build. On the server, in `/opt/hk/lathra`, when `/health` says `"playing":0`:
 
 ```bash
-sed -i 's/^LATHRA_COMMIT=.*/LATHRA_COMMIT=before/' .env && docker compose up -d --wait
+docker compose --profile encrypted rm --stop --force encrypted
+sed -i -e 's/^LATHRA_COMMIT=.*/LATHRA_COMMIT=before/' -e 's/^LATHRA_ENCRYPTED=.*/LATHRA_ENCRYPTED=/' -e 's/^COMPOSE_PROFILES=.*/COMPOSE_PROFILES=/' .env
+docker compose up -d --wait
 ```
 
 `/health` then names the older commit. Going further back is `deploy.sh` from a clean checkout of that commit, but not before 1a50731 while the page has the auction and the game: older servers have neither.
