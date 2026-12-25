@@ -11,19 +11,21 @@ RUN pnpm install --frozen-lockfile --filter lathra --filter @lathra/sdk --filter
 COPY packages/sdk/src packages/sdk/src
 COPY apps/house/src apps/house/src
 COPY scripts scripts
-COPY lathra-sequencer /out/lathra-sequencer
-RUN node -e 'const { createHash } = require("crypto"), { readFileSync } = require("fs"); \
-      const want = JSON.parse(readFileSync("scripts/lib/prebuilt.json")).files["linux-x64"].sha256; \
-      if (createHash("sha256").update(readFileSync("/out/lathra-sequencer")).digest("hex") !== want) throw new Error("not the pinned sequencer")' \
- && chmod 755 /out/lathra-sequencer \
+# the second one, with encrypted accounts, only if deploy.sh was told to
+COPY lathra-sequencer lathra-sequencer-encrypte[d] /out/
+RUN node -e 'const { createHash } = require("crypto"), { existsSync, readFileSync } = require("fs"); \
+      const pinned = JSON.parse(readFileSync("scripts/lib/prebuilt.json")); \
+      for (const [file, of] of [["/out/lathra-sequencer", pinned.files], ["/out/lathra-sequencer-encrypted", pinned.encrypted]]) \
+        if ((of === pinned.files || existsSync(file)) && createHash("sha256").update(readFileSync(file)).digest("hex") !== of?.["linux-x64"]?.sha256) throw new Error(`${file} is not the pinned one`)' \
+ && chmod 755 /out/lathra-sequencer* \
  && pnpm exec esbuild scripts/online.ts --bundle --platform=node --format=esm --target=node22 --outfile=/out/online.mjs \
       --banner:js='import { createRequire } from "node:module"; const require = createRequire(import.meta.url);'
 
 FROM node:22-bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
 COPY --from=build /out /lathra
-# the apps people hand in; compose.yaml keeps this folder
-RUN mkdir /apps && chown node:node /apps
+# the apps people hand in, and the round we recorded; compose.yaml keeps these folders
+RUN mkdir /apps /rounds && chown node:node /apps /rounds
 ARG LATHRA_COMMIT
 ENV LATHRA_COMMIT=$LATHRA_COMMIT LATHRA_SEQUENCER_BIN=/lathra/lathra-sequencer LATHRA_APPS_DIR=/apps PORT=8790 NODE_OPTIONS=--max-old-space-size=140
 USER node

@@ -1,24 +1,26 @@
 # The practice venue behind Traefik. No port of the server is opened, only the apps people hand in are
-# stored (32 files of 512 KB at most), and there is no secret to give it.
+# stored (32 files of 512 KB at most) and one round that we played ourselves, and there is no secret to give it.
 name: lathra
 services:
   api:
-    image: hk-lathra-api:${LATHRA_COMMIT:?run deploy.sh}
+    image: &image hk-lathra-api:${LATHRA_COMMIT:?run deploy.sh}
     environment:
-      LATHRA_ORIGIN: ${LATHRA_ORIGIN:?the page that may use it, such as https://lathra-stellar.vercel.app}
+      LATHRA_ORIGIN: &origin ${LATHRA_ORIGIN:?the page that may use it, such as https://lathra-stellar.vercel.app}
       LATHRA_MACHINE: ${LATHRA_MACHINE:-}
       LATHRA_OLD_SDK: ${LATHRA_OLD_SDK:-}
+      LATHRA_ENCRYPTED: ${LATHRA_ENCRYPTED:-}
+      LATHRA_RECORDING: /rounds/last.json
     restart: unless-stopped
     init: true
     read_only: true
-    volumes: ["apps:/apps"]
+    volumes: ["apps:/apps", "rounds:/rounds:ro"]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     mem_limit: 256m
     memswap_limit: 256m
     cpus: 0.75
     pids_limit: 128
-    logging:
+    logging: &logging
       driver: json-file
       options: { max-size: 5m, max-file: "2" }
     networks: [coolify]
@@ -31,8 +33,53 @@ services:
       - traefik.http.routers.hk-lathra-api.tls.certresolver=letsencrypt
       - traefik.http.routers.hk-lathra-api.service=hk-lathra-api
       - traefik.http.services.hk-lathra-api.loadbalancer.server.port=8790
+
+  # Private perps on encrypted accounts, one round at a time, for whoever comes first: 10 minutes to trade and 10 to pay out. It takes one
+  # processor, but only when nobody else on the server wants it, and when it needs more memory than this it ends alone and starts anew.
+  # Without it (`docker compose stop encrypted`) the page still shows the round we recorded.
+  encrypted:
+    profiles: [encrypted]
+    image: *image
+    environment:
+      LATHRA_ORIGIN: *origin
+      LATHRA_PERPS_ONLY: "1"
+      LATHRA_APPS_DIR: ""
+      LATHRA_SEQUENCER_BIN: /lathra/lathra-sequencer-encrypted
+      LATHRA_RECORDING: /rounds/last.json
+      LATHRA_NEIGHBOUR: ${LATHRA_NEIGHBOUR:-}
+      LATHRA_BOTS: "2"
+      LATHRA_BATCH_SECS: "10"
+      LATHRA_TIMEOUT_SECS: "1200"
+      LATHRA_SETTLE_SECS: "600"
+      RAYON_NUM_THREADS: "1"
+    restart: unless-stopped
+    init: true
+    read_only: true
+    volumes: ["rounds:/rounds"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 600m
+    memswap_limit: 600m
+    cpus: 1
+    cpu_shares: 2
+    oom_score_adj: 1000
+    pids_limit: 128
+    logging: *logging
+    networks: [coolify]
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=coolify
+      - traefik.http.routers.hk-lathra-encrypted.rule=Host(`${LATHRA_HOST}`) && PathPrefix(`/encrypted/`)
+      - traefik.http.routers.hk-lathra-encrypted.entrypoints=https
+      - traefik.http.routers.hk-lathra-encrypted.tls=true
+      - traefik.http.routers.hk-lathra-encrypted.tls.certresolver=letsencrypt
+      - traefik.http.routers.hk-lathra-encrypted.middlewares=hk-lathra-encrypted
+      - traefik.http.middlewares.hk-lathra-encrypted.stripprefix.prefixes=/encrypted
+      - traefik.http.routers.hk-lathra-encrypted.service=hk-lathra-encrypted
+      - traefik.http.services.hk-lathra-encrypted.loadbalancer.server.port=8790
 volumes:
   apps:
+  rounds:
 networks:
   coolify:
     external: true

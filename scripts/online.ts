@@ -57,7 +57,9 @@ const say = (line: string) => console.log(`${new Date().toISOString().slice(0, 1
 
 const stopping = new AbortController();
 const apps = process.env.LATHRA_APPS_DIR;
-const sequencer = spawn(bin, ["--unattested-dev"], { env: { PATH: process.env.PATH, PORT: String(INSIDE), LATHRA_BIND: "127.0.0.1", RUST_LOG: "warn", ...(old && { LATHRA_OLD_SDK: "1" }), ...(apps && { LATHRA_APPS_DIR: apps }), ...elsewhere }, stdio: ["ignore", "inherit", "inherit"] });
+/** how long its rounds last, and how many processors it takes: handed on if somebody set them */
+const terms = Object.fromEntries(["LATHRA_BATCH_SECS", "LATHRA_TIMEOUT_SECS", "LATHRA_SETTLE_SECS", "RAYON_NUM_THREADS"].flatMap((k) => (process.env[k] ? [[k, process.env[k]]] : [])));
+const sequencer = spawn(bin, ["--unattested-dev"], { env: { PATH: process.env.PATH, PORT: String(INSIDE), LATHRA_BIND: "127.0.0.1", RUST_LOG: "warn", ...terms, ...(old && { LATHRA_OLD_SDK: "1" }), ...(apps && { LATHRA_APPS_DIR: apps }), ...elsewhere }, stdio: ["ignore", "inherit", "inherit"] });
 function stop(code: number, why: string) {
   if (stopping.signal.aborted) return;
   say(why);
