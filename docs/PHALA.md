@@ -195,12 +195,12 @@ Costs about 3.6 XLM of testnet money, paid by a throwaway account made for this.
 scripts/phala.sh round
 ```
 
-Throwaway accounts play one auction, one game, one round of perps, and [the guide's app](BUILD.md), which the step hands in first. They pay in, send sealed messages and get paid. It took 7 minutes with one of GitHub's processors; on the smallest secure machine it took 14. Nearly all of it is the round of perps, which is [calculated on encrypted accounts](RUN.md#with-encrypted-accounts).
+Throwaway accounts play one auction, one game, one round of perps, and [the guide's app](BUILD.md), which the step hands in first. They pay in, send sealed messages and get paid, the auction [on a proof](SDK.md#auction). It took 7 minutes with one of GitHub's processors; on the smallest secure machine it took 14. Nearly all of it is the round of perps, which is [calculated on encrypted accounts](RUN.md#with-encrypted-accounts).
 
 ```text
   ok      a secure machine, checked the way a player's page does it: its keys are in the quote … that the hub registered
   ok      auction: open on Stellar with 3 stakes of 20 XLM: https://stellar.expert/…
-  ok      auction: 2 sealed messages, one payout of 29, 11, 20 XLM: https://stellar.expert/…
+  ok      auction: 2 sealed bids, a proof made in … s that the contract checked, one payout of 29, 11, 20 XLM: https://stellar.expert/…
   ok      rps: 2 sealed messages, one payout of 20, 0 XLM: https://stellar.expert/…
   ok      perps: round … is open: https://stellar.expert/…
   …
@@ -338,7 +338,7 @@ By the source of dstack 0.6.7, the system does nothing with that file unless the
 
 **While the machine runs,** the page asks it for its proof, in the player's own browser: the quote names the machine's keys, it is the very quote Stellar checked, the machine is not in debug mode, its program is on the contract's list, and its key is good for another hour. Only then it says **Attested**, with a link to what Stellar has of it, and seals the message to that machine. It checks again every five minutes, and whenever the machine shows other keys. If anything is wrong, the player simply plays on the public server, and the page says **Not attested**.
 
-**On the trading page** the player also sees their own account the way the machine holds it, as bytes, and each step on it as it runs. Of the other player nothing is shown. How long a match takes still tells both of them roughly how many orders were checked.
+**On the trading page** the player also sees their own account the way the machine holds it, as bytes, and each step on it as it runs. Of the other player nothing is shown. How long a match takes still tells both of them roughly how many orders were checked. The machine has room for one round of private perps at a time, 30 minutes to trade and 15 to be paid out; whoever comes meanwhile is told when the place is free at the latest. The other apps go on beside it.
 
 **If it dies in the middle of a session,** the page says "The server went quiet. Your 20 XLM come back in 6:12" and counts down. When the time is over it gives the stakes back by itself, all of them. Nobody can win or lose such a session. New sessions go to the public server at once. The rehearsal pulls the plug on an auction, a game and a round of perps and [waits until every stake is back](#what-the-rehearsal-proves).
 
@@ -508,6 +508,7 @@ On 25 December 2026 a second `tdx.small` ran for 49 minutes, with commit [`9574b
 | Two auctions, one by script and one from the page | [29, 11, 20 XLM](https://stellar.expert/explorer/testnet/tx/8d3fbad9cc1c100745176323ed7fa01744d419a2be59786b5f115091a65c88f7), [the page's](https://stellar.expert/explorer/testnet/tx/4ea96694af294aab4ec5944bccb18a4a0c57b0ef5aaa9bf53074482b9ed93316) |
 | Rock paper scissors, and the guide's app, handed in | [20, 0 XLM](https://stellar.expert/explorer/testnet/tx/b0c73f869a09685492b13a979a7f59a6b6bae0418d851dc29c1d4ec4556ac9b9), [20, 0 XLM](https://stellar.expert/explorer/testnet/tx/49c9c668839690fdc09bd139832728ef810f1d93a3da79a217066c904eda961f) |
 | [The sealed tender](../examples/tender/README.md), handed in | [15.5, 20, 24.5, 20 XLM](https://stellar.expert/explorer/testnet/tx/b4be45f098dfad6f1e53954771f21642ee520ac4d937be56242cc405613cb3e2) |
+| Deleted after 49 minutes, with no round open | [its key revoked](https://stellar.expert/explorer/testnet/tx/fb922d6977daf19196feaa57b8863ce7a14fff25599cda0b3ff9f4b48722ff20) |
 
 It also showed that ["not found" doesn't mean gone](#4-start-the-machine).
 

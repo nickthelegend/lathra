@@ -64,10 +64,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [quoteFile, out] = process.argv.slice(2);
   const signer = signerOf(Buffer.from(readFileSync(quoteFile, "utf8").trim(), "hex"));
   const dir = mkdtempSync(`${tmpdir()}/lathra-rehearsal-hub-`);
-  cpSync(`${ROOT}contracts`, dir, { recursive: true, filter: (f) => !f.startsWith(`${ROOT}contracts/target`) });
+  // our other contracts stay out: some need files outside of contracts/, and the rehearsal takes the proven auction from testnet
+  for (const name of [".cargo", "Cargo.toml", "Cargo.lock", "session-hub", "beacon"]) cpSync(`${ROOT}contracts/${name}`, `${dir}/${name}`, { recursive: true });
   cpSync(`${ROOT}deploy/phala/rehearsal/feed`, `${dir}/feed`, { recursive: true });
   const manifest = readFileSync(`${dir}/Cargo.toml`, "utf8");
-  writeFileSync(`${dir}/Cargo.toml`, manifest.replace('members = ["session-hub", "beacon"]', 'members = ["session-hub", "beacon", "feed"]'));
+  const members = /^members = \[.*\]$/m;
+  if (!members.test(manifest)) throw new Error("contracts/Cargo.toml changed: this script finds no line with its members");
+  writeFileSync(`${dir}/Cargo.toml`, manifest.replace(members, 'members = ["session-hub", "beacon", "feed"]'));
   const lib = `${dir}/session-hub/src/lib.rs`;
   writeFileSync(lib, rehearsalSource(readFileSync(lib, "utf8"), signer));
   for (const name of ["lathra-session-hub", "lathra-beacon", "rehearsal-feed"]) {
