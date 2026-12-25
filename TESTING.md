@@ -2,7 +2,7 @@
 
 The testnet suites send real transactions to Stellar testnet. The unit suites use real Intel-signed TDX quotes and real drand rounds, and three stand-ins: the contract's tests a price feed with Reflector's interface, and two SDK tests an RPC on this computer (`read.test.ts` replays what testnet answered on Dec 22, `top-up.test.ts` plays a node of the wrong network).
 
-Without keys, `pnpm verify` runs the SDK, bot and contract tests and checks the live contracts and the transactions in the README and in [docs/PROOF.md](docs/PROOF.md). `pnpm verify --all` adds the engine with its apps and the verifier: 356 of the tests below, one less on a Mac. [How long that takes on a clean machine](#from-a-fresh-clone).
+Without keys, `pnpm verify` runs the SDK, bot and contract tests and checks the live contracts and the transactions in the README and in [docs/PROOF.md](docs/PROOF.md). `pnpm verify --all` adds the engine with its apps and the verifier: 359 of the tests below, one less on a Mac. [How long that takes on a clean machine](#from-a-fresh-clone).
 
 ```bash
 pnpm verify               # everything that needs no keys, but not the engine
@@ -33,17 +33,17 @@ One testnet test changes the live contract's allowlist for a few seconds. It is 
 | What an app is written with | `cd crates && cargo test -p lathra-app` | 3 | CI |
 | Off-chain verifier (dcap-qvl) | `cd crates && cargo test -p lathra-verifier` | 13 | CI |
 | SDK unit | `pnpm --filter @lathra/sdk test` | 103 | CI and an Apple M4 |
-| What the bots send | `pnpm --filter @lathra/house test` | 7 | CI and M4 |
+| What the bots send, and when the second server waits for its neighbour | `pnpm --filter @lathra/house test` | 10 | CI and M4 |
 | Checks before a machine is registered | `pnpm exec vitest run deploy/phala` | 10 | CI and M4 |
 | The ports `pnpm start` takes | `pnpm test` | 5 | CI and M4 |
 | How long the page waits for a silent server | `pnpm test` | 3 | CI and M4 |
 | What the page says: orders that arrived, a round's result and its reason, the proofs, the runs called refused, the version in the install lines | `pnpm test` | 15 | CI and M4 |
 | What the address of a session leads to: its end, a seat, or neither | `pnpm test` | 9 | CI and M4 |
 | The whole of `pnpm start` next to other apps on its ports | `pnpm test:start` | 4 | M4, and CI by hand. Real sequencer, nothing sent to Stellar |
-| The gate in front of the server | `pnpm test:start` | 21 | CI by hand. Real sequencer, nothing sent to Stellar |
+| The gate in front of the server | `pnpm test:start` | 22 | CI by hand. Real sequencer, nothing sent to Stellar |
 | SDK on Stellar testnet | `pnpm test:testnet`, with `pnpm start` running | 52 | M4, all of them on Dec 24; the 5 about apps that are handed in also in CI. One is skipped without the deployer's key |
 | Random numbers on Stellar testnet | `vitest run test/testnet/vrf.testnet.test.ts` in `packages/sdk`, `LATHRA_SERVER` being a server with the VRF's key | 3 | M4, Dec 25 |
-| **Total** | | **504** | **all pass** |
+| **Total** | | **508** | **all pass** |
 
 CI is [this workflow](https://github.com/nickthelegend/lathra/actions/workflows/ci.yml): it runs on every push to `main`, and all of it when started by hand. The M4 numbers of Dec 24 come from a fresh clone. Started by hand, it also builds the VRF on a Mac and compares it with the program on testnet, and breaks the raffle's rules one at a time (`examples/raffle/mutants.mjs`): all 18 broken raffles turn a test red.
 
@@ -81,7 +81,7 @@ SessionHub (41 + 5):
 - **Practice build:** it says it is the practice venue, a practice key needs both halves of the pair, cannot be re-pointed at another key and expires after a day, and a practice session settles through the same checks as an attested one.
 - Settle, refund, nonce, deadline, replay across sessions, payouts that do not sum, revoked and expired enclaves, and admin-only allowlisting are all tested.
 
-The gate (21), which stands in front of the server:
+The gate (22), which stands in front of the server:
 - a round, its operator window and the list of a trader's rounds are given only to that trader, who signs the question; a signature for one address, trader or time does not open another;
 - in the operator's window the other person's orders stay covered;
 - the trading page's routes answer that page only; a session's routes answer a page on any address;
