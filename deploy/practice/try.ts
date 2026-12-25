@@ -48,7 +48,7 @@ async function visit(who: string, path: string): Promise<Page> {
   const c: BrowserContext = await browser.newContext({ viewport: WIDE, ignoreHTTPSErrors: true });
   const page = await c.newPage();
   page.on("pageerror", (e) => (errors.push(`${who}: ${e.message}`), say(`${who}: PAGE ERROR ${e.message}`)));
-  page.on("console", (m) => m.type() === "error" && say(`${who}: console ${m.text().slice(0, 160)}`));
+  page.on("console", (m) => m.type() === "error" && say(`${who}: console ${m.text().slice(0, 160)} ${m.location().url}`));
   await page.goto(PAGE + path);
   return page;
 }
@@ -76,7 +76,7 @@ try {
   const ann = await visit("ann", "/trade/encrypted");
   await until("our own round starts", async () => (await busy())?.why === "Somebody is playing.", 200);
   await shows(ann, /Somebody is playing\. Free within \d+:\d\d/);
-  await both(ann, "taken");
+  await both(ann, "first-minutes");
   const tape = await until("our own round is recorded", async () => { const r = await fetch(`${API}/recording`); return r.ok && ((await r.json()) as Recording); }, 900, 5000);
   for (const tx of Object.values(tape.tx)) await onStellar(tx);
   note("recording", { played: new Date(tape.playedAt * 1000).toISOString(), order: tape.order, payouts: tape.payouts, match: tape.news.find((n) => n.what === "end"), secs: Math.round(tape.paid / 1000), tx: tape.tx });
@@ -92,7 +92,8 @@ try {
 
   // everybody else: the place is taken, and the last round is there
   const bob = await visit("bob", "/trade/encrypted");
-  await shows(bob, /Somebody is playing\. Free within \d+:\d\d/);
+  await shows(bob, /Somebody is playing\. Free within \d+:\d\d The last encrypted round/);
+  await both(bob, "taken");
   await bob.getByRole("link", { name: "The last encrypted round" }).click();
   await shows(bob, /The last encrypted round .* UTC Ours, against our bot/);
 
@@ -147,11 +148,12 @@ try {
   note("the second server says", { matchMs: (await get<SequencerStatus>("/encrypted/status")).accounts?.matchMs, busy: await busy() });
 
   // the recorded round, as bob sees it
+  await bob.getByRole("button", { name: "Again" }).click();
+  await sleep(7000);
   await bob.getByRole("radio", { name: "1×" }).click();
-  await sleep(1500);
-  await bob.getByRole("radio", { name: "4×" }).click();
   await shot(bob, "last-round", LOW);
   await both(bob, "last-round");
+  await bob.getByRole("radio", { name: "4×" }).click();
   await until("the recorded round ends", async () => /Again/.test(await words(bob)), 200, 1000);
   await both(bob, "last-round-end");
 
@@ -172,8 +174,8 @@ try {
 
   // ---------------------------------------------------------------- the neighbour needs the server
   run("docker", "stop", "-t", "1", TICKER);
-  await until("no new rounds without its ticks", async () => (await busy())?.why === "The server is needed for something else.", 60);
-  await shows(ann, /The server is needed for something else\. Free within \d+:\d\d/);
+  await until("no new rounds without its ticks", async () => (await busy())?.why === "The server is busy.", 60);
+  await shows(ann, /The server is busy\. Free within \d+:\d\d/);
   await both(ann, "neighbour");
   run("docker", "start", TICKER);
 

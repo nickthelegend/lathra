@@ -67,6 +67,6 @@ export function neighbour({ url, signal, say = () => undefined, late = 3000, res
   signal.addEventListener("abort", () => clearInterval(id));
   return () => {
     const left = until - Date.now();
-    return left > 0 ? { why: bad ? "The server is needed for something else." : "The server has just started.", freeIn: Math.max(5, Math.ceil(left / 1000)) } : null;
+    return left > 0 ? { why: bad ? "The server is busy." : "The server has just started.", freeIn: Math.max(5, Math.ceil(left / 1000)) } : null;
   };
 }

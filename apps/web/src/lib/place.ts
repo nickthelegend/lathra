@@ -73,7 +73,8 @@ export async function placeOf(marketId: string | undefined, was: Place | null, r
     return at;
   }
   if (was?.machine && !all[0].machine) return was;
-  for (const p of all) if (await p.seq.market(marketId).then(() => true, () => false)) return p;
+  // where it was, it is still: the others would only say that they don't know it
+  for (const p of [...all].sort((a, b) => Number(b.seq === was?.seq) - Number(a.seq === was?.seq))) if (await p.seq.market(marketId).then(() => true, () => false)) return p;
   return was ?? all[0];
 }
 

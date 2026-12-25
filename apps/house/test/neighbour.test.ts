@@ -35,7 +35,7 @@ it("holds back until the first tick came in time, and again while ticks are late
   expect(wait()).toMatchObject({ why: "The server has just started." });
   await expect.poll(wait, soon).toBe(null);
   behind = 900;
-  await expect.poll(wait, soon).toMatchObject({ why: "The server is needed for something else.", freeIn: 5 });
+  await expect.poll(wait, soon).toMatchObject({ why: "The server is busy.", freeIn: 5 });
   // late ticks go on: so does the pause
   await new Promise((r) => setTimeout(r, 2500));
   expect(wait()).not.toBe(null);
@@ -61,6 +61,6 @@ it("does not take rounds beside a neighbour that nobody can hear", async () => {
   stop.abort();
   stop = new AbortController();
   const deaf = neighbour({ url: "http://127.0.0.1:1", signal: stop.signal, late: 500, rest: 1500 });
-  await expect.poll(() => deaf()?.why, soon).toBe("The server is needed for something else.");
+  await expect.poll(() => deaf()?.why, soon).toBe("The server is busy.");
   expect(wait).toBeTypeOf("function");
 });
