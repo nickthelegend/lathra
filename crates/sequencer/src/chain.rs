@@ -46,7 +46,7 @@ fn other_asset(symbol: &str) -> Result<ScVal> {
     )))
 }
 
-fn as_i128(v: &ScVal) -> Result<i128> {
+pub(crate) fn as_i128(v: &ScVal) -> Result<i128> {
     match v {
         ScVal::I128(p) => Ok(((p.hi as i128) << 64) | p.lo as i128),
         _ => bail!("expected i128, got {v:?}"),
@@ -60,7 +60,7 @@ fn account_key(strkey: &str) -> Result<[u8; 32]> {
     }
 }
 
-fn address_string(a: &ScAddress) -> String {
+pub(crate) fn address_string(a: &ScAddress) -> String {
     match a {
         ScAddress::Account(stellar_xdr::AccountId(PublicKey::PublicKeyTypeEd25519(Uint256(k)))) => {
             stellar_strkey::ed25519::PublicKey(*k).to_string()
@@ -70,7 +70,7 @@ fn address_string(a: &ScAddress) -> String {
     }
 }
 
-fn field<'a>(m: &'a ScVal, name: &str) -> Result<&'a ScVal> {
+pub(crate) fn field<'a>(m: &'a ScVal, name: &str) -> Result<&'a ScVal> {
     let ScVal::Map(Some(map)) = m else { bail!("expected a map") };
     map.iter()
         .find(|e| matches!(&e.key, ScVal::Symbol(s) if s.to_utf8_string_lossy() == name))
@@ -78,7 +78,7 @@ fn field<'a>(m: &'a ScVal, name: &str) -> Result<&'a ScVal> {
         .ok_or_else(|| anyhow!("missing field {name}"))
 }
 
-fn as_u64(v: &ScVal) -> Result<u64> {
+pub(crate) fn as_u64(v: &ScVal) -> Result<u64> {
     match v {
         ScVal::U64(x) => Ok(*x),
         ScVal::U32(x) => Ok(*x as u64),
@@ -86,11 +86,42 @@ fn as_u64(v: &ScVal) -> Result<u64> {
     }
 }
 
-fn as_bytes(v: &ScVal) -> Result<Vec<u8>> {
+pub(crate) fn as_bytes(v: &ScVal) -> Result<Vec<u8>> {
     match v {
         ScVal::Bytes(b) => Ok(b.to_vec()),
         _ => bail!("expected bytes"),
     }
+}
+
+/// What a session is in both contracts: its players, who has paid in, and 0 open, 1 settled, 2 refunded.
+pub(crate) fn seats(v: &ScVal) -> Result<(Vec<String>, Vec<bool>, u32)> {
+    let players = match field(v, "players")? {
+        ScVal::Vec(Some(p)) => p
+            .iter()
+            .map(|a| match a {
+                ScVal::Address(a) => Ok(address_string(a)),
+                _ => bail!("player is not an address"),
+            })
+            .collect::<Result<Vec<_>>>()?,
+        _ => bail!("players is not a vec"),
+    };
+    let deposited = match field(v, "deposited")? {
+        ScVal::Vec(Some(d)) => d.iter().map(|b| matches!(b, ScVal::Bool(true))).collect(),
+        _ => bail!("deposited is not a vec"),
+    };
+    let status = match field(v, "status")? {
+        ScVal::U32(s) => *s,
+        ScVal::Vec(Some(t)) => match t.first() {
+            Some(ScVal::Symbol(s)) => match s.to_utf8_string_lossy().as_str() {
+                "Open" => 0,
+                "Settled" => 1,
+                _ => 2,
+            },
+            _ => bail!("bad status"),
+        },
+        other => bail!("bad status {other:?}"),
+    };
+    Ok((players, deposited, status))
 }
 
 impl Rpc {
@@ -180,20 +211,7 @@ impl Rpc {
 
     pub async fn get_session(&self, hub: &[u8; 32], id: u64) -> Result<OnChainSession> {
         let v = self.simulate(hub, "get_session", vec![ScVal::U64(id)]).await?;
-        let players = match field(&v, "players")? {
-            ScVal::Vec(Some(p)) => p
-                .iter()
-                .map(|a| match a {
-                    ScVal::Address(a) => Ok(address_string(a)),
-                    _ => bail!("player is not an address"),
-                })
-                .collect::<Result<Vec<_>>>()?,
-            _ => bail!("players is not a vec"),
-        };
-        let deposited = match field(&v, "deposited")? {
-            ScVal::Vec(Some(d)) => d.iter().map(|b| matches!(b, ScVal::Bool(true))).collect(),
-            _ => bail!("deposited is not a vec"),
-        };
+        let (players, deposited, status) = seats(&v)?;
         let stake = as_i128(field(&v, "stake")?)?;
         let oracle = match field(&v, "oracle")? {
             ScVal::Vec(Some(t)) => match (t.first(), t.get(1)) {
@@ -215,18 +233,6 @@ impl Rpc {
         let token = match field(&v, "token")? {
             ScVal::Address(a) => address_string(a),
             _ => bail!("token is not an address"),
-        };
-        let status = match field(&v, "status")? {
-            ScVal::U32(s) => *s,
-            ScVal::Vec(Some(t)) => match t.first() {
-                Some(ScVal::Symbol(s)) => match s.to_utf8_string_lossy().as_str() {
-                    "Open" => 0,
-                    "Settled" => 1,
-                    _ => 2,
-                },
-                _ => bail!("bad status"),
-            },
-            other => bail!("bad status {other:?}"),
         };
         Ok(OnChainSession {
             id,
