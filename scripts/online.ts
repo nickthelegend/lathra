@@ -11,10 +11,16 @@
  * With LATHRA_MACHINE, the https address of a secure machine (docs/PHALA.md), new players are sent there while it runs, and play here
  * otherwise. Nothing has to be done when it stops (apps/house/src/machine.ts).
  *
+ * With LATHRA_PERPS_ONLY it is the second server beside that one (deploy/practice): private perps on encrypted accounts, one round at a
+ * time, with an engine that has the feature `fhe`. It plays one round itself after every new version, against its own bot, for everybody
+ * to watch (LATHRA_RECORDING: the file, which the first server reads), and takes no new rounds while its neighbour on the same computer
+ * is late (LATHRA_NEIGHBOUR, apps/house/src/neighbour.ts).
+ *
  * Environment: PORT (8790), LATHRA_SEQUENCER_BIN, LATHRA_ORIGIN (the page that may use it), LATHRA_COMMIT, LATHRA_BOTS (4), LATHRA_MACHINE,
  * LATHRA_APPS_DIR (where the apps people hand in stay; without it they are gone after a start, and a secure machine gets none),
- * LATHRA_VRF_KEY_FILE and LATHRA_VRF_PAYER_FILE (random numbers, docs/VRF.md: both files belong to this user alone, mode 600),
- * LATHRA_NET (another Stellar network than testnet: a file, for the rehearsal).
+ * LATHRA_VRF_KEY_FILE and LATHRA_VRF_PAYER_FILE (random numbers, docs/VRF.md: both files belong to this user alone, mode 600; the second
+ * server never passes them on), LATHRA_ENCRYPTED (the path of the second server on the first one's address), LATHRA_NET (another Stellar
+ * network than testnet: a file, for the rehearsal).
  * `kill -USR2`: takes no new rounds, so that it can be replaced when /health says `playing: 0`.
  */
 import { spawn } from "node:child_process";
@@ -24,6 +30,8 @@ import { SequencerClient, type LathraNetwork } from "../packages/sdk/src/index.j
 import { Gate, PUBLIC, type GateOptions } from "../apps/house/src/gate.js";
 import { House } from "../apps/house/src/house.js";
 import { beside } from "../apps/house/src/machine.js";
+import { neighbour } from "../apps/house/src/neighbour.js";
+import { keepRecorded } from "../apps/house/src/record.js";
 
 const need = (name: string) => {
   const v = process.env[name];
@@ -35,6 +43,7 @@ const HOUR = 3_600_000;
 const INSIDE = Number(process.env.LATHRA_INSIDE_PORT ?? 8791);
 const bin = need("LATHRA_SEQUENCER_BIN");
 const page = need("LATHRA_ORIGIN");
+const commit = process.env.LATHRA_COMMIT;
 const net = process.env.LATHRA_NET ? (JSON.parse(readFileSync(process.env.LATHRA_NET, "utf8")) as LathraNetwork) : undefined;
 if (net) Config.setAllowHttp(true); // the rehearsal's network is on this computer
 const elsewhere = net && {
@@ -43,13 +52,18 @@ const elsewhere = net && {
 };
 /** for the hour in which the page changes: people whose tab has the old one can finish */
 const old = !!process.env.LATHRA_OLD_SDK;
+/** the server with encrypted accounts: one round of perps at a time, and nothing else */
+const perpsOnly = !!process.env.LATHRA_PERPS_ONLY;
+const recording = process.env.LATHRA_RECORDING || undefined;
 const say = (line: string) => console.log(`${new Date().toISOString().slice(0, 19)}Z ${line}`);
 
 const stopping = new AbortController();
 const apps = process.env.LATHRA_APPS_DIR;
 /** Names of files and a sum, handed on as they are. Without the first two the server says "Setup required" to whoever wants a random number. */
-const random = Object.fromEntries(["LATHRA_VRF_KEY_FILE", "LATHRA_VRF_PAYER_FILE", "LATHRA_VRF_DAILY_XLM", "LATHRA_VRF"].flatMap((name) => (process.env[name] ? [[name, process.env[name]]] : [])));
-const sequencer = spawn(bin, ["--unattested-dev"], { env: { PATH: process.env.PATH, PORT: String(INSIDE), LATHRA_BIND: "127.0.0.1", RUST_LOG: "warn", ...(old && { LATHRA_OLD_SDK: "1" }), ...(apps && { LATHRA_APPS_DIR: apps }), ...random, ...elsewhere }, stdio: ["ignore", "inherit", "inherit"] });
+const random = perpsOnly ? {} : Object.fromEntries(["LATHRA_VRF_KEY_FILE", "LATHRA_VRF_PAYER_FILE", "LATHRA_VRF_DAILY_XLM", "LATHRA_VRF"].flatMap((name) => (process.env[name] ? [[name, process.env[name]]] : [])));
+/** how long its rounds last, and how many processors it takes: handed on if somebody set them */
+const terms = Object.fromEntries(["LATHRA_BATCH_SECS", "LATHRA_TIMEOUT_SECS", "LATHRA_SETTLE_SECS", "RAYON_NUM_THREADS"].flatMap((k) => (process.env[k] ? [[k, process.env[k]]] : [])));
+const sequencer = spawn(bin, ["--unattested-dev"], { env: { PATH: process.env.PATH, PORT: String(INSIDE), LATHRA_BIND: "127.0.0.1", RUST_LOG: "warn", ...terms, ...random, ...(old && { LATHRA_OLD_SDK: "1" }), ...(apps && { LATHRA_APPS_DIR: apps }), ...elsewhere }, stdio: ["ignore", "inherit", "inherit"] });
 function stop(code: number, why: string) {
   if (stopping.signal.aborted) return;
   say(why);
@@ -68,20 +82,24 @@ async function main() {
     await new Promise((r) => setTimeout(r, 500));
   }
   const open = (url: string, bots: House[], more: Partial<GateOptions>) =>
-    new Gate({ url, bots, net, origin: (o) => o === page, limits: { ...PUBLIC, seats: Number(process.env.LATHRA_SEATS ?? PUBLIC.seats) }, commit: process.env.LATHRA_COMMIT, ...more });
+    new Gate({ url, bots, net, origin: (o) => o === page, limits: { ...PUBLIC, seats: Number(process.env.LATHRA_SEATS ?? PUBLIC.seats) }, commit, ...more });
   const seat = (url: string, at: Gate, names: string, signal: AbortSignal) =>
     Promise.all(Array.from({ length: Number(process.env.LATHRA_BOTS ?? 4) }, (_, i) => `${names} ${i + 1}`).map((name) => House.open({
       kp: Keypair.random(), sequencerUrl: url, net, markets: at.markets, sessions: at.sessions, signal,
       log: (l) => say(`${name}: ${l}`),
       onTx: (label, tx) => say(`${name}: ${label} ${tx}`),
     })));
+  const near = process.env.LATHRA_NEIGHBOUR;
+  const wait = near ? neighbour({ url: near, signal: stopping.signal, say }) : undefined;
   const address = process.env.LATHRA_MACHINE?.replace(/\/$/, "");
   const [bots, there]: House[][] = [[], []];
   const machine = address ? open(address, there, { apps }) : undefined;
-  const gate = open(inside.url, bots, { machine, old });
+  const gate = open(inside.url, bots, { machine, old, perpsOnly, wait, recording, encrypted: process.env.LATHRA_ENCRYPTED || undefined });
   bots.push(...(await seat(inside.url, gate, "bot", stopping.signal)));
-  await gate.listen(Number(process.env.PORT ?? 8790), "0.0.0.0");
-  say(`Lathra's practice venue is open for ${page}, with ${bots.length} bots. Not attested.`);
+  const port = Number(process.env.PORT ?? 8790);
+  await gate.listen(port, "0.0.0.0");
+  say(`Lathra's practice venue is open for ${page}, with ${bots.length} bots${perpsOnly ? ", for private perps on encrypted accounts" : ""}. Not attested.`);
+  if (perpsOnly && recording) void keepRecorded(recording, { url: `http://127.0.0.1:${port}`, net, commit, say, signal: stopping.signal, free: () => !gate.playing && !gate.draining && !wait?.() });
   if (address && machine) void beside({ url: address, net, gate: machine, bots: there, seat: (signal) => seat(address, machine, "bot at the machine", signal), say, signal: stopping.signal }).catch((e: Error) => say(`machine: ${e.message}`));
   process.on("SIGUSR2", () => {
     for (const g of [gate, machine]) if (g) g.draining = true;

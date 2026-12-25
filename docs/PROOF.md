@@ -17,9 +17,25 @@ Played by wallets the test made, with the SDK's five calls ([`apps.testnet.test.
 
 What is not a transaction: since version 0.3 the same test records everything on all four players' lines, in both directions, and every other question and answer. No bid is in any of it, and every piece has one size. Opened at each player's end, the highest and the lowest bid are with their own bidder only. Somebody else's signature does not open a player's line.
 
+## The secure machine, December 25
+
+On December 25 Lathra ran in a real secure machine for 49 minutes: an auction, a game, private perps with encrypted accounts, and two handed-in apps, all paid out on testnet. That machine is deleted. It was commit [`9574b42`](https://github.com/nickthelegend/lathra/tree/9574b42), played by throwaway accounts of ours, by script and from the page. No attested venue runs now. How long each step took: [PHALA.md](PHALA.md#what-the-real-machine-added).
+
+| Claim | Transaction | Code |
+|---|---|---|
+| The hub's admin allowed its program, after [the check of its proof](https://github.com/nickthelegend/lathra/actions/runs/51757933973) | [`abf89dd2…6f94`](https://stellar.expert/explorer/testnet/tx/abf89dd2c4594c10e520387f49b6f2774b0d95d0a6e1fd9290d7b47cb0266f94) | |
+| The contract checked Intel's proof of the machine and took its key | [`a18e84ea…8c21`](https://stellar.expert/explorer/testnet/tx/a18e84ea90f039370b99d5c3f1049f6a019c51e79c78d7e43e7ebd2b6bf48c21) | [`register_enclave`](../contracts/session-hub/src/lib.rs#L1262) |
+| Private perps on encrypted accounts, by script: 98.57 / 101.43 USDC | [`f669a34a…d4ad`](https://stellar.expert/explorer/testnet/tx/f669a34a58f1607eb32f39cdf20311e00c466b3a1436f5fe5a474b7860fed4ad) | [`settle`](../contracts/session-hub/src/lib.rs#L1001) |
+| The same from the trading page, against our bot: 99.99 USDC to the visitor | [`60871e8c…a8f9`](https://stellar.expert/explorer/testnet/tx/60871e8c4f68f6e1ea93c307e83398cb5b8b887e5cabb4a18b0dbfb4e7b5a8f9) | [`settle`](../contracts/session-hub/src/lib.rs#L1001) |
+| Two auctions: 29 / 11 / 20 XLM by script, and one from the page | [`8d3fbad9…88f7`](https://stellar.expert/explorer/testnet/tx/8d3fbad9cc1c100745176323ed7fa01744d419a2be59786b5f115091a65c88f7) [`4ea96694…3316`](https://stellar.expert/explorer/testnet/tx/4ea96694af294aab4ec5944bccb18a4a0c57b0ef5aaa9bf53074482b9ed93316) | [`auction.rs`](../crates/sequencer/src/apps/auction.rs) |
+| Rock paper scissors: 20 / 0 XLM | [`b0c73f86…c9b9`](https://stellar.expert/explorer/testnet/tx/b0c73f869a09685492b13a979a7f59a6b6bae0418d851dc29c1d4ec4556ac9b9) | [`rps.rs`](../crates/sequencer/src/apps/rps.rs) |
+| Two apps handed in: [the guide's](BUILD.md), 20 / 0 XLM, and [the sealed tender](../examples/tender/README.md), 15.5 / 20 / 24.5 / 20 XLM | [`49c9c668…961f`](https://stellar.expert/explorer/testnet/tx/49c9c668839690fdc09bd139832728ef810f1d93a3da79a217066c904eda961f) [`b4be45f0…b3e2`](https://stellar.expert/explorer/testnet/tx/b4be45f098dfad6f1e53954771f21642ee520ac4d937be56242cc405613cb3e2) | [`apps/house`](../apps/house/src/plays.ts) |
+
+The auction with a proof has not run in a secure machine.
+
 ## The secure machine, December 23
 
-It ran commit [`ec37a2b`](https://github.com/nickthelegend/lathra/tree/ec37a2b): private perps only, before the engine for apps existed. The version with apps has not run in one yet. The machine is deleted, so no attested venue runs now. What it left behind is in [docs/proof/2026-12-23](proof/2026-12-23/README.md), and `pnpm proof` checks it.
+The first one. It ran commit [`ec37a2b`](https://github.com/nickthelegend/lathra/tree/ec37a2b): private perps only, before the engine for apps existed. It is deleted too. What it left behind is in [docs/proof/2026-12-23](proof/2026-12-23/README.md), and `pnpm proof` checks it.
 
 | Claim | Transaction | Code |
 |---|---|---|

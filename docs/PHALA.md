@@ -2,7 +2,7 @@
 
 This page takes you from nothing to a private round on Stellar testnet, on a machine whose owner can't look inside. You don't write any code. You run one script, one step at a time.
 
-**Where things stand:** no machine is running. On 23 December 2026 we ran every step on a real one, played on it and deleted it. That was the program of commit [`ec37a2b`](https://github.com/nickthelegend/lathra/tree/ec37a2b), with private perps only; **the version with apps has not run in one yet**: [what that showed](#what-the-real-machine-added).
+**Where things stand:** no machine is running. We rented a real one twice: on 23 December 2026 with private perps only, and on 25 December for 49 minutes with an auction, a game, private perps with encrypted accounts and two handed-in apps (commit [`9574b42`](https://github.com/nickthelegend/lathra/tree/9574b42)). Both passed every check, were used and deleted: [what that showed](#what-the-real-machine-added).
 
 | | |
 |---|---|
@@ -195,7 +195,7 @@ Costs about 3.6 XLM of testnet money, paid by a throwaway account made for this.
 scripts/phala.sh round
 ```
 
-Throwaway accounts play one auction, one game, one round of perps, and [the guide's app](BUILD.md), which the step hands in first. They pay in, send sealed messages and get paid. It took 7 minutes with one of GitHub's processors; the smallest secure machine is slower, so allow a quarter of an hour. Nearly all of it is the round of perps, which is [calculated on encrypted accounts](RUN.md#with-encrypted-accounts).
+Throwaway accounts play one auction, one game, one round of perps, and [the guide's app](BUILD.md), which the step hands in first. They pay in, send sealed messages and get paid. It took 7 minutes with one of GitHub's processors; on the smallest secure machine it took 14. Nearly all of it is the round of perps, which is [calculated on encrypted accounts](RUN.md#with-encrypted-accounts).
 
 ```text
   ok      a secure machine, checked the way a player's page does it: its keys are in the quote … that the hub registered
@@ -302,7 +302,7 @@ A `tdx.small`, 1 vCPU and 2 GB, with 20 GB of disk, by Phala's price list on Dec
 
 | Size | vCPU | An hour | A day | One match |
 |---|---:|---:|---:|---|
-| `tdx.small` | 1 | $0.061 | $1.46 | 266 and about 290 seconds, measured on 23 December |
+| `tdx.small` | 1 | $0.061 | $1.46 | 344 and 450 seconds, measured on 25 December. On the 23rd, 266 and about 290 |
 | `tdx.medium` | 2 | $0.119 | $2.85 | not measured |
 | `tdx.large` | 4 | $0.235 | $5.63 | not measured |
 | `tdx.xlarge` | 8 | $0.467 | $11.20 | not measured |
@@ -442,7 +442,7 @@ Our script never opens the file; it hands the path to Phala's program, which enc
 | What the line to it still tells | Who speaks, how often and when, and when a match of perps begins and ends. Not what is said, and not how long it is ([sizes](SECURITY.md)) |
 | Who you trust | Intel, and Phala to run its machines properly |
 | Money | One tdx.small: $1.46 a day. [For 5, 10 or 20 days](#what-it-costs) |
-| State | Private perps ran in one on 23 December 2026, deleted since. All three apps: rehearsed |
+| State | Private perps ran in one on 23 December 2026; an auction, a game, private perps and two handed-in apps on 25 December. Both are deleted. The auction with a proof has not run in one |
 
 ## What the rehearsal proves
 
@@ -498,9 +498,21 @@ On 23 December 2026 we started, checked, registered, used and deleted a real `td
 - The page as it was took a match for a broken connection and could not say what it waits for. It can now.
 - `delete` said that the machine was still there, because Phala needs half a minute. It waits for that now.
 
+On 25 December 2026 a second `tdx.small` ran for 49 minutes, with commit [`9574b42`](https://github.com/nickthelegend/lathra/tree/9574b42). It cost about $0.05.
+
+| What it did | On Stellar |
+|---|---|
+| Its proof passed every check of step 5, dstack's own verifier among them ([the run](https://github.com/nickthelegend/lathra/actions/runs/51757933973)) | [allowed](https://stellar.expert/explorer/testnet/tx/abf89dd2c4594c10e520387f49b6f2774b0d95d0a6e1fd9290d7b47cb0266f94), [registered](https://stellar.expert/explorer/testnet/tx/a18e84ea90f039370b99d5c3f1049f6a019c51e79c78d7e43e7ebd2b6bf48c21) |
+| Private perps on encrypted accounts: a match in 344 seconds | [98.57 and 101.43 USDC](https://stellar.expert/explorer/testnet/tx/f669a34a58f1607eb32f39cdf20311e00c466b3a1436f5fe5a474b7860fed4ad) |
+| The same from the trading page, against our bot: a match in 450 seconds, the payout 75 seconds after **Cash out** | [99.99 USDC](https://stellar.expert/explorer/testnet/tx/60871e8c4f68f6e1ea93c307e83398cb5b8b887e5cabb4a18b0dbfb4e7b5a8f9) |
+| Two auctions, one by script and one from the page | [29, 11, 20 XLM](https://stellar.expert/explorer/testnet/tx/8d3fbad9cc1c100745176323ed7fa01744d419a2be59786b5f115091a65c88f7), [the page's](https://stellar.expert/explorer/testnet/tx/4ea96694af294aab4ec5944bccb18a4a0c57b0ef5aaa9bf53074482b9ed93316) |
+| Rock paper scissors, and the guide's app, handed in | [20, 0 XLM](https://stellar.expert/explorer/testnet/tx/b0c73f869a09685492b13a979a7f59a6b6bae0418d851dc29c1d4ec4556ac9b9), [20, 0 XLM](https://stellar.expert/explorer/testnet/tx/49c9c668839690fdc09bd139832728ef810f1d93a3da79a217066c904eda961f) |
+| [The sealed tender](../examples/tender/README.md), handed in | [15.5, 20, 24.5, 20 XLM](https://stellar.expert/explorer/testnet/tx/b4be45f098dfad6f1e53954771f21642ee520ac4d937be56242cc405613cb3e2) |
+
+It also showed that ["not found" doesn't mean gone](#4-start-the-machine).
+
 **Not shown yet,** because only a rented machine can show it:
 
-- the program with every app in a real one;
 - whether the measurement stays the same after a stop and a start, and after the program ends itself and Docker starts it again;
 - how long Phala's gateway keeps a quiet line open. If it cuts one, the SDK opens it again;
 - `deploy` refusing to change a machine's size, tried only against a stand-in for Phala's program.

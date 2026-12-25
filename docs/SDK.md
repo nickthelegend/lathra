@@ -6,8 +6,8 @@ Two to six players put in the same stake. What they send is sealed in their brow
 the app is over, the machine signs who gets what, twice, once with a post-quantum key, and one Stellar transaction pays everybody.
 
 **Lathra's public server is not attested.** Whoever runs it can read what the players send. Other players, the network and Stellar cannot.
-Only a secure machine hides them from who runs it. On December 23 this program ran in one and Stellar checked its proof (commit
-[`ec37a2b`](https://github.com/nickthelegend/lathra/tree/ec37a2b)); the version with apps has not run in one yet. [How to rent one](PHALA.md).
+Only a secure machine hides them from who runs it. On December 25 Lathra ran in a real secure machine for 49 minutes: an auction, a game, private perps with encrypted accounts, and two handed-in apps, all paid out on testnet. That machine is deleted.
+Stellar checked Intel's proof of it: [its program allowed](https://stellar.expert/explorer/testnet/tx/abf89dd2c4594c10e520387f49b6f2774b0d95d0a6e1fd9290d7b47cb0266f94), [its key registered](https://stellar.expert/explorer/testnet/tx/a18e84ea90f039370b99d5c3f1049f6a019c51e79c78d7e43e7ebd2b6bf48c21). [How to rent one](PHALA.md).
 
 ```sh
 npm install @stellar/stellar-sdk https://github.com/nickthelegend/lathra/releases/download/v0.4.0/lathra-sdk-0.4.0.tgz

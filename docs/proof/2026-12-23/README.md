@@ -1,6 +1,6 @@
 # Our secure machine of 23 December 2026
 
-On that day Lathra ran for the first time on a real secure machine: Intel TDX, rented from Phala Cloud. It was the program of commit [`ec37a2b`](https://github.com/nickthelegend/lathra/tree/ec37a2b), which did one thing: private perps. The engine for apps, the auction and rock paper scissors came later and have never run in a secure machine. The machine was deleted 70 minutes after its start, its keys went with it, and the contract [refuses them since](https://stellar.expert/explorer/testnet/tx/0a4a12ef010506e5596e8cb679af07b9d9a5288ea7d4f654abf2a01443394eba). This folder keeps what it said about itself, so anyone can still check it.
+On that day Lathra ran for the first time on a real secure machine: Intel TDX, rented from Phala Cloud. It was the program of commit [`ec37a2b`](https://github.com/nickthelegend/lathra/tree/ec37a2b), which did one thing: private perps. The engine for apps came later; it ran in [another machine, on 25 December](../../PROOF.md#the-secure-machine-december-25). The machine was deleted 70 minutes after its start, its keys went with it, and the contract [refuses them since](https://stellar.expert/explorer/testnet/tx/0a4a12ef010506e5596e8cb679af07b9d9a5288ea7d4f654abf2a01443394eba). This folder keeps what it said about itself, so anyone can still check it.
 
 ```bash
 pnpm install

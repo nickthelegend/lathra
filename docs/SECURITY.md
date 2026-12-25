@@ -6,7 +6,7 @@ Lathra is hackathon software on Stellar **testnet**. It is unaudited. This page 
 
 The operator is whoever runs the server. Without a secure machine you trust them with every message.
 
-| | Without a secure machine (what runs today) | In a secure machine (December 23, private perps only) |
+| | Without a secure machine (what runs today) | In a secure machine (none runs now) |
 |---|---|---|
 | Your bid, hand or order | **Yes, if they change the program.** It has no route and no log that shows a message, except private perps: there the operator's window (Peek) shows orders on purpose | No: opened only inside the machine |
 | When you send something | Yes | Yes |
@@ -20,7 +20,7 @@ The operator is whoever runs the server. Without a secure machine you trust them
 | Can they stop the service? | Yes: everybody gets their stake back after the timeout | Yes: same refund |
 | Contract | `practiceHub`: `venue()` returns `practice` | `sessionHub`: `venue()` returns `attested` |
 
-On https://lathra-stellar.vercel.app we are the operator. **That server has never run in a secure machine.** What Stellar checked on December 23 was the program of commit [`ec37a2b`](https://github.com/nickthelegend/lathra/tree/ec37a2b), before the engine for apps existed; the auction and rock paper scissors have not run in one yet. Play with test money and an operator you trust.
+On https://lathra-stellar.vercel.app we are the operator. **That server has never run in a secure machine.** On December 25 Lathra ran in a real secure machine for 49 minutes: an auction, a game, private perps with encrypted accounts, and two handed-in apps, all paid out on testnet. That machine is deleted. Stellar checked Intel's proof of it: [its program allowed](https://stellar.expert/explorer/testnet/tx/abf89dd2c4594c10e520387f49b6f2774b0d95d0a6e1fd9290d7b47cb0266f94), [its key registered](https://stellar.expert/explorer/testnet/tx/a18e84ea90f039370b99d5c3f1049f6a019c51e79c78d7e43e7ebd2b6bf48c21). Play with test money and an operator you trust.
 
 ## What the other players see
 

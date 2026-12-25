@@ -20,7 +20,7 @@ A smart contract can't keep a secret: whatever it reads, everybody reads. So sea
 
 One Soroban contract holds the stakes for every app; a new app needs no new contract. Before it pays, it checks two signatures over the same result (ed25519 and the post-quantum ML-DSA-65 of Protocol 30), the session's drand number, the Reflector price if the app has one, and that the payouts add up to exactly what was deposited. A second contract checks drand's numbers with a BLS12-381 pairing.
 
-A stricter version of the contract takes a signing key only with a proof from Intel TDX hardware, and checks that proof itself, inside Soroban. On December 23 our program ran in such a machine and Stellar checked its proof (commit ec37a2b, private perps only): 22.0 million instructions, 5.5% of a transaction's limit. The version with apps has not run in one yet.
+A stricter version of the contract takes a signing key only with a proof from Intel TDX hardware, and checks that proof itself, inside Soroban. That check takes 22.0 million instructions, 5.5% of a transaction's limit. On December 25 Lathra ran in a real secure machine for 49 minutes: an auction, a game, private perps with encrypted accounts, and two handed-in apps, all paid out on testnet. That machine is deleted. Its proof on Stellar: [its program allowed](https://stellar.expert/explorer/testnet/tx/abf89dd2c4594c10e520387f49b6f2774b0d95d0a6e1fd9290d7b47cb0266f94), [its key registered](https://stellar.expert/explorer/testnet/tx/a18e84ea90f039370b99d5c3f1049f6a019c51e79c78d7e43e7ebd2b6bf48c21).
 
 ## Transactions
 
@@ -37,7 +37,7 @@ Every one is on the contracts that are live now. More, with the code behind each
 
 - **The engine and its three apps are live** at https://lathra-stellar.vercel.app, against bots that are labelled as bots, or against a friend. Other people's pages can use these three on the same server. An app of your own runs there too, without bots.
 - **That server is not attested, and never was.** Other players can't see what you send. We run the server, so we could. The page says so.
-- **No secure machine runs now.** The one of December 23 settled two rounds of private perps with our own test accounts and was deleted after about 70 minutes. The auction and rock paper scissors have never run in one.
+- **No secure machine runs now.** The two we rented, on December 23 and 25, were played with our own test accounts only and are deleted. Our public server has never run in one, and the auction with a proof has not either.
 - **What the app answers is sealed too**: the network sees only when something is said.
 - **Without a secure machine you trust whoever runs the server** to run the app it was handed, and to keep to its rules: the contract checks that the payouts are the pot, not that the right player won.
 - **Payouts are public.** In an auction they show the winner and the price.

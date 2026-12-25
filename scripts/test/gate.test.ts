@@ -5,6 +5,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { Buffer } from "node:buffer";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -263,6 +264,58 @@ describe("the gate", { timeout: 30_000 }, () => {
     await openGate({ seats: 2 });
     const all = await Promise.allSettled(Array.from({ length: 5 }, () => open(person())));
     expect(all.filter((r) => r.status === "fulfilled")).toHaveLength(2);
+  });
+
+  it("has one round of private perps at a time on encrypted accounts, and says when the place is free", async () => {
+    // this very sequencer, but its status says that a match takes 100 s on encrypted accounts, as the one with `fhe` does
+    const slow = createServer(async (q, a) => {
+      const parts: Buffer[] = [];
+      for await (const b of q) parts.push(b as Buffer);
+      const r = await fetch(`http://127.0.0.1:${inside}${q.url}`, { method: q.method, headers: { "content-type": "application/json" }, body: parts.length ? Buffer.concat(parts) : undefined });
+      const body = await r.json();
+      if (q.url === "/status") body.accounts = { scheme: "TFHE", keygenMs: 1, matchMs: 100_000, window: true };
+      a.writeHead(r.status, { "content-type": "application/json" }).end(JSON.stringify(body));
+    });
+    const behind = (await freePort(port + 300, 500))!;
+    await new Promise<void>((ok) => slow.listen(behind, "127.0.0.1", ok));
+    const dir = mkdtempSync(join(tmpdir(), "lathra-round-")), recording = join(dir, "last.json");
+    let late = false;
+    await openGate(PUBLIC, behind, { perpsOnly: true, recording, wait: () => (late ? { why: "Later.", freeIn: 300 } : null) });
+    const [ann, bob] = [person(), person()];
+    const open = (p: typeof ann) => venue.createMarket([p.address, bots[0].address], STAKE, p);
+    expect((await venue.status()).accounts!.busy).toBe(null);
+    const all = await Promise.allSettled([open(ann), open(bob)]);
+    expect(all.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    const s = await venue.status();
+    // everything else on such a server goes on
+    expect(s).toMatchObject({ busy: null, accounts: { busy: { why: "Somebody is playing." } }, recording: null });
+    // it is not on Stellar yet, so it may still take its whole time
+    expect(s.accounts!.busy!.freeIn).toBeGreaterThan(900);
+    await expect(open(person())).rejects.toMatchObject({ status: 503, message: expect.stringMatching(/^Somebody is playing\. Try again in 1[67] minutes at the latest\./) });
+    // whoever has the place and starts again keeps it
+    await expect(open(all[0].status === "fulfilled" ? ann : bob)).resolves.toBeTruthy();
+    // its neighbour comes first, whatever is free
+    gate.close();
+    await openGate(PUBLIC, behind, { perpsOnly: true, recording, wait: () => (late ? { why: "Later.", freeIn: 300 } : null) });
+    late = true;
+    expect((await venue.status()).accounts!.busy).toEqual({ why: "Later.", freeIn: 300 });
+    expect((await get("/health")).body).toMatchObject({ ok: true, waits: "Later.", matchMs: 100_000 });
+    await expect(open(ann)).rejects.toMatchObject({ status: 503, message: "Later. Try again in 5 minutes at the latest." });
+    late = false;
+    // private perps and nothing else
+    for (const path of ["/apps", "/sessions/0000000000000000", "/vrf"]) expect(await get(path)).toMatchObject({ status: 404, body: { error: "This server has private perps only." } });
+    expect((await get(`/vrf/${"a".repeat(64)}`, { method: "POST" })).status).toBe(404);
+    // the round to be watched, once there is one
+    expect((await get("/recording")).status).toBe(404);
+    gate.close();
+    writeFileSync(recording, JSON.stringify({ sessionId: "7" }));
+    await openGate(PUBLIC, inside, { recording, encrypted: "/encrypted" });
+    expect((await get("/status")).body).toMatchObject({ encrypted: "/encrypted", recording: "/recording", accounts: { busy: null } });
+    expect((await get("/recording")).body).toEqual({ sessionId: "7" });
+    // on plain accounts a match is over in a moment: as many rounds as there are seats
+    await Promise.all([open(person()), open(person())]);
+    slow.close();
+    rmSync(dir, { recursive: true });
   });
 
   it("counts a round once while it is being opened", async () => {

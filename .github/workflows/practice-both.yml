@@ -1,0 +1,154 @@
+# The public server as deploy/practice puts it on a server, both containers behind Traefik, with the page, on real testnet: first the
+# normal one alone, then the second one for encrypted accounts beside it, a round of ours, one of a visitor, and the way back
+# (deploy/practice/try.ts). The engines are built from this commit; nothing is released and nothing is deployed.
+name: Public server, both containers
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [fhe-live]
+    paths: [.github/workflows/practice-both.yml, deploy/practice/**, apps/**, packages/sdk/**, scripts/online.ts, crates/**]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: practice-both-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  engines:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: kept
+        with:
+          path: engines
+          key: engines-${{ hashFiles('crates/**', 'contracts/**/Cargo.toml', '.github/workflows/practice-both.yml') }}
+      - uses: dtolnay/rust-toolchain@master
+        if: steps.kept.outputs.cache-hit != 'true'
+        with:
+          toolchain: 1.94.0
+      - name: Build both, as the release does
+        if: steps.kept.outputs.cache-hit != 'true'
+        working-directory: crates
+        run: |
+          export RUSTFLAGS="--remap-path-prefix=$PWD=/lathra --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo"
+          cargo build --locked --profile practice -p lathra-sequencer --bin lathra-sequencer --no-default-features --features practice
+          cargo build --locked --release -p lathra-sequencer --bin lathra-sequencer --no-default-features --features practice,fhe
+          mkdir ../engines
+          cp ../target/crates/practice/lathra-sequencer ../engines/lathra-sequencer
+          cp ../target/crates/release/lathra-sequencer ../engines/lathra-sequencer-encrypted
+      - run: sha256sum engines/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: engines
+          path: engines
+
+  both:
+    needs: engines
+    runs-on: ubuntu-22.04
+    timeout-minutes: 70
+    env:
+      LATHRA_DIR: /opt/hk/lathra
+      LATHRA_HOST: lathra.test
+      LATHRA_ORIGIN: http://localhost:5190
+      # the certificate of this test is nobody's
+      NODE_TLS_REJECT_UNAUTHORIZED: "0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+        env:
+          NODE_TLS_REJECT_UNAUTHORIZED: "1"
+      - uses: actions/download-artifact@v4
+        with:
+          name: engines
+          path: engines
+      - name: A server with Traefik, and a neighbour that ticks every 10 seconds
+        run: |
+          sudo mkdir -p "$LATHRA_DIR" && sudo chown -R "$USER" /opt/hk
+          echo "127.0.0.1 $LATHRA_HOST" | sudo tee -a /etc/hosts
+          docker network create coolify
+          # no certificate is asked for: the address of the authority leads nowhere, and Traefik uses its own
+          docker run -d --name traefik --network coolify -p 443:443 -v /var/run/docker.sock:/var/run/docker.sock:ro traefik:v3.6 \
+            --providers.docker=true --providers.docker.exposedbydefault=false --entrypoints.https.address=:443 \
+            --certificatesresolvers.letsencrypt.acme.email=nobody@example.org --certificatesresolvers.letsencrypt.acme.storage=/tmp/acme.json \
+            --certificatesresolvers.letsencrypt.acme.tlschallenge=true --certificatesresolvers.letsencrypt.acme.caserver=https://127.0.0.1:1/
+          docker run -d --init --name ticker --network coolify node:22-bookworm-slim node -e '
+            const lines = new Set();
+            const tick = () => `id: ${Math.floor(Date.now() / 10000) * 10}\ndata: {}\n\n`;
+            require("http").createServer((q, a) => { a.writeHead(200, { "content-type": "text/event-stream" }); a.write(tick()); lines.add(a); q.on("close", () => lines.delete(a)); }).listen(9000);
+            const next = () => setTimeout(() => { for (const a of lines) a.write(tick()); next(); }, 10000 - (Date.now() % 10000) + 100);
+            next();'
+      - name: The page
+        run: |
+          (cd apps/web && VITE_SEQUENCER_URL="https://$LATHRA_HOST" node_modules/.bin/vite build --logLevel warn)
+          (cd apps/web && nohup node_modules/.bin/vite preview --host localhost --strictPort --port 5190 > /tmp/page.log 2>&1 &)
+      - name: What deploy.sh sends to a server
+        run: |
+          # GitHub has no release of these two, so their sha256 take the place of the pinned ones here
+          cat > /tmp/unpack.sh <<'S'
+          set -euo pipefail
+          mkdir -p "$LATHRA_DIR/build-$1"
+          git archive --format=tar HEAD package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json packages/sdk apps/house scripts deploy/practice | tar -x -C "$LATHRA_DIR/build-$1"
+          cp engines/lathra-sequencer "$LATHRA_DIR/build-$1/"
+          [ -z "${LATHRA_ENCRYPTED:-}" ] || cp engines/lathra-sequencer-encrypted "$LATHRA_DIR/build-$1/"
+          node -e '
+            const fs = require("fs"), at = process.argv[1], sha = (f) => require("crypto").createHash("sha256").update(fs.readFileSync(f)).digest("hex");
+            const p = JSON.parse(fs.readFileSync(at));
+            p.files["linux-x64"].sha256 = sha("engines/lathra-sequencer");
+            p.encrypted = { ...p.encrypted, "linux-x64": { ...p.encrypted?.["linux-x64"], sha256: sha("engines/lathra-sequencer-encrypted") } };
+            fs.writeFileSync(at, JSON.stringify(p));' "$LATHRA_DIR/build-$1/scripts/lib/prebuilt.json"
+          S
+      - name: The normal server alone, as it is today
+        run: |
+          bash /tmp/unpack.sh first
+          bash "$LATHRA_DIR/build-first/deploy/practice/on-server.sh" first
+          for i in $(seq 30); do curl -ksf "https://$LATHRA_HOST/health" && break; sleep 2; done
+          curl -ks "https://$LATHRA_HOST/health" | grep '"commit":"first"'
+          [ "$(curl -ks -o /dev/null -w '%{http_code}' "https://$LATHRA_HOST/encrypted/status")" = 404 ]
+          [ -z "$(docker compose --profile encrypted -f "$LATHRA_DIR/compose.yaml" --env-file "$LATHRA_DIR/.env" ps -q encrypted)" ]
+      - name: And the second one beside it
+        env:
+          LATHRA_ENCRYPTED: "1"
+          LATHRA_NEIGHBOUR: http://ticker:9000/
+        run: |
+          bash /tmp/unpack.sh second
+          bash "$LATHRA_DIR/build-second/deploy/practice/on-server.sh" second
+          for i in $(seq 30); do curl -ksf "https://$LATHRA_HOST/encrypted/health" && break; sleep 2; done
+          curl -ks "https://$LATHRA_HOST/health" | grep '"commit":"second"'
+      - name: Rounds, with the page
+        run: API="https://$LATHRA_HOST" PAGE="$LATHRA_ORIGIN" DIR="$LATHRA_DIR" OUT=shots pnpm exec tsx deploy/practice/try.ts
+      - name: The way back, as README.md says it
+        run: |
+          cd "$LATHRA_DIR"
+          docker compose --profile encrypted up -d --wait
+          curl -ks --retry 20 --retry-all-errors --retry-delay 2 -f "https://$LATHRA_HOST/encrypted/health"
+          docker compose --profile encrypted rm --stop --force encrypted
+          sed -i -e 's/^LATHRA_COMMIT=.*/LATHRA_COMMIT=before/' -e 's/^LATHRA_ENCRYPTED=.*/LATHRA_ENCRYPTED=/' -e 's/^COMPOSE_PROFILES=.*/COMPOSE_PROFILES=/' .env
+          docker compose up -d --wait
+          for i in $(seq 30); do curl -ksf "https://$LATHRA_HOST/health" && break; sleep 2; done
+          curl -ks "https://$LATHRA_HOST/health" | grep '"commit":"first"'
+          curl -ks "https://$LATHRA_HOST/status" | grep '"encrypted":"' && { echo 'It still names the second server.'; exit 1; }
+          [ "$(docker ps --format '{{.Names}}' | grep -c '^lathra-')" = 1 ]
+      - name: Logs
+        if: always()
+        run: |
+          mkdir -p shots; cd "$LATHRA_DIR"
+          docker compose --profile encrypted logs --no-color > "$GITHUB_WORKSPACE/shots/containers.log" 2>&1 || true
+          docker logs traefik > "$GITHUB_WORKSPACE/shots/traefik.log" 2>&1 || true
+          docker stats --no-stream || true
+          tail -60 "$GITHUB_WORKSPACE/shots/containers.log"
+          tail -20 "$GITHUB_WORKSPACE/shots/traefik.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots
+          path: shots

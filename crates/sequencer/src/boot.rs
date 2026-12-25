@@ -107,6 +107,12 @@ async fn serve(apps: Apps) -> anyhow::Result<()> {
     if let Ok(v) = std::env::var("LATHRA_BATCH_SECS") {
         timing.batch_secs = v.parse()?;
     }
+    // a practice server where people wait for the only place gives each round less time (deploy/practice)
+    if practice {
+        timing.timeout_secs = env("LATHRA_TIMEOUT_SECS", &timing.timeout_secs.to_string()).parse()?;
+        timing.settle_window_secs = env("LATHRA_SETTLE_SECS", &timing.settle_window_secs.to_string()).parse()?;
+        anyhow::ensure!(timing.settle_window_secs < timing.timeout_secs, "LATHRA_SETTLE_SECS has to be less than LATHRA_TIMEOUT_SECS");
+    }
     let cfg = Config {
         hub: if practice { env("LATHRA_PRACTICE_HUB", PRACTICE_HUB) } else { env("LATHRA_HUB", HUB) },
         beacon: env("LATHRA_BEACON", BEACON),

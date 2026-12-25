@@ -18,7 +18,7 @@ What Lathra adds is where the proof is checked. MagicBlock's design and SDF's TE
 | Settlement signature checked on chain | **ed25519 + ML-DSA-65 (hybrid, post-quantum)** | n/a (state commits by the validator) | ed25519 / account auth | n/a |
 | What settles on chain | one signed result per session: the payouts, the log as one hash, a price if the app has one | state commits back to Solana (`commit_and_undelegate`) | trades settled by the vault contract | channel operations |
 | Funds if the operator stops | refund after timeout, anyone can call | depends on undelegation | vault contract | channel exit |
-| Maturity | hackathon, testnet. **On December 23 it ran in our secure machine (commit [`ec37a2b`](https://github.com/nickthelegend/lathra/tree/ec37a2b), private perps only). The version with apps has not run in one yet** | production on Solana | prototype, no testnet IDs published | testnet PoC; Runtime Verification audit report dated Jul 24 2026 |
+| Maturity | hackathon, testnet. On December 25 Lathra ran in a real secure machine for 49 minutes: an auction, a game, private perps with encrypted accounts, and two handed-in apps, all paid out on testnet. That machine is deleted. [Its proof on Stellar](https://stellar.expert/explorer/testnet/tx/a18e84ea90f039370b99d5c3f1049f6a019c51e79c78d7e43e7ebd2b6bf48c21) | production on Solana | prototype, no testnet IDs published | testnet PoC; Runtime Verification audit report dated Jul 24 2026 |
 
 ## Private perps, one of the demos
 
@@ -30,7 +30,7 @@ What Lathra adds is where the proof is checked. MagicBlock's design and SDF's TE
 | Matching / fill price | frequent batch auction at one uniform price, beacon-ordered rationing | midpoint of an external reference price | fills at a signed Chainlink Data Streams price | in the TEE |
 | What the chain checks | attestation, hybrid signatures, Reflector price, payouts sum | ZK proofs of each match | the trade itself, in public | the vault's rules; attestation is checked by the client |
 | Trust | TEE (Intel) + the measured image | cryptographic (MPC + ZK), no hardware | the chain + Chainlink | TEE, client-verified |
-| Maturity | hackathon; **attested rounds ran on December 23; what runs now is not attested** | production | live (we read its testnet config API on Dec 17) | prototype |
+| Maturity | hackathon; **attested rounds ran on December 23 and 25; what runs now is not attested** | production | live (we read its testnet config API on Dec 17) | prototype |
 
 Renegade is the stronger privacy design: no hardware trust at all, every match proven. Lathra trades that for hardware trust, which buys leverage, funding and liquidations at batch speed, and keeps one cheap on-chain settle per market. Zenex is the live perps venue on Stellar, public by design; Lathra's point is the same instrument with orders and positions kept private until settle.
 

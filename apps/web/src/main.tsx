@@ -20,6 +20,7 @@ import { VerifyPage } from "./pages/Verify";
 import { AttestationPage } from "./pages/Attestation";
 import { SessionPage } from "./pages/Session";
 import { Trade } from "./pages/Trade";
+import { LastRound } from "./components/Replay";
 import { Docs } from "./pages/Docs";
 import { Build } from "./pages/Build";
 import { Demos } from "./pages/Demos";
@@ -45,8 +46,8 @@ function NotFound() {
   );
 }
 
-/** A demo gets its session's id in the address while it runs: the same page, so nothing fades. */
-const room = (path: string) => /^\/demos\/(auction|rps)/.exec(path)?.[0] ?? path;
+/** A demo gets its session's id in the address while it runs: the same page, so nothing fades. Nor does it between the trading servers. */
+const room = (path: string) => /^\/demos\/(auction|rps)/.exec(path)?.[0] ?? path.replace(/^\/trade\/(quick|encrypted)$/, "/trade");
 
 function Pages() {
   const loc = useLocation();
@@ -60,6 +61,9 @@ function Pages() {
         <Route path="/explorer/attestation/:hash" element={<AttestationPage />} />
         <Route path="/explorer/session/:id" element={<SessionPage />} />
         <Route path="/trade" element={<Trade />} />
+        <Route path="/trade/quick" element={<Trade room="quick" />} />
+        <Route path="/trade/encrypted" element={<Trade room="encrypted" />} />
+        <Route path="/trade/encrypted/last" element={<LastRound />} />
         <Route path="/trade/:marketId" element={<Trade />} />
         <Route path="/build" element={<Build />} />
         <Route path="/demos" element={<Demos />} />

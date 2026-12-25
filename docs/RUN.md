@@ -30,6 +30,8 @@ The same, with a server that keeps every account of Private perps encrypted (TFH
 | GitHub's Linux machine, 4 threads | 53 seconds |
 | The same, 1 thread | 86 seconds |
 
+On https://lathra-stellar.vercel.app/trade/encrypted one round at a time runs like this, for whoever comes first, and everybody else can watch the last one we recorded ([how that server is set up](https://github.com/nickthelegend/lathra/blob/main/deploy/practice/README.md)).
+
 The page measures your computer when it starts and says the time before you play. An order or a Cash out that comes in the middle waits for the match.
 
 **What this protects, and what it doesn't.** Your order is not encrypted this way: it arrives sealed, and the server opens it to match it. How long a match takes tells both players roughly how many orders were checked, before it is over. What stays encrypted is the account it changes. The server opens yes or no for your margin and for a forced close, your own account for you after each match, and both final amounts for the payout. The key is in the same program, so whoever runs the server could use it.
@@ -66,7 +68,7 @@ Whoever runs it can read what the players send. On your computer that is you. On
 
 ## In a secure machine
 
-None runs now. On December 23, 2026 this program ran in a rented Intel TDX machine and Stellar checked its proof (commit [`ec37a2b`](https://github.com/nickthelegend/lathra/tree/ec37a2b), private perps only). The version with apps has not run in one yet. The machine is deleted. [What it did, and how to check it](https://github.com/nickthelegend/lathra/blob/main/docs/proof/2026-12-23/README.md).
+None runs now. On December 25 Lathra ran in a real secure machine for 49 minutes: an auction, a game, private perps with encrypted accounts, and two handed-in apps, all paid out on testnet. That machine is deleted. Stellar checked Intel's proof of it: [its program allowed](https://stellar.expert/explorer/testnet/tx/abf89dd2c4594c10e520387f49b6f2774b0d95d0a6e1fd9290d7b47cb0266f94), [its key registered](https://stellar.expert/explorer/testnet/tx/a18e84ea90f039370b99d5c3f1049f6a019c51e79c78d7e43e7ebd2b6bf48c21). [What it did](https://github.com/nickthelegend/lathra/blob/main/docs/PROOF.md#the-secure-machine-december-25).
 
 To run it yourself you need a Phala Cloud account and the key of a hub's admin. The smallest machine is enough and costs $1.46 a day. `scripts/phala.sh` does the steps, and [the guide](https://github.com/nickthelegend/lathra/blob/main/docs/PHALA.md) explains each one: the machine makes its own quote, and `register_enclave` puts its key on chain. [Security](SECURITY.md) lists what the contract checks in a quote.
 
