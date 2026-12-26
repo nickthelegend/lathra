@@ -1,11 +1,19 @@
 {
-  "source": "949a60c4e7eded77d501ade2d2aa0fe5d7c2b6f9300dfb2aae3a37a9fd7bed42",
+  "source": "c84447b559454b2e68d663b2cc22e143f6b54007136e59494294a5020673c458",
   "files": {
     "darwin-arm64": {
-      "sha256": "a8f2b0c7b0afe435a1ba91df3b955944857cdf1bcee08d92d0a45029f1d3bf26"
+      "sha256": "c2b399991d80a03f69d5f4a746fb781da9ce2f9ef0639b8611ea123bcc4d26ff"
     },
     "linux-x64": {
-      "sha256": "3629d3adb3d4e4d14cd8f32ce8ac4cf4cd0bda7b7a1c43508bed3b022581ab8a"
+      "sha256": "144855a58ed7a15c5c237e5e40633b30c165aec14e4ff9f230358d208cb9e1a7"
+    }
+  },
+  "encrypted": {
+    "darwin-arm64": {
+      "sha256": "856b7d7837067895b7dedf5e4c6123034c8f02ccf76ee3fec85d6f800a26a881"
+    },
+    "linux-x64": {
+      "sha256": "e7d2d71388a33e4af6249e2f010fa33951217d31c44e679d259ecd68cd5d70e4"
     }
   }
 }
