@@ -1,6 +1,6 @@
 /**
  * `pnpm promises`: tries what Lathra promises, on Stellar testnet, with wallets made here and thrown away. One line for each promise, with
- * its transaction where Stellar has one, and exit code 1 if one is not kept. About four minutes: five parts at the same time.
+ * its transaction where Stellar has one, and exit code 1 if one is not kept. About four minutes: six parts at the same time.
  *
  * It plays on our public server, or on another: `pnpm promises --server http://localhost:8790`. `pnpm verify` is the one that sends nothing.
  * LATHRA_NET names a file with another Stellar network, for the rehearsal of a secure machine (deploy/phala/rehearsal).
@@ -11,7 +11,7 @@ import { parseArgs } from "node:util";
 import { Config, Keypair, hash } from "@stellar/stellar-sdk";
 import {
   BeaconContract, SessionHub, TESTNET, Vrf, appAddress, balances, bytesToHex, connect, deploy, fetchRound, friendbot, fromStroops, futureRound, hexToBytes, hybridKeygen, keypairSigner, logRoot,
-  roundTime, seedCommitment, settleArgs, signHybrid, toStroops, txUrl, usualServer, type Lathra, type LathraNetwork, type LiveSession, type Result, type SequencerAttestation, type SequencerStatus, type Tx,
+  roundTime, seedCommitment, settleArgs, signHybrid, toStroops, txUrl, usualServer, type Lathra, type LathraNetwork, type LiveSession, type Proven, type Result, type SequencerAttestation, type SequencerStatus, type Tx,
 } from "../packages/sdk/src/index.js";
 import { SealedLine } from "../packages/sdk/src/line.js";
 
@@ -185,6 +185,31 @@ async function auction() {
   });
 }
 
+/** An auction whose end is proven: the contract pays the winner that the proof shows, and nobody else. */
+async function provenAuction() {
+  if (!net.provenAuction) return; // the rehearsal's network has none
+  const BIDS = [secret(4), secret(6)];
+  const [seller, one, two] = await Promise.all([player(), player(), player()]);
+  const a = await seller.open("auction", { players: [seller.address, "free", "free"], stake: 10, seconds: 180, params: { item: "A bell" } });
+  const all = [a, await one.open(a.id, { stake: 10 }), await two.open(a.id, { stake: 10 })];
+  const proof = new Promise<Proven>((ok) => a.on("proof", ok));
+  await Promise.all(all.map((s, i) => s.deposit(i ? { bid: BIDS[i - 1] } : {})));
+  const told = await proof;
+  const end = { winner: 2, price: toStroops(BIDS[0]), proof: told.proof! };
+  await promise("In an auction with a proof, the contract refuses a wrong winner", async () => {
+    const no = await seller.auction!.refusedSettle(a.number, { ...end, winner: 1 });
+    must(no.code === "ProofRefused", `it said ${no.code}`);
+    await refused(seller.auction!.check(a.number, { ...end, price: end.price + 1n }), "ProofRefused", "it took a price that is 0.0000001 XLM too high");
+    return { saw: "ProofRefused, and for a price that is 0.0000001 XLM too high as well", tx: no.txHash };
+  });
+  await promise("And pays the one that the proof shows", async () => {
+    const [{ txHash, payouts, refunded }] = await Promise.all(all.map((s) => s.settle()));
+    must(!refunded && payouts.join() === [toStroops("10") + end.price, toStroops("10"), toStroops("10") - end.price].map(fromStroops).join(), `it paid ${payouts}`);
+    await seller.auction!.check(a.number, end);
+    return { saw: `${BIDS[1]} won and paid ${BIDS[0]}`, tx: txHash };
+  });
+}
+
 /** Two friends and rock paper scissors: one of them is lied to, then the server is gone for both. */
 async function trouble() {
   const { ann, bob, a, opened } = await table("rps", 100, 45);
@@ -303,7 +328,7 @@ if (!status?.ready) {
 }
 const named = !!status.machine;
 console.log(`Lathra's promises, on Stellar ${net.name}, with ${server}\nLines without a link: Stellar has no transaction for them.\n`);
-const parts: [string, () => Promise<void>][] = [["the auction", auction], ["the trouble", trouble], ["an app of your own", ownApp], ["the proof of a machine", proof], ["the random number", dice]];
+const parts: [string, () => Promise<void>][] = [["the auction", auction], ["the auction with a proof", provenAuction], ["the trouble", trouble], ["an app of your own", ownApp], ["the proof of a machine", proof], ["the random number", dice]];
 await Promise.all(parts.map(([name, part]) => part().catch((e: Error) => (broken++, console.log(`  FAIL ${name} did not get to its end: ${e.message.split("\n")[0]}`)))));
 console.log(broken ? `\n${broken} not kept.` : `\nAll kept, in ${Math.round((Date.now() - start) / 1000)} seconds.`);
 process.exit(broken ? 1 : 0);

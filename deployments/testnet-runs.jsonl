@@ -713,3 +713,16 @@
 {"at":"2026-12-26T18:02:11.258Z","label":"upload provenAuction wasm","tx":"ce61eddbcebbddb73d29c694dc35b1595002dc3ab885cfe2fb90e0d3fa52f997","result":"319addb89af11e1da3212654f6acee3af629dea7798630a73cca45155dfbb85e"}
 {"at":"2026-12-26T18:02:17.056Z","label":"deploy provenAuction","tx":"cb23fb7487fcfe1d11cdcee5193084f12638fcb08b742452b1f6d379a26ced6f","result":"CAWJJ6EO25FDX7ZRIK5IUJBPQSAUENZYNUXWO5JTHMJF27HZ3JXDUSJC"}
 {"at":"2026-12-26T18:04:10.956Z","label":"proven auction 40ccaecccbef8bdd: settle by the proof, all six seats","tx":"a827368be46407942c423f1a2023265f547bea61596df8c52e194a24c98d7cd8","result":["18.1","10","1.9","10","10","10"]}
+{"at":"2026-12-26T18:08:03.213Z","label":"proven auction f7776d3aeed734b5: settle with the same proof and another winner, refused","tx":"43a11348fdd1dc20556ca557b88a40d3d6b996b28a0a9f97229382058ac89011","result":"ProofRefused"}
+{"at":"2026-12-26T18:08:03.214Z","label":"proven auction f7776d3aeed734b5: settle by the proof, all six seats","tx":"3c0cd2474425159c690423a67bb5cb6258b86145a3d8b47ab4a30c2ab2ccf2b0","result":["18.1","10","1.9","10","10","10"]}
+{"at":"2026-12-26T18:12:48.713Z","label":"proven auction 4fb286070519e8d7: opened, by the seller","tx":"8a9a072e7ec2fff9b3adedc60f7604df94475da587a877705bb66004e8d1b273","result":null}
+{"at":"2026-12-26T18:12:48.715Z","label":"proven auction 4fb286070519e8d7: deposit, by the seller","tx":"aa29ee5322cc2420903560eb2cf00aa2e2a70b83488f056c81872ad1296bb2cc","result":null}
+{"at":"2026-12-26T18:12:48.715Z","label":"proven auction 4fb286070519e8d7: stake and commitment, bidder 1","tx":"425f4e4200870289465eafcbc93f483407394d214aaffa9f32e5d48f51c3621b","result":null}
+{"at":"2026-12-26T18:12:48.715Z","label":"proven auction 4fb286070519e8d7: stake and commitment, bidder 2","tx":"0d69f8267e96bfac52b29c8f1709124760d6a8f3b1622cbb18cd2939eb2df34a","result":null}
+{"at":"2026-12-26T18:12:48.715Z","label":"proven auction 4fb286070519e8d7: stake and commitment, bidder 3","tx":"39838f4b0db20c82e096d39d6262ab2b1f3371edc08496e75e7b56dfe2e48b46","result":null}
+{"at":"2026-12-26T18:13:07.788Z","label":"proven auction 4fb286070519e8d7: settle by the proof, 4 payouts","tx":"31e0c6e867605e07be438c716a54afa7b838fddc8001940e876ba77735cf0a7a","result":["27.1234567","20","12.8765433","20"]}
+{"at":"2026-12-26T18:13:51.335Z","label":"proven auction 3f190af0f3dcd40a: a bidder closes their account","tx":"bb6bcb2a6cbd65151dbfef8ddb88d0d21322b1056c927b2025826350e46951aa","result":null}
+{"at":"2026-12-26T18:13:57.062Z","label":"proven auction 3f190af0f3dcd40a: settle, one account is closed","tx":"db1933f7f79f8b090e05d284af48e63597fd82d373fd956124e792ece030aa59","result":["19.5","0.5","10"]}
+{"at":"2026-12-26T18:14:11.639Z","label":"proven auction 3f190af0f3dcd40a: claim, by the one who was closed","tx":"f94832966a76ca029d96c52f5cd35d9c780f7d754fd7eb4bc0f5ab6945c9daf1","result":"0.5"}
+{"at":"2026-12-26T18:18:00.883Z","label":"proven auction a004f03f78dfbcfa: refund, a bid was never opened","tx":"b71d94dadaa390549e0f79d3cfb3baae803de02b58206939e97d38fa6bbca98a","result":["5","5","5"]}
+{"at":"2026-12-26T18:18:42.128Z","label":"proven auction 449fb5fc5200f2fa: settle, one person and two bots","tx":"4f1c675d4a8f8f2d6e503adf4f9c6834c5d3df4df906dd65d181c0e30ed05218","result":["16.52","3.48","10"]}

@@ -4,11 +4,11 @@
  */
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, hexToBytes, utf8ToBytes } from "@noble/hashes/utils.js";
-import { Address, StrKey, TransactionBuilder, scValToNative } from "@stellar/stellar-sdk";
+import { Address, StrKey, TransactionBuilder, scValToNative, xdr } from "@stellar/stellar-sdk";
 import { Buffer } from "buffer";
 import { poseidon5 } from "poseidon-lite/poseidon5";
 import { fromStroops } from "./amount.js";
-import { ContractHandle, type Sent, type Signer } from "./chain.js";
+import { ContractHandle, type Refused, type Sent, type Signer } from "./chain.js";
 import { LathraError, PROVEN_ERRORS } from "./errors.js";
 import { soon, toStatus, type SessionStatus } from "./hub.js";
 import type { LathraNetwork } from "./networks.js";
@@ -150,6 +150,10 @@ export class ProvenAuction {
   /** Pays by the proof. Anybody may send it. */
   settle(id: bigint, end: End): Promise<Sent<void>> {
     return this.h.write<void>("settle", endArgs(id, end));
+  }
+  /** Sends an end the contract will refuse; resolves with the failed transaction. */
+  refusedSettle(id: bigint, end: End): Promise<Refused> {
+    return this.h.sendRefused("settle", endArgs(id, end), { writes: [["Session", xdr.ScVal.scvU64(id)]] });
   }
   /** Every stake back, once the time is over. Anybody may send it. */
   refund(id: bigint): Promise<Sent<void>> {

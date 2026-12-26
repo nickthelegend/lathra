@@ -16,6 +16,22 @@ A raffle on [`examples/raffle`](../examples/raffle), played by wallets of ours: 
 
 How the parts fit together, and what this can't do: [Random numbers](VRF.md).
 
+## Auctions whose end is proven, December 26
+
+On the contract with the final key, [`CAWJJ6EO…DUSJC`](https://stellar.expert/explorer/testnet/contract/CAWJJ6EO25FDX7ZRIK5IUJBPQSAUENZYNUXWO5JTHMJF27HZ3JXDUSJC), by wallets of ours ([`proven-end.ts`](../scripts/proven-end.ts), [`proven.testnet.test.ts`](../packages/sdk/test/testnet/proven.testnet.test.ts)). The server that made the proofs was not attested.
+
+| Claim | Transaction | Code |
+|---|---|---|
+| Five bids nobody else was told, 10 XLM each at stake. The proof says that bidder 2 won and that the second highest bid is 8.1 XLM, and the contract pays on it (auction f7776d3aeed734b5) | [`3c0cd247…f2b0`](https://stellar.expert/explorer/testnet/tx/3c0cd2474425159c690423a67bb5cb6258b86145a3d8b47ab4a30c2ab2ccf2b0) | [`settle`](../contracts/proven-auction/src/lib.rs#L361) |
+| The same proof, a moment before, with bidder 1 as the winner: `ProofRefused` | [`43a11348…9011`](https://stellar.expert/explorer/testnet/tx/43a11348fdd1dc20556ca557b88a40d3d6b996b28a0a9f97229382058ac89011) (failed) | [`settle`](../contracts/proven-auction/src/lib.rs#L361) |
+| A seller and three bidders, 27.1234567 / 20 / 12.8765433 / 20 XLM. The first stake with its commitment is the second link | [`31e0c6e8…0a7a`](https://stellar.expert/explorer/testnet/tx/31e0c6e867605e07be438c716a54afa7b838fddc8001940e876ba77735cf0a7a) [`425f4e42…621b`](https://stellar.expert/explorer/testnet/tx/425f4e4200870289465eafcbc93f483407394d214aaffa9f32e5d48f51c3621b) | [`settle`](../contracts/proven-auction/src/lib.rs#L361), [`join`](../contracts/proven-auction/src/lib.rs#L327) |
+| One person against two bots | [`4f1c675d…5218`](https://stellar.expert/explorer/testnet/tx/4f1c675d4a8f8f2d6e503adf4f9c6834c5d3df4df906dd65d181c0e30ed05218) | [`settle`](../contracts/proven-auction/src/lib.rs#L361) |
+| A winner closed their account before the payout. The others are paid all the same, and 0.5 XLM waits for them | [`db1933f7…aa59`](https://stellar.expert/explorer/testnet/tx/db1933f7f79f8b090e05d284af48e63597fd82d373fd956124e792ece030aa59) | [`settle`](../contracts/proven-auction/src/lib.rs#L361) |
+| They open the account again and get it | [`f9483296…daf1`](https://stellar.expert/explorer/testnet/tx/f94832966a76ca029d96c52f5cd35d9c780f7d754fd7eb4bc0f5ab6945c9daf1) | [`claim`](../contracts/proven-auction/src/lib.rs#L405) |
+| A bidder never opened their bid, so nobody could prove an end: every stake went back | [`b71d94da…a98a`](https://stellar.expert/explorer/testnet/tx/b71d94dadaa390549e0f79d3cfb3baae803de02b58206939e97d38fa6bbca98a) | [`refund`](../contracts/proven-auction/src/lib.rs#L387) |
+
+What the proof covers, and what it does not: [An auction that proves its end](ZK.md).
+
 ## Two apps on the engine, December 23 and 24
 
 Played by wallets the test made, with the SDK's five calls ([`apps.testnet.test.ts`](../packages/sdk/test/testnet/apps.testnet.test.ts)). The server was not attested.

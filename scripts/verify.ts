@@ -14,7 +14,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 import { Address, TransactionBuilder, rpc, xdr } from "@stellar/stellar-sdk";
-import { BeaconContract, ContractHandle, HUB_ERRORS, PriceFeed, ProvenAuction, SessionHub, TESTNET, Vrf, checkRandom, fetchRound, formatPrice, hexToBytes, practiceNet, reasonOf, toStroops, type LathraError } from "../packages/sdk/src/index.js";
+import { BeaconContract, ContractHandle, HUB_ERRORS, PROVEN_ERRORS, PriceFeed, ProvenAuction, SessionHub, TESTNET, Vrf, checkRandom, fetchRound, formatPrice, hexToBytes, practiceNet, reasonOf, toStroops, type LathraError } from "../packages/sdk/src/index.js";
 import { REFUSED } from "./lib/refused.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -210,9 +210,9 @@ const LIVE = [d.sessionHub.contract, d.practiceHub.contract, d.beacon.contract, 
 const kept = JSON.parse(readFileSync(`${ROOT}docs/proof/refusals.json`, "utf8")) as { read: string; events: Record<string, string[]> };
 const FORGOTTEN = "Stellar's node has forgotten why, and docs/proof/refusals.json doesn't have it";
 /** Why a failed transaction failed, by the ledger's own record. Never from a simulation: a transaction can fail for another reason than the call. */
-async function reason(hash: string): Promise<{ code: string; now: boolean }> {
+async function reason(hash: string, errors: Record<number, string>): Promise<{ code: string; now: boolean }> {
   const of = (events: xdr.DiagnosticEvent[]) => {
-    const { code, message } = reasonOf(events, HUB_ERRORS);
+    const { code, message } = reasonOf(events, errors);
     return code === "Rpc" ? message.split("\n")[0]! : code;
   };
   const got = await server.getTransaction(hash);
@@ -222,17 +222,19 @@ async function reason(hash: string): Promise<{ code: string; now: boolean }> {
 }
 /** Each transaction is on the ledger, failed only where the text says so and for the reason it gives, and called a contract that is live now. */
 async function lookUp(text: string, atLeast: number, live: boolean): Promise<string> {
-  const rows = text.split("\n").flatMap((line) => [...line.matchAll(/\/tx\/([0-9a-f]{64})\)( \(failed\))?/g)].map((m) => ({ hash: m[1]!, fails: !!m[2], says: Object.values(HUB_ERRORS).find((e) => line.includes(`\`${e}\``)) })));
+  const rows = text.split("\n").flatMap((line) => [...line.matchAll(/\/tx\/([0-9a-f]{64})\)( \(failed\))?/g)].map((m) => ({ hash: m[1]!, fails: !!m[2], line })));
   let old = 0;
   must(rows.length >= atLeast, `only ${rows.length} transactions were found in it`);
   const wrong: string[] = [];
-  const ask = async ({ hash, fails, says }: (typeof rows)[number]) => {
+  const ask = async ({ hash, fails, line }: (typeof rows)[number]) => {
     const r = await fetch(`https://horizon-testnet.stellar.org/transactions/${hash}`);
     if (!r.ok) return void wrong.push(`${hash.slice(0, 8)}… is not on the ledger (${r.status})`);
     const tx = (await r.json()) as { successful: boolean; envelope_xdr: string };
     if (tx.successful === fails) wrong.push(`${hash.slice(0, 8)}… ${fails ? "did not fail" : "failed"}`);
     else if (fails) {
-      const why = await reason(hash).catch((e: Error) => ({ code: e.message, now: true }));
+      const errors = called(tx.envelope_xdr) === d.provenAuction.contract ? PROVEN_ERRORS : HUB_ERRORS;
+      const says = Object.values(errors).find((e) => line.includes(`\`${e}\``));
+      const why = await reason(hash, errors).catch((e: Error) => ({ code: e.message, now: true }));
       if (why.code !== says) wrong.push(`${hash.slice(0, 8)}… failed with "${why.code}", the text says ${says ?? "no reason"}`);
       if (!why.now) old++;
     }
@@ -260,8 +262,8 @@ await check("the longer list in docs/PROOF.md", async () => {
 await check("what deployments/testnet-runs.jsonl calls refused", async () => {
   const wrong: string[] = [];
   let forgotten = 0;
-  const ask = async ({ tx, says }: (typeof REFUSED)[number]) => {
-    const { code } = await reason(tx).catch((e: Error) => ({ code: e.message }));
+  const ask = async ({ tx, says, errors }: (typeof REFUSED)[number]) => {
+    const { code } = await reason(tx, errors).catch((e: Error) => ({ code: e.message }));
     if (code === FORGOTTEN) forgotten++;
     else if (code !== says) wrong.push(`${tx.slice(0, 8)}… failed with "${code}", the list says ${says ?? "no reason"}`);
   };

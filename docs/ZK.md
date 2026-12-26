@@ -33,7 +33,7 @@ await auction.check(s.number, { winner: 1, price: toStroops("7"), proof });    /
 
 A Groth16 proof (256 bytes, 11 public numbers, 3,475 constraints) needs a key that is made once, out of secret numbers that have to be thrown away. Whoever kept all of them could prove a wrong winner. With several people in the making, one honest one is enough.
 
-<!-- RELEASE: text A (who took part, their hashes) or text B, and drand's round 35168212 as the last step -->
+**We made this key ourselves, on December 26. Nobody from outside took part.** We say that we kept none of its secret numbers, and nobody can check that: on this step you trust us. Its last step is the number of [drand's round 35168212](https://api.drand.sh/52db9ba70e0cc0f6eaf7803dd07447a1f5477735fd3f661792ba94600c84e971/public/35168212). Anybody can check that step, but it doesn't replace the trust in the one before it. Each step's hash is in [`key.json`](../crates/auction-proof/key/key.json).
 
 The key can't be exchanged in a contract that is live: it is part of its code, and the contract has no admin and no function that replaces it.
 

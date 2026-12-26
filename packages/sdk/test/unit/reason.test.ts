@@ -2,13 +2,15 @@
 import { readFileSync } from "node:fs";
 import { xdr } from "@stellar/stellar-sdk";
 import { expect, it } from "vitest";
-import { HUB_ERRORS, reasonOf } from "../../src/index.js";
+import { HUB_ERRORS, PROVEN_ERRORS, reasonOf } from "../../src/index.js";
 
 const { events } = JSON.parse(readFileSync(new URL("../../../../docs/proof/refusals.json", import.meta.url), "utf8")) as { events: Record<string, string[]> };
-const why = (list: string[]) => reasonOf(list.map((e) => xdr.DiagnosticEvent.fromXDR(e, "base64")), HUB_ERRORS);
+const why = (list: string[], errors = HUB_ERRORS) => reasonOf(list.map((e) => xdr.DiagnosticEvent.fromXDR(e, "base64")), errors);
 
 it("names the contract's own error", () => {
-  expect(Object.values(events).map((e) => why(e).code)).toEqual(["BadPayouts", "PqSignatureMissing", "UnknownEnclave", "MeasurementNotAllowed"]);
+  // the last one is the proven auction's, which has error names of its own
+  const all = Object.values(events);
+  expect(all.map((e, i) => why(e, i < 4 ? HUB_ERRORS : PROVEN_ERRORS).code)).toEqual(["BadPayouts", "PqSignatureMissing", "UnknownEnclave", "MeasurementNotAllowed", "ProofRefused"]);
 });
 
 /** 61cafdf6…3130, December 23: sent to show PqSignatureMissing, but the call lacked the beacon's keys, so the contract never looked at a signature. */
