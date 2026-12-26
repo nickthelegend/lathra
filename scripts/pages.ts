@@ -520,7 +520,8 @@ if (process.argv.includes("--random")) {
 }
 
 if (process.argv.includes("--apps")) {
-  const paid = (p: Page) => p.locator('a[href*="/tx/"]', { hasText: "1 payout" });
+  // an auction's payout is under its proof
+  const paid = (p: Page) => p.locator('a[href*="/tx/"]', { hasText: "1 payout" }).or(p.locator('.zk a[href*="/tx/"]')).first();
   /** After a round the calls carry links and times. All of it, and the bar below it, lies inside the panel, which is as tall as its neighbour. */
   const WINDOWS = [[1920, 1000], [1440, 900], [1440, 810], [1366, 768], [1280, 720], [390, 844], [375, 667]].map(([width, height]) => ({ width: width!, height: height! }));
   const CUT = `(() => {
@@ -593,6 +594,20 @@ if (process.argv.includes("--apps")) {
       before = await outcome(p);
       look = await p.locator("main").getAttribute("class") ?? "";
       return `${before}, ${href}`;
+    });
+    if (app === "auction") await step("Two lies about that auction", async (p) => {
+      if (!href) throw new Error("there was no auction");
+      const said: string[] = [];
+      for (const lie of ["Name another winner", "Change the price"]) {
+        const button = p.locator(".zk button", { hasText: lie }), at = await p.locator(".zk button").allInnerTexts().then((all) => all.findIndex((t) => t.includes(lie)));
+        await button.click();
+        const answer = p.locator(".zk button").nth(at);
+        await answer.locator("b", { hasText: /^(Refused|Accepted)$/ }).waitFor();
+        said.push((await answer.innerText()).replace(/\s+/g, " "));
+      }
+      if (said.length !== 2 || !said.every((x) => / Refused ProofRefused$/.test(x))) throw new Error(said.join("; "));
+      await picture(p, "two-lies");
+      return said.join("; ");
     });
     await step(`Somebody else at the ${name}`, async () => {
       if (!other || !href) throw new Error(`there was no ${name}`);

@@ -476,6 +476,18 @@
   .auc h1 { font-size: clamp(44px, 4.4vw, 62px); }
   .auc-l .auc-price { font-size: 76px; }
   .bids li { height: 150px; }
+  .auc-r .zk { gap: 8px; padding: 16px 18px 18px; }
+  .auc-r .zk header:not(:has(.warn)) { display: none; }
+  .auc-r .zk p { gap: 0 12px; font-size: 15px; }
+  .auc-r .zk p .link4 { font-size: 15px; }
+  .auc-r .lie { min-height: 48px; }
+}
+/* the proof is taller than the bid was: it stands on everybody's bids, with its buttons free */
+@media (min-width: 861px) and (max-height: 860px) {
+  .auc-r:has(.zk) { top: auto; bottom: 220px; translate: none; }
+}
+@media (min-width: 861px) and (max-height: 780px) {
+  .auc-r:has(.zk) { bottom: 192px; }
 }
 
 /* ---------------------------------------------------------------- rock paper scissors */
