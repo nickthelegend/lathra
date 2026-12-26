@@ -66,23 +66,27 @@ function scenes(seen: WatchMsg[], your = "your"): Scene[] {
 }
 
 /** Plays the pictures in order. One that is over makes room for the next, but not before it could be read. `behind`: how many may wait
-    before it hurries. */
-function usePlay(list: Scene[], behind: number): Scene | null {
+    before it hurries. `done`: the last one has had its time too. */
+function usePlay(list: Scene[], behind: number): { scene: Scene | null; done: boolean } {
   const [at, setAt] = useState(() => Math.max(0, list.length - 1));
+  const [read, setRead] = useState(-1);
   const shown = useRef(Date.now());
   const i = Math.min(at, list.length - 1);
   // the first picture gets its time too, and so does the answer to a step, which comes when its picture has long been up
   const news = list.length ? `${i} ${list[i].chip}` : "";
-  useEffect(() => void (shown.current = Date.now()), [news]);
+  useEffect(() => {
+    shown.current = Date.now();
+    setRead(-1);
+  }, [news]);
   useEffect(() => {
     if (at > list.length) setAt(Math.max(0, list.length - 1)); // a new line: the story starts again
-    if (i + 1 >= list.length) return;
+    if (i < 0) return;
     // far behind: hurry
     const hold = list[i].hold / (list.length - i > behind ? 2 : 1);
-    const id = setTimeout(() => setAt(i + 1), Math.max(0, shown.current + hold - Date.now()));
+    const id = setTimeout(() => (i + 1 < list.length ? setAt(i + 1) : setRead(i)), Math.max(0, shown.current + hold - Date.now()));
     return () => clearTimeout(id);
   }, [list, at, i, behind]);
-  return list[i] ?? null;
+  return { scene: list[i] ?? null, done: i === list.length - 1 && read === i };
 }
 
 const KEY = "lathra.behind";
@@ -126,9 +130,10 @@ interface BehindProps extends Pick<Round, "seen" | "calculating"> {
 }
 export function Behind({ seen, calculating, paying: signed, bot, about, recorded, close }: BehindProps) {
   const list = useMemo(() => scenes(seen, recorded ? "the" : "your"), [seen, recorded]);
-  const scene = usePlay(list, recorded ? 2 : 6);
+  const { scene, done } = usePlay(list, recorded ? 2 : 6);
   const mine = held(seen, "you"), theirs = held(seen, "other");
-  const paying = scene === list.at(-1) && signed;
+  // not before the last step could be read: the two signatures
+  const paying = (!scene || (done && scene.station === "Signs")) && signed;
   const station: Station | null = paying ? "Pays" : scene?.station ?? null;
   return (
     <section className="bh5" aria-label="What the server holds">

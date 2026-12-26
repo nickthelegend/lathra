@@ -17,7 +17,7 @@ See it at [/trade](https://lathra-stellar.vercel.app/trade): choose **Encrypted*
 
 The code: [`fhe.rs`](../crates/sequencer/src/fhe.rs) for the calculations, [`perps.rs`](../crates/sequencer/src/apps/perps.rs) for the rules, which are the same with and without encryption.
 
-One encrypted number takes 526,872 bytes. The open one takes 8.
+One encrypted number takes 526,872 bytes. The open one takes 8. After a match you see zeros in the bytes on the page, about three in every eight. Zama's library calculates with floating point numbers, and what is below their precision is rounded away.
 
 ## What it does not do
 

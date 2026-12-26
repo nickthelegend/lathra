@@ -270,26 +270,27 @@ The page was also walked in a browser with every simulated fee raised to 4,000 X
 
 ## From a fresh clone
 
-[A workflow](.github/workflows/fresh-clone.yml) does what somebody new does: it clones Lathra on a clean Linux machine that has only Node 22, git and Chrome, and follows the README. Nothing is cached. [Its run of Dec 22, 19:05 UTC](https://github.com/nickthelegend/lathra/actions/runs/51144052214). The repository was private then, so that machine also had `gh` to download the sequencer:
+[A workflow](.github/workflows/fresh-clone.yml) does what somebody new does: it clones Lathra on a clean Linux machine that has only Node 22, git and Chrome, and follows the README. Nothing is cached. [Its run of Dec 26, 20:10 UTC](https://github.com/nickthelegend/lathra/actions/runs/52002044443):
 
 | Step | Time |
 |---|---:|
-| `git clone` | 1 s |
+| `git clone` | under 1 s |
 | `npm install -g pnpm@10` | 2 s |
-| `pnpm start`: packages installed, sequencer downloaded and checked, app open | 10 s |
-| Seven pages in Chrome (`pnpm test:pages`), Verify and a past round included | 9 s |
-| A round against the bot on testnet: start, order, Peek, cash out | 62 s |
-| `pnpm verify` without Rust: it checks the rest and says what it left out | 14 s |
+| `pnpm start`: packages installed, sequencer downloaded and checked, app open | 9 s |
+| Every page in Chrome (`pnpm test:pages --random --round --apps`), then real random numbers, an auction, a game and a round of perps on testnet | 680 s |
+| `pnpm promises`, on the server that `pnpm start` runs | 188 s |
+| `pnpm verify` without Rust: it checks the rest and says what it left out | 28 s |
 | Rust, with rustup | 8 s |
-| `pnpm verify`, the first time, compiling | 211 s |
-| `pnpm verify`, again | 16 s |
-| `pnpm verify --all`, the first time after that | 134 s |
-| Instead of all that: `docker compose up --build`, clone included | 157 s |
+| `pnpm verify`, the first time, compiling | 368 s |
+| `pnpm verify`, again | 39 s |
+| `pnpm verify --all`, the first time after that | 207 s |
+| Instead of all that: `docker compose up --build`, clone included | 148 s |
 
 What the first runs tripped over, all fixed:
 - the README did not say how to get pnpm;
 - `pnpm start` straight after `git clone` said "tsx: not found". Now it installs the packages itself;
 - on that machine the web app ran, but `pnpm start` looked for it at another address and gave up after 40 s;
+- random numbers said "Setup required" there, because only our server has their key (Dec 26). Now `pnpm start` asks that server;
 - without Rust, `pnpm test:contracts` only said "cargo: not found", and with Rust it was silent for minutes. `pnpm verify` says where to get Rust, and that it is still compiling.
 
 **If you rebuild the contracts, the hash of the two hubs differs on Linux.** `stellar contract build` (CLI 30.1.0, Rust 1.94.0) gives the deployed beacon byte for byte. For both hubs it gives the deployed functions, all 137 and all 130 of them, in another order. We compared them one by one, following each call to the function it reaches. The data, the exports and the interface are the same.
