@@ -710,3 +710,6 @@
 {"at":"2026-12-25T10:33:35.840Z","label":"raffle: finish","tx":"da29fa2210141cda7af6ee4b79ee7998aeea1b7462d26f2e0258358d47749cb5","result":"b51c90159af03c0f765f9aa677d7669998559d654e0fee68b2a2e4436bf4e60a"}
 {"at":"2026-12-25T10:33:41.623Z","label":"raffle: pay, 50 XLM","tx":"73600d36e64cdb386cc52750da86b0b203e401e1e044d8868fab57fc576afba0","result":"GDT7GQP2IWDRTJOJQ66JH5CHFQRGHOMK2T44WTHNQDYCOAACAHZX6MHS"}
 {"at":"2026-12-25T10:40:21.276Z","label":"revoke_enclave 3a3ca201…f94d0: the secure machine is deleted, so its key is refused from now on","tx":"fb922d6977daf19196feaa57b8863ce7a14fff25599cda0b3ff9f4b48722ff20","result":"null"}
+{"at":"2026-12-26T18:02:11.258Z","label":"upload provenAuction wasm","tx":"ce61eddbcebbddb73d29c694dc35b1595002dc3ab885cfe2fb90e0d3fa52f997","result":"319addb89af11e1da3212654f6acee3af629dea7798630a73cca45155dfbb85e"}
+{"at":"2026-12-26T18:02:17.056Z","label":"deploy provenAuction","tx":"cb23fb7487fcfe1d11cdcee5193084f12638fcb08b742452b1f6d379a26ced6f","result":"CAWJJ6EO25FDX7ZRIK5IUJBPQSAUENZYNUXWO5JTHMJF27HZ3JXDUSJC"}
+{"at":"2026-12-26T18:04:10.956Z","label":"proven auction 40ccaecccbef8bdd: settle by the proof, all six seats","tx":"a827368be46407942c423f1a2023265f547bea61596df8c52e194a24c98d7cd8","result":["18.1","10","1.9","10","10","10"]}

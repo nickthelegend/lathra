@@ -1,13 +1,20 @@
 {
-  "kind": "trial",
+  "kind": "own",
   "sources": "fa84dd6ef10cd2528dd7dad4b59684da0619a2e78a505c5ea9eb45be83f8de17",
   "circuit": "b21d71642a558bb2948f8855993199b09bf809839cd6d50afa673946f89420bc",
   "program": "510c57187fbafc78a4f3497c4aafa85ace863b1b53d6b4d74eac54352171b439",
-  "key": "21693e264eac9ff5759e89df12b04b184a18f592a41f82475e4e96eb6c4dd0d2",
+  "key": "08dcf8d3403fc56631c7d6b1617ff2ac8ee0e031f1d975cc9bb536f463ca1b9c",
   "contributions": [
     {
-      "name": "trial",
-      "hash": "8663ee1d86742a825860c56f0fc6e24276998f0ab4dfd14a653c54bb14df9265ebe2bf2c58577638e54a3fad3dff7de6a625327d7a254fd433dd9c4ce9d1139b"
+      "name": "Lathra",
+      "hash": "71d0435d550ced446757faf895c2e78cd0cfaa33d93210b0a6e4c77632efc45f8fd0d8c1437d228eb444fb2c4349f949519b57b1a2f1dacef09bcb359acbe81c"
+    },
+    {
+      "name": "drand quicknet 35168212",
+      "hash": "441ddb65efc49b19e78e8e6bb9a86057680c5582ab23f0153e3a2c6c97358cb2f0ffee3eca6d841c5e1683f089388f8e9040651af143590481dc858fe5e374f5",
+      "beacon": "c3a4933e98213f187d294f692a8f1750609fce35fdbfd6d842c6baa075077095",
+      "iterations": 10
     }
-  ]
+  ],
+  "outside": []
 }

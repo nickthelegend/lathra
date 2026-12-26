@@ -2,7 +2,7 @@
  * Who made the key of the auction's proof, and what the page says about it. The one place: circuits/scripts/final.mjs sets it when the
  * finished key goes in, and circuits/test/key.test.mjs fails when it says something else than the key itself.
  */
-export const KEY_MADE: "trial" | "A" | "B" = "trial";
+export const KEY_MADE: "trial" | "A" | "B" = "B";
 
 export const KEY_WORDS = {
   trial: { chip: "Trial key", say: null },

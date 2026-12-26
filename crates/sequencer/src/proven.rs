@@ -22,7 +22,7 @@ use crate::{
 };
 
 /// deployments/testnet.json
-const TESTNET: &str = "CBEHWZVU7BSXJNRR6FVXA23FY76DQPQRJLZGYFIKZBSOL7J4F67CMFEC";
+const TESTNET: &str = "CAWJJ6EO25FDX7ZRIK5IUJBPQSAUENZYNUXWO5JTHMJF27HZ3JXDUSJC";
 /// How long it looks for a session on Stellar after the opener said they would open it.
 const OPENING_SECS: u64 = 600;
 

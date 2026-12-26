@@ -99,6 +99,16 @@
       "deployedAt": "2026-12-25T07:59:05.905Z",
       "retiredBy": "CBV7DHOWDO4HT3JQXYZKRNPCESYMV3CDZAHZTXS76TQNKQGTF4ID66ZZ",
       "note": "v0: a draw could pay the rent of the contract's code; replaced 3 minutes later"
+    },
+    {
+      "name": "provenAuction",
+      "contract": "CBEHWZVU7BSXJNRR6FVXA23FY76DQPQRJLZGYFIKZBSOL7J4F67CMFEC",
+      "wasmHash": "fecf89296323f399e9a611be639e14446c74327435d8909c65004546fed68afd",
+      "uploadTx": "8121c2ecfceea1e73890bc48c6cf348a14a7b60339f150e9abaf398f13799996",
+      "deployTx": "8d2672cfe027856c50ecbd3a0f1726802a8204e140995c5c82cbd1e2d5ca9de1",
+      "deployedAt": "2026-12-25T07:05:55.912Z",
+      "note": "TRIAL key, made on one computer for tests; the one people use comes after the ceremony",
+      "retiredBy": "CAWJJ6EO25FDX7ZRIK5IUJBPQSAUENZYNUXWO5JTHMJF27HZ3JXDUSJC"
     }
   ],
   "practiceHub": {
@@ -110,12 +120,12 @@
     "note": "UNATTESTED practice build of v3 (cargo feature `practice`)"
   },
   "provenAuction": {
-    "contract": "CBEHWZVU7BSXJNRR6FVXA23FY76DQPQRJLZGYFIKZBSOL7J4F67CMFEC",
-    "wasmHash": "fecf89296323f399e9a611be639e14446c74327435d8909c65004546fed68afd",
-    "uploadTx": "8121c2ecfceea1e73890bc48c6cf348a14a7b60339f150e9abaf398f13799996",
-    "deployTx": "8d2672cfe027856c50ecbd3a0f1726802a8204e140995c5c82cbd1e2d5ca9de1",
-    "deployedAt": "2026-12-25T07:05:55.912Z",
-    "note": "TRIAL key, made on one computer for tests; the one people use comes after the ceremony"
+    "contract": "CAWJJ6EO25FDX7ZRIK5IUJBPQSAUENZYNUXWO5JTHMJF27HZ3JXDUSJC",
+    "wasmHash": "319addb89af11e1da3212654f6acee3af629dea7798630a73cca45155dfbb85e",
+    "uploadTx": "ce61eddbcebbddb73d29c694dc35b1595002dc3ab885cfe2fb90e0d3fa52f997",
+    "deployTx": "cb23fb7487fcfe1d11cdcee5193084f12638fcb08b742452b1f6d379a26ced6f",
+    "deployedAt": "2026-12-26T18:02:17.090Z",
+    "note": "key made by Lathra's makers themselves"
   },
   "vrf": {
     "contract": "CBV7DHOWDO4HT3JQXYZKRNPCESYMV3CDZAHZTXS76TQNKQGTF4ID66ZZ",
