@@ -1,5 +1,5 @@
 /** Turns on the landing's FHE and zero-knowledge tiles, once /trade shows the encrypted accounts and the auction pays on a proof. */
-export const THREE_LOCKS = false;
+export const THREE_LOCKS = true;
 
 /**
  * One account of a real round of private perps on encrypted accounts (Dec 25, our own server, against our bot): what the trader saw, and

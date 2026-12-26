@@ -71,7 +71,7 @@ export function Zk() {
   return (
     <Cell className="g-zk" title="Zero knowledge" line={KEY.line} when={KEY.when} say={say} chip={KEY_MADE === "trial" ? <span className="c4 warn">Trial key</span> : <a className="c4" href={txUrl(NET, SHOWN.tx)} target="_blank" rel="noreferrer">A real payout</a>} foot={<Btn className="btn4 hot xl" disabled={busy} onClick={() => (lie ? void ask(SHOWN.winner) : (setLies(lies + 1), void ask(LOST[lies % LOST.length])))}>{lie ? "The real winner" : "Name another winner"}</Btn>}>
       <AnimatePresence mode="popLayout" initial={false}>
-        <motion.p key={winner} className={`zk-who ${lie ? "lie" : ""}`} initial={{ opacity: 0, y: -16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={SPRING}>Bidder {winner} won<span>{SHOWN.price} XLM</span></motion.p>
+        <motion.p key={winner} className={`zk-who ${lie ? "wrong" : ""}`} initial={{ opacity: 0, y: -16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={SPRING}>Bidder {winner} won<span>{SHOWN.price} XLM</span></motion.p>
       </AnimatePresence>
       <div className="zk-proof"><Bytes16 hex={SHOWN.proof} /><p><b>{SHOWN.proof.length / 2}</b>bytes of proof.<br />No bid in it.</p></div>
     </Cell>
