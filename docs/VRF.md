@@ -128,5 +128,5 @@ LATHRA_VRF_KEY_FILE=~/vrf.key scripts/deploy-testnet.sh vrf
 pnpm exec tsx scripts/vrf-payers.ts ~/vrf-payers.txt       # accounts that pay prove and finish
 ```
 
-Then start the server with `LATHRA_VRF_KEY_FILE`, `LATHRA_VRF_PAYER_FILE` and `LATHRA_VRF`, the contract's address. Without them it answers
-"Setup required" to whoever asks for a number, and does everything else as before.
+Then start the server with `LATHRA_VRF_KEY_FILE`, `LATHRA_VRF_PAYER_FILE` and `LATHRA_VRF`, the contract's address. Without them `pnpm start` asks
+our public server for the proofs, and the server alone answers "Setup required" to whoever asks for a number.

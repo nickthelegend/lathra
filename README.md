@@ -72,7 +72,7 @@ On December 25 Lathra ran in a real secure machine for 49 minutes: an auction, a
 
 **In your browser: https://lathra-stellar.vercel.app.** Nothing to install, no account, only test money. Bots take the other seats, and they are labelled as bots.
 
-**Or on your own computer**, where nothing goes through us. You need [Node 22 or newer](https://nodejs.org) and git.
+**Or on your own computer.** Every session then runs on it. Only random numbers still come from our server, because the contract takes the proofs of one key, ours. You need [Node 22 or newer](https://nodejs.org) and git.
 
 ```bash
 npm install -g pnpm@10     # if you don't have pnpm

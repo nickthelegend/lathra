@@ -8,6 +8,9 @@
  *   3. starts the web app
  *   4. runs three labelled bots to play against: one of them trades, all of them bid
  *
+ * One thing isn't made here: the contract for random numbers takes the proofs of one key only, and Lathra's public server has it.
+ * Questions about them (`/vrf`) go there, unless LATHRA_VRF_KEY_FILE names a key of your own (docs/VRF.md).
+ *
  * `pnpm start:encrypted` is the same with a server that keeps every account of Private perps encrypted and calculates on it (TFHE).
  * A match then takes seconds instead of a moment (25 s on an Apple M4), and the trading page shows what the server holds meanwhile.
  *
@@ -23,7 +26,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { Keypair } from "@stellar/stellar-sdk";
-import { SequencerClient, TESTNET, txUrl } from "../packages/sdk/src/index.js";
+import { PUBLIC_SERVER, SequencerClient, TESTNET, txUrl } from "../packages/sdk/src/index.js";
 import { Gate } from "../apps/house/src/gate.js";
 import { House } from "../apps/house/src/house.js";
 import { freePort } from "./lib/port.js";
@@ -98,8 +101,10 @@ async function main() {
   const keys = [Keypair.random(), Keypair.random(), Keypair.random()];
   const seq = new SequencerClient(`http://127.0.0.1:${inside}`);
   const bots: House[] = [];
+  const prover = process.env.LATHRA_VRF_KEY_FILE ? undefined : PUBLIC_SERVER;
   const gate = new Gate({
     url: seq.url,
+    prover,
     bots: keys.map((k, i) => ({ address: k.publicKey(), get trouble() { return bots[i]?.trouble ?? false; } })),
     // a web app on this computer, on whatever port
     origin: (o) => /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(o),
@@ -153,7 +158,7 @@ async function main() {
 
   UNATTESTED PRACTICE VENUE. Real rules, real testnet stakes, real settlement,
   but this computer runs the server, so whoever runs it can read every message.
-${encrypted ? "  Accounts are encrypted while it calculates. The key is in the same program.\n" : ""}  You play against bots:
+${encrypted ? "  Accounts are encrypted while it calculates. The key is in the same program.\n" : ""}${prover ? "  Only random numbers come from our public server: the contract takes the proofs of its key.\n" : ""}  You play against bots:
 ${keys.map((k) => `    ${k.publicKey()}`).join("\n")}
 
   Ctrl-C stops everything.

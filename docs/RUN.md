@@ -1,6 +1,6 @@
 # Run it
 
-One command starts everything on your computer: the server with its three apps, the web app and three bots to play against. No keys and no account. It uses Stellar testnet with test money.
+One command starts everything on your computer: the server with its three apps, the web app and three bots to play against. No keys and no account. It uses Stellar testnet with test money. One thing isn't made on your computer: the random numbers. Their contract takes the proofs of one key only, so `pnpm start` asks our public server for them. [With a key and a contract of your own](VRF.md#run-it-yourself) nothing leaves it.
 
 ```bash
 pnpm start
@@ -46,7 +46,7 @@ It asks the live contracts on testnet, looks up every transaction in the README 
 
 `pnpm promises` is the one that sends: it plays an auction, a game and an app it hands in, lies to a player, cuts two others off, and prints a line for each promise that was kept or not. It uses our public server, or yours: `pnpm promises --server http://localhost:8790`.
 
-With `pnpm start` in another terminal, `pnpm test:pages` opens the main pages in Chrome. `pnpm test:pages --round` also plays a real round. `--random` also draws random numbers on testnet, which needs a server with its key. `--apps` also plays an auction and a game. On every page, each button and link must get the press itself, in two low laptop windows and on a small phone.
+With `pnpm start` in another terminal, `pnpm test:pages` opens the main pages in Chrome. `pnpm test:pages --round` also plays a real round. `--random` also draws random numbers on testnet. `--apps` also plays an auction and a game. On every page, each button and link must get the press itself, in two low laptop windows and on a small phone.
 
 ## The demos
 

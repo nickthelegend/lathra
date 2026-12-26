@@ -78,6 +78,8 @@ export interface GateOptions {
   wait?: () => Busy | null;
   /** the file with the last encrypted round that we played ourselves (record.ts), for everybody to watch */
   recording?: string;
+  /** who proves random numbers when the server behind this gate has no key for it: a contract takes the proofs of one key only */
+  prover?: string;
   /** more for /health and /status */
   commit?: string;
 }
@@ -261,9 +263,9 @@ export class Gate {
   }
 
   /** Asks the sequencer. */
-  private ask(method: string, path: string, body?: string | Buffer): Promise<{ status: number; body: unknown }> {
+  private ask(method: string, path: string, body?: string | Buffer, to = this.to, name = this.name): Promise<{ status: number; body: unknown }> {
     return new Promise((ok, no) => {
-      const q = (this.to.protocol === "https:" ? requestTls : request)(new URL(path, this.to), { method, timeout: 15_000, headers: body ? { "content-type": "application/json", "content-length": Buffer.byteLength(body) } : {} }, (a) => {
+      const q = (to.protocol === "https:" ? requestTls : request)(new URL(path, to), { method, timeout: 15_000, headers: body ? { "content-type": "application/json", "content-length": Buffer.byteLength(body) } : {} }, (a) => {
         const parts: Buffer[] = [];
         a.on("data", (b: Buffer) => parts.push(b));
         a.on("error", no);
@@ -277,7 +279,7 @@ export class Gate {
         });
       });
       q.on("timeout", () => q.destroy(new Error("timeout")));
-      q.on("error", () => no(new Refusal(503, `${this.name} does not answer. Try again in a minute.`)));
+      q.on("error", () => no(new Refusal(503, `${name} does not answer. Try again in a minute.`)));
       q.end(body);
     });
   }
@@ -395,7 +397,7 @@ export class Gate {
     if (this.o.perpsOnly && /^\/(apps|sessions|vrf)(\/|$)/.test(path)) throw new Refusal(404, "This server has private perps only.");
     if (what === "GET /attestation" || what === "GET /apps") return this.ask("GET", path);
     if (what === "POST /apps") return this.takeApp(q, ip);
-    if (what === "GET /vrf") return this.ask("GET", path);
+    if (what === "GET /vrf") return this.prove("GET", path);
     const draw = /^POST \/vrf\/([0-9a-f]{64})$/.exec(what)?.[1];
     if (draw) return this.number(path, ip, draw);
     if (what === "POST /markets") {
@@ -433,7 +435,13 @@ export class Gate {
       if (this.draws.size >= 10_000) this.draws.clear();
       this.draws.add(id);
     }
-    return this.ask("POST", path);
+    return this.prove("POST", path);
+  }
+
+  /** A question about random numbers, to the server that has the key for them. */
+  private prove(method: string, path: string) {
+    const { prover } = this.o;
+    return prover ? this.ask(method, path, undefined, new URL(prover), "Lathra's public server, which proves the random numbers,") : this.ask(method, path);
   }
 
   /** The round we recorded, read again now and then: another container may have written it. */

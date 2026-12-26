@@ -245,6 +245,29 @@ describe("the gate", { timeout: 30_000 }, () => {
     for (const path of ["/vrf/", `/vrf/${"a".repeat(63)}`, `/vrf/${"A".repeat(64)}`, `/vrf/${"a".repeat(64)}/proof`]) expect((await get(path, { method: "POST" })).status).toBe(404);
   });
 
+  it("asks the server that has the key for random numbers, when its own has none", async () => {
+    const asked: string[] = [];
+    const prover = createServer((q, a) => {
+      asked.push(`${q.method} ${q.url}`);
+      a.writeHead(q.method === "GET" ? 200 : 409, { "content-type": "application/json" }).end(JSON.stringify(q.method === "GET" ? { ready: true } : { error: "no such draw" }));
+    });
+    const at = (await freePort(25_000, 500))!;
+    await new Promise<void>((r) => prover.listen(at, "127.0.0.1", r));
+    try {
+      await openGate(undefined, inside, { prover: `http://127.0.0.1:${at}` });
+      const id = "a".repeat(64);
+      expect(await get("/vrf")).toMatchObject({ status: 200, body: { ready: true } });
+      expect(await get(`/vrf/${id}`, { method: "POST" })).toMatchObject({ status: 409, body: { error: "no such draw" } });
+      expect((await get("/status")).body).toMatchObject({ ready: true }); // everything else stays here
+      expect(asked).toEqual(["GET /vrf", `POST /vrf/${id}`]);
+    } finally {
+      prover.closeAllConnections();
+      await new Promise((r) => prover.close(r));
+    }
+    // and says who does not answer
+    expect(await get("/vrf")).toMatchObject({ status: 503, body: { error: "Lathra's public server, which proves the random numbers, does not answer. Try again in a minute." } });
+  });
+
   it("says when it is full, and for how long", async () => {
     await openGate({ seats: 2 });
     const [ann, bob, eve] = [person(), person(), person()];

@@ -11,7 +11,7 @@ pnpm promises             # each promise tried on testnet, on our public server 
 pnpm test:guide           # docs/BUILD.md, word for word, from an empty folder: write, build, deploy and play your own app on testnet
 pnpm test:start           # the whole start next to other apps that hold its ports, and the gate; sends nothing
 pnpm test:pages --round   # the main pages in Chrome, and a real round; needs `pnpm start` in another terminal
-pnpm test:pages --random  # the main pages, and four random numbers drawn on testnet; needs `pnpm start` with the VRF's key
+pnpm test:pages --random  # the main pages, and four random numbers drawn on testnet; needs `pnpm start` in another terminal
 pnpm test:testnet         # real testnet transactions; needs `pnpm start` too, and skips one test without the deployer's key
 ```
 
