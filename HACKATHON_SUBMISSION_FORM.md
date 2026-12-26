@@ -28,7 +28,7 @@ The contract has no admin, holds no money, and nobody can change its code or key
 
 In private perps, each trader's position, cost and cash are encrypted numbers. The margin check, the fill, the funding and the liquidation check run on them without opening them. Your order itself arrives sealed and is opened inside the server to be matched; the accounts are what stays encrypted. The page shows what the server holds next to what you see. Opened are the yes or no of each check, your own account for you after each match, all positions when one is closed by force, and both final amounts. The key is in the same program, so this is a second lock behind the secure machine, not a replacement for it.
 
-It is slow and we show it: 6 to 7.5 minutes for a match on the small secure machine of December 25. <!-- RELEASE: and on our public server, measured -->
+It is slow and we show it: about a minute and a half for a match on our public server, and 6 to 7.5 minutes on the small secure machine of December 25.
 
 ## 3. A secure machine that Stellar checks (Intel TDX)
 
@@ -88,7 +88,7 @@ Every one is on the contracts that are live now. More, with the code behind each
 
 ## How it is tested
 
-<!-- RELEASE: count -->511 tests pass, 55 of them on Stellar testnet. `pnpm verify` asks the live contracts and looks up every transaction we name. `pnpm promises` tries every promise on this page against the live server. Neither needs a key.
+524 tests pass, 68 of them on Stellar testnet. `pnpm verify` asks the live contracts and looks up every transaction we name. `pnpm promises` tries every promise on this page against the live server. Neither needs a key.
 
 ## Who it is for, and who else is there
 
