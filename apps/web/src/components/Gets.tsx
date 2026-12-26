@@ -125,7 +125,7 @@ function Sig({ bytes, on, cell, onCell }: { bytes: Uint8Array; on: boolean; cell
   return <div ref={box} className="sig5"><canvas ref={cv} style={{ width: cols * cell, height: h }} aria-hidden="true" /></div>;
 }
 
-const PAYOUT = CLAIMS[0].tx; // the auction that four wallets played
+const PAYOUT = CLAIMS.find((c) => c.say.startsWith("A signed auction"))!.tx; // four wallets played it
 /** One result, signed twice in this browser. The contract wants both. */
 function Twice() {
   const s = useMemo(() => {

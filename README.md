@@ -92,12 +92,12 @@ Each claim with its transaction on Stellar testnet, all on the contracts that ar
 |---|---|
 | **A raffle's number, in three steps**: the draw, our proof, drand's half | [`4a8c8d41…7e7d`](https://stellar.expert/explorer/testnet/tx/4a8c8d41f4c2dea0ee0c11e60e1656f016c4879b1ad8cce7e7211eaae38a7e7d) · [`28d206b6…3e41`](https://stellar.expert/explorer/testnet/tx/28d206b68f4721c6fec94ad70b43060cd8faf8b4eaeb0afb8cc4f8a77bb93e41) · [`da29fa22…9cb5`](https://stellar.expert/explorer/testnet/tx/da29fa2210141cda7af6ee4b79ee7998aeea1b7462d26f2e0258358d47749cb5) |
 | **It pays its winner**: 50 XLM | [`73600d36…fba0`](https://stellar.expert/explorer/testnet/tx/73600d36e64cdb386cc52750da86b0b203e401e1e044d8868fab57fc576afba0) |
-| **An auction pays on its zero-knowledge proof**: bidder 2 of 5 won and paid 8.1 XLM, the second highest bid | [`3c0cd247…f2b0`](https://stellar.expert/explorer/testnet/tx/3c0cd2474425159c690423a67bb5cb6258b86145a3d8b47ab4a30c2ab2ccf2b0) |
-| **The same proof with another winner is refused** (`ProofRefused`) | [`43a11348…9011`](https://stellar.expert/explorer/testnet/tx/43a11348fdd1dc20556ca557b88a40d3d6b996b28a0a9f97229382058ac89011) (failed) |
 | **The contract took our secure machine's keys**, after it checked Intel's proof of that machine itself | [`a18e84ea…8c21`](https://stellar.expert/explorer/testnet/tx/a18e84ea90f039370b99d5c3f1049f6a019c51e79c78d7e43e7ebd2b6bf48c21) |
 | **It paid a round of private perps from that machine, calculated on encrypted accounts**: 98.57 / 101.43 test USDC | [`f669a34a…d4ad`](https://stellar.expert/explorer/testnet/tx/f669a34a58f1607eb32f39cdf20311e00c466b3a1436f5fe5a474b7860fed4ad) |
 | **And an app somebody hands in**, our tender | [`b4be45f0…b3e2`](https://stellar.expert/explorer/testnet/tx/b4be45f098dfad6f1e53954771f21642ee520ac4d937be56242cc405613cb3e2) |
 | **A result signed without such a proof is refused** (`UnknownEnclave`) | [`8cf4d9e6…f670`](https://stellar.expert/explorer/testnet/tx/8cf4d9e646d0733ba1083aaa20c5083879c09e74a217f49cd1a76a9e36a1f670) (failed) |
+| **An auction pays on its zero-knowledge proof**: bidder 2 of 5 won and paid 8.1 XLM, the second highest bid | [`3c0cd247…f2b0`](https://stellar.expert/explorer/testnet/tx/3c0cd2474425159c690423a67bb5cb6258b86145a3d8b47ab4a30c2ab2ccf2b0) |
+| **The same proof with another winner is refused** (`ProofRefused`) | [`43a11348…9011`](https://stellar.expert/explorer/testnet/tx/43a11348fdd1dc20556ca557b88a40d3d6b996b28a0a9f97229382058ac89011) (failed) |
 | **A payout with 0.0000001 XLM too much is refused** (`BadPayouts`) | [`0f333bf3…f6db`](https://stellar.expert/explorer/testnet/tx/0f333bf30382ee653ba43b77345c3001cf2e7a3e44eca443238393ba055ef6db) (failed) |
 | **And so is one without the post-quantum signature** (`PqSignatureMissing`) | [`6efe51a5…6cc5`](https://stellar.expert/explorer/testnet/tx/6efe51a57db0f990a1661665b6284d818f6dae727671c2ef49f74640a0686cc5) (failed) |
 

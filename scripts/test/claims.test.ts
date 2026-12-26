@@ -18,7 +18,7 @@ function under(path: string, heading: string) {
 }
 const main = CLAIMS.slice(0, MAIN).map((c) => c.tx);
 
-it("the README and the form show the first six claims of /proof, in the same order", () => {
+it("the README and the form show the first twelve claims of /proof, in the same order", () => {
   expect(hashes(under("README.md", "## Proof"))).toEqual(main);
   expect(hashes(under("HACKATHON_SUBMISSION_FORM.md", "## Transactions"))).toEqual(main);
 });

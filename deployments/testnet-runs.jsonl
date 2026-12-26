@@ -726,3 +726,5 @@
 {"at":"2026-12-26T18:14:11.639Z","label":"proven auction 3f190af0f3dcd40a: claim, by the one who was closed","tx":"f94832966a76ca029d96c52f5cd35d9c780f7d754fd7eb4bc0f5ab6945c9daf1","result":"0.5"}
 {"at":"2026-12-26T18:18:00.883Z","label":"proven auction a004f03f78dfbcfa: refund, a bid was never opened","tx":"b71d94dadaa390549e0f79d3cfb3baae803de02b58206939e97d38fa6bbca98a","result":["5","5","5"]}
 {"at":"2026-12-26T18:18:42.128Z","label":"proven auction 449fb5fc5200f2fa: settle, one person and two bots","tx":"4f1c675d4a8f8f2d6e503adf4f9c6834c5d3df4df906dd65d181c0e30ed05218","result":["16.52","3.48","10"]}
+{"at":"2026-12-25T09:10:49Z","label":"our second secure machine: private perps on encrypted accounts, settle","tx":"f669a34a58f1607eb32f39cdf20311e00c466b3a1436f5fe5a474b7860fed4ad","result":["98.573","101.427"]}
+{"at":"2026-12-25T09:14:49Z","label":"our second secure machine: the sealed tender, handed in, settle","tx":"b4be45f098dfad6f1e53954771f21642ee520ac4d937be56242cc405613cb3e2","result":["15.5","20","24.5","20"]}

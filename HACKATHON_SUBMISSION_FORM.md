@@ -6,60 +6,111 @@ Lathra
 
 ## One line
 
-Private sessions for any Stellar app.
+Random numbers and secrets for any Stellar app.
 
 ## Summary
 
-A smart contract can't keep a secret: whatever it reads, everybody reads. So sealed bids, hidden orders and secret hands don't work on Stellar by themselves. Lathra (Greek for "in secret") is infrastructure for them. It runs the secret part of an app off chain, in a session of two to six players, and settles on Stellar.
+A smart contract can't roll dice, and it can't keep a secret. Lathra gives any Stellar app both: random numbers with a proof that Stellar checks, and private sessions that settle on chain, with accounts encrypted under FHE, a secure machine whose Intel proof the contract reads, and a zero-knowledge proof for the auction. On testnet, with test money. No audit.
 
-- **For developers:** an app is three functions in Rust, its page needs five calls: `open`, `deposit`, `send`, `on`, `settle`. Hand in the app as one wasm file and it is live on our server, under its own sha256. `docs/BUILD.md` goes from an empty folder to a private app on testnet in about five minutes, and CI follows it, with its own copy of Lathra in place of the release and the public server.
-- **What an app gets:** messages sealed in the browser, rules that decide who sees what, luck nobody can choose, one payout signed twice, and every stake back if nobody settles.
-- **Three apps run on it:** a sealed auction (the price is the second highest bid; whose it was, and every other bid, is never told), private perps on XLM with up to 10x, and rock paper scissors.
+## The problem
+
+A contract can't roll dice: Stellar's own documentation warns that its built-in random function starts from data that validators control. And a contract can't keep a secret: whatever it reads, everybody reads. So a fair raffle, a sealed bid or a private position can't run on Stellar by themselves. Lathra (Greek for "in secret") gives an app both.
+
+## 1. Random numbers, with a proof
+
+One line on your page, `lathra.random({ min: 1, max: 100 })`, or two calls from your contract. About half a minute later you have a number that Stellar has checked.
+
+**We can't hide a number we don't like. We don't know it either.** Our half is a BLS signature over your request, and it is on Stellar before the other half exists: a drand round that is still to come. From then on anybody can finish the draw. To know a number early or to steer it, somebody needs our key and most of drand's operators, or Stellar validators who hold the ledger's clock back several ledgers in a row.
+
+The contract has no admin, holds no money, and nobody can change its code or key. `examples/raffle` is a whole app on it: tickets, a pot, and everybody's money back if no number comes. In our trial 20 wallets bought 200 tickets in two raffles, up to 20 in one ledger, and none failed.
+
+## 2. Accounts that stay encrypted while they are calculated (FHE)
+
+In private perps, each trader's position, cost and cash are encrypted numbers. The margin check, the fill, the funding and the liquidation check run on them without opening them. Your order itself arrives sealed and is opened inside the server to be matched; the accounts are what stays encrypted. The page shows what the server holds next to what you see. Opened are the yes or no of each check, your own account for you after each match, all positions when one is closed by force, and both final amounts. The key is in the same program, so this is a second lock behind the secure machine, not a replacement for it.
+
+It is slow and we show it: 6 to 7.5 minutes for a match on the small secure machine of December 25. <!-- RELEASE: and on our public server, measured -->
+
+## 3. A secure machine that Stellar checks (Intel TDX)
+
+Our stricter contract takes a signing key only with Intel's proof of the exact program that runs, and it checks that proof itself, inside Soroban. On December 25 Lathra ran in a real secure machine for 49 minutes: an auction, a game, private perps with encrypted accounts, and two handed-in apps, all paid out on testnet. That machine is deleted.
+
+## 4. A winner that is proven (zero knowledge)
+
+In the sealed auction the contract refuses a wrong winner and a wrong price: it pays only with a Groth16 proof that the highest of the committed bids won and that the price is the second highest. The losing bids stay hidden. We made the proof's key ourselves, so on that step you trust that we threw its secret away. This covers the auction only. The server still sees the bids, and it can refuse to prove; then everybody is paid back.
+
+## Everything else an app gets
+
+- **Three functions make an app:** how it opens, what a message does, how it ends. Hand it in as one wasm file and it is live under its own sha256.
+- **Your page needs five calls:** `open`, `deposit`, `send`, `on`, `settle`.
+- **Sealed messages** in both directions, filled up to one size. Your app's rules decide who sees what.
+- **Two signatures on every payout,** ed25519 and ML-DSA-65, the post-quantum signature that came with Protocol 30, in one transaction.
+- **The payouts have to add up to the pot,** and go only to the players. The contract checks it.
+- **Paid with your laptop closed.** If nobody settles in time, anybody can send every stake back.
+- **Prices** from the Reflector oracle, checked by the contract. **Bots or a friend** as the other side. **An explorer** that checks our proofs in front of you.
+- **Nobody can change our contracts' code,** not even we. Three of them have no admin at all: the random numbers, drand's rounds and the proven auction. In the one for secure machines our key decides which program counts as ours; it can't move money.
 
 ## How it uses Stellar
 
-One Soroban contract holds the stakes for every app; a new app needs no new contract. Before it pays, it checks two signatures over the same result (ed25519 and the post-quantum ML-DSA-65 of Protocol 30), the session's drand number, the Reflector price if the app has one, and that the payouts add up to exactly what was deposited. A second contract checks drand's numbers with a BLS12-381 pairing.
+BLS12-381 checks both halves of a random number, BN254 checks the zero-knowledge proof, P-256 checks Intel's proof, and ML-DSA-65 checks the second signature. All of it runs in Soroban contracts.
 
-A stricter version of the contract takes a signing key only with a proof from Intel TDX hardware, and checks that proof itself, inside Soroban. That check takes 22.0 million instructions, 5.5% of a transaction's limit. On December 25 Lathra ran in a real secure machine for 49 minutes: an auction, a game, private perps with encrypted accounts, and two handed-in apps, all paid out on testnet. That machine is deleted. Its proof on Stellar: [its program allowed](https://stellar.expert/explorer/testnet/tx/abf89dd2c4594c10e520387f49b6f2774b0d95d0a6e1fd9290d7b47cb0266f94), [its key registered](https://stellar.expert/explorer/testnet/tx/a18e84ea90f039370b99d5c3f1049f6a019c51e79c78d7e43e7ebd2b6bf48c21).
+- Random numbers: [CBV7DHOW...66ZZ](https://stellar.expert/explorer/testnet/contract/CBV7DHOWDO4HT3JQXYZKRNPCESYMV3CDZAHZTXS76TQNKQGTF4ID66ZZ)
+- drand's rounds: [CD76ADCV...FE3G](https://stellar.expert/explorer/testnet/contract/CD76ADCVDLHKQ32EJERZLY6HXPOAPPYTQ24KOF2AH7LFLMIAHJMLFE3G)
+- The raffle: [CDFWG73G...FHPZA](https://stellar.expert/explorer/testnet/contract/CDFWG73G4REKGQL52OCFVUPEBPRE2I6MFKG2G4SWQVKM55XPVB4FHPZA)
+- Sessions: [CAVM2KO2...GR3O](https://stellar.expert/explorer/testnet/contract/CAVM2KO2QAR3K5WEQD6N37XHMTLAJ6TRQEEIIRBFMTQP3IVFWFUEGR3O)
+- Sessions for secure machines: [CDM23UVU...PQ2P](https://stellar.expert/explorer/testnet/contract/CDM23UVUHDT3QQIV4JEENKIFXEEOXIS7RATFW3Q7HZ4QB6FWTSVVPQ2P)
+- The proven auction: [CAWJJ6EO...USJC](https://stellar.expert/explorer/testnet/contract/CAWJJ6EO25FDX7ZRIK5IUJBPQSAUENZYNUXWO5JTHMJF27HZ3JXDUSJC)
 
 ## Transactions
 
-- [An auction with four wallets, paid in one transaction: 27.12 / 20 / 12.88 / 20 XLM](https://stellar.expert/explorer/testnet/tx/fb0a28cc6f773902cc8e8463b4d8ae4a241238ed9c75f27dcaa2982160608e56). Our test's wallets, on a server that is not attested.
-- [Its result with 0.0000001 XLM too much is refused](https://stellar.expert/explorer/testnet/tx/0f333bf30382ee653ba43b77345c3001cf2e7a3e44eca443238393ba055ef6db). Failed on purpose.
-- [And so it is without the post-quantum signature](https://stellar.expert/explorer/testnet/tx/6efe51a57db0f990a1661665b6284d818f6dae727671c2ef49f74640a0686cc5). Failed on purpose.
-- [The contract took our own secure machine's key on Intel's proof](https://stellar.expert/explorer/testnet/tx/459f02ac8bbd92e9a7f14c2a74abf540ce8aa4dff904f07611b33b6308b48199). December 23. The machine is deleted since.
-- [It paid a round of private perps on that machine's signature: 98.80 and 101.20 USDC](https://stellar.expert/explorer/testnet/tx/70d42d63420bd58ca558c36e46d90b8c8bfba5c2c35bee1901e2012cb57ec72a). `pnpm proof` checks it without the machine.
+- [A raffle asks for a number nobody knows yet](https://stellar.expert/explorer/testnet/tx/4a8c8d41f4c2dea0ee0c11e60e1656f016c4879b1ad8cce7e7211eaae38a7e7d). Our own test wallets hold the tickets.
+- [Our half, a proof the contract checks](https://stellar.expert/explorer/testnet/tx/28d206b68f4721c6fec94ad70b43060cd8faf8b4eaeb0afb8cc4f8a77bb93e41).
+- [drand's half, and the number is there](https://stellar.expert/explorer/testnet/tx/da29fa2210141cda7af6ee4b79ee7998aeea1b7462d26f2e0258358d47749cb5).
+- [The raffle pays its winner 50 XLM](https://stellar.expert/explorer/testnet/tx/73600d36e64cdb386cc52750da86b0b203e401e1e044d8868fab57fc576afba0).
+- [Stellar takes a secure machine's keys on Intel's proof](https://stellar.expert/explorer/testnet/tx/a18e84ea90f039370b99d5c3f1049f6a019c51e79c78d7e43e7ebd2b6bf48c21). December 25. The machine is deleted since.
+- [Private perps with encrypted accounts, paid from that machine: 98.573 and 101.427 USDC](https://stellar.expert/explorer/testnet/tx/f669a34a58f1607eb32f39cdf20311e00c466b3a1436f5fe5a474b7860fed4ad).
+- [A handed-in app, paid from the same machine](https://stellar.expert/explorer/testnet/tx/b4be45f098dfad6f1e53954771f21642ee520ac4d937be56242cc405613cb3e2).
 - [A result signed without such a proof is refused](https://stellar.expert/explorer/testnet/tx/8cf4d9e646d0733ba1083aaa20c5083879c09e74a217f49cd1a76a9e36a1f670). Failed on purpose.
+- [An auction paid on its zero-knowledge proof](https://stellar.expert/explorer/testnet/tx/3c0cd2474425159c690423a67bb5cb6258b86145a3d8b47ab4a30c2ab2ccf2b0). December 26, on a server that is not attested.
+- [The same proof with another winner is refused](https://stellar.expert/explorer/testnet/tx/43a11348fdd1dc20556ca557b88a40d3d6b996b28a0a9f97229382058ac89011). Failed on purpose.
+- [A payout with 0.0000001 XLM too much is refused](https://stellar.expert/explorer/testnet/tx/0f333bf30382ee653ba43b77345c3001cf2e7a3e44eca443238393ba055ef6db). Failed on purpose.
+- [And so is one without the post-quantum signature](https://stellar.expert/explorer/testnet/tx/6efe51a57db0f990a1661665b6284d818f6dae727671c2ef49f74640a0686cc5). Failed on purpose.
 
 Every one is on the contracts that are live now. More, with the code behind each: `docs/PROOF.md`.
 
-## What is live, and what is not
+## What it does not do
 
-- **The engine and its three apps are live** at https://lathra-stellar.vercel.app, against bots that are labelled as bots, or against a friend. Other people's pages can use these three on the same server. An app of your own runs there too, without bots.
-- **That server is not attested, and never was.** Other players can't see what you send. We run the server, so we could. The page says so.
-- **No secure machine runs now.** The two we rented, on December 23 and 25, were played with our own test accounts only and are deleted. Our public server has never run in one, and the auction with a proof has not either.
-- **What the app answers is sealed too**: the network sees only when something is said.
-- **Without a secure machine you trust whoever runs the server** to run the app it was handed, and to keep to its rules: the contract checks that the payouts are the pot, not that the right player won.
+- **Our public server is not a secure machine.** Other players can't see what you send. We run that server, so we could. The page says so.
+- **We can refuse to prove a number, or be slow.** We would do it without knowing the number. The raffle then pays everybody back.
+- **With real money the random numbers need a longer lead:** 10 drand rounds in place of 4, about 18 seconds more, so that a lagging ledger clock can't help anybody easily.
+- **Only the auction has a zero-knowledge proof.** In every other app you trust the program, and whoever runs the server, to name the right winner.
 - **Payouts are public.** In an auction they show the winner and the price.
 - Testnet only. No audit.
 
 ## How it is tested
 
-372 tests pass, 52 of them on Stellar testnet. One of those searches everything the server said to four players for somebody else's bid. `pnpm verify` asks the live contracts and looks up every transaction in the README and in `docs/PROOF.md`; one that was refused must have been refused for the reason we give. It needs no key.
+<!-- RELEASE: count -->511 tests pass, 55 of them on Stellar testnet. `pnpm verify` asks the live contracts and looks up every transaction we name. `pnpm promises` tries every promise on this page against the live server. Neither needs a key.
 
 ## Who it is for, and who else is there
 
-For anybody who builds on Stellar and needs something to stay hidden until the end: auctions, trading, games, votes on a price.
+For anybody who builds on Stellar and needs luck or a secret: raffles, games, auctions, trading.
 
-MagicBlock does this on Solana, in production, for programs of any size; Lathra is much narrower. What it adds is where the machine's proof is checked: in the contract, not in the user's program. SDF's prototype of a private exchange on Stellar named that as remaining work. tenderbox hides bids with no operator at all, for auctions only. `docs/COMPARISON.md` says what each does better.
+NibrasD's Stellar VRF is on mainnet since December 6 and uses the same two sources; take it if you need numbers on mainnet today. There the operator sees a number seconds before publishing it and can keep it back, for a refund. With Lathra nobody can keep it back once our proof is on chain. MagicBlock runs private sessions on Solana, in production and for programs of any size; ours are for two to six players. tenderbox hides bids on Stellar with no operator at all, for auctions only. Our repository says what each of them does better.
+
+## Built in the contest period
+
+Nothing of Lathra existed before December 14. The first commit is from December 17, and the whole history is in the repository. Three small helpers are shared with our other entries of the same days, and `docs/HISTORY.md` names them. Not ours: Zama's FHE library, Intel's sample proofs and the open-source tool that checks them off chain, circom's tools, drand's numbers, Reflector's prices and Circle's test USDC. The pictures were made with ChatGPT.
 
 ## Team
 
 Nick: product, design and engineering.
+
+## Tags
+
+Stellar, Soroban, Rust, VRF, FHE, Zero-knowledge, Intel TDX, drand, ML-DSA-65, Post-quantum, SDK, Infrastructure, Privacy, Reflector, TypeScript, React
 
 ## Links
 
 - Repo: https://github.com/nickthelegend/lathra
 - Web app: https://lathra-stellar.vercel.app
 - SDK: https://github.com/nickthelegend/lathra/releases/tag/v0.4.0
-- Video: none
+- Video: none yet
