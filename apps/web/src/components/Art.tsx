@@ -4,11 +4,6 @@
  * dimensions so the layout never shifts while it loads; objects are 512 px WebP cutouts in public/art/v2/.
  */
 
-/** The mark: a veiled lantern ("lathra" = in secret). */
-export function Mark({ size = 28 }: { size?: number }) {
-  return <img className="mark" src="/art/mark-512.png" width={size} height={size} alt="" aria-hidden="true" />;
-}
-
 export const V2 = {
   "feat-tee": "An obsidian enclave chip whose core glows pink through a lattice window",
   "feat-pq": "A chrome seal disc with a lattice of holes lit pink from inside",

@@ -79,9 +79,8 @@ code { font-family: var(--mono); font-size: 0.86em; background: var(--raise); pa
 /* ---------------------------------------------------------------- nav (Hyperliquid: logo, links left, actions right) */
 .nav { position: sticky; top: 0; z-index: 40; background: rgba(11, 6, 16, 0.82); backdrop-filter: blur(14px) saturate(1.3); border-bottom: 1px solid var(--hair); }
 .nav-in { height: 60px; display: flex; align-items: center; gap: 28px; max-width: 1640px; margin: 0 auto; padding: 0 20px; }
-.brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font-weight: 640; font-size: 18px; letter-spacing: -0.01em; min-height: 44px; }
+.brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font-weight: 640; font-size: 25px; line-height: 1; letter-spacing: -0.02em; min-height: 44px; }
 .brand small { font-family: var(--mono); font-size: 10px; color: var(--accent-text); letter-spacing: 0.12em; font-weight: 400; border: 1px solid var(--pink-hair); background: var(--accent-soft); border-radius: 6px; padding: 2px 6px; }
-.mark { border-radius: 7px; }
 .nav-links { display: flex; gap: 2px; }
 .nav-links a { position: relative; isolation: isolate; font-size: 14px; font-weight: 520; text-decoration: none; color: var(--ink-3); padding: 0 14px; border-radius: 8px; min-height: 40px; display: inline-flex; align-items: center; transition: color 160ms var(--ease); }
 .nav-links a:hover { color: var(--ink); }

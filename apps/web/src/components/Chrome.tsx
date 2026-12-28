@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
-import { Mark } from "./Art";
 import { NET, contractUrl } from "../lib/net";
 import { Btn, BtnLink, Indicator, SPRING, motion, useReducedMotion } from "../motion/kit";
 
@@ -32,7 +31,7 @@ export function Nav() {
     <motion.header className={`nav${open ? " open" : ""}`} layoutRoot>
       <div className="nav-in">
         <Link to="/" className="brand" onClick={() => setOpen(false)}>
-          <Mark /> lathra <small>Testnet</small>
+          lathra <small>Testnet</small>
         </Link>
         <nav className="nav-links" aria-label="Main" onClick={() => setOpen(false)} ref={menu}>
           {LINKS.map(([to, label]) => (
@@ -64,7 +63,7 @@ export function Footer({ big = false }: { big?: boolean }) {
   return (
     <footer className={`foot4 ${big ? "big" : ""}`}>
       <div className="foot-row">
-        <Link to="/" className="brand"><Mark /> lathra</Link>
+        <Link to="/" className="brand">lathra</Link>
         <nav aria-label="Footer">
           {FOOT.map(([to, label]) => <Link key={to} to={to}>{label}</Link>)}
           <a href={contractUrl(NET, NET.sessionHub)} target="_blank" rel="noreferrer">On chain</a>
