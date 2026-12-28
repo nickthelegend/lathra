@@ -36,7 +36,7 @@ Our stricter contract takes a signing key only with Intel's proof of the exact p
 
 ## 4. A winner that is proven (zero knowledge)
 
-In the sealed auction the contract refuses a wrong winner and a wrong price: it pays only with a Groth16 proof that the highest of the committed bids won and that the price is the second highest. The losing bids stay hidden. We made the proof's key ourselves, so on that step you trust that we threw its secret away. This covers the auction only. The server still sees the bids, and it can refuse to prove; then everybody is paid back.
+In the sealed auction the contract refuses a wrong winner and a wrong price: it pays only with a Groth16 proof that the highest of the committed bids won and that the price is the second highest. The price is one of the losing bids, but nobody learns whose. Every other losing bid stays hidden. We made the proof's key ourselves, so on that step you trust that we threw its secret away. This covers the auction only. The server still sees the bids, and it can refuse to prove; then everybody is paid back.
 
 ## Everything else an app gets
 

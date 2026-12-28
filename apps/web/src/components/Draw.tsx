@@ -70,7 +70,7 @@ function Foot({ r: { drawn: d, step } }: { r: Random }) {
   const left = d.round ? Math.ceil((dueAt(d.round) - now) / 1000) : 0;
   if (step) return <p className="s5-foot">{step === "waiting" && left > 0 && <b>{left} s</b>}</p>;
   if (d.number === null) return <p className="s5-foot" />;
-  const [say, said] = d.ms ? [`${(d.ms / 1000).toFixed(1)} s`, "It took"] : d.mine ? ["See it", ""] : ["Dec 25", "Drawn on"];
+  const [say, said] = d.ms ? [`${(d.ms / 1000).toFixed(1)} s`, "It took"] : d.mine ? ["See it", ""] : ["Drawn Dec 25", ""];
   return <TapLink className="s5-foot" to="/random" aria-label={`${said} ${say}. See the draw`.trim()}><b>{say}</b></TapLink>;
 }
 

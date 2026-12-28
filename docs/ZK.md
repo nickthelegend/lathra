@@ -39,6 +39,6 @@ The key can't be exchanged in a contract that is live: it is part of its code, a
 
 ## Others
 
-[tenderbox](https://github.com/TheBenMeadows/tenderbox) hides bids on Stellar with no operator at all: each bidder comes back and opens the bid. There is less to trust, and in the end every bid is public. Here nobody comes back, the losing bids are never told, and the price for that is a server that reads them.
+[tenderbox](https://github.com/TheBenMeadows/tenderbox) hides bids on Stellar with no operator at all: each bidder comes back and opens the bid. There is less to trust, and in the end every bid is public. Here nobody comes back, the other bids are never told, and the price for that is a server that reads them.
 
 circom and snarkjs, with which the rules were compiled and the key was made, are used as tools and are not part of what runs.
