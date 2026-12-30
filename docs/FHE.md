@@ -41,6 +41,7 @@ It hides no payment: every payout is on Stellar, so whoever adds up all of a pla
 | The same, 1 thread | 80 to 88 seconds |
 | The secure machine of December 25, the smallest there is | 344 and 450 seconds |
 | Our public server, December 26, one processor | 95 seconds |
+| The same, December 31 | 144 seconds |
 
 That secure machine paid the round out on Stellar: [98.57 and 101.43 test USDC](https://stellar.expert/explorer/testnet/tx/f669a34a58f1607eb32f39cdf20311e00c466b3a1436f5fe5a474b7860fed4ad). So did our public server, 2 minutes 40 seconds after the round was opened: [99.87 and 100.13](https://stellar.expert/explorer/testnet/tx/83519a07a27c9b68be04e558b6e273ed62b302262f43d5968fad844cef31a361).
 
