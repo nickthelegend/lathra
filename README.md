@@ -2,7 +2,7 @@
 
 **Random numbers and secrets for any Stellar app.** *Lathra* is Greek for "in secret".
 
-A contract can't roll dice, and it can't keep a secret: whatever it can see, everybody can see. So fair raffles, sealed bids and private positions don't work on Stellar by themselves. Lathra gives an app both, and Stellar checks them.
+A contract can't roll dice, and it can't keep a secret: whatever it can see, everybody can see. So fair raffles, sealed bids and private positions don't work on Stellar by themselves. Lathra gives an app both. Stellar checks every random number, and pays out every session.
 
 **On testnet: https://lathra-stellar.vercel.app** · **[Watch the film](https://lathra-stellar-film.vercel.app)** (5 min) · [Get a random number](docs/VRF.md) · [Build a private app in five minutes](docs/BUILD.md)
 
@@ -54,7 +54,7 @@ On December 25 Lathra ran in a real secure machine for 49 minutes: an auction, a
 - **You get paid with the laptop closed,** if somebody hands in the result in time. Anybody can, and it pays everybody. If nobody does, anybody can send every stake back. The SDK does both by itself, and needs no server for the second.
 - **You pay only what you agreed to.** Before a deposit the SDK compares the app, the stake, the players, the time and the price feed with what you asked for, and with the session on Stellar.
 - **Prices from the Reflector oracle,** which the contract reads again itself.
-- **Nobody can change the contracts' code,** not even we: they have no function for it. In the one for secure machines our key decides which program counts as ours; it can't move money. The others that ask for one, the random numbers, drand's rounds and the proven auction, have no admin at all.
+- **Nobody can change the contracts' code,** not even we: they have no function for it. In the one for secure machines our key decides which program counts as ours; it can't move money. The random numbers, drand's rounds, the proven auction and the open tender have no admin at all.
 
 ## Built on Lathra
 
@@ -72,9 +72,9 @@ On December 25 Lathra ran in a real secure machine for 49 minutes: an auction, a
 
 ## Try it
 
-**Open tender: https://lathra-stellar.vercel.app/demos/open-tender.** It sends no bids to our server. Try the same contract with `pnpm exec tsx scripts/open-tender.ts` on Stellar testnet. [Rules, assumptions and receipts](docs/OPEN-TENDER.md)
+**Open tender: https://lathra-stellar.vercel.app/demos/open-tender.** It sends no bids to our server. In a clone, after `pnpm install`, `pnpm exec tsx scripts/open-tender.ts` runs the same contract on Stellar testnet. [Rules, assumptions and receipts](docs/OPEN-TENDER.md)
 
-**In your browser: https://lathra-stellar.vercel.app.** Nothing to install, no account, only test money. Bots take the other seats, and they are labelled as bots.
+**In your browser: https://lathra-stellar.vercel.app.** Nothing to install, no account, only test money. Bots or test wallets of ours take the other seats, and they are labelled.
 
 **Or try to cheat: https://lathra-stellar.vercel.app/cheat.** Name another winner, change a price, flip a bit of a random number's proof, take the pot. Stellar refuses each while you watch, and you get the failed transaction.
 
