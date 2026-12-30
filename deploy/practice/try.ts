@@ -1,16 +1,17 @@
 /**
  * Both containers of the public server as they stand on a server (compose.yaml, behind Traefik), tried from outside with the page, on real
  * testnet: our own recorded round, a visitor's round on encrypted accounts, one on plain ones beside it, what everybody else sees
- * meanwhile, and what happens when the neighbour's ticks stop or the second container is gone. The workflow practice-both.yml starts it.
+ * meanwhile, a payout of the first server on an encrypted account of the second (/demos/agents, step 6), and what happens when the neighbour's ticks stop or the second container is gone. The workflow practice-both.yml starts it.
  *
  *   API=https://lathra.test PAGE=http://localhost:5190 DIR=/opt/hk/lathra OUT=shots pnpm tsx deploy/practice/try.ts
  *
  * It fails loudly. Pictures and numbers.json go to OUT. TICKER is the neighbour's container.
  */
 import { execFileSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { Keypair } from "@stellar/stellar-sdk";
 import { chromium, type BrowserContext, type Page } from "playwright-core";
-import type { SequencerStatus } from "../../packages/sdk/src/index.js";
+import { SequencerClient, connect, deploy, type SequencerStatus } from "../../packages/sdk/src/index.js";
 import type { Recording } from "../../apps/house/src/recording.js";
 
 const need = (k: string) => process.env[k] ?? (() => { throw new Error(`Setup required: ${k}`); })();
@@ -171,6 +172,20 @@ try {
   await until("the place is free after her", async () => !(await busy()), 60, 2000);
   await ann.getByRole("button", { name: "Play again" }).click();
   await until("the next one is on the same server", () => ann.url().endsWith("/trade/encrypted"), 10);
+
+  // ---------------------------------------------------------------- what an agent wins on the first server, on its encrypted account
+  const app = await deploy(new Uint8Array(readFileSync(new URL("../../apps/web/public/tender.wasm", import.meta.url))), { name: "tender", server: API });
+  const [owner, winner, loser] = await Promise.all([0, 1, 2].map(() => connect(Keypair.random(), { server: API })));
+  const job = [await owner.open(app, { players: [owner.address, "free", "free"], stake: 20, params: { job: "Translate a menu" } })];
+  for (const l of [winner, loser]) job.push(await l.open(job[0].id));
+  await Promise.all(job.map((s) => s.deposit()));
+  await Promise.all(["4.5", "9.25"].map((price, i) => job[i + 1].send({ price })));
+  await Promise.all(job.map((s) => s.settle()));
+  const room = new SequencerClient(`${API}/encrypted`), paidIn = await room.payIn(winner.address, job[0].id);
+  must("the pay changed the ciphertext, and nothing else did", paidIn.payouts === 1 && paidIn.before.sha256 !== paidIn.after.sha256);
+  must("a stranger can't open it", await room.openAccount({ address: winner.address, sign: (m) => loser.sign(m) }, second.orderKey!).then(() => false, (e: { status?: number }) => e.status === 401));
+  must("its agent can", (await room.openAccount({ address: winner.address, sign: (m) => winner.sign(m) }, second.orderKey!))[0].amount === "4.5");
+  note("a payout on an encrypted account, ms", paidIn.ms);
 
   // ---------------------------------------------------------------- the neighbour needs the server
   run("docker", "stop", "-t", "1", TICKER);
