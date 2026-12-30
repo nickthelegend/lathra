@@ -8,6 +8,7 @@ import { forwardRef, useEffect, useId, useRef, useState, type ReactNode } from "
 import { AnimatePresence, LazyMotion, MotionConfig, m as motion, useInView, useReducedMotion, type HTMLMotionProps } from "motion/react";
 import { useAnimate } from "motion/react-mini";
 import { Link, type LinkProps } from "react-router-dom";
+import { loadFeatures, withFeatures } from "./load";
 
 export const EASE = [0.23, 1, 0.32, 1] as const;
 export const SPRING = { type: "spring", stiffness: 400, damping: 34 } as const;
@@ -15,7 +16,7 @@ const STAGGER = 0.04;
 const MAX_STAGGER = 8;
 
 /** The animation features (layout, gestures, springs) load in their own chunk after first paint. */
-const features = () => import("./features").then((r) => r.default);
+const features = () => loadFeatures().then((r) => r.default, () => new Promise<never>(() => {}));
 
 export function MotionRoot({ children }: { children: ReactNode }) {
   return (
@@ -86,7 +87,7 @@ export function CountUp({ value, format = (n: number) => String(Math.round(n)) }
     let stop = () => {};
     let gone = false;
     // the number tween ships in the lazy animation chunk with the other features
-    void import("./features").then(({ animate }) => {
+    withFeatures(({ animate }) => {
       if (gone) return;
       const c = animate(last.current, value, {
         duration: 0.4,
@@ -97,7 +98,7 @@ export function CountUp({ value, format = (n: number) => String(Math.round(n)) }
         },
       });
       stop = () => c.stop();
-    });
+    }, () => !gone && setShown((last.current = value)));
     return () => {
       gone = true;
       stop();

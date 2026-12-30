@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { NET, contractUrl } from "../lib/net";
 import { Btn, BtnLink, Indicator, SPRING, motion, useReducedMotion } from "../motion/kit";
+import { withFeatures } from "../motion/load";
 
 const LINKS = [["/random", "Random"], ["/build", "Build"], ["/demos", "Demos"], ["/explorer", "Explorer"], ["/docs", "Docs"]] as const;
 
@@ -15,11 +16,11 @@ export function Nav() {
   useEffect(() => {
     if (!open || reduce || !menu.current) return;
     let stop = () => {};
-    void import("../motion/features").then(({ animate }) => {
+    withFeatures(({ animate }) => {
       if (!menu.current) return;
       const c = animate(menu.current, { opacity: [0, 1], y: [-8, 0] }, SPRING);
       stop = () => c.stop();
-    });
+    }, () => {});
     const el = menu.current;
     return () => {
       stop();
