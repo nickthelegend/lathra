@@ -1,7 +1,7 @@
 /** Everything the tools share: one throwaway wallet, one line to the server, the rounds this wallet is in. */
 import { randomInt } from "node:crypto";
 import { Keypair } from "@stellar/stellar-sdk";
-import { TESTNET, checkRandom, connect, contractUrl, roundTime, txUrl, usualServer, type Lathra, type RandomNumber } from "../../sdk/src/index.js";
+import { TESTNET, friendbot, keypairSigner, checkRandom, connect, contractUrl, roundTime, txUrl, usualServer, type Lathra, type RandomNumber } from "../../sdk/src/index.js";
 import { Round, checked, kindOf, open, strangers, testWallets, type Kind } from "./round.js";
 
 /** Clients give a tool about a minute. What takes longer goes on here, and the answer says to call again. */
@@ -16,6 +16,16 @@ export class Desk {
   private readonly rounds = new Map<string, Round>();
   /** draws that a call didn't wait for */
   private readonly draws = new Map<string, Promise<RandomNumber>>();
+
+  private funded?: Promise<void>;
+  async tenderSigner() {
+    // The quicknet tender needs no connection to the session server.
+    await (this.funded ??= friendbot(TESTNET, this.address).catch((e) => {
+      this.funded = undefined;
+      throw e;
+    }));
+    return keypairSigner(this.wallet, TESTNET.passphrase);
+  }
 
   get address() {
     return this.wallet.publicKey();

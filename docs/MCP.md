@@ -32,9 +32,16 @@ Then ask: *"Roll dice with Lathra and check the number"*, or *"Bid 7.5 in a seal
 | `place_sealed_bid` | a bid or an offer: in somebody's round by its id, or in a practice round |
 | `sealed_round` | how it stands, and at the end the winner and the price |
 | `settle_sealed_round` | pays it out |
+| `open_tender` | lock a budget for a [quicknet tender](OPEN-TENDER.md), specifying the job, budget and deposit in test XLM |
+| `read_tender` | read the job hash, deposit, deadlines, prices and payment status |
+| `seal_bid` | give the id, price and exact deposit. This program encrypts locally |
+| `open_bids` | after drand publishes, submit openings before the ten-minute window closes |
+| `settle_tender` | after close, pay the winner or refund everyone |
 | `what_is_private` | what is hidden and from whom, and whether the server is attested right now |
 
-A round takes one to two minutes. A tool answers within about a minute; if there is more to come, the answer says which tool to call next.
+Quicknet tenders bypass the session server. Your agent and local tool see your input. Everybody can decrypt after the round. Run `open_bids` before close, resuming if your client times out. Keep the tool process alive while it submits transactions.
+
+A server-based round takes one to two minutes. A tool answers within about a minute; if there is more to come, the answer says which tool to call next.
 
 ## Its wallet
 

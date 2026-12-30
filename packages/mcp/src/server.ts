@@ -1,6 +1,7 @@
 /** The tools. Their descriptions are all an agent knows of Lathra, so what isn't private stands there and in every answer it matters for. */
 import { McpServer, type CallToolResult } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { TESTNET, bytesToHex, fromStroops, futureRound, openBids, openTender, readTender, roundTime, sealBid, settleTender, toStroops, txUrl } from "../../sdk/src/index.js";
 import { Desk, WAIT } from "./desk.js";
 import { PRIVATE } from "./private.js";
 import type { Look, Round } from "./round.js";
@@ -109,13 +110,70 @@ export function serve(desk: Desk): McpServer {
     return show(r);
   }));
 
+  const tenderId = (hex: string) => BigInt("0x" + hex);
+  const url = (hash: string) => txUrl(TESTNET, hash);
+  const positive = amount.refine((x) => toStroops(x) > 0n, "The amount must be positive.");
+  server.registerTool("open_tender", {
+    title: "Buy with a quicknet tender",
+    description: "Locks a budget in test XLM. Bidding closes 30 seconds before drand. All prices become public at the round. Share the job and id.",
+    inputSchema: z.object({ job: z.string().trim().min(1).max(200), budget: positive, deposit: positive, seconds: z.number().int().min(90).max(86400).default(300) }),
+    annotations: ours,
+  }, tried(async (o) => {
+    const signer = await desk.tenderSigner();
+    const round = futureRound(o.seconds);
+    const sent = await openTender(signer, { job: o.job, budget: toStroops(o.budget), deposit: toStroops(o.deposit), round, window: 600 });
+    return { id: sent.result.toString(16).padStart(16, "0"), round: Number(round), release: roundTime(Number(round)), transaction: url(sent.txHash), privacy: PRIVATE.open_tender };
+  }));
+
+  server.registerTool("read_tender", {
+    title: "Read a quicknet tender",
+    description: "Reads Stellar for terms, deadlines in Unix seconds, confirmed prices and the winner. Check the job hash before bidding.",
+    inputSchema: z.object({ id }), annotations: looks,
+  }, tried(async (o) => {
+    const t = await readTender(tenderId(o.id));
+    if (t.token !== TESTNET.nativeToken) throw new Error("This tender uses a different token from test XLM.");
+    return { buyer: t.buyer, job_sha256: bytesToHex(t.text_hash), budget: fromStroops(t.budget), deposit: fromStroops(t.deposit),
+      bid_until: Number(t.release) - 30, release: Number(t.release), close: Number(t.close), round: Number(t.round),
+      bids: t.bids.map((b) => ({ bidder: b.bidder, price: b.price == null ? null : fromStroops(b.price) })),
+      settled: t.settled, winner: t.winner ?? null, owed: Array.from(t.owed, ([who, n]) => [who, fromStroops(n)]) };
+  }));
+
+  server.registerTool("seal_bid", {
+    title: "Seal a quicknet price",
+    description: "Encrypts locally and deposits the exact requested test XLM. All prices become public at the round. An unopened bid can lose its deposit.",
+    inputSchema: z.object({ id, price: positive, deposit: positive }), annotations: ours,
+  }, tried(async (o) => {
+    const sent = await sealBid(await desk.tenderSigner(), tenderId(o.id), toStroops(o.price), toStroops(o.deposit));
+    return { transaction: url(sent.txHash), privacy: PRIVATE.open_tender };
+  }));
+
+  server.registerTool("open_bids", {
+    title: "Open quicknet bids",
+    description: "After the round anyone can publish the signature and submit all valid openings. Call before close. Safe to resume.",
+    inputSchema: z.object({ id }), annotations: ours,
+  }, tried(async (o) => {
+    const result = await openBids(await desk.tenderSigner(), tenderId(o.id));
+    return { prices: result.prices.map((b) => ({ bidder: b.bidder, price: fromStroops(b.price) })),
+      malformed: result.malformed, transactions: result.transactions.map(url) };
+  }));
+
+  server.registerTool("settle_tender", {
+    title: "Pay a quicknet tender",
+    description: "After close, pays the lowest eligible opening and returns deposits. With no drand publication, refunds after seven days.",
+    inputSchema: z.object({ id }), annotations: ours,
+  }, tried(async (o) => {
+    const sent = await settleTender(await desk.tenderSigner(), tenderId(o.id));
+    return { winner: sent.result ?? null, transaction: url(sent.txHash), next: "Check read_tender for any payments still owed." };
+  }));
+
   server.registerTool("what_is_private", {
     title: "What is private and what isn't",
     description: "What Lathra hides, from whom, and what it doesn't. Asks the server just now whether it runs in an attested machine.",
     inputSchema: z.object({}),
     annotations: looks,
   }, tried(async () => {
-    const l = await desk.connect();
+    const l = await desk.connect().catch(() => null);
+    if (!l) return { ...PRIVATE, server: desk.server, attested: null, warning: "The session server did not answer. Its attestation is unknown.", wallet_address: desk.address, network: "Stellar testnet" };
     return { server: desk.server, attested: l.attested, ...(l.warning && { warning: l.warning }), ...PRIVATE, wallet_address: desk.address, network: "Stellar testnet" };
   }));
   return server;

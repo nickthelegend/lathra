@@ -24,7 +24,7 @@ describe("the server over stdio", () => {
   it("offers its tools, each with a description, and docs/MCP.md names them all", async () => {
     const { tools } = await a.client.listTools();
     const doc = file("docs/MCP.md");
-    expect(tools.map((t) => t.name).sort()).toEqual(["check_random_number", "open_sealed_round", "place_sealed_bid", "random_number", "sealed_round", "settle_sealed_round", "what_is_private"]);
+    expect(tools.map((t) => t.name).sort()).toEqual(["check_random_number", "open_bids", "open_sealed_round", "open_tender", "place_sealed_bid", "random_number", "read_tender", "seal_bid", "sealed_round", "settle_sealed_round", "settle_tender", "what_is_private"]);
     for (const t of tools) {
       expect(t.description!.length).toBeGreaterThan(40);
       expect(doc).toContain(`\`${t.name}\``);
@@ -49,8 +49,15 @@ describe("the server over stdio", () => {
     expect((await a.call("open_sealed_round", { kind: "tender", what: "Chairs", reserve: "3" })).said.error).toBe("only an auction has a reserve");
     expect((await a.call("sealed_round", { id: "0123456789abcdef" })).said.error).toContain("isn't in a round with that id");
   });
+  it("explains public opening even when the session server fails", async () => {
+    const { said } = await a.call("what_is_private");
+    expect(said.attested).toBeNull();
+    expect(said.open_tender).toMatch(/nobody.*before the round.*everybody/);
+    expect((await a.call("seal_bid", { id: "0123456789abcdef", price: "0", deposit: "1" })).bad).toBe(true);
+    expect((await a.call("open_tender", { job: "Chairs", budget: "5", deposit: "1", seconds: 2 })).bad).toBe(true);
+  });
   it("says that the server fails, and makes nothing up", async () => {
-    for (const [tool, args] of [["random_number", { min: 1, max: 6 }], ["place_sealed_bid", { amount: "7" }], ["what_is_private", {}]] as const) {
+    for (const [tool, args] of [["random_number", { min: 1, max: 6 }], ["place_sealed_bid", { amount: "7" }]] as const) {
       const { bad, said } = await a.call(tool, args);
       expect(bad).toBe(true);
       expect(Object.keys(said)).toEqual(["error"]);
