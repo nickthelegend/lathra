@@ -6,8 +6,8 @@
  *   pnpm test:pages --random    also draws random numbers on testnet, from /random and from the landing. The server needs its key for that
  *   pnpm test:pages --round     also plays a real round of perps against the bot: start, order, peek, cash out
  *   pnpm test:pages --cheat     also sends the five lies of /cheat to testnet, and looks each refusal up on the ledger
- *   pnpm test:pages --apps      also bids in a real auction, offers in a real tender and tries to steal its money, and plays a real hand of
- *                               rock paper scissors; once more with a wallet that stands in for the extension, and a key made here
+ *   pnpm test:pages --apps      also bids in a real auction, offers in a real tender and tries to steal its money, gives three bots a job
+ *                               (/demos/agents), and plays a real hand of rock paper scissors; once more with a wallet that stands in for the extension, and a key made here
  *
  * BASE (default http://localhost:5180), SHOTS (a folder for screenshots), CHROME (path of another Chrome)
  */
@@ -713,6 +713,43 @@ if (process.argv.includes("--apps")) {
     await phone(p, "tender-theft");
     await p.locator(".steal .hot").click();
     return `${said}, ${tx}`;
+  });
+  await step("Three bots and a job, in seven steps", async (p) => {
+    await open("/demos/agents");
+    const main = p.locator(".ag-foot .hot"), lie = p.getByRole("button", { name: "Lie: name another winner" });
+    const next = async (at: number) => {
+      await main.click();
+      await p.locator(`.ag[data-at="${at}"]:not(:has(.hot.busy))`).waitFor({ timeout: 180_000 });
+      const why = p.locator(".ag-why");
+      if (await why.count()) throw new Error(`step ${at}: ${await why.innerText()}`);
+    };
+    /** Every amount this browser holds or shows about the job follows from the winner's: nothing here knows what the other two asked. */
+    const amounts = async (price: number) => {
+      const held = await p.evaluate<string>(`JSON.stringify([sessionStorage.getItem("lathra.agents"), sessionStorage.getItem("lathra.play.agents"), document.querySelector(".ag").innerText])`);
+      const saw = [...new Set(held.match(/\d+\.\d+/g))], known = [price, 20 - price, 20 + price].map((x) => x.toFixed(7));
+      const odd = saw.filter((x) => !known.includes(Number(x).toFixed(7)));
+      if (!saw.length || odd.length) throw new Error(`this page knows of ${odd.join(", ") || "no amount at all"}`);
+    };
+    for (const at of [1, 2, 3]) await next(at);
+    const won = await text(".env-card"), price = parseFloat(won);
+    if ((await p.locator('.env[data-is="burnt"]').count()) !== 2) throw new Error("two envelopes have to be gone");
+    await amounts(price);
+    await picture(p, "agents-winner");
+    await phone(p, "agents-winner");
+    await next(4);
+    await lie.click();
+    await p.locator(".ag-lie strong", { hasText: "Refused" }).waitFor({ timeout: 100_000 });
+    for (const at of [5, 6]) await next(at);
+    await amounts(price);
+    for (const at of [7, 8]) await next(at);
+    const txs = await p.locator(".ag-receipt li").evaluateAll<[string, string][]>(`(all) => all.map((x) => [x.firstChild.innerText, x.querySelector("a").href])`);
+    if (txs.length !== 7) throw new Error(`the receipt has ${txs.length} transactions`);
+    for (const [what, tx] of txs) {
+      if (what === "Lie refused") await failedOnStellar(tx);
+      else if (!((await (await fetch(`https://horizon-testnet.stellar.org/transactions/${tx.split("/").pop()}`)).json()) as { successful: boolean }).successful) throw new Error(`${what} is not on Stellar: ${tx}`);
+    }
+    await phone(p, "agents-receipt");
+    return `${won} to the lowest, the other two offers nowhere in this page; ${txs.map((t) => t.join(" ")).join(", ")}`;
   });
   await demo("hand", "rps", (p) => p.locator(".rps-pick button").first().click(), /^(It’s over|A draw)$/);
   await step("A hand with a friend: the link", async (p) => {

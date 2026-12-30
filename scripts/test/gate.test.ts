@@ -203,6 +203,12 @@ describe("the gate", { timeout: 30_000 }, () => {
     for (const bot of ["bot", bots[0].address]) {
       expect(await post(`/apps/${app}/sessions`, { ...terms, players: [ann.address, bot] }, ann)).toMatchObject({ status: 400, body: { error: expect.stringMatching(/bots here don't know/) } });
     }
+    // our tender they know, by its code: the name alone opens nothing
+    const tender = await deploy(new Uint8Array(readFileSync(new URL("../../apps/web/public/tender.wasm", import.meta.url))), { name: "tender", server: url });
+    const posed = await deploy(wasm, { name: "tender", server: url });
+    const job = { ...terms, salt: "ce".repeat(32), players: [ann.address, "bot"], stake: "20", params: { job: "Translate a menu" } };
+    expect(await post(`/apps/${tender}/sessions`, job, ann)).toMatchObject({ status: 200, body: { players: [ann.address, expect.stringMatching(/^G/)] } });
+    expect(await post(`/apps/${posed}/sessions`, job, ann)).toMatchObject({ status: 400, body: { error: expect.stringMatching(/bots here don't know/) } });
     const gone = `hands@${"00".repeat(32)}`;
     expect(await post(`/apps/${gone}/sessions`, terms, ann)).toMatchObject({ status: 404, body: { error: expect.stringMatching(/hand it in once more/) } });
   });
