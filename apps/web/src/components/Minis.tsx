@@ -10,6 +10,9 @@ export const DEMOS = {
   perps: { name: "Private perps", short: "Perps", to: "/trade" },
 } as const;
 export type Demo = keyof typeof DEMOS;
+/** Every app with a page of its own. The tender isn't built into the server: it is handed in, like a visitor's. */
+export const APPS = { tender: { name: "Sealed tender", to: "/demos/tender" }, auction: DEMOS.auction, perps: DEMOS.perps, rps: DEMOS.rps } as const;
+export type App = keyof typeof APPS;
 
 export const HANDS = ["rock", "paper", "scissors"] as const;
 export type Hand = (typeof HANDS)[number];

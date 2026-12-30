@@ -65,12 +65,14 @@ On December 25 Lathra ran in a real secure machine for 49 minutes: an auction, a
 | [**Raffle**](https://lathra-stellar.vercel.app/random) | One random number | [`examples/raffle`](examples/raffle) |
 | [**Sealed auction**](https://lathra-stellar.vercel.app/demos/auction) | Who bid what stays secret. The price is the second highest bid: whose it was, and every other bid, is never told | [`auction.rs`](crates/sequencer/src/apps/auction.rs) and [its contract](contracts/proven-auction/src/lib.rs) |
 | [**Private perps**](https://lathra-stellar.vercel.app/trade) | Each order stays secret until it is matched: XLM with up to 10x, against the Reflector price. In an encrypted round you see what the server holds next to what you see | [`perps.rs`](crates/sequencer/src/apps/perps.rs) |
-| **Sealed tender** | The lowest offer wins, and the others are never told | [`examples/tender`](examples/tender), handed in like yours |
+| [**Sealed tender**](https://lathra-stellar.vercel.app/demos/tender) | A school needs 200 chairs. The lowest offer wins, and the others are never told. Our server signs who was lowest; no proof shows it | [`examples/tender`](examples/tender), handed in like yours |
 | [**Rock paper scissors**](https://lathra-stellar.vercel.app/demos/rps) | Both hands stay secret until both are in | [`rps.rs`](crates/sequencer/src/apps/rps.rs) |
 
 ## Try it
 
 **In your browser: https://lathra-stellar.vercel.app.** Nothing to install, no account, only test money. Bots take the other seats, and they are labelled as bots.
+
+**Or try to cheat: https://lathra-stellar.vercel.app/cheat.** Name another winner, change a price, flip a bit of a random number's proof, take the pot. Stellar refuses each while you watch, and you get the failed transaction.
 
 **Or on your own computer.** Every session then runs on it. Only random numbers still come from our server, because the contract takes the proofs of one key, ours. You need [Node 22 or newer](https://nodejs.org) and git.
 

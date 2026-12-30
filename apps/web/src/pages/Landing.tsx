@@ -1,6 +1,6 @@
 /** What Lathra gives a Stellar app: random numbers with a proof, then secrets, then everything around them. */
 import { useEffect, useState } from "react";
-import { DEMOS, START, Theirs, Yours, useSealed, useTurns, type Demo, type Said } from "../components/Minis";
+import { APPS, DEMOS, START, Theirs, Yours, useSealed, useTurns, type App, type Demo, type Said } from "../components/Minis";
 import { Draw, Press } from "../components/Draw";
 import { useRandom } from "../lib/random";
 import { Gets } from "../components/Gets";
@@ -21,13 +21,13 @@ export function Landing() {
       <Secret />
       <Gets />
       <Five />
-      <Built apps={ORDER} />
+      <Built apps={["tender", ...ORDER]} />
       <Operator />
     </main>
   );
 }
 
-/** The apps on this page. /demos has them all. */
+/** The apps on this page, after the tender. /demos has them all. */
 const ORDER = ["auction", "perps"] as const satisfies Demo[];
 
 /** A random number with a proof, drawn on the first screen: the lines for it, the number, and its three transactions. */
@@ -39,7 +39,7 @@ function Hero() {
       <div className="row4 mid h5-act">
         <Press r={r} tells />
         <BtnLink className="btn4 xl" to="/build">Build</BtnLink>
-        <BtnLink className="btn4 xl" to="/demos">Demos</BtnLink>
+        <BtnLink className="btn4 xl" to="/cheat">Try to cheat</BtnLink>
       </div>
       <Draw />
     </section>
@@ -99,21 +99,22 @@ function Five() {
   );
 }
 
-const SHOTS: Record<Demo, [src: string, alt: string]> = {
+const SHOTS: Record<App, [src: string, alt: string]> = {
+  tender: ["/art/shots/tender.webp", "The sealed tender after a theft was tried: refused by Stellar, and what the other companies offered stays behind a curtain"],
   auction: ["/art/shots/auction.webp", "The auction after the draw: sold for 15.76 XLM, and what each bot bid stays behind a curtain"],
   rps: ["/art/shots/rps.webp", "Rock paper scissors: two chrome hands, paper beats rock"],
   perps: ["/art/shots/trade.webp", "The trading page: a chart, and the order book behind a curtain"],
 };
 /** Apps on one engine, each as it really looks. */
-export function Built({ head = "Built on Lathra", apps }: { head?: string; apps: readonly Demo[] }) {
+export function Built({ head = "Built on Lathra", apps }: { head?: string; apps: readonly App[] }) {
   return (
     <section className="built5">
       <h2>{head}</h2>
       <div className={`built-in n${apps.length}`}>
         {apps.map((d) => (
-          <TapLink key={d} className={`b-${d}`} to={DEMOS[d].to}>
+          <TapLink key={d} className={`b-${d}`} to={APPS[d].to}>
             <Shot src={SHOTS[d][0]} alt={SHOTS[d][1]} />
-            <b>{DEMOS[d].name}</b>
+            <b>{APPS[d].name}</b>
           </TapLink>
         ))}
       </div>

@@ -56,7 +56,7 @@ export function Nav() {
   );
 }
 
-const FOOT = [["/random", "Random"], ["/build", "Build"], ["/demos", "Demos"], ["/explorer", "Explorer"], ["/explorer/verify", "Verify a quote"], ["/proof", "Proof"], ["/docs", "Docs"], ["/docs/security", "Security"]] as const;
+const FOOT = [["/random", "Random"], ["/build", "Build"], ["/demos", "Demos"], ["/cheat", "Try to cheat"], ["/explorer", "Explorer"], ["/explorer/verify", "Verify a quote"], ["/proof", "Proof"], ["/docs", "Docs"], ["/docs/security", "Security"]] as const;
 
 /** Logo and links. The landing page ends on the name itself, as large as the screen allows. */
 export function Footer({ big = false }: { big?: boolean }) {
