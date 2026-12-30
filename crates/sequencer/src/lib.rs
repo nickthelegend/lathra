@@ -23,6 +23,8 @@ pub mod plain;
 #[cfg(feature = "practice")]
 pub mod practice;
 pub mod proven;
+#[cfg(feature = "fhe")]
+pub mod purse;
 pub mod server;
 pub mod session;
 pub mod tee;
