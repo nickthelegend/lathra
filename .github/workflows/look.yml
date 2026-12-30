@@ -1,0 +1,38 @@
+name: look
+on:
+  push:
+    branches: ["look/**"]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  look:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, start: start, enc: "" }
+          - { os: macos-15, start: "start:encrypted", enc: "1" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - if: matrix.enc
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh run download 52715949249 -n encrypted-macOS -D enc && chmod +x enc/lathra-sequencer
+          echo "LATHRA_SEQUENCER_BIN=$PWD/enc/lathra-sequencer" >> $GITHUB_ENV
+      - run: |
+          pnpm ${{ matrix.start }} > start.log 2>&1 &
+          for i in $(seq 1 120); do grep -q "Lathra is running" start.log && break; sleep 1; done; head -20 start.log
+      - run: node look.mjs shots
+        env: { ENC: "${{ matrix.enc }}" }
+      - if: always()
+        run: tail -30 start.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "shots-${{ matrix.start == 'start' && 'plain' || 'enc' }}", path: shots, retention-days: 2 }
