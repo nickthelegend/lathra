@@ -13,7 +13,7 @@ import { FALSE, send, type Outcome } from "./cheat";
 import { SHOWN, askEnd, type Answer } from "./ends";
 import { TENDER } from "./hosted";
 import { wallet } from "./lathra";
-import { purses } from "./place";
+import { places, purses, type Place } from "./place";
 import { plain } from "./plain";
 import { usePlay } from "./play";
 import { draw, goOn, useRandom, type Drawn } from "./random";
@@ -30,6 +30,8 @@ export interface Run {
   /** 0: nothing has happened. 1 to 7: a step. 8: the receipt */
   at: number;
   id: string | null;
+  /** the server this job runs on, as it was then: a secure machine that starts later has nothing to do with it */
+  ran: { attested: boolean; key: string | null; commit: string | null } | null;
   opened: string | null;
   /** the visitor's 20 XLM, on their way into the contract */
   locked: string | null;
@@ -54,7 +56,7 @@ export interface Run {
   /** this browser asked for that total, which is another's */
   peek: { is: "refused" | "silent"; why: string } | null;
 }
-const FRESH: Run = { at: 0, id: null, opened: null, locked: null, bots: [], told: [], asked: [], log: null, won: null, signature: null, checked: null, drawn: null, paid: null, lie: null, purse: null, peek: null };
+const FRESH: Run = { at: 0, id: null, ran: null, opened: null, locked: null, bots: [], told: [], asked: [], log: null, won: null, signature: null, checked: null, drawn: null, paid: null, lie: null, purse: null, peek: null };
 const KEPT = "lathra.agents";
 const read = (): Run => ({ ...FRESH, ...(JSON.parse(sessionStorage.getItem(KEPT) ?? "null") as Run | null) });
 
@@ -101,6 +103,18 @@ export function useJob() {
       paid: end && !end.refunded ? { tx: end.txHash, payouts: end.payouts } : r.paid,
     }));
   }, [id, paid, end, txs, state, heard, result, up]);
+
+  const { attested } = p;
+  useEffect(() => {
+    if (!id || attested === undefined) return;
+    let here = true;
+    const say = (key: string | null, commit: string | null) => here && up((r) => (r.ran ? {} : { ran: { attested, key, commit } }));
+    void places().then((all) => {
+      const s = all.find((x) => x.attested === attested)?.status as (Place["status"] & { commit?: string }) | undefined;
+      say(s?.enclaveKey ?? null, s?.commit ?? null);
+    }, () => say(null, null));
+    return () => void (here = false);
+  }, [id, attested, up]);
 
   // the same pay on an account that stays encrypted, where a server keeps them
   const winner = r.won && r.bots[r.won.seat - 1];

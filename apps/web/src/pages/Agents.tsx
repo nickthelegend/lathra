@@ -13,7 +13,6 @@ import { short } from "../lib/format";
 import { secs } from "../lib/play";
 import { JOB, RECEIPT, STEPS, checkerOf, done, losers, receipt, useJob, type Job, type Run } from "../lib/job";
 import { NET, OWN_SERVER, accountUrl, contractUrl, txUrl } from "../lib/net";
-import { usePlace } from "../lib/place";
 import { SAYS } from "../components/Draw";
 import { STAKE } from "../lib/tender";
 import { AnimatePresence, Btn, BtnLink, EASE, TapLink, motion } from "../motion/kit";
@@ -146,7 +145,7 @@ function Front({ j, at, there }: { j: Job; at: number; there: boolean }) {
   if (at === 7) return (
     <div className="ag-thing">
       <img src="/art/v4/feat-tee.webp" width={1000} height={1239} alt="" />
-      <div className="ag-trust"><Trust what="the offers" /></div>
+      <div className="ag-trust"><Trust what="the offers" attested={!!r.ran?.attested} /></div>
       <TapLink className="link4" to={MACHINE}>The secure machine of Dec 25</TapLink>
     </div>
   );
@@ -193,7 +192,7 @@ function Proof({ j: { r, lying, cheat } }: { j: Job }) {
           {lie.is === "refused" ? <><code>{lie.code}</code><Tx tx={lie.tx} /></> : "why" in lie && <p>{lie.why}</p>}
         </div>
       ) : r.checked?.is === "accepted" && <Btn className="btn4 xl" disabled={lying} onClick={() => void cheat()}>{lying ? "Lying to Stellar" : "Lie: name another winner"}</Btn>}
-      <p className="ag-note">This job: signed by our server, not proven.</p>
+      <p className="ag-note">This job: signed by {r.ran?.attested ? "the secure machine" : "our server"}, not proven.</p>
     </div>
   );
 }
@@ -223,7 +222,6 @@ const Out = ({ href, children }: { href: string; children: ReactNode }) => <a hr
 
 function Behind({ j, at }: { j: Job; at: number }) {
   const { r } = j;
-  const place = usePlace();
   if (at === 1) return (
     <dl className="ag-data">
       <Row name="Locked by">{r.locked ? <Out href={txUrl(NET, r.locked)}>{r.locked}</Out> : "…"}</Row>
@@ -236,7 +234,7 @@ function Behind({ j, at }: { j: Job; at: number }) {
       <ul>
         {r.asked.map((seat, i) => <li key={seat}><b>Bot {seat}</b>{r.log?.[i] ? <><Bytes hex={[r.log[i]!]} /><code>sha256 {r.log[i]}</code></> : <code>{r.told[i]}</code>}</li>)}
       </ul>
-      <p className="ag-note"><Trust what="them" /></p>
+      <p className="ag-note"><Trust what="them" attested={!!r.ran?.attested} /></p>
     </div>
   );
   if (at === 3) return (
@@ -278,13 +276,12 @@ function Behind({ j, at }: { j: Job; at: number }) {
       <p className="ag-note">Everybody sees this. <TapLink className="link4" to="/trade/encrypted">Encrypted accounts</TapLink></p>
     </div>
   );
-  const s = place?.status, commit = (s as { commit?: string } | undefined)?.commit;
   return (
     <dl className="ag-data">
-      <Row name="Its key"><code>{s?.enclaveKey ?? "…"}</code></Row>
-      <Row name="Attested">{place ? (place.attested ? "Yes, checked just now" : "No") : "…"}</Row>
-      <Row name="Run by">{OWN_SERVER ? "You" : "Us"}</Row>
-      {commit && <Row name="Its version"><code>{commit}</code></Row>}
+      <Row name="Its key"><code>{r.ran?.key ?? "…"}</code></Row>
+      <Row name="Attested">{r.ran?.attested ? "Yes" : "No"}</Row>
+      <Row name="Run by">{r.ran?.attested ? "Phala, for us" : OWN_SERVER ? "You" : "Us"}</Row>
+      {r.ran?.commit && <Row name="Its version"><code>{r.ran.commit}</code></Row>}
     </dl>
   );
 }
