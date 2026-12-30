@@ -42,7 +42,7 @@ export function OpenTenderPage() {
         <p className="slip-n">{price}<small>XLM</small></p>
         <input id="quick-price" type="range" min="1" max="20" step="0.5" value={price}
           style={{ "--p": `${(Number(price) - 1) / 19 * 100}%` } as React.CSSProperties} onChange={(e) => setPrice(e.target.value)} />
-        <span>Test wallets · Two other bidders</span>
+        <span>Test wallets · Two bots bid too</span>
         <Btn className="btn4 hot xl" onClick={() => start()}>Seal my price</Btn>
         <span>1 XLM deposit · No audit</span>
       </div> : <div className="slip-card quick-book" data-id={run.id?.toString()} data-paid={run.paid}>

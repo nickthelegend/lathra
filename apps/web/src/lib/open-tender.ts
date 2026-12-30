@@ -70,7 +70,7 @@ export function tenderDemo(update: (s: TenderDemo) => void) {
     show({});
     const [school, you, a, b] = await Promise.all([wallet(), wallet(), wallet(), wallet()]);
     buyer = school;
-    const names = { [you.publicKey]: "You", [a.publicKey]: "Wallet A", [b.publicKey]: "Wallet B" };
+    const names = { [you.publicKey]: "You", [a.publicKey]: "Bot 1", [b.publicKey]: "Bot 2" };
     show({ names, status: "Locking the school’s budget" });
     const deposit = toStroops("1");
     const { result: id, txHash } = await openTender(buyer, { job: JOB, round: futureRound(90), budget: toStroops("20"), deposit, window: 90 });

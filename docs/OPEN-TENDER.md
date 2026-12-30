@@ -2,7 +2,7 @@
 
 A school asks for 200 chairs. It can put up 20 test XLM. Each supplier encrypts a price for the same future drand quicknet round. When the round arrives, **everyone can decrypt every correctly sealed price**, including the losing prices. The [sealed tender](../examples/tender) keeps losing offers private from the public, but its server can read them.
 
-This is testnet software with test money and no audit. The [demo](../apps/web/src/pages/OpenTender.tsx) runs at `/demos/open-tender`. The page makes the school wallet, your wallet and two other test wallets. All four are local to that tab. The other two choose random prices. Keep the page open through settlement. There is no background service.
+This is testnet software with test money and no audit. The [demo](../apps/web/src/pages/OpenTender.tsx) runs at `/demos/open-tender`. The page makes the school wallet, your wallet and two more for Bot 1 and Bot 2. All four are test wallets local to that tab. The bots choose random prices. Keep the page open through settlement. There is no background service.
 
 ## Who can see what
 
