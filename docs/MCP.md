@@ -8,8 +8,8 @@ all on Stellar's testnet.
 You need Node 22 and pnpm 10. No key, no account.
 
 ```sh
-git clone https://github.com/nickthelegend/lathra
-claude mcp add lathra -- node "$PWD/lathra/scripts/run.mjs" mcp
+git clone https://github.com/nickthelegend/lathra && cd lathra && pnpm install
+claude mcp add lathra -- node "$PWD/scripts/run.mjs" mcp
 ```
 
 That was Claude Code. Any other client takes the same command:
@@ -18,8 +18,7 @@ That was Claude Code. Any other client takes the same command:
 { "mcpServers": { "lathra": { "command": "node", "args": ["/path/to/lathra/scripts/run.mjs", "mcp"] } } }
 ```
 
-The packages are installed when it starts the first time, which can take a minute. If your client gives up before that, run `pnpm install` in
-`lathra` and start it again. It talks to Lathra's public server; `LATHRA_SERVER` names another one, such as your own from `pnpm start`.
+It talks to Lathra's public server; `LATHRA_SERVER` names another one, such as your own from `pnpm start`.
 
 Then ask: *"Roll dice with Lathra and check the number"*, or *"Bid 7.5 in a sealed auction and tell me who could read my bid"*.
 

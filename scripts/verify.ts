@@ -4,7 +4,7 @@
  *   1. the live contracts on testnet, and every transaction in the README's proof table and docs/PROOF.md. One that failed on purpose
  *      has to have failed for the reason the text gives
  *      With --live, only this
- *   2. the unit tests of the SDK and the bots
+ *   2. the unit tests of the SDK, the bots and the server for AI agents
  *   3. the contract tests, for both builds of the SessionHub. These need Rust
  *   4. with --all: the tests of the engine with its three apps, of the auction's prover, and of the off-chain quote checker. These need Rust too
  */
@@ -285,8 +285,8 @@ if (process.argv.includes("--live")) {
 }
 
 // ------------------------------------------------------------ 2. unit tests
-title(2, "Unit tests of the SDK and the bots");
-for (const [name, cwd, only] of [["SDK", "packages/sdk", ["test/unit"]], ["bots", "apps/house", []]] as const) {
+title(2, "Unit tests of the SDK, the bots and the server for AI agents");
+for (const [name, cwd, only] of [["SDK", "packages/sdk", ["test/unit"]], ["bots", "apps/house", []], ["the server for AI agents", "packages/mcp", ["test/unit"]]] as const) {
   const r = await quietly(process.execPath, [`${ROOT}node_modules/vitest/vitest.mjs`, "run", ...only], cwd);
   const n = r.out.match(/Tests\s+(\d+) passed/)?.[1];
   if (r.ok && n) good(`${name}: ${n} tests passed (${r.seconds} s)`);
