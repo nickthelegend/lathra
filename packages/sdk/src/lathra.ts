@@ -827,13 +827,13 @@ export class Session {
    * Nothing more to send: waits for the signed result, checks it and pays it out. It ends without the server, too: somebody else may have
    * paid, and once the session's time is over the contract gives the stakes back to whoever asks.
    */
-  settle(o: { /** @internal seconds to let somebody else pay it out first */ after?: number } = {}): Promise<Settled> {
+  settle(o: { /** @internal seconds to let somebody else pay it out first. A function is asked again and again */ after?: number | (() => number) } = {}): Promise<Settled> {
     return (this.settling ??= this.end(o.after).catch((e) => {
       this.settling = null;
       throw e;
     }));
   }
-  private async end(after?: number): Promise<Settled> {
+  private async end(after?: number | (() => number)): Promise<Settled> {
     const txs: Tx[] = [];
     const hub = this.contract;
     const ended = async (payouts: string[], refunded: boolean, txHash: string): Promise<Settled> => {
@@ -848,7 +848,8 @@ export class Session {
     this.asked = true;
     this.put({ type: "done" });
     // everybody's page wants to end it; one is enough, so they try one after the other
-    const turn = after ?? 6 * this.state.players.slice(0, this.you).filter((p) => !p.bot).length;
+    const mine = after ?? 6 * this.state.players.slice(0, this.you).filter((p) => !p.bot).length;
+    const turn = typeof mine === "function" ? mine : () => mine;
     let signedAt = 0;
     let refused = false;
     for (let failed = 0, unread = 0; ; ) {
@@ -861,10 +862,10 @@ export class Session {
         const back = () => s.deposited.map((d) => (d ? stake : "0"));
         if (on.status !== "open") return ended(on.status === "refunded" ? back() : on.payouts.map(fromStroops), on.status === "refunded", await this.found(on.status));
         if (phase === "failed" && !on.deposited.some(Boolean)) throw new Error(error ?? "the session failed");
-        if (now() > on.timeoutAt + 6 + turn) return ended(back(), true, await this.sent(txs, "refunded", () => hub.refund(this.number)));
+        if (now() > on.timeoutAt + 6 + Math.min(turn(), 60)) return ended(back(), true, await this.sent(txs, "refunded", () => hub.refund(this.number)));
         if (phase === "signed" && !refused && now() < on.timeoutAt) {
           signedAt ||= now();
-          if (now() >= signedAt + turn) {
+          if (now() >= signedAt + turn()) {
             const txHash = await (this.raw.proven ? this.payByProof(txs) : this.payOut(txs));
             return ended(this.raw.result?.payouts ?? this.proofOf(await this.closed()).payouts, false, txHash);
           }

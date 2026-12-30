@@ -184,6 +184,16 @@ export class ContractHandle {
     return [...sim.transactionData.getReadOnly(), ...sim.transactionData.getReadWrite()];
   }
 
+  /**
+   * Sends a false version of a call that only reads, beside the true one. The true one is asked before, by simulation, and has to be accepted:
+   * it tells what the call touches on the ledger, and that the contract doesn't refuse everything. `accepted` is called when it has said yes.
+   */
+  async refusedBeside(name: string, truth: object, lie: object, o: { accepted?: () => void; instructions?: number } = {}): Promise<Refused> {
+    const others = await this.footprint(name, truth);
+    o.accepted?.();
+    return this.sendRefused(name, lie, { others, instructions: o.instructions });
+  }
+
   /** The call with its simulation. A contract error surfaces here: before anyone signs. */
   private async simulated(name: string, args?: object, tries = 6): Promise<contract.AssembledTransaction<unknown>> {
     let tx: contract.AssembledTransaction<unknown>;
@@ -284,15 +294,16 @@ export class ContractHandle {
    * the simulation does NOT refuse the call, and if the ledger's reason is
    * another one: a transaction that lacks a key fails too, and proves nothing.
    */
-  async sendRefused(name: string, args: object, touches: { reads?: StorageKey[]; writes?: StorageKey[]; others?: xdr.LedgerKey[] }): Promise<Refused> {
+  async sendRefused(name: string, args: object, touches: { reads?: StorageKey[]; writes?: StorageKey[]; others?: xdr.LedgerKey[]; instructions?: number; /** what it means when the host's own check of a signature or a point stops the call */ crypto?: string }): Promise<Refused> {
+    const named = (e: LathraError) => (e.code === "Rpc" && touches.crypto && /Error\(Crypto, /.test(e.message) ? touches.crypto : e.code);
     if (!this.signer) throw new Error("a signer is needed to send a transaction");
     const code = await this.read(name, args).then(
       () => {
         throw new Error(`${name} was expected to be refused, but its simulation succeeds`);
       },
       (e: LathraError) => {
-        if (!(e instanceof LathraError) || e.code === "Rpc") throw e;
-        return e.code;
+        if (!(e instanceof LathraError) || named(e) === "Rpc") throw e;
+        return named(e);
       },
     );
     const server = new rpc.Server(this.net.rpcUrl);
@@ -309,7 +320,7 @@ export class ContractHandle {
     const data = new SorobanDataBuilder()
       .setReadOnly(reads)
       .setReadWrite(writes)
-      .setResources(60_000_000, 0, touches.writes?.length ? 4_000 : 0)
+      .setResources(touches.instructions ?? 60_000_000, 0, touches.writes?.length ? 4_000 : 0)
       .setResourceFee(12_000_000)
       .build();
     const op = target.call(name, ...this.client.spec.funcArgsToScVals(name, args));
@@ -325,8 +336,8 @@ export class ContractHandle {
     if (done.status === rpc.Api.GetTransactionStatus.SUCCESS) throw new Error(`${name} was expected to fail but succeeded (tx ${sent.hash})`);
     if (done.status !== rpc.Api.GetTransactionStatus.FAILED) throw new LathraError("Rpc", `transaction ${sent.hash} did not reach a ledger in time`);
     const why = reasonOf(done.diagnosticEventsXdr ?? [], this.errors);
-    if (why.code !== code) throw new Error(`transaction ${sent.hash} failed, but for another reason than ${code}: ${why.message}`);
-    return { txHash: sent.hash, ledger: done.ledger, code: why.code };
+    if (named(why) !== code) throw new Error(`transaction ${sent.hash} failed, but for another reason than ${code}: ${why.message}`);
+    return { txHash: sent.hash, ledger: done.ledger, code };
   }
 }
 

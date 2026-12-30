@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { commitBid, explain, FALSE_END, HUB_ERRORS, MAX_AUCTION_STAKE, payoutsOf, proofSession, PROVEN_ERRORS, secretBid, TESTNET } from "../../src/index.js";
+import { commitBid, explain, FALSE_END, HUB_ERRORS, MAX_AUCTION_STAKE, payoutsOf, proofSession, PROVEN_ERRORS, secretBid, TESTNET, VRF_ERRORS } from "../../src/index.js";
 
 describe("the proven auction, worked out here", () => {
   it("names a session as the server does (crates/sequencer/src/proven.rs)", () => {
@@ -23,6 +23,8 @@ describe("the proven auction, worked out here", () => {
     const crypto = "HostError: Error(Crypto, InvalidInput)\n\nEvent log (newest first):";
     expect([code("HostError: Error(Contract, #1)"), code("HostError: Error(Contract, #2)"), code(crypto)]).toEqual(FALSE_END);
     for (const other of ["fetch failed", "HostError: Error(Contract, #16)", "HostError: Error(Storage, MissingValue)"]) expect(FALSE_END).not.toContain(code(other));
+    expect(code(crypto, VRF_ERRORS)).toBe("BadProof");
+    expect(explain(crypto, VRF_ERRORS).message).toContain("Crypto"); // whoever looked for the ledger's word still finds it
     expect(code(crypto, HUB_ERRORS)).toBe("Rpc"); // there it is a quote
   });
   it("moves the price inside the stakes, as the contract does", () => {

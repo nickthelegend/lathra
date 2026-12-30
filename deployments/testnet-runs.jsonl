@@ -814,3 +814,15 @@
 {"at":"2026-12-26T19:31:31.601Z","label":"beacon.submit: session #7043645235827254541's drand round 35170040","tx":"2aaf96fb947770c7266e44849ddeb42453b1dd24f4119aa8a9ce0155bb7a49bc","result":"2c6bd6a451f5fb924e71d20a842cc8289b232294165c3b4e985a39e4f92b8202"}
 {"at":"2026-12-26T19:31:36.812Z","label":"settle #7043645235827254541 REFUSED by the attested hub (UnknownEnclave): a valid hybrid signature from a key without attestation","tx":"a32e325d2cace998713c7c1a05d3b9b9c27040aa0c29a1859eb42feb99ee61db","result":"FAILED on chain"}
 {"at":"2026-12-26T19:32:22.229Z","label":"refund #7043645235827254541: timeout passed with no attested settle; both deposits returned","tx":"cf660652138874afbd58a7970663ee6d4a4f3579e3cadaae231207838368c300","result":"20000000"}
+{"at":"2026-12-30T07:31:42.735Z","label":"proven auction f7776d3aeed734b5: check with another winner, refused","tx":"4a99d7ae86cd156df7857e38951d367ecf4fd2b2d18ededc77855af599fe84b1","result":"ProofRefused"}
+{"at":"2026-12-30T07:31:48.320Z","label":"proven auction f7776d3aeed734b5: check with a price 0.0000001 too high, refused","tx":"334ac76f6fa010dfedca59204ab621dc5d4da7f9389f3abbd6381808141909b8","result":"ProofRefused"}
+{"at":"2026-12-30T07:31:54.076Z","label":"proven auction f7776d3aeed734b5: check with the true end","tx":"64e53b005b34b0cd613a08578dd0fc2467124c729db87c08154f3ce72b39cec0","result":"accepted"}
+{"at":"2026-12-30T07:32:02.939Z","label":"vrf check with one bit of the proof changed, refused","tx":"8ef45adb21857cf7cd46a778f9fa02e3b19c3bcca4730f04e4b877a8b47162bf","result":"BadProof"}
+{"at":"2026-12-30T07:32:07.460Z","label":"vrf check with drand's round before, refused","tx":"291ed94c7f77bcfd51b2cbbf7d740ea7d1cfb3c4eb03598e8891e25fb0d1ed84","result":"InvalidRoundSignature"}
+{"at":"2026-12-30T07:32:14.158Z","label":"vrf check with the true proof and round","tx":"bce7fc728e86572abc274eceae88c1094665e4b7648c4b299efd069092dc91ce","result":"c7bf0aa6a22f1b4793841bb4e7c9623d9283508baaeff86cf41dedc24d2ca017"}
+{"at":"2026-12-30T07:43:39.461Z","label":"tender 0735ca2a4b459cab: opened, by the school","tx":"a2199b643fc772c75d584ff231e173af6ee4702adaa7f83964245375077114f0","result":null}
+{"at":"2026-12-30T07:43:39.471Z","label":"tender 0735ca2a4b459cab: deposit, by the school","tx":"eb90cb9eaefd1bd2d5bf59c23f6c882f419e8645564a11f897c522cdec16b0fe","result":null}
+{"at":"2026-12-30T07:44:44.924Z","label":"tender 6e74ec8218873d18: opened, by the school","tx":"17514a344f3a5bbd36a882ff4b9f9cacb9295d35f9ef5fae0283e37141751493","result":null}
+{"at":"2026-12-30T07:44:44.924Z","label":"tender 6e74ec8218873d18: deposit, by the school","tx":"2bb54054ef8165d28fd511d0a7828e8a92812ee96406c0ed48e80ecac05d63ee","result":null}
+{"at":"2026-12-30T07:45:17.934Z","label":"tender 6e74ec8218873d18: settle with the winner's money for a company that lost, refused","tx":"4b755f3635da0d48cddf8e683a92bfa215c54fbd565139770e5e0ebdbc11efce","result":"SignatureInvalid"}
+{"at":"2026-12-30T07:45:35.800Z","label":"tender 6e74ec8218873d18: settle, the lowest offer is paid","tx":"af21f4e79625ae83c7cea7743bb7686cac5db33cf0db479fcde31d5f3ba3a315","result":["15.2345679","20","24.7654321","20"]}

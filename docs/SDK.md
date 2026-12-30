@@ -277,6 +277,9 @@ const auction = await ProvenAuction.connect(TESTNET);
 await auction.check(s.number, { winner: 1, price: toStroops("7"), proof });    // throws ProofRefused for any other winner or price
 ```
 
+With a signer, `auction.refusedCheck(id, lie, truth)` puts such a refusal on the ledger: it asks about the truth first, sends the lie, and gives you
+the failed transaction, `{ txHash, ledger, code }`. `vrf.refusedCheck` does the same for a random number. That is all behind [/cheat](https://lathra-stellar.vercel.app/cheat).
+
 A yes means that this winner and this price follow from the bids. It doesn't mean that anybody was paid: the contract says yes for an auction
 that is still open or was refunded, too. `auction.getSession(id)` has the status.
 
@@ -345,7 +348,7 @@ const vrf = await Vrf.connect(TESTNET, signer);        // the single steps
 const { result } = await vrf.draw(address, seed);
 await vrf.get(result);                                 // { caller, seed, drawnAt, proof, round, value }
 await vrf.finish(result);                              // once it is proved and its round is out
-await vrf.check(result, proof, round, signature);      // the contract checks them: a changed bit is refused
+await vrf.check(result, proof, round, signature);      // the contract checks them: a changed bit is refused (BadProof)
 ```
 
 ## The server's routes

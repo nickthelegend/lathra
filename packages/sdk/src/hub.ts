@@ -420,6 +420,7 @@ export class SessionHub {
       reads: [["Enclave", scBytes(enclave)], ["PqKey", scBytes(enclave)]],
       writes: [["Session", xdr.ScVal.scvU64(a.id)]],
       others,
+      crypto: "SignatureInvalid", // the hub has no error of its own for it: Stellar stops the call there
     });
   }
   /** The hybrid check as a real transaction (it stores nothing; useful to prove the PQ verify on chain). */

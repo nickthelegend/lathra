@@ -9,7 +9,7 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, concatBytes, hexToBytes, randomBytes, utf8ToBytes } from "@noble/hashes/utils.js";
 import { Buffer } from "buffer";
 import { fetchRound, roundTime, uncompressG1 } from "./beacon.js";
-import { ContractHandle, type Sent, type Signer } from "./chain.js";
+import { ContractHandle, type Refused, type Sent, type Signer } from "./chain.js";
 import { LathraError, VRF_ERRORS } from "./errors.js";
 import { TESTNET, type LathraNetwork } from "./networks.js";
 
@@ -79,6 +79,15 @@ export const valueOf = (id: string, proof: string, randomness: string): string =
 
 const hex = (b: unknown) => (b ? bytesToHex(b as Uint8Array) : null);
 const buffer = (h: string) => Buffer.from(hexToBytes(h));
+/** What a number follows from: our proof, and drand's signature of its round, hex, compressed or not. */
+export interface By {
+  proof: string;
+  round: number;
+  signature: string;
+}
+const checkArgs = (id: string, { proof, round, signature }: By) => ({
+  id: buffer(id), proof: buffer(proof), round: BigInt(round), signature: signature.length === 96 ? Buffer.from(uncompressG1(signature)) : buffer(signature),
+});
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const false_ = (why: string) => new LathraError("FalseNumber", why);
 
@@ -119,8 +128,17 @@ export class Vrf {
   }
   /** Has the live contract check a proof and drand's signature of a round (hex, compressed or not). Returns the value they give. */
   async check(id: string, proof: string, round: number, signature: string): Promise<string> {
-    const sig = signature.length === 96 ? Buffer.from(uncompressG1(signature)) : buffer(signature);
-    return bytesToHex(await this.h.read<Uint8Array>("check", { id: buffer(id), proof: buffer(proof), round: BigInt(round), signature: sig }));
+    return bytesToHex(await this.h.read<Uint8Array>("check", checkArgs(id, { proof, round, signature })));
+  }
+  /** The same as a transaction, so that the contract's yes is on the ledger. */
+  async checkTx(id: string, by: By): Promise<Sent<string>> {
+    const s = await this.h.write<Uint8Array>("check", checkArgs(id, by), { force: true });
+    return { ...s, result: bytesToHex(s.result) };
+  }
+  /** Sends something false about a draw to `check`; resolves with the failed transaction. `truth` is asked before and has to be accepted. */
+  refusedCheck(id: string, lie: By, truth: By, accepted?: () => void): Promise<Refused> {
+    // two pairings, up to 60 million instructions when only the second one fails
+    return this.h.refusedBeside("check", checkArgs(id, truth), checkArgs(id, lie), { accepted, instructions: 100_000_000 });
   }
   /** The public key, 192 bytes, hex. It was fixed when the contract was deployed. */
   async key(): Promise<string> {

@@ -155,6 +155,17 @@ export class ProvenAuction {
   refusedSettle(id: bigint, end: End): Promise<Refused> {
     return this.h.sendRefused("settle", endArgs(id, end), { writes: [["Session", xdr.ScVal.scvU64(id)]] });
   }
+  /** `check` as a transaction, so that the contract's yes is on the ledger. */
+  checkTx(id: bigint, end: End): Promise<Sent<void>> {
+    return this.h.write<void>("check", endArgs(id, end), { force: true });
+  }
+  /**
+   * Sends a false end to `check`; resolves with the failed transaction. `truth` is asked before and has to be accepted. It works after the
+   * payout, too, and needs nothing but what is public about an auction: that is how anybody can try to cheat.
+   */
+  refusedCheck(id: bigint, lie: End, truth: End, accepted?: () => void): Promise<Refused> {
+    return this.h.refusedBeside("check", endArgs(id, truth), endArgs(id, lie), { accepted });
+  }
   /** Every stake back, once the time is over. Anybody may send it. */
   refund(id: bigint): Promise<Sent<void>> {
     return this.h.write<void>("refund", { id });
