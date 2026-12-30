@@ -147,9 +147,9 @@
   .piece::after { display: none; }
   .piece > header b { font-size: 20px; }
   .piece > header a { font-size: 14px; }
-  .cells { grid-template-columns: repeat(32, 1fr); gap: 2px; }
+  .rn .cells { grid-template-columns: repeat(32, minmax(0, 1fr)); gap: 2px; padding-right: 4px; }
   .cells span { border-radius: 2px; }
-  .cells span.bent.red { transform: scale(2); }
+  .cells span.bent.red { transform-origin: right center; transform: scale(2); }
   /* in the row of the round's own number, and while it runs down, where the transaction will stand */
   .rn-clock { position: absolute; right: 0; bottom: 0; display: flex; align-items: center; gap: 8px; height: 44px; }
   .rn-clock dt { font-size: 15px; }

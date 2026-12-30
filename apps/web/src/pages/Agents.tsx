@@ -102,7 +102,7 @@ function head({ r, p, random }: Job, at: number, there: boolean): string {
     case 1: return there ? `${STAKE} XLM are locked.` : "Posting your job.";
     case 2: return there ? "Three sealed offers." : p.state?.phase === "running" ? "Each bot picks a random price." : "The bots are coming.";
     case 3: return there ? `Bot ${r.won!.seat} wins.` : "All offers are in.";
-    case 4: return there ? "Stellar checked the proof." : "Stellar is checking.";
+    case 4: return there ? "Stellar checked another auction’s proof (Dec 26)." : "Checking another auction’s proof (Dec 26).";
     case 5: return there ? `Bot ${checkerOf(r)} checks the work.` : random.step ? SAYS[random.step] : "Drawing.";
     case 6: return there ? `Bot ${r.won!.seat} is paid.` : "Paying the winner.";
     case 7: return "Where did it run?";
@@ -184,11 +184,10 @@ function Proof({ j: { r, lying, cheat } }: { j: Job }) {
   const { lie } = r;
   return (
     <div className="ag-proof">
-      <span className="c4">From another auction, Dec 26</span>
       <Bytes tall hex={SHOWN.proof.match(/.{128}/g)!} />
       {lie && !lying ? (
         <div className={`ag-lie ${lie.is}`} role="status">
-          <strong>{lie.is === "refused" ? "Refused" : lie.is === "silent" ? "No answer" : "Got through"}</strong>
+          <strong>{lie.is === "refused" ? "Cheat attempt · Refused" : lie.is === "silent" ? "No answer" : "Got through"}</strong>
           {lie.is === "refused" ? <><code>{lie.code}</code><Tx tx={lie.tx} /></> : "why" in lie && <p>{lie.why}</p>}
         </div>
       ) : r.checked?.is === "accepted" && <Btn className="btn4 xl" disabled={lying} onClick={() => void cheat()}>{lying ? "Lying to Stellar" : "Lie: name another winner"}</Btn>}

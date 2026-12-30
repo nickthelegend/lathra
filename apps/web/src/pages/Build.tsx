@@ -1,3 +1,5 @@
+import { SOURCE } from "../components/Chrome";
+import { plain } from "../lib/plain";
 /**
  * /build: your page's five calls, your app's three functions and the place to hand it in on the left, the same calls running for real on
  * the right, and under them who got to see what.
@@ -32,10 +34,12 @@ const { payouts, txHash } = await s.settle();
 function Drop({ onApp }: { onApp: (app: Hosted) => void }) {
   const [now, setNow] = useState<"wait" | "busy" | "over">("wait");
   const [bad, setBad] = useState<string | null>(null);
+  const [retryFile, setRetryFile] = useState<File | null>(null);
   const take = (file: File | null) => {
+    setRetryFile(file);
     setNow("busy");
     setBad(null);
-    handIn(file).then(onApp, (e: Error) => (setBad(e.message), setNow("wait")));
+    handIn(file).then(onApp, (e: Error) => (setBad(plain(e.message)), setNow("wait")));
   };
   return (
     <div className={`drop5 ${now}`} onDragOver={(e) => (e.preventDefault(), now === "wait" && setNow("over"))} onDragLeave={() => now === "over" && setNow("wait")} onDrop={(e) => (e.preventDefault(), now !== "busy" && e.dataTransfer.files[0] ? take(e.dataTransfer.files[0]) : setNow("wait"))}>
@@ -44,7 +48,7 @@ function Drop({ onApp }: { onApp: (app: Hosted) => void }) {
         <span role="status">{now === "busy" ? "One moment" : "Drop your app.wasm"}</span>
       </label>
       {bad && <p className="t-why" role="alert">{bad}</p>}
-      <Btn className="btn4 hot xl" disabled={now === "busy"} onClick={() => take(null)}>Try our example</Btn>
+      <Btn className="btn4 hot xl" disabled={now === "busy"} onClick={() => take(bad === "Not connected" ? retryFile : null)}>{bad === "Not connected" ? "Try again" : "Try our example"}</Btn>
     </div>
   );
 }
@@ -83,6 +87,7 @@ export function Build() {
         <div className="row4">
           <BtnLink className="btn4 hot xl" to="/docs/build">Build your own app</BtnLink>
           <TapLink className="btn4 xl" to="/docs/sdk">The SDK</TapLink>
+          <a className="btn4 xl" href={SOURCE} target="_blank" rel="noreferrer">GitHub ↗</a>
         </div>
       </section>
     </main>

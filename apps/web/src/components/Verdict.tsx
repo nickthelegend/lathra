@@ -10,10 +10,10 @@ const MEANS: Record<string, string> = {
   InvalidRoundSignature: "Not the number that was promised.",
   UnknownEnclave: "Nobody attested that key.",
 };
-export function Verdict({ o, means = MEANS[(o as { code?: string }).code ?? ""] }: { o: Outcome; means?: string }) {
+export function Verdict({ o, refusal = WORD.refused, means = MEANS[(o as { code?: string }).code ?? ""] }: { o: Outcome; means?: string; refusal?: string }) {
   return (
     <>
-      <strong>{WORD[o.is]}</strong>
+      <strong>{o.is === "refused" ? refusal : WORD[o.is]}</strong>
       {o.is === "refused" && <>{means && <p>{means}</p>}<code>{o.code}</code></>}
       {(o.is === "silent" || o.is === "through") && <p>{o.why}</p>}
       {(o.is === "refused" || o.is === "accepted") && <a className="btn4" href={txUrl(NET, o.tx)} target="_blank" rel="noreferrer">See it on Stellar</a>}

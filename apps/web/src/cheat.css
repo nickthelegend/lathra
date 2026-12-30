@@ -108,3 +108,4 @@
 @media (prefers-reduced-motion: reduce) {
   .cheat[data-busy] .cheat-bg, .lies .turns { animation: none; }
 }
+.steal .verdict.refused strong { font-size: clamp(30px, 3vw, 42px) !important; text-wrap: balance; }

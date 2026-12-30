@@ -178,3 +178,5 @@
   .ag-pots ul { grid-template-columns: 1fr 1fr; gap: 8px; }
   .ag-pots li { padding: 12px 14px; }
 }
+.ag[data-at="4"] h1 { font-size: clamp(32px, 4vw, 62px); max-width: 22em; }
+.ag-lie.refused strong { font-size: clamp(26px, 3.4vw, 48px); }

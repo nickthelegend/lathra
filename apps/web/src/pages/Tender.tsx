@@ -27,7 +27,7 @@ function wonBy(p: Play): { seat: number; price: string } | null {
 export function TenderPage() {
   const { id } = useParams();
   const nav = useNavigate();
-  const { p, found, start, join, again, pay } = useTender(CHAIRS, id);
+  const { p, found, start, join, retry, again, pay } = useTender(CHAIRS, id);
   const [ask, setAsk] = useState("6.5");
   const [against, setAgainst] = useState<Against>("wallets");
   const [lie, setLie] = useState<{ now: string } | Outcome | null>(null);
@@ -79,7 +79,7 @@ export function TenderPage() {
         {phase === "drawing" && !over && !p.bad && <p><Until at={p.state!.randomAt! * 1000} say="Result" then="Signing it" /></p>}
         {phase === "seats" && against === "friend" && !p.bad && <Invite />}
         {live && !over && !waits && !p.bad && <Trail p={p} />}
-        {p.bad && <p>{p.bad.why}</p>}
+        {p.bad && p.bad.why !== say && <p>{p.bad.why}</p>}
       </div>
 
       <div className="auc-r">
@@ -95,7 +95,7 @@ export function TenderPage() {
           </motion.div>
         ) : waits || (over && lie && !("now" in lie)) ? (
           <motion.div className="slip-card steal" initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={SPRING}>
-            {lie && !("now" in lie) ? <div className={`verdict ${lie.is}`} role="status"><Verdict o={lie} means="Our server signed another result." /></div>
+            {lie && !("now" in lie) ? <div className={`verdict ${lie.is}`} role="status"><Verdict o={lie} refusal="Cheat attempt · Refused" means="The signed payout stays the same." /></div>
               : <><h2>{mine ? `Take ${more} XLM more?` : "Take the money anyway?"}</h2>
                 <Btn className="btn4 xl" disabled={trying} onClick={() => void cheat()}>{trying ? lie.now : "Try to cheat"}</Btn></>}
             {waits && <Btn className="btn4 hot xl" disabled={trying} onClick={() => pay()}>{mine ? "Get paid" : "Pay the winner"}</Btn>}
@@ -104,7 +104,7 @@ export function TenderPage() {
         {(p.bad || over) && (
           <>
             {over && !p.end!.refunded && won && !lie && <div className="slip-card zk signed"><header><b>The result</b><span className="c4 warn">Signed, not proven</span></header><p>Our server says who was lowest.</p></div>}
-            <div className="row4"><Btn className="btn4 hot xl" onClick={other}>{p.bad ? "Back" : "Another one"}</Btn><BtnLink className="btn4 xl" to="/build">See the code</BtnLink></div>
+            <div className="row4"><Btn className="btn4 hot xl" onClick={p.bad?.soft ? retry : other}>{p.bad?.soft ? "Try again" : p.bad ? "Back" : "Another one"}</Btn><BtnLink className="btn4 xl" to="/build">See the code</BtnLink></div>
           </>
         )}
       </div>

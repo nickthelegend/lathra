@@ -18,13 +18,12 @@ export function Nav() {
     let stop = () => {};
     withFeatures(({ animate }) => {
       if (!menu.current) return;
-      const c = animate(menu.current, { opacity: [0, 1], y: [-8, 0] }, SPRING);
+      const c = animate(menu.current, { y: [-8, 0] }, SPRING);
       stop = () => c.stop();
     }, () => {});
     const el = menu.current;
     return () => {
       stop();
-      el.style.opacity = "";
       el.style.transform = "";
     };
   }, [open, reduce]);
@@ -57,6 +56,7 @@ export function Nav() {
   );
 }
 
+export const SOURCE = "https://github.com/nickthelegend/lathra";
 const FOOT = [["/random", "Random"], ["/build", "Build"], ["/demos", "Demos"], ["/cheat", "Try to cheat"], ["/explorer", "Explorer"], ["/explorer/verify", "Verify a quote"], ["/proof", "Proof"], ["/docs", "Docs"], ["/docs/security", "Security"]] as const;
 
 /** Logo and links. The landing page ends on the name itself, as large as the screen allows. */
@@ -67,6 +67,7 @@ export function Footer({ big = false }: { big?: boolean }) {
         <Link to="/" className="brand">lathra</Link>
         <nav aria-label="Footer">
           {FOOT.map(([to, label]) => <Link key={to} to={to}>{label}</Link>)}
+          <a href={SOURCE} target="_blank" rel="noreferrer">GitHub ↗</a>
           <a href={contractUrl(NET, NET.sessionHub)} target="_blank" rel="noreferrer">On chain</a>
         </nav>
       </div>

@@ -24,6 +24,7 @@ import { AttestationPage } from "./pages/Attestation";
 import { SessionPage } from "./pages/Session";
 import { Trade } from "./pages/Trade";
 import { LastRound } from "./components/Replay";
+import { PAGES } from "./lib/docs";
 import { Docs } from "./pages/Docs";
 import { Build } from "./pages/Build";
 import { AgentsPage } from "./pages/Agents";
@@ -35,11 +36,34 @@ import { TenderPage } from "./pages/Tender";
 import { Random } from "./pages/Random";
 import { Cheat } from "./pages/Cheat";
 
+const TITLES: Record<string, string> = {
+  "/": "Random numbers and secrets for Stellar", "/random": "Random numbers", "/cheat": "Try to cheat",
+  "/build": "Build with Lathra", "/demos": "Six demos", "/demos/agents": "Bots bid for a job",
+  "/demos/auction": "Sealed auction", "/demos/open-tender": "Open tender", "/demos/tender": "Sealed tender",
+  "/demos/rps": "Rock paper scissors", "/trade": "Private perps", "/trade/quick": "Quick perps",
+  "/trade/encrypted": "Encrypted perps", "/trade/encrypted/last": "Last encrypted round",
+  "/explorer": "Explorer", "/explorer/verify": "Verify a quote", "/proof": "Proof", "/docs": "Docs",
+  ...Object.fromEntries(PAGES.map((p) => ["/docs/" + p.slug, p.title + " · Docs"])),
+};
+function pageTitle(path: string) {
+  const base = path.replace(/\/$/, "") || "/";
+  if (TITLES[base]) return TITLES[base];
+  const id = base.split("/").at(-1)!;
+  if (base.startsWith("/explorer/session/")) return "Round " + id;
+  if (base.startsWith("/explorer/attestation/")) return "Quote " + id.slice(0, 8);
+  if (base.startsWith("/trade/")) return "Private perps · " + id;
+  return TITLES[room(base)] ? TITLES[room(base)] + " · " + id : "Page not found";
+}
+
 function ScrollTop() {
-  const pathname = room(useLocation().pathname);
+  const loc = useLocation();
+  const pathname = room(loc.pathname);
   useEffect(() => {
-    window.scrollTo(0, 0);
-  }, [pathname]);
+    document.title = pageTitle(loc.pathname) + " · Lathra";
+  }, [loc.pathname]);
+  useEffect(() => {
+    if (!loc.hash) window.scrollTo(0, 0);
+  }, [pathname, loc.hash]);
   return null;
 }
 
@@ -88,7 +112,7 @@ function Pages() {
         <Route path="/docs/:page" element={<Docs />} />
         <Route path="*" element={<NotFound />} />
       </Routes>
-      {!/^\/(cheat|trade|demos\/)/.test(loc.pathname) && <Footer big={loc.pathname === "/"} />}
+      <Footer big={loc.pathname === "/"} />
     </RouteFade>
   );
 }

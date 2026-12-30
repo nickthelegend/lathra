@@ -293,7 +293,8 @@ input[type="range"] { width: 100%; accent-color: var(--accent); height: 36px; ma
 }
 @media (max-width: 860px) {
   .nav-in { gap: 12px; }
-  .nav-links { display: none; position: absolute; left: 0; right: 0; top: 60px; flex-direction: column; gap: 2px; padding: 10px 16px 16px; background: rgba(11, 6, 16, 0.97); border-bottom: 1px solid var(--hair); }
+  .nav-links { display: none; position: absolute; left: 0; right: 0; top: 60px; flex-direction: column; gap: 2px; padding: 10px 16px 16px; background: var(--bg); border-bottom: 1px solid var(--hair); }
+  .nav.open { background: var(--bg); }
   .nav.open .nav-links { display: flex; }
   .nav-links a { min-height: 48px; font-size: 16px; }
   .nav-links .nav-only-menu { display: inline-flex; }
@@ -322,3 +323,5 @@ input[type="range"] { width: 100%; accent-color: var(--accent); height: 36px; ma
 
 /* bigger hit areas for standalone links without moving the layout */
 .prose td:first-child { min-width: 150px; }
+
+.prose :is(h1,h2,h3,h4,h5,h6)[id] { scroll-margin-top: calc(var(--nav) + 16px); }

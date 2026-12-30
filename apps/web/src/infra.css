@@ -198,7 +198,7 @@
 .built-in a:hover::after { box-shadow: inset 0 0 0 2px var(--accent); }
 .built-in img { width: 100%; height: 100%; min-height: 0; object-fit: cover; object-position: 50% 0; }
 .built-in b { padding: 17px 28px 20px; font-size: 27px; line-height: 1.1; letter-spacing: -0.035em; font-weight: 600; }
-.built-in .b-auction img { object-position: 50% 60%; }
+.built-in .b-auction img { object-fit: contain; object-position: center; }
 .built-in.n3 a:first-child { grid-row: 1 / 3; }
 .built-in.n3 a:first-child b { padding: 22px 32px 26px; font-size: 38px; }
 .built-in.n5 { grid-template: 340px 340px 400px / repeat(100, minmax(0, 1fr)); column-gap: 0; }
@@ -624,3 +624,8 @@
   .built-in.n6 { grid-template: none; }
   .quick-book { max-height: none; width: 100%; }
 }
+
+/* Let the typed order example wrap on narrow cards. */
+.h5-stage[data-app="perps"] .src { height: auto; min-height: var(--sh); margin-left: 0; }
+.h5-stage[data-app="perps"] .snip { min-width: 0; }
+.h5-stage[data-app="perps"] .snip code { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.4; }
