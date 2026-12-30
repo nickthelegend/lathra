@@ -44,18 +44,25 @@ export function OpenTenderPage() {
         <Btn className="btn4 hot xl" onClick={() => start()}>Seal my price</Btn>
         <span>1 XLM deposit · No audit</span>
       </div> : <div className="slip-card quick-book" data-id={run.id?.toString()} data-paid={run.paid}>
-        <b>{JOB}</b>
-        <span>Test wallets · 1 XLM deposit each</span>
-        {state?.bids.map((b) => {
+        {!state?.bids.length && <p className="slip3-none">Three test wallets, one XLM deposit each</p>}
+        {state?.bids.map((b, i) => {
           const price = run.prices?.find((p) => p.bidder === b.bidder)?.price ?? b.price;
           const bytes = [b.u, b.v, b.w].map(bytesToHex).join("");
-          return <details key={b.bidder}>
-            <summary>{run.names[b.bidder] ?? b.bidder.slice(0, 8)} <strong>{price != null ? fromStroops(price) + " XLM" : bytes.slice(0, 12) + "…"}</strong></summary>
+          const name = run.names[b.bidder] ?? b.bidder.slice(0, 8);
+          const won = state.winner === b.bidder;
+          return <motion.details key={b.bidder} className="slip3" data-open={price != null || undefined} data-won={won || undefined}
+            initial={{ opacity: 0, y: 26 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: EASE }}>
+            <summary><span className="slip3-turn" style={{ transitionDelay: `${i * 140}ms` }}>
+              <span className="slip3-face" aria-hidden={price != null || undefined}><i className="slip3-wax" />{name}<em>{bytes.slice(0, 10)}…</em></span>
+              <span className="slip3-face is-price" aria-hidden={price == null || undefined}>{name}{won && <em>{run.paid ? "Paid" : "Lowest"}</em>}
+                <strong>{price != null ? fromStroops(price) + " XLM" : ""}</strong></span>
+            </span></summary>
             <code data-sealed>{bytes}</code>
-          </details>;
+          </motion.details>;
         })}
-        {!!run.links.length && <nav aria-label="Stellar transactions">{run.links.map(({ step, hash }) =>
-          <a key={hash} href={txUrl(TESTNET, hash)} target="_blank" rel="noreferrer">{step} ↗</a>)}</nav>}
+        {!!run.links.length && <details className="slip3-more"><summary>{run.links.length} Stellar transactions</summary>
+          <nav aria-label="Stellar transactions">{run.links.map(({ step, hash }) =>
+            <a key={hash} href={txUrl(TESTNET, hash)} target="_blank" rel="noreferrer">{step} ↗</a>)}</nav></details>}
         {error && run.id != null && <Btn className="btn4 hot" onClick={() => start(true)}>Resume opening and payment</Btn>}
         {(state?.settled || error) && <Btn className="btn4" onClick={() => { setRun(undefined); setError(""); }}>Another tender</Btn>}
       </div>}

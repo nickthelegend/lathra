@@ -599,11 +599,25 @@
 .built-in .b-quick img { object-position: center; }
 .quick .auc-l p, .quick-book code { overflow-wrap: anywhere; min-width: 0; }
 .quick-book { max-height: max(510px, 70svh); overflow-y: auto; font-size: 16px; }
-.quick-book details { min-width: 0; padding: 10px 0; border-top: 1px solid var(--ink-2); }
-.quick-book summary { cursor: pointer; }
-.quick-book strong { float: right; font-variant-numeric: tabular-nums; }
-.quick-book code { display: block; margin-top: 10px; font-size: 14px; }
-.quick-book nav { display: flex; flex-wrap: wrap; gap: 12px; }
+/* a slip of paper with a wax seal, which turns over when the time lock ends */
+.slip3 { min-width: 0; perspective: 900px; }
+.slip3 summary, .slip3-more summary { cursor: pointer; list-style: none; border-radius: 18px; }
+.slip3 summary::-webkit-details-marker, .slip3-more summary::-webkit-details-marker { display: none; }
+.slip3-turn { position: relative; display: block; height: 84px; transform-style: preserve-3d; transition: transform 620ms var(--ease); }
+.slip3[data-open] .slip3-turn { transform: rotateX(180deg); }
+.slip3-face { position: absolute; inset: 0; display: flex; align-items: center; gap: 14px; padding: 0 22px; border-radius: 18px; background: #2a1c33; box-shadow: var(--rim); font-size: 18px; font-weight: 600; backface-visibility: hidden; }
+.slip3-face em { margin-left: auto; font-style: normal; font-weight: 400; font-size: 15px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.slip3-face.is-price { transform: rotateX(180deg); background: var(--ink); color: #150b1c; }
+.slip3-face.is-price em { margin: 0; padding: 4px 12px; border-radius: 999px; background: #150b1c; color: var(--ink); font-size: 14px; font-weight: 600; }
+.slip3-face strong { margin-left: auto; font-size: 28px; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.slip3[data-won] .is-price { background: var(--accent); color: #150b1c; }
+.slip3-wax { flex: none; width: 34px; height: 34px; border-radius: 50%; background: var(--accent); box-shadow: inset 0 0 0 5px rgba(21, 11, 28, 0.22); }
+.slip3-none { margin: 0; padding: 30px 8px; color: var(--ink-2); text-align: center; }
+.slip3 code { display: block; padding: 12px 8px 4px; font-size: 14px; color: var(--ink-2); }
+.slip3-more summary { min-height: 44px; display: flex; align-items: center; justify-content: center; color: var(--ink-2); text-decoration: underline; text-underline-offset: 5px; }
+.quick-book nav { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 4px 8px 0; }
+.quick-book nav a { display: inline-flex; align-items: center; min-height: 44px; }
+@media (prefers-reduced-motion: reduce) { .slip3-turn { transition: none; } }
 .quick-book a { color: var(--accent); font-size: 15px; }
 .quick .auc-slip span { font-size: 15px; color: var(--ink-2); }
 @media (max-width: 860px) {
