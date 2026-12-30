@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["session-hub", "beacon", "proven-auction", "vrf"]
+members = ["session-hub", "beacon", "proven-auction", "vrf", "open-tender"]
 
 [workspace.package]
 version = "0.1.0"

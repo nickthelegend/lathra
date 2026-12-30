@@ -1170,6 +1170,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "lathra-open-tender"
+version = "0.1.0"
+dependencies = [
+ "lathra-beacon",
+ "serde_json",
+ "soroban-sdk",
+]
+
+[[package]]
 name = "lathra-proven-auction"
 version = "0.1.0"
 dependencies = [
