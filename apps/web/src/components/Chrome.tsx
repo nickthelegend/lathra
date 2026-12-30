@@ -46,7 +46,7 @@ export function Nav() {
           ))}
         </nav>
         <div className="nav-cta">
-          {!/^\/($|random|build|trade|demos\/)/.test(at) && <BtnLink className="btn4 hot sm" to="/build">Build with it</BtnLink>}
+          {!/^\/($|random|cheat|build|trade|demos\/)/.test(at) && <BtnLink className="btn4 hot sm" to="/build">Build with it</BtnLink>}
         </div>
         <Btn className="btn small menu-btn" aria-expanded={open} aria-label="Menu" onClick={() => setOpen((o) => !o)}>
           {open ? "Close" : "Menu"}

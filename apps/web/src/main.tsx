@@ -8,6 +8,7 @@ import "./rooms.css";
 import "./infra.css";
 import "./behind.css";
 import "./random.css";
+import "./cheat.css";
 import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
@@ -28,6 +29,7 @@ import { Demos } from "./pages/Demos";
 import { Auction } from "./pages/Auction";
 import { Rps } from "./pages/Rps";
 import { Random } from "./pages/Random";
+import { Cheat } from "./pages/Cheat";
 
 function ScrollTop() {
   const pathname = room(useLocation().pathname);
@@ -58,6 +60,7 @@ function Pages() {
       <Routes location={loc}>
         <Route path="/" element={<Landing />} />
         <Route path="/random" element={<Random />} />
+        <Route path="/cheat" element={<Cheat />} />
         <Route path="/explorer" element={<Explorer />} />
         <Route path="/explorer/verify" element={<VerifyPage />} />
         <Route path="/explorer/attestation" element={<Navigate to="/explorer?tab=attestations" replace />} />
@@ -78,7 +81,7 @@ function Pages() {
         <Route path="/docs/:page" element={<Docs />} />
         <Route path="*" element={<NotFound />} />
       </Routes>
-      {!/^\/(trade|demos\/)/.test(loc.pathname) && <Footer big={loc.pathname === "/"} />}
+      {!/^\/(cheat|trade|demos\/)/.test(loc.pathname) && <Footer big={loc.pathname === "/"} />}
     </RouteFade>
   );
 }
