@@ -28,6 +28,7 @@ import { Build } from "./pages/Build";
 import { Demos } from "./pages/Demos";
 import { Auction } from "./pages/Auction";
 import { Rps } from "./pages/Rps";
+import { TenderPage } from "./pages/Tender";
 import { Random } from "./pages/Random";
 import { Cheat } from "./pages/Cheat";
 
@@ -51,7 +52,7 @@ function NotFound() {
 }
 
 /** A demo gets its session's id in the address while it runs: the same page, so nothing fades. Nor does it between the trading servers. */
-const room = (path: string) => /^\/demos\/(auction|rps)/.exec(path)?.[0] ?? path.replace(/^\/trade\/(quick|encrypted)$/, "/trade");
+const room = (path: string) => /^\/demos\/(auction|rps|tender)/.exec(path)?.[0] ?? path.replace(/^\/trade\/(quick|encrypted)$/, "/trade");
 
 function Pages() {
   const loc = useLocation();
@@ -74,6 +75,7 @@ function Pages() {
         <Route path="/build" element={<Build />} />
         <Route path="/demos" element={<Demos />} />
         <Route path="/demos/auction/:id?" element={<Auction />} />
+        <Route path="/demos/tender/:id?" element={<TenderPage />} />
         <Route path="/demos/rps/:id?" element={<Rps />} />
         <Route path="/demos/perps" element={<Navigate to="/trade" replace />} />
         <Route path="/proof" element={<ProofPage />} />

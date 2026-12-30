@@ -2,6 +2,7 @@
 import { expect, it } from "vitest";
 import type { AuctionOnStellar, Session } from "@lathra/sdk";
 import { judge, proofOf, type Raw } from "../../apps/web/src/lib/find";
+import { TENDER } from "../../apps/web/src/lib/hosted";
 import { NET } from "../../apps/web/src/lib/net";
 import { plain } from "../../apps/web/src/lib/plain";
 
@@ -33,6 +34,13 @@ it("says when a stake comes back, and only to whose stake is in there", () => {
     for (const who of [B, SOMEBODY, null]) expect(judge("auction", r, chain("open"), who)).toEqual({ is: "stopped", back: null });
   }
   expect(judge("auction", raw("failed"), null, ME)).toEqual({ is: "stopped", back: null });
+});
+it("knows a tender from Stellar alone, and not from an auction's address", () => {
+  for (const status of ["settled", "refunded"] as const) expect(is(null, chain(status), SOMEBODY, TENDER)).toBe("over");
+  expect(judge(TENDER, null, chain("open"), ME)).toEqual({ is: "stopped", back: { stake: "20 XLM", at: 1000 } });
+  expect(is(null, chain("settled", { players: [ME, B] }), ME, TENDER)).toBe("none");
+  expect(is(raw("running"), null, ME, TENDER)).toBe("none");
+  expect(is(raw("running", { app: TENDER }), null, SOMEBODY, TENDER)).toBe("busy");
 });
 // ------------------------------------------------------------ an auction whose end is proven: on a contract of its own, and the bid goes in with the stake
 const proven = (end: NonNullable<Raw["proven"]>["end"] = null) => ({ contract: NET.provenAuction!, end });

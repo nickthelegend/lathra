@@ -5,7 +5,7 @@ import { openApp } from "./hosted";
 import { NotConnected, link, type Session, type Settled, type State, type Terms, type Tx } from "./lathra";
 import { plain } from "./plain";
 import { usePlace } from "./place";
-import { FALSE_END, type Proven, type Sealed } from "@lathra/sdk";
+import { FALSE_END, type Proven, type Result, type Sealed } from "@lathra/sdk";
 
 export const CALLS = ["open", "on", "deposit", "send", "settle"] as const;
 export type Call = (typeof CALLS)[number];
@@ -32,6 +32,10 @@ export interface Play {
   /** every transaction of this browser, as it is confirmed */
   txs: Tx[];
   end: Settled | null;
+  /** what the server has signed, before it is paid */
+  result: Result | null;
+  /** Unix ms from which on this page pays it out by itself, while it waits for the visitor. null: it doesn't wait */
+  until: number | null;
   /** it runs in a secure machine that this browser has checked. undefined: it runs nowhere yet */
   attested?: boolean;
   /** the line to the server is lost, and it is being tried again */
@@ -40,15 +44,21 @@ export interface Play {
   lied: boolean;
   bad: { why: string; soft: boolean } | null;
 }
-const FRESH: Play = { now: null, done: {}, mine: null, sealed: null, commitment: null, paid: null, proof: null, id: null, you: 0, state: null, heard: [], txs: [], end: null, away: false, lied: false, bad: null };
+const FRESH: Play = { now: null, done: {}, mine: null, sealed: null, commitment: null, paid: null, proof: null, id: null, you: 0, state: null, heard: [], txs: [], end: null, result: null, until: null, away: false, lied: false, bad: null };
 /** The session this tab is in, so that a reload comes back to it. */
 const kept = (app: string) => `lathra.play.${app}`;
 interface Kept { id: string; message: object; sent: boolean }
 const keptIn = (app: string) => JSON.parse(sessionStorage.getItem(kept(app)) ?? "null") as Kept | null;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+interface Extra {
+  /** another place on the site that plays the same app has another name, so that neither comes back to the other's session */
+  as?: string;
+  /** a signed result waits this many seconds for the visitor, who may look at it before it is paid (`pay`) */
+  hold?: number;
+}
 /** `shown`: what this page says a session has. A friend's with other terms is refused. `id`: the session the address names, if it names one. */
-export function usePlay(app: string, shown?: Pick<Terms, "stake" | "params">, id?: string) {
+export function usePlay(app: string, shown?: Pick<Terms, "stake" | "params">, id?: string, { as = app, hold }: Extra = {}) {
   const [p, set] = useState<Play>(FRESH);
   /** what the address leads to, until this browser is in it */
   const [found, setFound] = useState<Found | null>(id ? { is: "asking" } : null);
@@ -56,6 +66,8 @@ export function usePlay(app: string, shown?: Pick<Terms, "stake" | "params">, id
   const at = useRef<string | null>(null);
   const line = useRef<Session | null>(null);
   const turn = useRef(0);
+  /** when a result that waits is paid out, Unix ms */
+  const due = useRef(Infinity);
   const leave = useCallback(() => {
     turn.current++;
     line.current?.close();
@@ -88,12 +100,17 @@ export function usePlay(app: string, shown?: Pick<Terms, "stake" | "params">, id
       line.current = s;
       at.current = s.id;
       up({ id: s.id, you: s.you, state: s.state, attested: s.attested });
-      sessionStorage.setItem(kept(app), JSON.stringify({ id: s.id, message, sent }));
+      sessionStorage.setItem(kept(as), JSON.stringify({ id: s.id, message, sent }));
       await step("on", async () => {
         s.on("state", (state) => up({ state, commitment: s.commitment, away: false }));
         s.on("error", (e) => up(FALSE_END.includes((e as { code?: string }).code ?? "") ? { lied: true } : { away: true }));
         s.on("tx", (t) => up((q) => ({ txs: [...q.txs, t], ...(t.what === "deposit" && { paid: t.txHash }) })));
         s.on("proof", (proof) => up({ proof }));
+        s.on("result", (result) => {
+          if (!hold) return up({ result });
+          due.current = Date.now() + hold * 1000;
+          up({ result, until: due.current });
+        });
         s.on("message", (m, replay) => up((q) => ({ heard: replay && q.heard.some((h) => JSON.stringify(h) === JSON.stringify(m)) ? q.heard : [...q.heard, m] })));
       });
       const { proven } = s.state;
@@ -109,20 +126,20 @@ export function usePlay(app: string, shown?: Pick<Terms, "stake" | "params">, id
           const r = await s.send(message);
           up({ sealed: r.sealed });
         });
-        sessionStorage.setItem(kept(app), JSON.stringify({ id: s.id, message, sent: true }));
+        sessionStorage.setItem(kept(as), JSON.stringify({ id: s.id, message, sent: true }));
       }
       const end = await step("settle", async (from) => {
-        const paid = s.settle();
+        const paid = s.settle(hold ? { after: () => (Date.now() < due.current ? Infinity : 0) } : {});
         await Promise.race([reached(s, (x) => x === "signed" || x === "failed").then(from), paid]);
         return paid;
       }, (d) => d.txs);
-      sessionStorage.removeItem(kept(app));
-      up({ end });
+      sessionStorage.removeItem(kept(as));
+      up({ end, until: null });
     } catch (e) {
       if (e instanceof Left) return;
       up({ now: null, bad: { why: plain((e as Error).message), soft: e instanceof NotConnected } });
     }
-  }, [app, shown, leave]);
+  }, [app, as, hold, shown, leave]);
 
   const look = useCallback(async (id: string, was: Kept | null) => {
     leave();
@@ -135,7 +152,7 @@ export function usePlay(app: string, shown?: Pick<Terms, "stake" | "params">, id
         const { found, play } = await find(app, id);
         if (me !== turn.current) return;
         if (found.is === "mine" || (found.is === "free" && was)) return void run({ id }, was?.message ?? null, was?.sent ?? true);
-        if (was) sessionStorage.removeItem(kept(app)); // there is nothing to go back to
+        if (was) sessionStorage.removeItem(kept(as)); // there is nothing to go back to
         if (play) set({ ...FRESH, ...play });
         setFound(found);
         // the others go on, or a stake is still in there: this page sees the end of it
@@ -149,22 +166,27 @@ export function usePlay(app: string, shown?: Pick<Terms, "stake" | "params">, id
       }
       if (me !== turn.current) return;
     }
-  }, [app, leave, run]);
+  }, [app, as, leave, run]);
 
   const sure = !!usePlace()?.attested;
   const there = found?.is === "free" && found.attested;
   const start = useCallback((terms: (me: string) => Terms, message: object) => run({ terms }, message, false, sure), [run, sure]);
   const join = useCallback((id: string, message: object) => run({ id }, message, false, there), [run, there]);
-  const again = useCallback(() => (leave(), (at.current = null), sessionStorage.removeItem(kept(app)), setFound(null), set(FRESH)), [app, leave]);
+  const again = useCallback(() => (leave(), (at.current = null), sessionStorage.removeItem(kept(as)), setFound(null), set(FRESH)), [as, leave]);
   // an address with an id is looked up first; without one, a reload in the middle comes back to the same seat
   useEffect(() => {
     if (id && id === at.current) return;
-    const was = keptIn(app);
+    const was = keptIn(as);
     if (id) return void look(id, was?.id === id ? was : null);
     if (at.current) leave(), (at.current = null), setFound(null), set(FRESH); // the address was left
     if (was) void run({ id: was.id }, was.message, was.sent);
-  }, [app, id, leave, look, run]);
-  return { p, found, start, join, again };
+  }, [as, id, leave, look, run]);
+  /** Pays a result that waits: now, or in `seconds`. */
+  const pay = useCallback((seconds = 0) => {
+    due.current = Date.now() + seconds * 1000;
+    set((q) => ({ ...q, until: seconds ? due.current : null }));
+  }, []);
+  return { p, found, start, join, again, pay };
 }
 /** Waits until that time, in unix seconds. False: this page went on to something else. */
 async function until(at: number, still: () => boolean): Promise<boolean> {

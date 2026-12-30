@@ -8,6 +8,7 @@ import { NotConnected, link, wallet, type Settled, type State } from "./lathra";
 import { me } from "./names";
 import { NET, readProven } from "./net";
 import { places } from "./place";
+import { TENDER } from "./hosted";
 import type { Message, Play } from "./play";
 import { ATTESTED, PRACTICE } from "./sessions";
 
@@ -32,10 +33,11 @@ export type Found =
   | { is: "over" }
   | { is: "none" };
 
-/** Stellar does not say which app a session was. These are the demos' own terms (Auction.tsx, Rps.tsx). */
+/** Stellar does not say which app a session was. These are the demos' own terms (Auction.tsx, Rps.tsx, lib/tender.ts). */
 type OnChain = Session | AuctionOnStellar;
 const LIKE: Record<string, (s: OnChain) => boolean> = {
   auction: (s) => s.token === NET.nativeToken && !("oracle" in s && s.oracle) && s.players.length === 4 && s.stake === 200_000_000n,
+  [TENDER]: (s) => s.token === NET.nativeToken && "oracle" in s && !s.oracle && s.players.length === 4 && s.stake === 200_000_000n,
   rps: (s) => s.token === NET.nativeToken && "oracle" in s && !s.oracle && s.players.length === 2 && s.stake === 100_000_000n,
 };
 
@@ -120,7 +122,7 @@ export async function proofOf(s: Pick<AuctionOnStellar, "winner" | "price">, raw
 async function listen(app: string, id: string, you: number): Promise<Pick<Play, "state" | "heard">> {
   const s = await (await link(app)).open(id);
   const heard: Message[] = [];
-  const last = (m: Message) => m.type === "shown" || m.type === "yours" || (you === 0 && /sold$/.test(m.type));
+  const last = (m: Message) => m.type === "shown" || m.type === "yours" || (you === 0 && /sold$/.test(m.type)) || m.type === "given";
   await new Promise<void>((ok) => {
     const late = setTimeout(ok, 5000);
     s.on("message", (m) => {

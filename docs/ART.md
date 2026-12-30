@@ -222,3 +222,11 @@ The two new demos. Only our own earlier pictures were attached as references. Th
 | `v5/hand-veiled.webp` | /demos/rps, until both hands are shown | The same arm. The hand is under a magician's black silk, and nothing of its shape shows. |
 
 Changed by script afterwards: one broken row of the lantern's lattice was repaired from its own clean rows and the black lifted to #0b0610; the four hands share the forearm of `hand-rock`, so that they can be swapped without a jump; faint leftovers in the transparent parts were removed.
+
+## v6 (Dec 30): `v6/`, rendered with Blender
+
+| File | Where | What it is |
+|---|---|---|
+| `v6/scene-chairs.webp` | /demos/tender, background | A stack of school chairs in the place of the lantern. [`art/chairs.py`](art/chairs.py) makes it: `blender -b --factory-startup -P docs/art/chairs.py -- chairs.png 160 100`. The black was lifted to #0b0610 afterwards. |
+
+`v3/scene-refused.webp` came back with /cheat.
