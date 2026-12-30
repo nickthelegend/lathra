@@ -75,7 +75,7 @@ export const receipt = (r: Run): [what: string, tx: string][] =>
 export const done = (r: Run, at = r.at): boolean => [true, !!r.locked, r.asked.length === 3, !!r.won, r.checked?.is === "accepted", !!r.drawn, !!r.paid, true, true][at]!;
 
 export function useJob() {
-  const { p, start, again: leave, pay } = usePlay(TENDER, TERMS, undefined, { as: "agents", hold: 75 });
+  const { p, start, again: leave, pay, retry: reconnect } = usePlay(TENDER, TERMS, undefined, { as: "agents", hold: 75 });
   const random = useRandom();
   const [r, set] = useState(read);
   const [lying, setLying] = useState(false);
@@ -170,9 +170,10 @@ export function useJob() {
   }, [start, check, pay, up, drawn.id]);
   /** What failed, once more. */
   const retry = useCallback(() => {
+    if (p.bad?.soft) return reconnect();
     if (now.current.at === 4) void check();
     if (now.current.at === 5) void (drawn.mine && drawn.id !== before.current ? goOn() : draw());
-  }, [check, drawn]);
+  }, [check, drawn, p.bad, reconnect]);
   const again = useCallback(() => (leave(), sessionStorage.removeItem(KEPT), set(FRESH)), [leave]);
   /** The same proof with another winner, sent to Stellar. */
   const cheat = useCallback(async () => {
@@ -185,6 +186,6 @@ export function useJob() {
 
   const stopped = r.at > 0 && r.at < 7 && !r.paid && (p.bad?.why ?? (end?.refunded ? "Every stake went back." : null));
   const trouble = stopped || (asks && !drawing && noDraw?.why) || (r.at === 4 && r.checked && r.checked.is !== "accepted" ? (r.checked.is === "silent" ? "Stellar doesn’t answer." : `Stellar refused it: ${r.checked.code}`) : null);
-  return { r, p, random, noPurse, peek, lying, trouble: trouble || null, stopped: !!stopped, go, retry, again, cheat };
+  return { r, p, random, noPurse, peek, lying, trouble: trouble || null, stopped: !!stopped && !p.bad?.soft, go, retry, again, cheat };
 }
 export type Job = ReturnType<typeof useJob>;

@@ -1,7 +1,8 @@
+import { OFFLINE } from "../lib/plain";
 /** The landing's draw: the lines a developer writes, the ball, and the three transactions as they land. The same draw goes on at /random. */
 import { Orb } from "./Orb";
 import { Btn, TapLink, motion } from "../motion/kit";
-import { draw, dueAt, goOn, useRandom, type Random, type Step } from "../lib/random";
+import { draw, dueAt, goOn, checkServer, useRandom, type Random, type Step } from "../lib/random";
 import { PAGE_LINES } from "../lib/lines";
 import { NET, accountUrl, txUrl } from "../lib/net";
 import { short } from "../lib/format";
@@ -11,7 +12,9 @@ import { useNow } from "../lib/useNow";
 export function Press({ r: { server, bad, drawn: d, step }, tells = false }: { r: Random; /** on a phone it says where the draw is, because the steps are below the window */ tells?: boolean }) {
   const now = useNow(tells && step ? 250 : 1000);
   const later = !!bad?.freeAt && bad.freeAt > now;
-  if (bad && d.id && d.mine) return <Btn className="btn4 hot xl" disabled={later} onClick={() => void goOn()}>Ask again</Btn>;
+  if (bad && d.id && d.mine) return <Btn className="btn4 hot xl" disabled={later} onClick={() => void goOn()}>{bad.why === OFFLINE ? "Try again" : "Ask again"}</Btn>;
+  if (!step && server && !server.ready && server.reason === OFFLINE)
+    return <Btn className="btn4 hot xl" onClick={() => void checkServer()}>Try again</Btn>;
   // while it draws the button only says that it is off: whoever pressed it with a key keeps their place on the page
   const say = bad ? "Try again" : d.mine && !step && d.number !== null ? "Draw again" : "Draw 1 to 100";
   const left = step === "waiting" && d.round ? Math.ceil((dueAt(d.round) - now) / 1000) : 0;

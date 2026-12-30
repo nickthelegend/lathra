@@ -6,4 +6,11 @@ const SAID: Record<string, string> = {
   "unknown session": "Our server doesn’t know this round.",
   "unknown market": "Our server doesn’t know this round.",
 };
-export const plain = (why: string): string => /^The bots here don't know/.test(why) ? "Our server’s bots don’t know this job yet." : /preflight queue full|too many requests|status code 429/i.test(why) ? "Stellar’s test node is busy. Try again in a minute." : SAID[why] ?? (/^https?:/.test(why) ? why : why.replace(/^[a-z]/, (c) => c.toUpperCase()).replace(/[^.!?…]$/, "$&."));
+export const OFFLINE = "Not connected";
+export function plain(why = ""): string {
+  if (!why) return OFFLINE;
+  if (/preflight queue full|too many requests|status code 429/i.test(why)) return "Stellar’s test node is busy. Try again in a minute.";
+  if (/(?:https?|wss?):\/\/|failed to fetch|fetch failed|network ?error|load failed|^our server does(?:n['’]t| not) answer|^stellar did not answer|ECONN|ENOTFOUND|timed? ?out|offline|not connected/i.test(why)) return OFFLINE;
+  if (/^The bots here don't know/.test(why)) return "Our server’s bots don’t know this job yet.";
+  return SAID[why] ?? why.replace(/^[a-z]/, (c) => c.toUpperCase()).replace(/[^.!?…]$/, "$&.");
+}

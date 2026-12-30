@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { find, sendBack, type Found } from "./find";
 import { openApp } from "./hosted";
 import { NotConnected, link, type Session, type Settled, type State, type Terms, type Tx } from "./lathra";
-import { plain } from "./plain";
+import { plain, OFFLINE } from "./plain";
 import { usePlace } from "./place";
 import { FALSE_END, type Proven, type Result, type Sealed } from "@lathra/sdk";
 
@@ -138,7 +138,8 @@ export function usePlay(app: string, shown?: Pick<Terms, "stake" | "params">, id
       up({ end, until: null });
     } catch (e) {
       if (e instanceof Left) return;
-      up({ now: null, bad: { why: plain((e as Error).message), soft: e instanceof NotConnected } });
+      const why = plain((e as Error).message);
+      up({ now: null, bad: { why, soft: why === OFFLINE || e instanceof NotConnected } });
     }
   }, [app, as, hold, shown, leave]);
 
@@ -171,7 +172,13 @@ export function usePlay(app: string, shown?: Pick<Terms, "stake" | "params">, id
 
   const sure = !!usePlace()?.attested;
   const there = found?.is === "free" && found.attested;
-  const start = useCallback((terms: (me: string) => Terms, message: object | null) => run({ terms }, message, false, sure), [run, sure]);
+  // Before opening, replay the original action. Once there is an id, rejoin
+  // that seat instead of starting a second round or submitting another stake.
+  const retryOpening = useRef<() => void>(() => {});
+  const start = useCallback((terms: (me: string) => Terms, message: object | null) => {
+    retryOpening.current = () => void run({ terms }, message, false, sure);
+    return run({ terms }, message, false, sure);
+  }, [run, sure]);
   const join = useCallback((id: string, message: object) => run({ id }, message, false, there), [run, there]);
   const again = useCallback(() => (leave(), (at.current = null), sessionStorage.removeItem(kept(as)), setFound(null), set(FRESH)), [as, leave]);
   // an address with an id is looked up first; without one, a reload in the middle comes back to the same seat
@@ -187,7 +194,12 @@ export function usePlay(app: string, shown?: Pick<Terms, "stake" | "params">, id
     due.current = Date.now() + seconds * 1000;
     set((q) => ({ ...q, until: seconds ? due.current : null }));
   }, []);
-  return { p, found, start, join, again, pay };
+  const retry = () => {
+    const previous = keptIn(as);
+    if (id || p.id || (previous && !previous.over)) window.location.reload();
+    else retryOpening.current();
+  };
+  return { p, found, start, join, again, pay, retry };
 }
 /** Waits until that time, in unix seconds. False: this page went on to something else. */
 async function until(at: number, still: () => boolean): Promise<boolean> {

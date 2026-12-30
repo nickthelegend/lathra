@@ -1,3 +1,4 @@
+import { plain } from "../lib/plain";
 /** Whose wallet plays: one made here and thrown away, or the visitor's own. */
 import { useState } from "react";
 import { bringOwn, leaveOwn, ownWallet } from "../lib/lathra";
@@ -8,7 +9,7 @@ export function Purse() {
   const swap = () => {
     setWhy(null);
     if (own) return leaveOwn(), setOwn(null);
-    void bringOwn().then(setOwn, (e: Error) => setWhy(e.message));
+    void bringOwn().then(setOwn, (e: Error) => setWhy(plain(e.message)));
   };
   return (
     <p className="purse" role="status">

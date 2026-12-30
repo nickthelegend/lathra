@@ -15,7 +15,7 @@ function Letter({ name, price, sealed, won, i }: { name: string; price: string |
   );
 }
 
-export function Asking({ p, start, again, net = true }: ReturnType<typeof useTender> & { net?: boolean }) {
+export function Asking({ p, start, again, retry, net = true }: ReturnType<typeof useTender> & { net?: boolean }) {
   const [ask, setAsk] = useState(6.5);
   const price = priceOf(p), given = givenIn(p), over = p.end !== null, other = p.you === 2 ? 1 : 2;
   const mine = given?.seat === p.you;
@@ -42,10 +42,10 @@ export function Asking({ p, start, again, net = true }: ReturnType<typeof useTen
           </div>
         )}
         <div className="t-foot">
-          {p.bad && <span className="t-why">{p.bad.why}</span>}
+          {p.bad && p.bad.why !== word && <span className="t-why">{p.bad.why}</span>}
           {p.state?.phase === "drawing" && !over && !p.bad && <span className="t-why"><Drand at={p.state.randomAt} /></span>}
           {over && <Counts p={p} />}
-          {p.bad || over ? <Btn className="btn4 hot" onClick={again}>{p.bad ? "Back" : "Again"}</Btn>
+          {p.bad || over ? <Btn className="btn4 hot" onClick={p.bad?.soft ? retry : again}>{p.bad?.soft ? "Try again" : p.bad ? "Back" : "Again"}</Btn>
             : lost(p) ? <span className="t-why">{lost(p)}</span>
             : <>{!price && <Btn className="btn4 hot xl" onClick={() => void start(String(ask))}>Seal it</Btn>}<Trust what="it" attested={p.attested} /></>}
         </div>

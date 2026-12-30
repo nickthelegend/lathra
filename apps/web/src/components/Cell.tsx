@@ -1,3 +1,4 @@
+import { plain } from "../lib/plain";
 /** A tile that can be pressed: its name, one thing to look at, its buttons, and the answer beside them. */
 import type { ReactNode } from "react";
 import { AnimatePresence, EASE, motion } from "../motion/kit";
@@ -25,4 +26,4 @@ export function Cell({ className, title, line, when, chip, say, children, foot }
   );
 }
 
-export const silent = (e: unknown): Say => ({ word: "No answer", why: (e as Error).message.slice(0, 80), good: false });
+export const silent = (e: unknown): Say => ({ word: "No answer", why: plain((e as Error).message).slice(0, 80), good: false });

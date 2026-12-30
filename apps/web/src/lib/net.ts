@@ -15,11 +15,11 @@ export const OWN_SERVER = ["localhost", "127.0.0.1", "[::1]"].includes(new URL(S
 
 let hub: Promise<SessionHub> | null = null;
 let beacon: Promise<BeaconContract> | null = null;
-export const readHub = () => (hub ??= SessionHub.connect(NET));
+export const readHub = () => (hub ??= SessionHub.connect(NET).catch((e) => { hub = null; throw e; }));
 let proven: Promise<ProvenAuction> | null = null;
 /** The auction's own contract, which pays only on a proof. */
-export const readProven = () => (proven ??= ProvenAuction.connect(NET));
-export const readBeacon = () => (beacon ??= BeaconContract.connect(NET));
+export const readProven = () => (proven ??= ProvenAuction.connect(NET).catch((e) => { proven = null; throw e; }));
+export const readBeacon = () => (beacon ??= BeaconContract.connect(NET).catch((e) => { beacon = null; throw e; }));
 
 export interface RunTx {
   at: string;
@@ -46,7 +46,7 @@ export const RETIRED: RetiredHub[] = (deployment.history as { name: string; cont
 const retired = new Map<string, Promise<SessionHub>>();
 export const readRetiredHub = (contract: string) => {
   let h = retired.get(contract);
-  if (!h) retired.set(contract, (h = SessionHub.connect({ ...NET, sessionHub: contract })));
+  if (!h) retired.set(contract, (h = SessionHub.connect({ ...NET, sessionHub: contract }).catch((e) => { retired.delete(contract); throw e; })));
   return h;
 };
 

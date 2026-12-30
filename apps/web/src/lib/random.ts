@@ -121,13 +121,13 @@ async function ask(id: string): Promise<Answer> {
 }
 
 /** Whether the server draws numbers now, in its own words. */
-async function look() {
+export async function checkServer() {
   const said = await fetch(`${SERVER}/vrf`, { signal: AbortSignal.timeout(10_000) }).then(async (r) => {
     if (r.ok) return (await r.json()) as { ready: boolean; contract: string | null; reason?: string; freeIn?: number };
     throw new Error(String(r.status));
   }).catch(() => ({ ready: false, contract: null, reason: "Our server doesn’t answer.", freeIn: undefined }));
   const other = said.ready && said.contract !== NET.vrf;
-  set({ server: { ready: said.ready && !other, reason: other ? "This server proves for another contract." : said.reason, freeAt: after(said.freeIn) } });
+  set({ server: { ready: said.ready && !other, reason: other ? "This server proves for another contract." : said.reason && plain(said.reason), freeAt: after(said.freeIn) } });
 }
 
 let lathra: Promise<Lathra> | null = null;
@@ -177,7 +177,7 @@ async function follow(k: Kept & { id: string }, here: boolean) {
 
 const failed = (e: unknown) => {
   const { message, freeIn } = e as Refusal;
-  set({ step: null, bad: { why: plain(message.split(" The draw stays on Stellar")[0]), freeAt: after(freeIn) } });
+  set({ step: null, bad: { why: plain(message?.split(" The draw stays on Stellar")[0]), freeAt: after(freeIn) } });
 };
 
 /** Testnet's faucet gives a new wallet its account. Only after a press: a visitor who draws nothing gets none. */
@@ -212,7 +212,7 @@ export async function draw() {
     await follow(k as Kept & { id: string }, true);
   } catch (e) {
     failed(e);
-    void look();
+    void checkServer();
   }
 }
 
@@ -263,12 +263,12 @@ function watch(f: () => void) {
   watching.add(f);
   if (!begun) {
     begun = true;
-    void look();
+    void checkServer();
     if (kept()) void goOn();
     else void start().catch(() => undefined);
   }
   // a server that said no is asked again
-  const again = setInterval(() => state.server?.ready === false && void look(), 20_000);
+  const again = setInterval(() => state.server?.ready === false && void checkServer(), 20_000);
   return () => {
     watching.delete(f);
     clearInterval(again);
@@ -293,7 +293,7 @@ export async function bend(d: Drawn, tell: (b: Bit) => void) {
     });
     tell(took ? { step: "silent", at, to, real: true, why: "The contract took it." } : { step: "refused", at, to, real: true });
   } catch (e) {
-    tell({ step: "silent", at, to, real: false, why: (e as Error).message.slice(0, 80) });
+    tell({ step: "silent", at, to, real: false, why: plain((e as Error).message).slice(0, 80) });
   }
 }
 export const roundUrl = (round: number) => `https://api.drand.sh/52db9ba70e0cc0f6eaf7803dd07447a1f5477735fd3f661792ba94600c84e971/public/${round}`;

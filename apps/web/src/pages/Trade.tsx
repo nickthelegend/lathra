@@ -1,3 +1,4 @@
+import { plain } from "../lib/plain";
 import { useEffect, useState, type ReactNode, type Ref } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import type { V2Name } from "../components/Art";
@@ -82,7 +83,7 @@ export function Trade({ room }: { room?: Room }) {
           )}
           {resting && !opening.cost?.over && freeAt && (
             <Front key="busy">
-              <p className="say" role="status">{busyOf(status!)?.why}</p>
+              <p className="say" role="status">{plain(busyOf(status!)?.why ?? "")}</p>
               <FreeAt at={freeAt} />
               {room === "encrypted" && where?.recording && <BtnLink className="btn4 hot xl" to={LAST}>The last encrypted round</BtnLink>}
             </Front>
@@ -100,7 +101,7 @@ export function Trade({ room }: { room?: Room }) {
               {status?.house && <p className="fee4 whole"><span>100 test USDC.</span>{" "}<span>{waits(status).slow ? perMatch(status) : "Starts in about a minute."}</span></p>}
               {status?.house && <Fee opening={opening} />}
               {room === "encrypted" && where?.recording && <Link className="link4" to={LAST}>The last encrypted round</Link>}
-              {venue.kind === "offline" && <p className="fee4" role="status">The practice server does not answer. Trying again.</p>}
+              {venue.kind === "offline" && <p className="fee4" role="status">Not connected. <button type="button" className="link4" onClick={() => window.location.reload()}>Try again</button></p>}
               {status && room !== "encrypted" && <Friend me={kp.publicKey()} onStart={round.start} solo={!status.house} ready={(status.venue === "practice" || !!at?.machine) && (!status.house || !!opening.cost)} />}
             </Front>
           )}

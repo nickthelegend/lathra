@@ -1,3 +1,4 @@
+import { plain } from "../lib/plain";
 /** /explorer/verify: a TDX quote under the scanner. The SessionHub contract checks it in a simulated call. */
 import { useEffect, useRef, useState } from "react";
 import { parseTdxQuote } from "@lathra/sdk";
@@ -100,7 +101,7 @@ export function VerifyPage() {
         </div>
       </div>
       <AnimatePresence>
-        {sheet && res && <AttestationSheet key="s" att={res.ok ? res.att : null} error={res.ok ? undefined : res.raw} simulated whose={which ? QUOTES[which].label : undefined} hex={bytes ? hexOf(bytes) : undefined} close={() => setSheet(false)} />}
+        {sheet && res && <AttestationSheet key="s" att={res.ok ? res.att : null} error={res.ok ? undefined : plain(res.raw)} simulated whose={which ? QUOTES[which].label : undefined} hex={bytes ? hexOf(bytes) : undefined} close={() => setSheet(false)} />}
       </AnimatePresence>
     </main>
   );

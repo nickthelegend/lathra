@@ -13,7 +13,7 @@ export interface HubRef {
 }
 
 let practice: Promise<SessionHub> | null = null;
-export const readPracticeHub = () => (practice ??= SessionHub.connect(practiceNet(NET)));
+export const readPracticeHub = () => (practice ??= SessionHub.connect(practiceNet(NET)).catch((e) => { practice = null; throw e; }));
 
 export const ATTESTED: HubRef = { kind: "attested", name: "v3", contract: NET.sessionHub, deployedAt: deployment.sessionHub.deployedAt, connect: readHub };
 export const PRACTICE: HubRef = { kind: "practice", name: "Practice", contract: NET.practiceHub, deployedAt: deployment.practiceHub.deployedAt, connect: readPracticeHub };

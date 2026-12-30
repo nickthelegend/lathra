@@ -1,3 +1,4 @@
+import { plain } from "../lib/plain";
 /** One state, one object, one line, one way out: empty, setup, error, missing. */
 import type { ReactNode } from "react";
 import { Btn } from "../motion/kit";
@@ -18,9 +19,9 @@ export function Blank({ art, title, chip, line, children, alert = false }: { art
 /** A read from Stellar failed. The node's own words stay one tap away. */
 export function Unread({ error, retry }: { error: Error; retry: () => void }) {
   return (
-    <Blank art="error" title="Stellar did not answer." alert>
+    <Blank art="error" title="Not connected" alert>
       <Btn className="btn4 hot xl" onClick={retry}>Try again</Btn>
-      <details className="why4"><summary>Why</summary><code>{error.message}</code></details>
+      <details className="why4"><summary>Why</summary><code>{plain(error.message)}</code></details>
     </Blank>
   );
 }

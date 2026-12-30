@@ -217,7 +217,7 @@ const SETTLE_SECS = 120;
 const EXPIRED_MS = 90_000;
 export const TOO_DEAR = "Stellar testnet storage is unusually expensive right now.";
 const explain = (e: unknown) =>
-  e instanceof SequencerError && e.status === 0 ? "The practice server does not answer. Try again in a minute."
+  e instanceof SequencerError && e.status === 0 ? "Not connected. Try again."
   : e instanceof LathraError && e.code === "FeeTooHigh" ? `${TOO_DEAR} Nothing was sent.`
   : e instanceof LathraError && e.code === "TxFailed" ? "Stellar refused it. No stake moved. Try again."
   : /insufficient_?balance/i.test((e as Error).message) ? "This wallet is out of test XLM. Use a new one."

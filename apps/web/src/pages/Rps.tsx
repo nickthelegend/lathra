@@ -18,7 +18,7 @@ const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 export function Rps() {
   const { id } = useParams();
   const nav = useNavigate();
-  const { p, found, start, join, again } = usePlay("rps", TERMS, id);
+  const { p, found, start, join, retry, again } = usePlay("rps", TERMS, id);
   const [against, setAgainst] = useState<"bot" | "friend">("bot");
   useEffect(() => { if (p.id && p.id !== id) nav(`/demos/rps/${p.id}`, { replace: true }); }, [p.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const hand = handOf(p), shown = shownIn(p), over = p.end !== null;
@@ -34,7 +34,7 @@ export function Rps() {
   const winner = !p.end || p.end.refunded ? null : shown ? shown.winner : p.end.payouts[0] === p.end.payouts[1] ? null : Number(p.end.payouts[0]) > 0 ? 0 : 1;
   if (found && found.is !== "free" && found.is !== "over" && !live) return <Door found={found} again={another} />;
 
-  const [big, small]: [string, React.ReactNode] = p.bad ? [p.bad.soft ? "Not connected" : "It stopped", p.bad.why]
+  const [big, small]: [string, React.ReactNode] = p.bad ? [p.bad.soft ? "Not connected" : "It stopped", p.bad.why === "Not connected" ? "" : p.bad.why]
     : !live ? ["Pick a hand", ""]
     : over ? result()
     : lost(p) ? [p.state?.phase === "failed" ? "It stopped" : "No answer", lost(p)]
@@ -73,7 +73,7 @@ export function Rps() {
       <div className="rps-foot">
         {p.bad || over ? (
           <div className="row4 mid">
-            <Btn className="btn4 hot xl" onClick={another}>{p.bad ? "Back" : found?.is === "over" ? "Another one" : "Again"}</Btn>
+            <Btn className="btn4 hot xl" onClick={p.bad?.soft ? retry : another}>{p.bad?.soft ? "Try again" : p.bad ? "Back" : found?.is === "over" ? "Another one" : "Again"}</Btn>
             {over ? <CountLink p={p} className="btn4 xl" /> : <BtnLink className="btn4 xl" to="/build">See the code</BtnLink>}
           </div>
         ) : live ? (waits ? <Invite /> : <Trail p={p} />) : (

@@ -65,7 +65,10 @@ export function useTender(room: Room = PAINT, id?: string) {
         // the visitor pays it out; if they are gone, one of these does
         await s.settle(room.hold ? { after: room.hold + 20 + 5 * s.you } : {});
       }));
-    })().catch((e: Error) => seated.current === at && setBad(`A test wallet: ${plain(e.message)}`));
+    })().catch((e: Error) => {
+      const why = plain(e.message);
+      if (seated.current === at) setBad(why === "Not connected" ? why : `A test wallet: ${why}`);
+    });
   }, [room, at, end]);
   const { start: open, again: leave } = play;
   /** `friend`: one of the seats stays free for whoever has the link. */
@@ -76,7 +79,7 @@ export function useTender(room: Room = PAINT, id?: string) {
     return open((me) => ({ players: ["free", me, ...Array<string>(room.mine - 1).fill("free")], ...room.terms }), { price });
   }, [open, room]);
   const again = useCallback(() => (sessionStorage.removeItem(KEPT(room)), setBad(null), leave()), [leave, room]);
-  return { ...play, p: bad && !end && !play.p.bad ? { ...play.p, now: null, bad: { why: bad, soft: false } } : play.p, start, again };
+  return { ...play, p: bad && !end && !play.p.bad ? { ...play.p, now: null, bad: { why: bad, soft: bad === "Not connected" } } : play.p, start, again };
 }
 
 /** What a visitor can try once the result is signed and before it is paid: the winner's money for a loser, or more of the school's for the winner. */

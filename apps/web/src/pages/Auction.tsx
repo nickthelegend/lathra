@@ -48,7 +48,7 @@ function paid(p: Play): { winner: number; price: string } | undefined {
 export function Auction() {
   const { id } = useParams();
   const nav = useNavigate();
-  const { p, found, start, join, again } = usePlay("auction", TERMS, id);
+  const { p, found, start, join, retry, again } = usePlay("auction", TERMS, id);
   const [bid, setBid] = useState("12");
   const [against, setAgainst] = useState<Against>("bots");
   const a = read(p);
@@ -89,7 +89,7 @@ export function Auction() {
         {live && !over && !p.bad && proving && <p><Clock /></p>}
         {live && !over && !p.bad && !waitsForFriend && <Commitment p={p} />}
         {waitsForFriend && <Invite />}
-        {p.bad && <p>{p.bad.why}</p>}
+        {p.bad && p.bad.why !== say && <p>{p.bad.why}</p>}
       </div>
 
       <div className="auc-r">
@@ -105,7 +105,7 @@ export function Auction() {
           </motion.div>
         ) : (p.bad || over) && <>
           {p.end?.proven && p.id && <ProofPanel id={p.id} proven={p.end.proven} txHash={p.end.txHash} stake={String(STAKE)} names={namesIn(p)} />}
-          <div className="row4"><Btn className="btn4 hot xl" onClick={other}>{p.bad ? "Back" : "Another one"}</Btn><BtnLink className="btn4 xl" to="/build">See the code</BtnLink></div>
+          <div className="row4"><Btn className="btn4 hot xl" onClick={p.bad?.soft ? retry : other}>{p.bad?.soft ? "Try again" : p.bad ? "Back" : "Another one"}</Btn><BtnLink className="btn4 xl" to="/build">See the code</BtnLink></div>
         </>}
       </div>
 
