@@ -252,7 +252,7 @@ function lastHour(): number | null {
   const at = Date.parse(run("gh", ["variable", "get", UNTIL, "--repo", REPO]).out.trim());
   return at > Date.now() ? at : null;
 }
-const noEnd = () => missing("the machine's last day", "scripts/phala.sh until 2026-12-30     (or another day; costs nothing by itself)");
+const noEnd = () => missing("the machine's last day", "scripts/phala.sh until 2027-01-29     (or another day; costs nothing by itself)");
 const HOUR = 3_600_000;
 
 async function until() {
@@ -260,7 +260,7 @@ async function until() {
   const day = process.argv[3] ?? "";
   const now = day === "now"; // a trial while there is no machine, and the way out from any computer
   const end = now ? Date.now() : /^\d{4}-\d\d-\d\d$/.test(day) ? Date.parse(`${day}T23:00:00Z`) : NaN;
-  if (!now && !(end > Date.now() && end < Date.now() + 31 * 24 * HOUR)) stop("Until which day? Within a month from now, like this: scripts/phala.sh until 2026-12-30\n  Or: scripts/phala.sh until now");
+  if (!now && !(end > Date.now() && end < Date.now() + 31 * 24 * HOUR)) stop("Until which day? Within a month from now, like this: scripts/phala.sh until 2027-01-29\n  Or: scripts/phala.sh until now");
   const { type, hour } = await price();
   say(now ? "  At its next look, 17 or 47 minutes past the hour, GitHub deletes the machine if there is one." : `  From now until ${day}, 23:00 UTC, a ${type.id} costs ${usd((hour * (end - Date.now())) / HOUR)}.`);
   if (!run("gh", ["auth", "status"]).ok) missing("GitHub's program, signed in", "https://cli.github.com, then: gh auth login");
@@ -913,7 +913,7 @@ async function status() {
     if (state.sitting && timerRuns()) note(`this computer deletes it at ${utc(state.sitting.end / 1000)}. GitHub doesn't`);
     else if (state.sitting) say(`  NOTE    NOBODY DELETES IT: this computer should at ${utc(state.sitting.end / 1000)}, but its program is gone.\n  ${byHand}`);
     else if (end) note(`GitHub deletes it at ${utc(end / 1000)}`);
-    else say("  NOTE    it has no last day: scripts/phala.sh until 2026-12-30");
+    else say("  NOTE    it has no last day: scripts/phala.sh until 2027-01-29");
     remember({ app: m.app_id, url: (state.app === m.app_id && state.url) || addressOf(m) });
   }
   const url = sequencerUrl();

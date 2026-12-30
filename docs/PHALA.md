@@ -69,7 +69,7 @@ Free, and changes nothing. The first time, only the last day and the image shoul
   ok      GitHub can build the image
   ok      Phala's program is signed in
   MISSING the machine's last day
-          scripts/phala.sh until 2026-12-30     (or another day; costs nothing by itself)
+          scripts/phala.sh until 2027-01-29     (or another day; costs nothing by itself)
   ok      tdx.small (1 vCPU, 2 GB) with 20 GB of disk costs $0.061 an hour, $1.46 a day; stopped, $0.067 a day
   ok      testnet's storage price is within reach: allow costs about 0.0331 XLM and register about 1.0 XLM, in free test money
   MISSING the image
@@ -99,15 +99,15 @@ The digest is the image's fingerprint. If the last line says the two digests dif
 ### 3. Set its last day
 
 ```bash
-scripts/phala.sh until 2026-12-30
+scripts/phala.sh until 2027-01-29
 ```
 
 Free. The step says what the machine costs until then, and lets GitHub ask Phala once with its own key, so you know that the key works. `deploy` doesn't start anything without a last day. Run it again to choose another one. [How it ends](#the-brake).
 
 ```text
-  From now until 2026-12-30, 23:00 UTC, a tdx.small costs $…
+  From now until 2027-01-29, 23:00 UTC, a tdx.small costs $…
 Set it? Type yes: yes
-  ok      the machine ends at 2026-12-30 23:00 UTC
+  ok      the machine ends at 2027-01-29 23:00 UTC
   ok      GitHub has just asked Phala about the machine with that key: https://github.com/…
 ```
 
@@ -121,7 +121,7 @@ scripts/phala.sh deploy
 
 ```text
   ok      the registry serves the image
-  ok      GitHub deletes it at 2026-12-30 23:00 UTC: $… until then
+  ok      GitHub deletes it at 2027-01-29 23:00 UTC: $… until then
 Start the machine and start paying? Type yes: yes
   ok      Phala has it as 04ad11e0…114423
   ok      the machine runs
@@ -255,7 +255,7 @@ scripts/phala.sh status
 
 ## The brake
 
-**The last day.** `scripts/phala.sh until 2026-12-30` writes the day into this repository on GitHub. From 23:00 UTC of that day on, GitHub deletes the machine ([the workflow](../.github/workflows/phala-end.yml)). It looks at 17 and 47 minutes past every hour, and goes on until Phala lists the machine no more. No computer of ours has to be on. `scripts/phala.sh until now` makes the next look the last.
+**The last day.** `scripts/phala.sh until 2027-01-29` writes the day into this repository on GitHub. From 23:00 UTC of that day on, GitHub deletes the machine ([the workflow](../.github/workflows/phala-end.yml)). It looks at 17 and 47 minutes past every hour, and goes on until Phala lists the machine no more. No computer of ours has to be on. `scripts/phala.sh until now` makes the next look the last.
 
 Try it before you rent. Without a machine, this shows that the clock, GitHub and the key work, and costs nothing:
 
