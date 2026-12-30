@@ -65,7 +65,7 @@ export function Cheat() {
       </div>
       <div className="verdict-at" role="status">
         <AnimatePresence mode="popLayout" initial={false}>
-          {now && !busy && <motion.div key={lie + JSON.stringify(said)} className={`verdict ${now.is}`} initial={{ opacity: 0, scale: 1.25 }} animate={{ opacity: 1, scale: 1 }} transition={SPRING}><Verdict o={now} /></motion.div>}
+          {now && !busy && <motion.div key={lie + JSON.stringify(said)} className={`verdict ${now.is}`} data-lie={lie} initial={{ opacity: 0, scale: 1.25 }} animate={{ opacity: 1, scale: 1 }} transition={SPRING}><Verdict o={now} /></motion.div>}
         </AnimatePresence>
       </div>
       <ol className="lies">

@@ -379,6 +379,7 @@ await step("An auction the server has forgotten", async () => {
   return `${saw}, ${link}`;
 });
 const LIES = ["Winner", "Price", "Proof", "Round", "Pot"];
+const IDS: Record<string, string> = { Winner: "winner", Price: "price", Proof: "bit", Round: "round", Pot: "pot" };
 await step("Try to cheat", async (p) => {
   await open("/cheat");
   const saw: string[] = [];
@@ -566,11 +567,12 @@ if (process.argv.includes("--cheat")) {
     const saw: string[] = [];
     for (const lie of LIES) {
       await p.locator(".lies button", { hasText: lie }).click();
-      const tx = (await p.locator(".verdict a").first().getAttribute("href"))!;
+      const verdict = p.locator(`.verdict[data-lie="${IDS[lie]}"]`); // the one before it may still be on its way out
+      const tx = (await verdict.locator("a").getAttribute("href"))!;
       await failedOnStellar(tx);
-      saw.push(`${lie}: ${await text(".verdict code")}, ${tx}`);
+      saw.push(`${lie}: ${await verdict.locator("code").innerText()}, ${tx}`);
     }
-    if (new Set(saw.map((x) => x.split("/").pop())).size !== LIES.length) throw new Error("two lies share a transaction");
+    if (new Set(saw.map((x) => x.split("/").pop())).size !== LIES.length) throw new Error(`two lies share a transaction: ${saw.join("; ")}`);
     return saw.join("; ");
   });
 }
@@ -635,14 +637,14 @@ if (process.argv.includes("--apps")) {
       await open(`/demos/${app}`);
       await go(p);
       await p.waitForURL(/\/demos\/\w+\/[0-9a-f]{16}$/);
+      await p.locator(".trail a").first().waitFor(); // every seat is taken: until then somebody else could have one
       other = await stranger(new URL(p.url()).pathname);
       const busy = other.getByRole("heading", { name: "Already running", exact: true });
       await busy.waitFor({ timeout: 15_000 }).catch(() => undefined);
       meanwhile = await screen(other);
       await reach(other);
       await picture(other, `${name}-stranger-meanwhile`);
-      await p.locator(".trail a").first().waitFor(); // and the player's own page, with the first transaction on it
-      await reach(p);
+      await reach(p); // and the player's own page, with the first transaction on it
       const lied = await beforePaid?.(p);
       await paid(p).waitFor({ timeout: 180_000 });
       href = await paid(p).getAttribute("href");
