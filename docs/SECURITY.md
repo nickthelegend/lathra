@@ -33,6 +33,8 @@ Only what the app's rules name for them, and the rules are short enough to read:
 | [Rock paper scissors](../crates/sequencer/src/apps/rps.rs) | that a seat has played | both hands |
 | [Private perps](../crates/sequencer/src/apps/perps.rs) | the price and size of each match, without names, and who was liquidated | the payouts |
 
+Of a tender we looked for the losing offers in everything an owner is told, in every answer of the server and in every byte of the round on Stellar, in each form a number can take: [the test](../packages/sdk/test/testnet/agents.testnet.test.ts). It does not look into the server's memory, where the operator could.
+
 With two bidders the winner and the price tell a little more: if you lost with 7 and the price is 7, the price is yours.
 
 **Somebody else's app** has an address like `hands@3f2a…`, and the part after the @ is the sha256 of its program. The address says which program it is, not whether it is a fair one: play it if you trust who gave you the address, or read the source and build it yourself, with the same paths and the same compiler as they did. The program can pass on what it reads only through what it tells the players, because it has no way to anything else ([how](ARCHITECTURE.md#an-app-is-three-functions)). A player who is in league with its author can be told everything.

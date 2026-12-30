@@ -19,6 +19,12 @@ The code: [`fhe.rs`](../crates/sequencer/src/fhe.rs) for the calculations, [`per
 
 One encrypted number takes 526,872 bytes. The open one takes 8. After a match you see zeros in the bytes on the page, about three in every eight. Zama's library calculates with floating point numbers, and what is below their precision is rounded away.
 
+## What a player has won
+
+The same kind of account adds up what somebody won in any session: `POST /accounts/<player>/pay` with the session's id. The server reads the payout from the contract, not from whoever asks, adds it to that player's ciphertext once, and answers with the ciphertext's hash before and after. Only the player can have the sum opened, with a signature, and it comes sealed to them ([`purse.rs`](../crates/sequencer/src/purse.rs); `payIn` and `openAccount` in the SDK). On an Apple M4 it took 0.4 seconds.
+
+It hides no payment: every payout is on Stellar, so whoever adds up all of a player's knows the sum. No money is in the account, and it ends with the program.
+
 ## What it does not do
 
 - **Your order is not under FHE.** It arrives sealed, is opened inside the server and matched there. What stays encrypted is the account it changes.

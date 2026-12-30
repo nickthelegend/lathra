@@ -31,6 +31,7 @@ export function AgentsPage() {
   const [open, setOpen] = useState(false);
   const [auto, setAuto] = useState(false);
   useEffect(() => (setAt(r.at), setOpen(false)), [r.at]);
+  useEffect(() => window.scrollTo(0, 0), [at, open]);
   const there = done(r, at), busy = at === r.at && !there && !trouble;
   const next = useCallback(() => {
     if (r.at === RECEIPT) return j.again();
@@ -159,7 +160,7 @@ function Purse({ j: { r, peek } }: { j: Job }) {
   return (
     <motion.div className="ag-purse" initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, ease: EASE, delay: 0.35 }}>
       <span>Bot {r.won!.seat}’s total<span className="c4">Encrypted</span></span>
-      <Bytes key={r.purse!.after.sha256} hex={[r.purse!.after.piece]} />
+      <Bytes key={r.purse!.after.sha256} hex={[r.purse!.after.piece.slice(0, 96)]} />
       {r.peek && !asks ? <span className={`ag-peek ${r.peek.is}`} role="status"><b>{r.peek.is === "refused" ? "Refused" : "No answer"}</b>{r.peek.is === "refused" ? `Only Bot ${r.won!.seat} can.` : r.peek.why}</span>
         : <Btn className="btn4" disabled={asks} onClick={() => void open()}>{asks ? "Asking" : "Open it"}</Btn>}
     </motion.div>

@@ -228,5 +228,7 @@ Changed by script afterwards: one broken row of the lantern's lattice was repair
 | File | Where | What it is |
 |---|---|---|
 | `v6/scene-chairs.webp` | /demos/tender, background | A stack of school chairs in the place of the lantern. [`art/chairs.py`](art/chairs.py) makes it: `blender -b --factory-startup -P docs/art/chairs.py -- chairs.png 160 100`. The black was lifted to #0b0610 afterwards. |
+| `v7/envelope.webp` | /demos/agents, the offers | The envelope of `v4/feat-order.webp`, cut out, 920 x 660, its edge faded. The page burns it on a canvas |
+| `shots/agents.webp` | the tile of /demos/agents | The page itself, step 3, without its buttons |
 
 `v3/scene-refused.webp` came back with /cheat.

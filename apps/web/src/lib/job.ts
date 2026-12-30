@@ -3,16 +3,15 @@
  *
  * The job is given in the sealed tender (examples/tender): the lowest offer wins and is paid what it asked, and the others are told to
  * nobody. The bots are our server's own (apps/house/src/plays.ts) and not this page's, so the losing offers are never in this browser:
- * the page can't show them, and packages/sdk/test/testnet/agents.testnet.test.ts looks for them everywhere else.
+ * the page can't show them. packages/sdk/test/testnet/agents.testnet.test.ts looks for losing offers everywhere, scripts/pages.ts in this page.
  *
  * What it saw is kept in this tab, so that a reload in the middle, or after the end, shows the same run.
  */
-import { balances, SequencerError, type PaidIn } from "@lathra/sdk";
+import { SequencerError, type PaidIn } from "@lathra/sdk";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FALSE, send, type Outcome } from "./cheat";
 import { SHOWN, askEnd, type Answer } from "./ends";
 import { TENDER } from "./hosted";
-import { NET } from "./net";
 import { wallet } from "./lathra";
 import { purses } from "./place";
 import { plain } from "./plain";
@@ -48,7 +47,7 @@ export interface Run {
   /** how the contract answered to the other auction's proof */
   checked: Answer | null;
   drawn: Pick<Drawn, "id" | "number" | "proof" | "round" | "signature" | "txs"> | null;
-  paid: { tx: string; payouts: string[]; has: string | null } | null;
+  paid: { tx: string; payouts: string[] } | null;
   lie: Outcome | null;
   /** the same pay, added to the winner's encrypted total. null: no server here keeps any, or it isn't there yet */
   purse: PaidIn | null;
@@ -99,20 +98,12 @@ export function useJob() {
       asked: heard.length ? heard.flatMap((m) => (m.type === "asked" ? [m.seat as number] : [])) : r.asked,
       log: signed?.log ?? r.log, signature: signed?.signature ?? r.signature,
       won: given ? { seat: given.seat, price: given.price } : r.won,
-      paid: end && !end.refunded ? { tx: end.txHash, payouts: end.payouts, has: r.paid?.has ?? null } : r.paid,
+      paid: end && !end.refunded ? { tx: end.txHash, payouts: end.payouts } : r.paid,
     }));
   }, [id, paid, end, txs, state, heard, result, up]);
 
-  // the winner's account, once it was paid
-  const winner = r.won && r.bots[r.won.seat - 1], look = !!r.paid && !r.paid.has;
-  useEffect(() => {
-    if (!winner || !look) return;
-    let here = true;
-    void balances(winner, NET.horizon).then(({ xlm }) => here && up((r) => ({ paid: r.paid && { ...r.paid, has: xlm } })), () => undefined);
-    return () => void (here = false);
-  }, [winner, look, up]);
-
   // the same pay on an account that stays encrypted, where a server keeps them
+  const winner = r.won && r.bots[r.won.seat - 1];
   const [noPurse, setNoPurse] = useState<string | null>(null);
   const owed = r.paid && !r.purse ? `${winner} ${r.id}` : null;
   useEffect(() => {
