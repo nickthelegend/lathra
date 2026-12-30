@@ -47,7 +47,8 @@ export interface Play {
 const FRESH: Play = { now: null, done: {}, mine: null, sealed: null, commitment: null, paid: null, proof: null, id: null, you: 0, state: null, heard: [], txs: [], end: null, result: null, until: null, away: false, lied: false, bad: null };
 /** The session this tab is in, so that a reload comes back to it. */
 const kept = (app: string) => `lathra.play.${app}`;
-interface Kept { id: string; message: object; sent: boolean }
+/** `over`: it was paid. What this player sent is known to nobody else, so only this tab can still show it. */
+interface Kept { id: string; message: object; sent: boolean; over?: boolean }
 const keptIn = (app: string) => JSON.parse(sessionStorage.getItem(kept(app)) ?? "null") as Kept | null;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -133,7 +134,7 @@ export function usePlay(app: string, shown?: Pick<Terms, "stake" | "params">, id
         await Promise.race([reached(s, (x) => x === "signed" || x === "failed").then(from), paid]);
         return paid;
       }, (d) => d.txs);
-      sessionStorage.removeItem(kept(as));
+      sessionStorage.setItem(kept(as), JSON.stringify({ id: s.id, message, sent: true, over: true }));
       up({ end, until: null });
     } catch (e) {
       if (e instanceof Left) return;
@@ -152,8 +153,8 @@ export function usePlay(app: string, shown?: Pick<Terms, "stake" | "params">, id
         const { found, play } = await find(app, id);
         if (me !== turn.current) return;
         if (found.is === "mine" || (found.is === "free" && was)) return void run({ id }, was?.message ?? null, was?.sent ?? true);
-        if (was) sessionStorage.removeItem(kept(as)); // there is nothing to go back to
-        if (play) set({ ...FRESH, ...play });
+        if (was && !play) sessionStorage.removeItem(kept(as)); // there is nothing to go back to
+        if (play) set({ ...FRESH, ...play, mine: was?.message ?? null });
         setFound(found);
         // the others go on, or a stake is still in there: this page sees the end of it
         if (found.is === "stopped" && found.back) {
@@ -179,7 +180,7 @@ export function usePlay(app: string, shown?: Pick<Terms, "stake" | "params">, id
     const was = keptIn(as);
     if (id) return void look(id, was?.id === id ? was : null);
     if (at.current) leave(), (at.current = null), setFound(null), set(FRESH); // the address was left
-    if (was) void run({ id: was.id }, was.message, was.sent);
+    if (was && !was.over) void run({ id: was.id }, was.message, was.sent);
   }, [as, id, leave, look, run]);
   /** Pays a result that waits: now, or in `seconds`. */
   const pay = useCallback((seconds = 0) => {
