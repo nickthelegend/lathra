@@ -2,9 +2,13 @@
 
 Lathra is hackathon software on Stellar **testnet**. It is unaudited. This page says what each part protects, what it trusts and what it does not do.
 
+## Open tenders
+
+The [quicknet tender](OPEN-TENDER.md) bypasses the session operator. Its confidentiality depends on drand withholding the round signature and the local client protecting its input. All valid prices become public at release. The contract checks the verified round and each opening against U and W. It cannot tell whether a malformed V prevented an independent opening. An unopened bid can lose its deposit even if the problem was censorship or a missed deadline. The ledger clock may lag beyond the 30-second bidding lead.
+
 ## What can the operator see?
 
-The operator is whoever runs the server. Without a secure machine you trust them with every message.
+For server-based sessions, the operator is whoever runs the server. Without a secure machine you trust them with every message.
 
 | | Without a secure machine (what runs today) | In a secure machine (none runs now) |
 |---|---|---|
@@ -29,11 +33,12 @@ Only what the app's rules name for them, and the rules are short enough to read:
 | App | During | At the end |
 |---|---|---|
 | [Sealed auction](../crates/sequencer/src/apps/auction.rs) | that a seat has sent something | who won, and the price: the second highest bid, but not whose it was. The other bids are never told |
+| [Open tender](OPEN-TENDER.md) | bidder, deposit and sealed bytes | every well-formed price after the round, then the winner and payment |
 | [Sealed tender](../examples/tender) | that a seat has made its offer | who offered least, and how much. The other offers are never told |
 | [Rock paper scissors](../crates/sequencer/src/apps/rps.rs) | that a seat has played | both hands |
 | [Private perps](../crates/sequencer/src/apps/perps.rs) | the price and size of each match, without names, and who was liquidated | the payouts |
 
-Of a tender we looked for the losing offers in everything an owner is told, in every answer of the server and in every byte of the round on Stellar, in each form a number can take: [the test](../packages/sdk/test/testnet/agents.testnet.test.ts). It does not look into the server's memory, where the operator could.
+Of a sealed session tender we looked for the losing offers in everything an owner is told, in every answer of the server and in every byte of the round on Stellar, in each form a number can take: [the test](../packages/sdk/test/testnet/agents.testnet.test.ts). It does not look into the server's memory, where the operator could.
 
 With two bidders the winner and the price tell a little more: if you lost with 7 and the price is 7, the price is yours.
 
