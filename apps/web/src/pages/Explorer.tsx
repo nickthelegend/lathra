@@ -308,7 +308,7 @@ function Transactions({ entries, failed, retry }: { entries: Entry[]; failed: bo
   const say = shown.find((t) => over && t.tx === over.tx) ?? shown[0];
   return (
     <div className="tx4">
-      <p>Saved through {utc(SAVED[0].at)} · Recent Stellar events</p>
+      <p>Saved list to {utc(SAVED[0].at)}, plus Stellar's last hours</p>
       {failed && <p role="alert">Not connected. <button className="link4" onClick={retry}>Try again</button></p>}
       <div className="tx-kinds" role="group" aria-label="Kind">
         {KINDS.map(([k, label]) => (

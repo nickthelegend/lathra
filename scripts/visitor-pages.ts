@@ -80,7 +80,7 @@ try {
   assert.equal(usedExample, false);
   await page.unroute(/\/apps$/);
   await open("/explorer?tab=txs");
-  await page.locator(".tx4", { hasText: "Saved through" }).waitFor();
+  await page.locator(".tx4", { hasText: "Saved list to" }).waitFor();
   const input = page.getByRole("search").locator("input");
   const hash = "b8d96b6076ea2d23110ce8e7105b05af2027ac13e5e8a059a35025b23daa3fe7";
   await input.fill(hash);

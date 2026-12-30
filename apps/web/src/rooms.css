@@ -282,8 +282,8 @@
   .bc-n { font-size: 19.4vw; }
   .tx4 { width: calc(100% - 24px); padding: 14px 0 16px; }
   .tx-kinds { flex-wrap: nowrap; align-self: stretch; margin: 0 -12px; padding: 0 12px; overflow-x: auto; scrollbar-width: none; }
-  .tx-say { margin: 16px 0 14px; gap: 14px; }
-  .tx-say b { font-size: 40px; }
+  .tx-say { margin: 16px 0 14px; gap: 2px 14px; flex-wrap: wrap; }
+  .tx-say b { font-size: 34px; }
   .tx-say span { font-size: 17px; }
   .tx-wall { grid-template-columns: repeat(13, minmax(0, 1fr)); gap: 4px; }
   .tx-wall a { min-height: 25px; border-radius: 6px; }
