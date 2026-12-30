@@ -22,6 +22,7 @@ import { connect, isIPv6, type Socket } from "node:net";
 import { connect as connectTls } from "node:tls";
 import { Buffer } from "node:buffer";
 import { Keypair, hash } from "@stellar/stellar-sdk";
+import { plays } from "./plays.js";
 import { TESTNET, askMessage, type LathraNetwork, type MarketState, type NewMarket, type OperatorView, type Phase, type SequencerStatus } from "../../../packages/sdk/src/index.js";
 
 export interface Limits {
@@ -116,8 +117,6 @@ export const MACHINE = "/machine";
 export const RECORDING = "/recording";
 /** Bytes of an app: LARGEST in crates/sequencer/src/hosted.rs. */
 export const LARGEST_APP = 512 * 1024;
-/** The apps the bots know how to play. */
-export const PLAYED = ["auction", "rps"];
 
 /** A market whose session is not on Stellar after this long never comes: its drand round has passed. */
 const OPEN_MS = 120_000;
@@ -567,7 +566,7 @@ export class Gate {
     if (ask.opener !== me) throw new Refusal(403, "Only you can open a session in your name.");
     const wanted = ask.players.filter((p) => p === "bot").length;
     // by its address neither: an app of somebody's own could take its stake every time
-    if ((wanted || ask.players.some((p) => this.o.bots.some((b) => b.address === p))) && !PLAYED.includes(app)) throw new Refusal(400, `The bots here don't know how to play ${app}.`);
+    if ((wanted || ask.players.some((p) => this.o.bots.some((b) => b.address === p))) && !plays(app)) throw new Refusal(400, `The bots here don't know how to play ${app}.`);
     const { limits } = this.o;
     if (limits) {
       const { nativeToken, usdcToken } = this.o.net ?? TESTNET;
