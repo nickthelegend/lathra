@@ -393,6 +393,12 @@ export class Gate {
       if (!r) throw new Refusal(404, "No round is recorded yet.");
       return { status: 200, body: r };
     }
+    if (/^(GET \/accounts\/G[A-Z2-7]{55}|POST \/accounts\/G[A-Z2-7]{55}(\/pay)?)$/.test(what)) {
+      // each asks Stellar, or takes the processor for a moment
+      if (this.o.limits && this.minute.add(`${ip} reads`) > this.o.limits.readsPerAddress) throw new Refusal(429, "Too many questions from your network. Try again in a minute.");
+      if (!(await this.readStatus()).accounts?.payouts) throw new Refusal(404, "This server keeps no encrypted accounts.");
+      return this.ask(q.method!, path, q.method === "POST" ? await text(q) : undefined);
+    }
     if (this.o.perpsOnly && /^\/(apps|sessions|vrf)(\/|$)/.test(path)) throw new Refusal(404, "This server has private perps only.");
     if (what === "GET /attestation" || what === "GET /apps") return this.ask("GET", path);
     if (what === "POST /apps") return this.takeApp(q, ip);

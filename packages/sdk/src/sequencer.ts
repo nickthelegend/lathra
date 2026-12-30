@@ -63,9 +63,9 @@ export interface SequencerStatus {
   recording?: string | null;
   /**
    * How accounts are kept in memory. `matchMs`: how long a match on them takes there, measured; null until it is. `window`: a trader may
-   * watch (`MarketSocket.watch`). `busy`, from the gate: the same as below, for private perps alone
+   * watch (`MarketSocket.watch`). `payouts`: it keeps what players won on encrypted accounts (`payIn`). `busy`, from the gate: the same as below, for private perps alone
    */
-  accounts?: { scheme: string; keygenMs: number; matchMs?: number | null; window?: boolean; busy?: { why: string; freeIn: number } | null };
+  accounts?: { scheme: string; keygenMs: number; matchMs?: number | null; window?: boolean; payouts?: boolean; busy?: { why: string; freeIn: number } | null };
   enclaveKey?: string;
   pqKeyHash?: string;
   orderKey?: string;
@@ -272,10 +272,33 @@ export interface MarketSocket {
   close: () => void;
 }
 
+/** A ciphertext as anybody may see it: its hash, its size, and some bytes from its middle. */
+export interface Ciphertext { sha256: string; bytes: number; piece: string }
+/** What a payout did to a player's encrypted account. `payouts`: how many are in it now. `ms`: the sum, worked out on the ciphertext. */
+export interface PaidIn { session: string; player: string; token: string; payouts: number; before: Ciphertext; after: Ciphertext; ms: number }
+
 export class SequencerClient {
   /** how far this computer's clock is behind the venue's, in seconds */
   private behind = 0;
   constructor(readonly url: string) {}
+
+  /**
+   * Adds what a player gained in a session to their account at a server that keeps accounts encrypted. It reads the payout from Stellar, so
+   * nobody has to sign, and it counts once. The money is on Stellar all the time: this is a sum, not a wallet.
+   */
+  payIn = (player: string, session: string) => this.call<PaidIn>(`/accounts/${player}/pay`, { method: "POST", body: JSON.stringify({ session }) });
+  /** Your own account there, in whole tokens. It comes sealed to a key made for this one question; `orderKey` is the server's (`status`). */
+  async openAccount(who: Asker, orderKey: string): Promise<{ token: string; amount: string; payouts: number }[]> {
+    const line = new SealedLine(), time = Math.floor(Date.now() / 1000) + this.behind;
+    const signature = await who.sign(`lathra-account:${who.address}:${time}:${line.key}`);
+    const { sealed } = await this.call<{ sealed: string[] }>(`/accounts/${who.address}`, { method: "POST", body: JSON.stringify({ time, key: line.key, signature }) });
+    line.start(orderKey, `account:${who.address}`, String(time));
+    for (const piece of sealed) {
+      const said = line.read(piece);
+      if (said) return said.accounts as { token: string; amount: string; payouts: number }[];
+    }
+    throw new SequencerError("the server's answer ends in the middle", 0);
+  }
 
   private async call<T>(path: string, init?: RequestInit, who?: Asker, again = true): Promise<T> {
     const time = Math.floor(Date.now() / 1000) + this.behind;
