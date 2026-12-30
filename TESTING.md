@@ -102,7 +102,7 @@ SessionHub (41 + 5):
 - **Practice build:** it says it is the practice venue, a practice key needs both halves of the pair, cannot be re-pointed at another key and expires after a day, and a practice session settles through the same checks as an attested one.
 - Settle, refund, nonce, deadline, replay across sessions, payouts that do not sum, revoked and expired enclaves, and admin-only allowlisting are all tested.
 
-The gate (22), which stands in front of the server:
+The gate (23), which stands in front of the server:
 - a round, its operator window and the list of a trader's rounds are given only to that trader, who signs the question; a signature for one address, trader or time does not open another;
 - in the operator's window the other person's orders stay covered;
 - the trading page's routes answer that page only; a session's routes answer a page on any address;
@@ -128,12 +128,12 @@ The raffle (27), on the real VRF and beacon contracts:
 - a winner without a trustline, a merged account and an owner who never comes hold up nobody else;
 - no purchase and no refund makes an entry longer, which is what lets strangers buy in the same ledger.
 
-The SDK (103), besides the parts underneath:
+The SDK (109), besides the parts underneath:
 - `agreed.test.ts` (6): whatever a server changes about a session, from the app's code and the stake to the drand number and the key that signs, is refused before anything is signed;
 - `wallet.test.ts` (11): the answers of Varial (Freighter until October 2026) and Stellar Wallets Kit as their packages declare them, base64, hex or bytes; a wallet's no, and a signature by another account;
 - `line.test.ts`: a sealed line gives the bytes that Rust expects, opens in its order only, and every piece has one size.
 
-The engine (84 in the practice build; 74 of them run in the build for a secure machine as well):
+The engine (99 in the practice build; 89 of them run in the build for a secure machine as well):
 - `hosted.rs` (17): apps that somebody hands in, most of them written by hand in WebAssembly to do harm. They run twice, the second time compiled the way `pnpm start` does it.
   - The guide's app plays a whole game.
   - A file with any import is refused: a clock, a printed line, a memory from outside.
@@ -141,7 +141,7 @@ The engine (84 in the practice build; 74 of them run in the build for a secure m
   - An app that traps, calls itself for ever or answers nonsense ends its own session. The one beside it plays on.
   - Apps in a folder are there after a restart, and a file that was changed is not.
 - `hosted_memory.rs` (1, on Linux): five kinds of files that are made to cost as much as they can. 12 sessions of any of them take less than 100 MB, and 32 that are opened at the same moment less than 25 MB.
-- `apps.rs` (14, and the example in `app.rs`):
+- `apps.rs` (17, and the example in `app.rs`):
   - the auction: the highest bid pays the second highest, the reserve holds, a draw is decided by the randomness, and nobody is told a bid that isn't theirs;
   - rock paper scissors: every pair of hands, who never plays loses, a hand is not told before both are in;
   - a result that doesn't add up to the pot is never signed;
@@ -359,20 +359,22 @@ Dec 23, `scripts/strangers.ts` in headless Chrome, each person in a browser of t
 
 ## On a real secure machine
 
-On December 23 the attested build of commit [`ec37a2b`](https://github.com/nickthelegend/lathra/tree/ec37a2b), private perps only, ran on a rented Intel TDX machine (Phala's `tdx.small`: 1 CPU, 2 GB). Everything below is on testnet, and `pnpm proof` checks it without the machine.
+On December 23 the attested build of commit [`ec37a2b`](https://github.com/nickthelegend/lathra/tree/ec37a2b), private perps only, ran on a rented Intel TDX machine (Phala's `tdx.small`: 1 CPU, 2 GB). What the table shows is on testnet, and `pnpm proof` checks it without the machine.
 
 | Step | Result |
 |---|---|
 | The program makes its keys and is ready | 4.0 s |
 | `attest`: hub, Intel's lists, dstack's verifier, our compose file | Every check passed |
 | `register_enclave` with the machine's own quote | [`459f02ac…8199`](https://stellar.expert/explorer/testnet/tx/459f02ac8bbd92e9a7f14c2a74abf540ce8aa4dff904f07611b33b6308b48199) |
-| One match of two orders | **266 s** in the first round, about 290 s in the second (seen from the browser), with the program of that day. Today's keeps plain accounts, and has not run in a secure machine: about 1 s in [the rehearsal](https://github.com/nickthelegend/lathra/actions/runs/51577620851), on one core of a computer of GitHub's |
+| One match of two orders | **266 s** in the first round, about 290 s in the second (seen from the browser), with the program of that day. With plain accounts a match took about 1 s in [the rehearsal](https://github.com/nickthelegend/lathra/actions/runs/51577620851), on one core of a computer of GitHub's |
 | A whole round, from opening to payout | 8 min 55 s, [settled](https://stellar.expert/explorer/testnet/tx/70d42d63420bd58ca558c36e46d90b8c8bfba5c2c35bee1901e2012cb57ec72a): 98.80 and 101.20 USDC out of 200 |
 | Two browsers play each other on it, 1440 and 390 px wide | [Settled](https://stellar.expert/explorer/testnet/tx/22ccdf3fbb7c1af2466e2ed4f143920e493e91566a0f65c51f4d29b48a8b6607): 100.02 and 99.98 USDC. The page called the venue attested only after it had checked the quote itself |
 | `revoke_enclave`, after the machine was deleted | [`0a4a12ef…4eba`](https://stellar.expert/explorer/testnet/tx/0a4a12ef010506e5596e8cb679af07b9d9a5288ea7d4f654abf2a01443394eba); both rounds stay settled |
 
+On December 25 commit [`9574b42`](https://github.com/nickthelegend/lathra/tree/9574b42) ran on a second one for 49 minutes: an auction, a game, private perps on encrypted accounts and two handed-in apps, all paid out. A match of perps took 344 and 450 s. [Its transactions](docs/PROOF.md#the-secure-machine-december-25). Both machines are deleted, and none runs now.
+
 ## Not tested
 
-- **The version with apps in a secure machine.** The auction and rock paper scissors have only run on servers without attestation.
+- **The auction with a proof in a secure machine.** It has only run on servers without attestation.
 - **A stop and a start of the machine.** Whether its measurement stays the same is not known.
-- **More than two traders on the machine**, and a round that outlives its seven-day registration.
+- **More than two traders in a round of perps on the machine**, and a round that outlives its seven-day registration.
