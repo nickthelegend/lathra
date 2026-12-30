@@ -31,7 +31,7 @@ export function AgentsPage() {
   const [open, setOpen] = useState(false);
   const [auto, setAuto] = useState(false);
   useEffect(() => (setAt(r.at), setOpen(false)), [r.at]);
-  useEffect(() => window.scrollTo(0, 0), [at, open]);
+  useEffect(() => void window.scrollTo(0, 0), [at, open]);
   const there = done(r, at), busy = at === r.at && !there && !trouble;
   const next = useCallback(() => {
     if (r.at === RECEIPT) return j.again();
