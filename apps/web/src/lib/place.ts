@@ -63,6 +63,8 @@ export function everywhere(): Promise<Where> {
 }
 /** For the apps: our server, and before it its secure machine if that passed. */
 export const places = async (): Promise<Place[]> => (await everywhere()).places.filter((p) => p.room !== "encrypted");
+/** Where a payout goes onto an account that stays encrypted: one of the servers above, if it can. null: none */
+export const purses = async (): Promise<Place | null> => (await everywhere()).places.find((p) => p.status.accounts?.payouts) ?? null;
 /** For a new round of private perps: the best place, or the one asked for. For one that is on: the place that has it. When its machine
     goes quiet the round stays there, and the page says so. */
 export async function placeOf(marketId: string | undefined, was: Place | null, room?: Room): Promise<Place> {

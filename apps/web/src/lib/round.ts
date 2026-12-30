@@ -39,7 +39,7 @@ export function useBurner(): Keypair {
 }
 
 /** Proves to the venue who asks: what belongs to one trader is only told to them. */
-const asker = (kp: Keypair): Asker => ({ address: kp.publicKey(), sign: (m) => Buffer.from(kp.sign(Buffer.from(m, "utf8"))).toString("hex") });
+export const asker = (kp: Keypair): Asker => ({ address: kp.publicKey(), sign: (m) => Buffer.from(kp.sign(Buffer.from(m, "utf8"))).toString("hex") });
 
 /** Set once this burner has an account on the ledger; before that there is nothing to look up. */
 const FUNDED = "lathra.funded";

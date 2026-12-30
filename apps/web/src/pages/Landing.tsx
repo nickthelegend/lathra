@@ -21,13 +21,13 @@ export function Landing() {
       <Secret />
       <Gets />
       <Five />
-      <Built apps={["tender", ...ORDER]} />
+      <Built apps={["agents", ...ORDER]} />
       <Operator />
     </main>
   );
 }
 
-/** The apps on this page, after the tender. /demos has them all. */
+/** The apps on this page, after the agents' job. /demos has them all. */
 const ORDER = ["auction", "perps"] as const satisfies Demo[];
 
 /** A random number with a proof, drawn on the first screen: the lines for it, the number, and its three transactions. */
@@ -100,6 +100,7 @@ function Five() {
 }
 
 const SHOTS: Record<App, [src: string, alt: string]> = {
+  agents: ["/art/shots/agents.webp", "Three bots offered for a job. The lowest one's envelope is open; the other two are gone, and their prices were never told"],
   tender: ["/art/shots/tender.webp", "The sealed tender after a theft was tried: refused by Stellar, and what the other companies offered stays behind a curtain"],
   auction: ["/art/shots/auction.webp", "The auction after the draw: sold for 15.76 XLM, and what each bot bid stays behind a curtain"],
   rps: ["/art/shots/rps.webp", "Rock paper scissors: two chrome hands, paper beats rock"],
