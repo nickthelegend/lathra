@@ -49,7 +49,7 @@ export function tenderDemo(update: (s: TenderDemo) => void) {
       show({ status: "Checking drand’s signature" });
       await openBids(buyer, id, {
         revealed: (prices) => show({ prices, status: "Stellar is checking each price" }),
-        sent: (step, hash, bidder) => link(step === "beacon" ? "Round" : "Open · " + view.names[bidder!], hash),
+        sent: (step, hash, bidder) => link(step === "beacon" ? "Round" : "Open · " + (view.names[bidder!] ?? bidder!.slice(0, 8)), hash),
       });
       t = await readTender(id);
       show({ state: t, status: "Waiting for settlement" });
@@ -61,7 +61,7 @@ export function tenderDemo(update: (s: TenderDemo) => void) {
       t = await readTender(id);
     }
     if (!t.settled) throw new Error("Stellar hasn’t confirmed settlement yet.");
-    const winner = t.winner && view.names[t.winner];
+    const winner = t.winner && (view.names[t.winner] ?? t.winner.slice(0, 8));
     const paid = !!t.winner && !t.owed.some(([who]) => who === t.winner);
     show({ state: t, paid, prices: t.bids.flatMap((b) => b.price == null ? [] : [{ bidder: b.bidder, price: b.price }]),
       status: !t.winner ? "No eligible price" : !paid ? "Winner can claim payment" : winner === "You" ? "You got paid" : winner + " got paid" });
@@ -75,7 +75,8 @@ export function tenderDemo(update: (s: TenderDemo) => void) {
     const deposit = toStroops("1");
     const { result: id, txHash } = await openTender(buyer, { job: JOB, round: futureRound(90), budget: toStroops("20"), deposit, window: 90 });
     link("Budget", txHash);
-    show({ id, state: await readTender(id), status: "Sealing prices" });
+    show({ id, status: "Sealing prices" });
+    show({ state: await readTender(id) });
     // Stagger writes to the same ledger entry so each simulation sees the preceding bid.
     for (const bidder of [you, a, b]) {
       const offer = bidder === you ? price : String(3 + Math.floor(Math.random() * 19) / 2);
