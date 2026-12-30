@@ -742,7 +742,7 @@ if (process.argv.includes("--apps")) {
     for (const at of [5, 6]) await next(at);
     await amounts(price);
     for (const at of [7, 8]) await next(at);
-    const txs = await p.locator(".ag-receipt li").evaluateAll<[string, string][]>(`(all) => all.map((x) => [x.firstChild.innerText, x.querySelector("a").href])`);
+    const txs = await p.evaluate<[string, string][]>(`[...document.querySelectorAll(".ag-receipt li")].map((x) => [x.firstChild.innerText, x.querySelector("a").href])`);
     if (txs.length !== 7) throw new Error(`the receipt has ${txs.length} transactions`);
     for (const [what, tx] of txs) {
       if (what === "Lie refused") await failedOnStellar(tx);
