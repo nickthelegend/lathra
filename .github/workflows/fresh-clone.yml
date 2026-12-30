@@ -74,7 +74,7 @@ jobs:
         working-directory: lathra
         run: |
           set +e
-          timed "Every page in Chrome, then random numbers, an auction, a game and a round of perps on testnet" pnpm test:pages --random --round --apps | tee ../pages.log
+          timed "Every page in Chrome, then random numbers, an auction, a tender, a game, five lies and a round of perps on testnet" pnpm test:pages --random --round --cheat --apps | tee ../pages.log
           code=${PIPESTATUS[0]}
           { echo; echo '```'; grep -E '^  (ok|FAIL)' ../pages.log; echo '```'; echo; printf '| Step | Time | |\n|---|---:|---|\n'; } >> "$GITHUB_STEP_SUMMARY"
           exit $code
