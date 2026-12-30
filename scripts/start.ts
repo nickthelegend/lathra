@@ -28,6 +28,7 @@ import { fileURLToPath } from "node:url";
 import { Keypair } from "@stellar/stellar-sdk";
 import { PUBLIC_SERVER, SequencerClient, TESTNET, txUrl } from "../packages/sdk/src/index.js";
 import { Gate } from "../apps/house/src/gate.js";
+import { practicePayouts } from "../apps/house/src/payouts.js";
 import { House } from "../apps/house/src/house.js";
 import { freePort } from "./lib/port.js";
 import { sequencerBinary } from "./lib/sequencer.js";
@@ -105,6 +106,7 @@ async function main() {
   const gate = new Gate({
     url: seq.url,
     prover,
+    remember: practicePayouts(`${ROOT}target/payouts-${sequencerPort}`, stopping.signal, console.log).remember,
     bots: keys.map((k, i) => ({ address: k.publicKey(), get trouble() { return bots[i]?.trouble ?? false; } })),
     // a web app on this computer, on whatever port
     origin: (o) => /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(o),

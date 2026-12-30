@@ -57,6 +57,7 @@ export interface Bot {
   readonly trouble: boolean;
 }
 export interface GateOptions {
+  remember?: (session: AppSession) => void;
   /** the sequencer: http://127.0.0.1:…, or the https address of a secure machine */
   url: string;
   /** the gate of the secure machine beside this server */
@@ -257,8 +258,11 @@ export class Gate {
     const { status, body } = await this.ask("GET", r.path);
     if (status === 404) this.rounds.delete(r.path.split("/").at(-1)!); // it was started anew, and has forgotten this one
     if (status !== 200) return;
-    if (r.path.startsWith("/apps")) r.session = body as AppSession;
-    else r.state = body as MarketState;
+    if (r.path.startsWith("/apps")) {
+      const session = body as AppSession;
+      if (session.phase === "signed") this.o.remember?.(session);
+      r.session = session;
+    } else r.state = body as MarketState;
   }
 
   /** Asks the sequencer. */

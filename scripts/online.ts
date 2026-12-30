@@ -6,7 +6,7 @@
  * sequencer key is registered on the practice contract by the first visitor's page; a key counts for 24 hours there.
  *
  * It ends itself when nobody plays and it is a day old or has had many rounds, or when a part of it breaks, and Docker starts it
- * anew: the sequencer keeps every round in memory, and a new bot has new test money. Only the apps people handed in stay.
+ * anew: the sequencer keeps every round in memory, and a new bot has new test money. Handed-in apps and pending public payouts stay.
  *
  * With LATHRA_MACHINE, the https address of a secure machine (docs/PHALA.md), new players are sent there while it runs, and play here
  * otherwise. Nothing has to be done when it stops (apps/house/src/machine.ts).
@@ -28,6 +28,7 @@ import { readFileSync } from "node:fs";
 import { Config, Keypair } from "@stellar/stellar-sdk";
 import { SequencerClient, type LathraNetwork } from "../packages/sdk/src/index.js";
 import { Gate, PUBLIC, type GateOptions } from "../apps/house/src/gate.js";
+import { practicePayouts } from "../apps/house/src/payouts.js";
 import { House } from "../apps/house/src/house.js";
 import { beside } from "../apps/house/src/machine.js";
 import { neighbour } from "../apps/house/src/neighbour.js";
@@ -94,7 +95,9 @@ async function main() {
   const address = process.env.LATHRA_MACHINE?.replace(/\/$/, "");
   const [bots, there]: House[][] = [[], []];
   const machine = address ? open(address, there, { apps }) : undefined;
-  const gate = open(inside.url, bots, { machine, old, perpsOnly, wait, recording, encrypted: process.env.LATHRA_ENCRYPTED || undefined });
+  const dir = process.env.LATHRA_PAYOUTS_DIR ?? "target/payouts";
+  const payouts = perpsOnly || net ? undefined : practicePayouts(dir, stopping.signal, say);
+  const gate = open(inside.url, bots, { remember: payouts?.remember, machine, old, perpsOnly, wait, recording, encrypted: process.env.LATHRA_ENCRYPTED || undefined });
   bots.push(...(await seat(inside.url, gate, "bot", stopping.signal)));
   const port = Number(process.env.PORT ?? 8790);
   await gate.listen(port, "0.0.0.0");
@@ -115,7 +118,7 @@ async function main() {
     // one that hangs does not exit, so nothing else would start it again
     silent = h.sequencer ? 0 : silent + 1;
     if (silent > 2) return stop(1, "starting anew: no answer from the sequencer for a minute");
-    quiet = h.playing === 0 && [...bots, ...there].every((b) => b.idle) ? quiet + 1 : 0;
+    quiet = h.playing === 0 && (payouts?.idle ?? true) && [...bots, ...there].every((b) => b.idle) ? quiet + 1 : 0;
     const old = Date.now() - gate.since > 20 * HOUR || gate.made >= 300 || process.memoryUsage.rss() > 170e6;
     if (quiet > 2 && old && !gate.draining) stop(0, `starting anew after ${gate.made} rounds`);
   }, 20_000).unref();

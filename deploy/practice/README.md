@@ -6,15 +6,15 @@ The page is https://lathra-stellar.vercel.app and its server is https://lathra-a
 
 ## What runs there
 
-The main container, without root, with a read-only disk, but one folder for the apps people hand in (the volume `apps`, 32 files of 512 KB at most), and two secrets, both for [random numbers](#random-numbers): the sequencer, four bots, and the gate (`apps/house/src/gate.ts`). The sequencer is the program GitHub Actions built from this source; the image build compares its sha256 with `scripts/lib/prebuilt.json`. `/health` says which commit runs.
+The main container, without root, with a read-only disk, with a writable volume for pending payouts and one for the apps people hand in (the volume `apps`, 32 files of 512 KB at most), and two secrets, both for [random numbers](#random-numbers): the sequencer, four bots, and the gate (`apps/house/src/gate.ts`). The sequencer is the program GitHub Actions built from this source; the image build compares its sha256 with `scripts/lib/prebuilt.json`. `/health` says which commit runs.
 
 - **Keys** are made in memory at every start and written nowhere. The first visitor after a start registers the new key on the practice contract, which takes any key.
 - **Who may use it:** a page on any address may use the apps (`/apps`, `/sessions`, `/vrf`, `/status`, `/attestation`). The trading page's own routes (`/markets`) and the operator's window answer our page only.
 - **Limits:** 12 sessions at a time, 2 for a wallet, 5 for a network address, 20 new ones an hour. At most 100 XLM or 100 USDC from each player, and 15 minutes. The whole list: `docs/SDK.md`, Limits.
 - **Apps from outside:** anybody can hand one in, 20 an hour from a network address. Each is a wasm file that an interpreter runs, with no way to anything outside its session and an end to all it may use ([the numbers](../../docs/SDK.md#limits)). They survive a new start. The bots play none of them but our own tender, which they know by its code: any other could take their stake every time. To take one away: delete its file from the volume and start the container anew; whoever has the file can hand it in again.
 - **When it is full**, the page says so, with the time until a session ends at the latest.
-- **When somebody leaves**, a bot in the session pays it out once there is a result. If there was none, it sends every stake back after the timeout.
-- **When the server starts anew**, open sessions stop. The contract still holds the stakes, and the page offers the refund after the timeout.
+- **When somebody leaves**, the practice gate saves the public settlement arguments for rock paper scissors, auctions and our sealed tender in the `payouts` volume. It normally gives players 30 seconds (75 for a tender), checks Stellar and submits any outstanding result from a temporary fee account. A bot in the session can still pay or refund.
+- **When the server starts anew**, it retries saved results until the contract closes or the payout window expires. Keep the volume across upgrades. It contains no wallet, losing offer or player message. An unfinished session or a result lost before the gate saved it can still end in a refund after timeout.
 - **When something is wrong**, `/health` says what (`ok`, `why`) and the log says it once. It still answers with 200: Docker marks a container with a failing check, the proxy then takes it off its address, and the page could no longer tell anybody why. If the sequencer does not answer for a minute, the container ends and Docker starts it again.
 - It starts anew by itself when nobody plays and it is 20 hours old or has had 300 sessions. The sequencer keeps every session in memory.
 

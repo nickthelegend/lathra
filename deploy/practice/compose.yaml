@@ -1,4 +1,4 @@
-# The practice venue behind Traefik. No port of the server is opened, and only the apps people hand in are stored
+# The practice venue behind Traefik. No port of the server is opened, and it stores pending payouts, apps
 # (32 files of 512 KB at most) and one round that we played ourselves. Its only secrets are two files for random numbers,
 # `key` and `payers` in the folder `vrf` beside this file (README.md). Only the first container gets them.
 name: lathra
@@ -16,7 +16,7 @@ services:
     restart: unless-stopped
     init: true
     read_only: true
-    volumes: ["apps:/apps", "rounds:/rounds:ro", "./vrf:/vrf:ro"]
+    volumes: ["apps:/apps", "payouts:/payouts", "rounds:/rounds:ro", "./vrf:/vrf:ro"]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     mem_limit: 256m
@@ -82,6 +82,7 @@ services:
       - traefik.http.services.hk-lathra-encrypted.loadbalancer.server.port=8790
 volumes:
   apps:
+  payouts:
   rounds:
 networks:
   coolify:
