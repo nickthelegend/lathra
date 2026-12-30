@@ -13,8 +13,8 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { stripVTControlCharacters } from "node:util";
-import { Address, TransactionBuilder, rpc, xdr } from "@stellar/stellar-sdk";
-import { BeaconContract, ContractHandle, HUB_ERRORS, PROVEN_ERRORS, PriceFeed, ProvenAuction, SessionHub, TESTNET, Vrf, checkRandom, fetchRound, formatPrice, hexToBytes, practiceNet, reasonOf, toStroops, type LathraError } from "../packages/sdk/src/index.js";
+import { Address, TransactionBuilder, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
+import { BeaconContract, ContractHandle, TENDER_ERRORS, decryptBid, readTender, HUB_ERRORS, PROVEN_ERRORS, PriceFeed, ProvenAuction, SessionHub, TESTNET, Vrf, checkRandom, fetchRound, formatPrice, hexToBytes, practiceNet, reasonOf, toStroops, type LathraError } from "../packages/sdk/src/index.js";
 import { REFUSED } from "./lib/refused.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -81,10 +81,10 @@ if (!rust) console.log(`\n${RUST}\nThe parts that work without it run now.`);
 
 // ------------------------------------------------------------ 1. live
 title(1, "On Stellar testnet, right now");
-type Deployed = Record<"sessionHub" | "practiceHub" | "beacon" | "provenAuction" | "vrf" | "raffle", { contract: string; wasmHash: string }>;
+type Deployed = Record<"sessionHub" | "practiceHub" | "beacon" | "provenAuction" | "vrf" | "raffle" | "openTender", { contract: string; wasmHash: string; uploadTx: string; deployTx: string }>;
 const d = JSON.parse(readFileSync(`${ROOT}deployments/testnet.json`, "utf8")) as Deployed;
 const server = new rpc.Server(TESTNET.rpcUrl);
-for (const [name, c] of [["attested hub", d.sessionHub], ["practice hub", d.practiceHub], ["beacon", d.beacon], ["proven auction", d.provenAuction], ["VRF", d.vrf], ["raffle", d.raffle]] as const) {
+for (const [name, c] of [["attested hub", d.sessionHub], ["practice hub", d.practiceHub], ["beacon", d.beacon], ["proven auction", d.provenAuction], ["VRF", d.vrf], ["raffle", d.raffle], ["open tender", d.openTender]] as const) {
   await check(`the ${name} ${c.contract.slice(0, 6)}…${c.contract.slice(-4)} runs the program named in deployments/testnet.json`, async () => {
     const wasm = await server.getContractWasmByContractId(c.contract);
     must(createHash("sha256").update(wasm).digest("hex") === c.wasmHash, "its sha256 differs");
@@ -205,10 +205,72 @@ for (const [hub, what, id, paid] of [
     return `settled, paid ${got}`;
   });
 }
-const LIVE = [d.sessionHub.contract, d.practiceHub.contract, d.beacon.contract, d.provenAuction.contract, d.vrf.contract, d.raffle.contract];
+const LIVE = [d.sessionHub.contract, d.practiceHub.contract, d.beacon.contract, d.provenAuction.contract, d.vrf.contract, d.raffle.contract, d.openTender.contract];
 /** What Stellar's node said about the failures we cite, read while it still knew: it forgets the reason after about a week. */
 const kept = JSON.parse(readFileSync(`${ROOT}docs/proof/refusals.json`, "utf8")) as { read: string; events: Record<string, string[]> };
 const FORGOTTEN = "Stellar's node has forgotten why, and docs/proof/refusals.json doesn't have it";
+const tenderRun = JSON.parse(readFileSync(`${ROOT}deployments/open-tender.json`, "utf8")) as {
+  id: string; round: number; winner: string; price: string; txs: Record<string, string>; events: string[];
+};
+kept.events[tenderRun.txs.REFUSED!] = tenderRun.events;
+await check(`open tender ${tenderRun.id}`, async () => {
+  must(TESTNET.openTender === d.openTender.contract, "the SDK names a different tender contract");
+  for (const hash of [d.openTender.uploadTx, d.openTender.deployTx]) {
+    const response = await fetch(`https://horizon-testnet.stellar.org/transactions/${hash}`);
+    must(response.ok, "the deployment receipt is missing");
+    const tx = await response.json() as { successful: boolean; envelope_xdr: string };
+    const outer = TransactionBuilder.fromXDR(tx.envelope_xdr, TESTNET.passphrase);
+    const op = ("innerTransaction" in outer ? outer.innerTransaction : outer).operations[0];
+    must(tx.successful && op?.type === "invokeHostFunction", "the deployment transaction failed");
+    const fn = op.func;
+    if (hash === d.openTender.uploadTx) {
+      must(fn.type === "hostFunctionTypeUploadContractWasm" && createHash("sha256").update(fn.value).digest("hex") === d.openTender.wasmHash, "the uploaded tender Wasm differs");
+    } else {
+      must(fn.type === "hostFunctionTypeCreateContractV2" && fn.value.executable.type === "contractExecutableWasm" &&
+        Buffer.from(fn.value.executable.wasmHash.value).toString("hex") === d.openTender.wasmHash, "the deployment used a different program");
+    }
+  }
+  const id = BigInt("0x" + tenderRun.id);
+  const t = await readTender(id);
+  must(t.settled && !t.owed.length && t.winner === tenderRun.winner && t.token === TESTNET.nativeToken, "the winner was not paid as recorded");
+  must(t.round === BigInt(tenderRun.round) && t.bids.length === 2, "the round or bid count differs");
+  const r = await fetchRound(tenderRun.round);
+  for (const bid of t.bids) {
+    const { price } = decryptBid(r.signature, id, bid.bidder, bid);
+    must(price === bid.price, "Stellar records a different price from the sealed bytes");
+    must(!!tenderRun.txs["bid " + bid.bidder] && !!tenderRun.txs["open " + bid.bidder], "missing bid or opening transaction");
+  }
+  const best = t.bids.reduce((a, b) => a.price! <= b.price! ? a : b);
+  must(best.bidder === t.winner && best.price === toStroops(tenderRun.price) && best.price <= t.budget, "wrong price or winner");
+  must(!!tenderRun.txs.create && !!tenderRun.txs.settle && !!tenderRun.txs.REFUSED, "missing tender transactions");
+  must(new Set(Object.values(tenderRun.txs)).size === Object.keys(tenderRun.txs).length, "duplicate tender transactions");
+  for (const [step, hash] of Object.entries(tenderRun.txs)) {
+    const res = await fetch(`https://horizon-testnet.stellar.org/transactions/${hash}`);
+    must(res.ok, `cannot find ${step} on testnet`);
+    const tx = await res.json() as { successful: boolean; envelope_xdr: string };
+    must(tx.successful === (step !== "REFUSED"), `unexpected outcome of ${step}`);
+    const outer = TransactionBuilder.fromXDR(tx.envelope_xdr, TESTNET.passphrase);
+    const op = ("innerTransaction" in outer ? outer.innerTransaction : outer).operations[0];
+    must(op?.type === "invokeHostFunction" && op.func.type === "hostFunctionTypeInvokeContract", "missing contract call");
+    const call = op.func.invokeContract;
+    const method = step === "REFUSED" ? "open" : step === "beacon" ? "submit" : step.split(" ")[0];
+    must(called(tx.envelope_xdr) === (step === "beacon" ? d.beacon.contract : d.openTender.contract) && String(call.functionName) === method, `wrong contract or method for ${step}`);
+    if (step === "create") {
+      const [buyer, , text, token, budget, deposit, round, window] = call.args.map((arg) => scValToNative(arg));
+      must(buyer === t.buyer && token === t.token && budget === t.budget && deposit === t.deposit &&
+        round === t.round && window === t.close - t.release && Buffer.from(text).equals(t.text_hash), "the recorded terms differ");
+      const digest = createHash("sha256").update(call.args[0]!.toXDR()).update(call.args[1]!.toXDR().subarray(4)).digest();
+      must(digest.readBigUInt64BE() === id, "the creation transaction names another tender");
+    }
+    if (step.startsWith("bid ") || step.startsWith("open ")) {
+      const bidder = step.split(" ")[1];
+      must(scValToNative(call.args[1]!) === bidder, "the transaction names another bidder");
+    }
+    if (step !== "create") must(call.args[0]?.type === "scvU64" && call.args[0].value === (step === "beacon" ? t.round : id), `wrong id for ${step}`);
+  }
+  must((await reason(tenderRun.txs.REFUSED!, TENDER_ERRORS)).code === "WrongOpening", "the changed opening failed for another reason");
+  return `both prices opened, ${tenderRun.price} test XLM paid, altered opening refused`;
+});
 /** Why a failed transaction failed, by the ledger's own record. Never from a simulation: a transaction can fail for another reason than the call. */
 async function reason(hash: string, errors: Record<number, string>): Promise<{ code: string; now: boolean }> {
   const of = (events: xdr.DiagnosticEvent[]) => {
@@ -296,7 +358,7 @@ for (const [name, cwd, only] of [["SDK", "packages/sdk", ["test/unit"]], ["bots"
 // ------------------------------------------------------------ 3. and 4. Rust
 if (rust) {
   title(3, "Contract tests. The first time, Rust compiles for a few minutes");
-  await cargo("the beacon, the attested hub, the proven auction and the VRF", ["--release"], "contracts");
+  await cargo("the beacon, the attested hub, the proven auction, open tender and VRF", ["--release"], "contracts");
   await cargo("the practice hub", ["--release", "-p", "lathra-session-hub", "--features", "practice"], "contracts");
   await cargo("the raffle that the VRF decides", ["--release"], "examples/raffle");
   if (all) {
