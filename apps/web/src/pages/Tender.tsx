@@ -34,6 +34,9 @@ export function TenderPage() {
   const live = p.mine !== null || p.id !== null || p.bad !== null;
   // the address names the tender, so a link brings a friend to the same one
   useEffect(() => { if (p.id && p.id !== id) nav(`/demos/tender/${p.id}`, { replace: true }); }, [p.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // nobody offered: there is nothing to look at before the stakes go back
+  const none = p.heard.some((m) => m.type === "nobody") && p.until !== null;
+  useEffect(() => { if (none) pay(); }, [none, pay]);
   const guest = !!id && !live;
   const go = () => void (guest ? join(id, { price: ask }) : start(ask, against === "friend"));
   const other = () => (setLie(null), again(), nav("/demos/tender"));
@@ -49,7 +52,7 @@ export function TenderPage() {
   };
   if (found && found.is !== "free" && found.is !== "over" && !live) return <Door found={found} again={other} />;
   const say = p.bad ? (p.bad.soft ? "Not connected" : "It stopped")
-    : over ? (p.end!.refunded ? "Everybody got their money back" : mine ? "You got the job" : p.you > 0 && won ? "Somebody offered less" : "Lowest offer won")
+    : over ? (p.end!.refunded ? "Everybody got their money back" : !won ? "Nobody offered" : mine ? "You got the job" : p.you > 0 && won ? "Somebody offered less" : "Lowest offer won")
     : !live ? "A school needs 200 chairs."
     : phase === "failed" ? "It stopped"
     : lost(p) ? "No answer"
@@ -100,7 +103,7 @@ export function TenderPage() {
         ) : null}
         {(p.bad || over) && (
           <>
-            {over && !p.end!.refunded && !lie && <div className="slip-card zk signed"><header><b>The result</b><span className="c4 warn">Signed, not proven</span></header><p>Our server says who was lowest.</p></div>}
+            {over && !p.end!.refunded && won && !lie && <div className="slip-card zk signed"><header><b>The result</b><span className="c4 warn">Signed, not proven</span></header><p>Our server says who was lowest.</p></div>}
             <div className="row4"><Btn className="btn4 hot xl" onClick={other}>{p.bad ? "Back" : "Another one"}</Btn><BtnLink className="btn4 xl" to="/build">See the code</BtnLink></div>
           </>
         )}

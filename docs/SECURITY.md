@@ -29,6 +29,7 @@ Only what the app's rules name for them, and the rules are short enough to read:
 | App | During | At the end |
 |---|---|---|
 | [Sealed auction](../crates/sequencer/src/apps/auction.rs) | that a seat has sent something | who won, and the price: the second highest bid, but not whose it was. The other bids are never told |
+| [Sealed tender](../examples/tender) | that a seat has made its offer | who offered least, and how much. The other offers are never told |
 | [Rock paper scissors](../crates/sequencer/src/apps/rps.rs) | that a seat has played | both hands |
 | [Private perps](../crates/sequencer/src/apps/perps.rs) | the price and size of each match, without names, and who was liquidated | the payouts |
 
