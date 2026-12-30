@@ -145,6 +145,9 @@ pub struct AppState {
     pub rpc: Rpc,
     pub http: reqwest::Client,
     pub apps: Apps,
+    /// what players won, encrypted (`purse.rs`)
+    #[cfg(feature = "fhe")]
+    pub(crate) purses: crate::purse::Purses,
     /// by id
     sessions: Mutex<HashMap<String, Arc<Mutex<Cell>>>>,
 }
@@ -160,6 +163,8 @@ impl AppState {
             rpc,
             http: reqwest::Client::new(),
             apps,
+            #[cfg(feature = "fhe")]
+            purses: Default::default(),
             sessions: Mutex::new(HashMap::new()),
         })
     }
@@ -253,6 +258,8 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/apps/:app/sessions/:id/settlement", post(settlement))
         .route("/apps/:app/sessions/:id/ws", get(line))
         .merge(markets::routes());
+    #[cfg(feature = "fhe")]
+    let r = r.merge(crate::purse::routes());
     #[cfg(feature = "practice")]
     let r = r.merge(crate::practice::routes(&state));
     r.layer(tower_http::cors::CorsLayer::permissive())
@@ -286,7 +293,7 @@ async fn status(State(s): State<Arc<AppState>>) -> Json<Value> {
                 "pqKeyHash": hex::encode(e.keys.pq_key_hash()),
                 "orderKey": hex::encode(e.keys.order_public),
                 "registered": registered,
-                "accounts": { "scheme": Engine::SCHEME, "keygenMs": e.accounts.keygen_time.as_millis(), "matchMs": pace::match_ms(), "window": watch::HERE },
+                "accounts": { "scheme": Engine::SCHEME, "keygenMs": e.accounts.keygen_time.as_millis(), "matchMs": pace::match_ms(), "window": watch::HERE, "payouts": cfg!(feature = "fhe") },
             });
             let more = match &e.proof {
                 Proof::Tdx { measurement, quote_hash, .. } => {
@@ -630,7 +637,7 @@ pub fn sep53_digest(message: &str) -> [u8; 32] {
 }
 
 /// Did this account sign the message? Raw ed25519 (a throwaway key) or a SEP-53 signed message (Freighter's signMessage).
-fn signed_by(address: &str, message: &str, signature: &str) -> bool {
+pub(crate) fn signed_by(address: &str, message: &str, signature: &str) -> bool {
     let key = player_key(address).ok().and_then(|k| VerifyingKey::from_bytes(&k).ok());
     let sig = hex::decode(signature).ok().and_then(|b| ed25519_dalek::Signature::from_slice(&b).ok());
     key.zip(sig)

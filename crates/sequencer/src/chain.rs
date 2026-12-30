@@ -12,7 +12,7 @@ use stellar_xdr::{
 };
 
 /// `UnknownSession` of the SessionHub, as a simulation says it.
-const UNKNOWN_SESSION: &str = "Error(Contract, #28)";
+pub(crate) const UNKNOWN_SESSION: &str = "Error(Contract, #28)";
 
 pub struct Rpc {
     http: reqwest::Client,
@@ -37,6 +37,15 @@ pub struct OnChainSession {
     pub nonce: u64,
     /// (feed contract, asset symbol) for oracle sessions
     pub oracle: Option<(String, String)>,
+}
+
+/// `payouts`: by seat, once the contract has settled.
+#[cfg(feature = "fhe")]
+pub(crate) struct Paid {
+    pub players: Vec<String>,
+    pub token: String,
+    pub stake: i128,
+    pub payouts: Option<Vec<i128>>,
 }
 
 /// SEP-40 asset argument `Other(symbol)`, as Reflector declares it.
@@ -253,6 +262,19 @@ impl Rpc {
             nonce: as_u64(field(&v, "nonce")?)?,
             oracle,
         })
+    }
+
+    /// How a session was paid out, as the contract has it.
+    #[cfg(feature = "fhe")]
+    pub(crate) async fn paid(&self, hub: &[u8; 32], id: u64) -> Result<Paid> {
+        let v = self.simulate(hub, "get_session", vec![ScVal::U64(id)]).await?;
+        let (players, _, status) = seats(&v)?;
+        let ScVal::Address(token) = field(&v, "token")? else { bail!("token is not an address") };
+        let payouts = match field(&v, "payouts")? {
+            ScVal::Vec(Some(p)) if status == 1 => Some(p.iter().map(as_i128).collect::<Result<_>>()?),
+            _ => None,
+        };
+        Ok(Paid { players, token: address_string(token), stake: as_i128(field(&v, "stake")?)?, payouts })
     }
 
     /// The feed's newest price for `Other(symbol)` (SEP-40 `lastprice`), as stored.
