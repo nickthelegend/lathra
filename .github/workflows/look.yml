@@ -1,0 +1,29 @@
+name: look
+on:
+  push:
+    branches: ["look/**"]
+permissions:
+  contents: read
+concurrency:
+  group: look-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: |
+          pnpm start > start.log 2>&1 &
+          for i in $(seq 1 120); do grep -q "Lathra is running" start.log && break; sleep 1; done; head -20 start.log
+      - run: node look.mjs shots
+      - if: always()
+        run: tail -30 start.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shots, path: shots, retention-days: 2 }

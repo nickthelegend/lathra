@@ -170,7 +170,7 @@ export function usePlay(app: string, shown?: Pick<Terms, "stake" | "params">, id
 
   const sure = !!usePlace()?.attested;
   const there = found?.is === "free" && found.attested;
-  const start = useCallback((terms: (me: string) => Terms, message: object) => run({ terms }, message, false, sure), [run, sure]);
+  const start = useCallback((terms: (me: string) => Terms, message: object | null) => run({ terms }, message, false, sure), [run, sure]);
   const join = useCallback((id: string, message: object) => run({ id }, message, false, there), [run, there]);
   const again = useCallback(() => (leave(), (at.current = null), sessionStorage.removeItem(kept(as)), setFound(null), set(FRESH)), [as, leave]);
   // an address with an id is looked up first; without one, a reload in the middle comes back to the same seat
