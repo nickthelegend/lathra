@@ -9,6 +9,7 @@ import "./infra.css";
 import "./behind.css";
 import "./random.css";
 import "./cheat.css";
+import "./agents.css";
 import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
@@ -25,6 +26,7 @@ import { Trade } from "./pages/Trade";
 import { LastRound } from "./components/Replay";
 import { Docs } from "./pages/Docs";
 import { Build } from "./pages/Build";
+import { AgentsPage } from "./pages/Agents";
 import { Demos } from "./pages/Demos";
 import { Auction } from "./pages/Auction";
 import { Rps } from "./pages/Rps";
@@ -74,6 +76,7 @@ function Pages() {
         <Route path="/trade/:marketId" element={<Trade />} />
         <Route path="/build" element={<Build />} />
         <Route path="/demos" element={<Demos />} />
+        <Route path="/demos/agents" element={<AgentsPage />} />
         <Route path="/demos/auction/:id?" element={<Auction />} />
         <Route path="/demos/tender/:id?" element={<TenderPage />} />
         <Route path="/demos/rps/:id?" element={<Rps />} />
