@@ -32,22 +32,40 @@ async function until(signer: Signer, at: bigint) {
   throw new Error("Stellar’s clock is behind. Please retry.");
 }
 
-// One browser owns all four disposable accounts. No server receives a price.
-// Keep the buyer in the closure for retries, never in React state or storage.
-export function tenderDemo(update: (s: TenderDemo) => void) {
-  let view: TenderDemo = { status: "Funding test wallets", links: [], names: {} };
-  const show = (next: Partial<TenderDemo>) => update(view = { ...view, ...next });
+// Opening and settlement need no bidder or buyer signature. A reload can
+// use a fresh fee account. Prices and account secrets never go into storage.
+const KEPT = "lathra.open-tender." + TESTNET.openTender;
+export function savedTender(): TenderDemo | undefined {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(KEPT) ?? "null");
+    if (!saved || !/^\d{1,20}$/.test(saved.id) || BigInt(saved.id) >= 2n ** 64n || !Array.isArray(saved.links)) return;
+    return { id: BigInt(saved.id), names: saved.names, links: saved.links, status: "Reading the tender" };
+  } catch { return; }
+}
+export const forgetTender = () => sessionStorage.removeItem(KEPT);
+
+export function tenderDemo(update: (s: TenderDemo) => void, saved?: TenderDemo) {
+  let view: TenderDemo = saved ?? { status: "Funding test wallets", links: [], names: {} };
+  let active = true;
+  const show = (next: Partial<TenderDemo>) => {
+    if (!active) throw new Error("You left this tender.");
+    view = { ...view, ...next };
+    update(view);
+    const { id, names, links } = view;
+    if (id != null) sessionStorage.setItem(KEPT, JSON.stringify({ id: String(id), names, links }));
+  };
   const link = (step: string, hash: string) => show({ links: [...view.links, { step, hash }] });
-  let buyer: Signer;
+  let buyer: Signer | undefined;
   async function finish() {
     const id = view.id!;
     let t = await readTender(id);
     show({ state: t });
+    if (!t.settled) buyer ??= await wallet();
     if (!t.settled && Date.now() < Number(t.close) * 1000) {
-      show({ status: "No key exists yet" });
-      await until(buyer, t.release);
+      if (Date.now() < Number(t.release) * 1000) show({ status: "No key exists yet" });
+      await until(buyer!, t.release);
       show({ status: "The key is out" });
-      await openBids(buyer, id, {
+      await openBids(buyer!, id, {
         revealed: (prices) => show({ prices, status: "Stellar is checking each price" }),
         sent: (step, hash, bidder) => link(step === "beacon" ? "Round" : "Open · " + (view.names[bidder!] ?? bidder!.slice(0, 8)), hash),
       });
@@ -55,9 +73,9 @@ export function tenderDemo(update: (s: TenderDemo) => void) {
       show({ state: t, status: "Waiting for settlement" });
     }
     if (!t.settled) {
-      await until(buyer, t.close);
+      await until(buyer!, t.close);
       show({ status: "Settling on Stellar" });
-      link("Settlement", (await settleTender(buyer, id)).txHash);
+      link("Settlement", (await settleTender(buyer!, id)).txHash);
       t = await readTender(id);
     }
     if (!t.settled) throw new Error("Stellar hasn’t confirmed settlement yet.");
@@ -74,8 +92,7 @@ export function tenderDemo(update: (s: TenderDemo) => void) {
     show({ names, status: "Locking the school’s budget" });
     const deposit = toStroops("1");
     const { result: id, txHash } = await openTender(buyer, { job: JOB, round: futureRound(90), budget: toStroops("20"), deposit, window: 90 });
-    link("Budget", txHash);
-    show({ id, status: "Sealing prices" });
+    show({ id, status: "Sealing prices", links: [{ step: "Budget", hash: txHash }] });
     show({ state: await readTender(id) });
     // Stagger writes to the same ledger entry so each simulation sees the preceding bid.
     for (const bidder of [you, a, b]) {
@@ -85,5 +102,5 @@ export function tenderDemo(update: (s: TenderDemo) => void) {
     }
     await finish();
   }
-  return { start, finish };
+  return { start, finish, stop: () => { active = false; } };
 }

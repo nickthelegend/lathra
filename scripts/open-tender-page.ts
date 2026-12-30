@@ -20,11 +20,18 @@ try {
   await page.getByRole("slider", { name: "Your price" }).press("Home");
   await page.getByRole("button", { name: "Seal my price" }).click();
   const book = page.locator(".quick-book");
+  await book.locator(".slip3-more summary", { hasText: /^1 Stellar transaction$/ }).waitFor({ timeout: 150_000 });
   const sealed = book.locator("[data-sealed]");
   await sealed.nth(2).waitFor({ state: "attached", timeout: 150_000 });
   assert.match(await page.locator("[data-clock]").innerText(), /[1-9]/);
   assert.equal(await book.locator("summary").filter({ hasText: "XLM" }).count(), 0);
   const id = BigInt((await book.getAttribute("data-id"))!);
+  const receipt = await book.locator("a").evaluateAll((nodes) => nodes.map((a) => (a as HTMLAnchorElement).href));
+  await page.reload();
+  await sealed.nth(2).waitFor({ state: "attached", timeout: 30_000 });
+  assert.equal(await book.getAttribute("data-id"), String(id));
+  assert.deepEqual(await book.locator("a").evaluateAll((nodes) => nodes.map((a) => (a as HTMLAnchorElement).href)), receipt);
+  assert.equal(await page.getByRole("slider").count(), 0);
   const before = await readTender(id);
   assert.equal(before.bids.length, 3);
   assert.deepEqual(await sealed.allTextContents(), before.bids.map((b) => [b.u, b.v, b.w].map(bytesToHex).join("")));

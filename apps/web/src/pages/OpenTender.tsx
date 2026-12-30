@@ -1,21 +1,30 @@
-import { useRef, useState } from "react";
+import { plain } from "../lib/plain";
+import { useEffect, useRef, useState } from "react";
 import { TESTNET, bytesToHex, fromStroops, txUrl } from "@lathra/sdk";
-import { JOB, tenderDemo, type TenderDemo } from "../lib/open-tender";
+import { JOB, forgetTender, savedTender, tenderDemo, type TenderDemo } from "../lib/open-tender";
 import { useNow } from "../lib/useNow";
 import { Btn, EASE, motion } from "../motion/kit";
 
 export function OpenTenderPage() {
   const [price, setPrice] = useState("6.5");
-  const [run, setRun] = useState<TenderDemo>();
+  const [run, setRun] = useState<TenderDemo | undefined>(savedTender);
   const [error, setError] = useState("");
   const demo = useRef<ReturnType<typeof tenderDemo> | null>(null);
+  useEffect(() => {
+    const saved = savedTender();
+    if (saved) {
+      const d = demo.current = tenderDemo(setRun, saved);
+      void d.finish().catch((e: Error) => { if (demo.current === d) setError(plain(e.message)); });
+    }
+    return () => { demo.current?.stop(); demo.current = null; };
+  }, []);
   const now = useNow();
   const state = run?.state;
   const left = (at: bigint) => Math.max(0, Math.ceil(Number(at) - now / 1000));
   const start = (resume = false) => {
     setError("");
     if (!resume) demo.current = tenderDemo(setRun);
-    void (resume ? demo.current!.finish() : demo.current!.start(price)).catch((e: Error) => setError(e.message));
+    void (resume ? demo.current!.finish() : demo.current!.start(price)).catch((e: Error) => setError(plain(e.message)));
   };
   const winner = state?.bids.find((b) => b.bidder === state.winner);
   return <main className="auc tend quick" data-live={run ? true : undefined}>
@@ -24,7 +33,7 @@ export function OpenTenderPage() {
       <span className="c4">Stellar testnet · Test XLM</span>
       <div aria-live="polite">
         <motion.h1 key={run?.status} initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.36, ease: EASE }}>
-          {error ? "It stopped" : run?.status ?? "Nobody opens it early"}
+          {error ? (error === "Not connected" ? error : "It stopped") : run?.status ?? "Nobody opens it early"}
         </motion.h1>
       </div>
       {!run && <><p>{JOB} Budget 20 XLM.</p><p>Then everyone can read every price.</p></>}
@@ -34,7 +43,7 @@ export function OpenTenderPage() {
         {!state.settled && <p>{left(state.release) ? "Until prices open" : "Until settlement"}</p>}
         {winner?.price && <p className="auc-price">{fromStroops(winner.price)}<small>XLM</small></p>}
       </>}
-      {error && <p role="alert">{error}</p>}
+      {error && error !== "Not connected" && <p role="alert">{error}</p>}
     </div>
     <div className="auc-r">
       {!run ? <div className="slip-card auc-slip">
@@ -62,11 +71,12 @@ export function OpenTenderPage() {
             <code data-sealed>{bytes}</code>
           </motion.details>;
         })}
-        {!!run.links.length && <details className="slip3-more"><summary>{run.links.length} Stellar transactions</summary>
+        {!!run.links.length && <details className="slip3-more"><summary>{run.links.length} Stellar transaction{run.links.length === 1 ? "" : "s"}</summary>
           <nav aria-label="Stellar transactions">{run.links.map(({ step, hash }) =>
             <a key={hash} href={txUrl(TESTNET, hash)} target="_blank" rel="noreferrer">{step} ↗</a>)}</nav></details>}
-        {error && run.id != null && <Btn className="btn4 hot" onClick={() => start(true)}>Resume opening and payment</Btn>}
-        {(state?.settled || error) && <Btn className="btn4" onClick={() => { setRun(undefined); setError(""); }}>Another tender</Btn>}
+        {error && run.id != null && <Btn className="btn4 hot" onClick={() => start(true)}>{error === "Not connected" ? "Try again" : "Resume opening and payment"}</Btn>}
+        {error && run.id == null && <Btn className="btn4 hot" onClick={() => start()}>Try again</Btn>}
+        {(state?.settled || error) && <Btn className="btn4" onClick={() => { demo.current?.stop(); forgetTender(); setRun(undefined); setError(""); }}>Another tender</Btn>}
       </div>}
     </div>
   </main>;
