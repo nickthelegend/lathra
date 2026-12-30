@@ -93,6 +93,32 @@ export const VRF_ERRORS: Record<number, string> = {
   11: "InvalidKey",
 };
 
+export const TENDER_ERRORS: Record<number, string> = {
+  1: "BadTerms", 2: "BadRound", 3: "AlreadyExists", 4: "UnknownTender", 5: "Closed",
+  6: "BadDeposit", 7: "DuplicateBid", 8: "Full", 9: "NotPublished", 10: "UnknownBid",
+  11: "AlreadyOpened", 12: "WrongOpening", 13: "TooSoon", 14: "AlreadySettled",
+  15: "ShortDelivery", 16: "NothingOwed",
+};
+
+const tenderMessages: Record<number, string> = {
+  1: "Check the budget, deposit and opening window.",
+  2: "Choose a later quicknet round within 30 days.",
+  3: "This tender already exists.",
+  4: "Stellar has no tender with that id.",
+  5: "The deadline for this step has passed.",
+  6: "The deposit differs from the tender terms.",
+  7: "The buyer and previous bidders cannot bid.",
+  8: "All sixteen bidding places are taken.",
+  9: "The beacon has not verified this round yet.",
+  10: "This wallet did not bid here.",
+  11: "This price is already open.",
+  12: "The opening does not match the sealed price.",
+  13: "The ledger has not reached the deadline yet.",
+  14: "This tender has already settled.",
+  15: "The contract received a different token amount.",
+  16: "This address has no outstanding payment.",
+};
+
 /** A contract call that the chain (or its simulation) refused. */
 export class LathraError extends Error {
   constructor(
@@ -110,6 +136,7 @@ export function explain(e: unknown, table: Record<number, string>): LathraError 
   const m = /Error\(Contract, #(\d+)\)/.exec(text);
   if (m) {
     const name = table[Number(m[1])] ?? `ContractError${m[1]}`;
+    if (table === TENDER_ERRORS && tenderMessages[Number(m[1])]) return new LathraError(name, tenderMessages[Number(m[1])]);
     return new LathraError(name, `${name} (contract error #${m[1]})`);
   }
   if (/secp256r1|ecdsa/i.test(text)) return new LathraError("SignatureInvalid", "a P-256 signature in the quote did not verify");

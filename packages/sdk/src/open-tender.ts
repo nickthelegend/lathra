@@ -4,20 +4,15 @@ import { Buffer } from "buffer";
 import { fetchRound } from "./beacon.js";
 import { BeaconContract } from "./beacon-chain.js";
 import { ContractHandle, type Signer } from "./chain.js";
+import { TENDER_ERRORS } from "./errors.js";
 import { TESTNET, type LathraNetwork } from "./networks.js";
 import { decryptBid, encryptBid, type BidCipher } from "./tlock.js";
 
-export const TENDER_ERRORS: Record<number, string> = {
-  1: "BadTerms", 2: "BadRound", 3: "AlreadyExists", 4: "UnknownTender", 5: "Closed",
-  6: "BadDeposit", 7: "DuplicateBid", 8: "Full", 9: "NotPublished", 10: "UnknownBid",
-  11: "AlreadyOpened", 12: "WrongOpening", 13: "TooSoon", 14: "AlreadySettled",
-  15: "ShortDelivery", 16: "NothingOwed",
-};
-export interface TenderBid extends BidCipher { bidder: string; price?: bigint }
+export interface TenderBid extends BidCipher { bidder: string; price: bigint | null }
 export interface TenderState {
   buyer: string; text_hash: Uint8Array; token: string; budget: bigint; deposit: bigint;
   round: bigint; release: bigint; close: bigint; bids: TenderBid[];
-  settled: boolean; winner?: string; owed: [string, bigint][];
+  settled: boolean; winner: string | null; owed: [string, bigint][];
 }
 
 export function tenderHandle(signer?: Signer, net: LathraNetwork = TESTNET) {
@@ -94,5 +89,5 @@ export async function openBids(signer: Signer, tender: bigint, progress: OpenPro
 }
 
 export async function settleTender(signer: Signer, tender: bigint, net = TESTNET) {
-  return (await tenderHandle(signer, net)).write<string | undefined>("settle", { tender });
+  return (await tenderHandle(signer, net)).write<string | null>("settle", { tender });
 }
