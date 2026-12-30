@@ -4,7 +4,7 @@
 
 A contract can't roll dice, and it can't keep a secret: whatever it can see, everybody can see. So fair raffles, sealed bids and private positions don't work on Stellar by themselves. Lathra gives an app both, and Stellar checks them.
 
-**On testnet: https://lathra-stellar.vercel.app** · [Get a random number](docs/VRF.md) · [Build a private app in five minutes](docs/BUILD.md)
+**On testnet: https://lathra-stellar.vercel.app** · **[Watch the film](https://lathra-stellar-film.vercel.app)** (5 min) · [Get a random number](docs/VRF.md) · [Build a private app in five minutes](docs/BUILD.md)
 
 <img src="docs/shots/random.webp" width="800" alt="A finished draw on Lathra's page: the number, and the three transactions that made it">
 
