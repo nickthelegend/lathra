@@ -2,7 +2,7 @@
 
 The testnet suites send real transactions to Stellar testnet. The unit suites use real Intel-signed TDX quotes and real drand rounds, and four stand-ins: the contract's tests a price feed with Reflector's interface, `vrf.test.ts` a draw that somebody else finishes first, and two SDK tests an RPC on this computer (`read.test.ts` replays what testnet answered on Dec 22, `top-up.test.ts` plays a node of the wrong network).
 
-Without keys, `pnpm verify` runs the tests of the SDK, the bots, the server for AI agents and the contracts, and checks the live contracts and the transactions in the README and in [docs/PROOF.md](docs/PROOF.md). `pnpm verify --all` adds the engine with its apps and the verifier: 369 of the tests below, one less on a Mac. [How long that takes on a clean machine](#from-a-fresh-clone).
+Without keys, `pnpm verify` runs the tests of the SDK, the bots, the server for AI agents and the contracts, and checks the live contracts and the transactions in the README and in [docs/PROOF.md](docs/PROOF.md). `pnpm verify --all` adds the engine with its apps and the verifier: 370 of the tests below, one less on a Mac. [How long that takes on a clean machine](#from-a-fresh-clone).
 
 ```bash
 pnpm verify               # everything that needs no keys, but not the engine
@@ -35,7 +35,7 @@ One testnet test changes the live contract's allowlist for a few seconds. It is 
 | What an app is written with | `cd crates && cargo test -p lathra-app` | 3 | CI |
 | Off-chain verifier (dcap-qvl) | `cd crates && cargo test -p lathra-verifier` | 13 | CI |
 | SDK unit | `pnpm --filter @lathra/sdk test` | 106 | CI and an Apple M4 |
-| What the bots send, and when the second server waits for its neighbour | `pnpm --filter @lathra/house test` | 10 | CI and M4 |
+| What the bots send, and when the second server waits for its neighbour | `pnpm --filter @lathra/house test` | 11 | CI and M4 |
 | The server for AI agents, over stdio | `pnpm --filter @lathra/mcp test` | 9 | CI and M4 |
 | Checks before a machine is registered | `pnpm exec vitest run deploy/phala` | 10 | CI and M4 |
 | The ports `pnpm start` takes | `pnpm test` | 5 | CI and M4 |
@@ -43,12 +43,14 @@ One testnet test changes the live contract's allowlist for a few seconds. It is 
 | What the page says: orders that arrived, a round's result and its reason, the proofs, the runs called refused, the version in the install lines | `pnpm test` | 16 | CI and M4 |
 | What the address of a session leads to: its end, a seat, or neither | `pnpm test` | 10 | CI and M4 |
 | The whole of `pnpm start` next to other apps on its ports | `pnpm test:start` | 4 | M4, and CI by hand. Real sequencer, nothing sent to Stellar |
-| The gate in front of the server | `pnpm test:start` | 22 | CI by hand. Real sequencer, nothing sent to Stellar |
+| The gate in front of the server | `pnpm test:start` | 23 | CI by hand. Real sequencer, nothing sent to Stellar |
 | SDK on Stellar testnet | `pnpm test:testnet`, with `pnpm start` running | 65 | M4, all of them on Dec 26, against the sequencer GitHub built; the 5 about apps that are handed in also in CI. One is skipped without the deployer's key |
 | Random numbers on Stellar testnet | `vitest run test/testnet/vrf.testnet.test.ts` in `packages/sdk`, `LATHRA_SERVER` being a server with the VRF's key | 3 | M4, Dec 26, against our public server |
 | Lies about an auction, a random number and a tender, each refused on Stellar testnet | `vitest run test/testnet/cheat.testnet.test.ts test/testnet/tender.testnet.test.ts` in `packages/sdk` | 3 | M4, Dec 30, against our public server |
+| The losing offers of a tender, looked for in the owner's data, the server's answers and every byte on Stellar; and three bots of the server that bid | `vitest run test/testnet/agents.testnet.test.ts` in `packages/sdk`, with `pnpm start` running | 2 | M4, Dec 30 |
+| Two payouts from Stellar on one ciphertext | `vitest run test/testnet/purse.testnet.test.ts` in `packages/sdk`, with `pnpm start:encrypted` running | 1 | M4, Dec 30 |
 | An agent draws, checks, bids, opens a tender and lets another agent in, on Stellar testnet | `pnpm --filter @lathra/mcp test:testnet` | 5 | M4, Dec 30, against our public server |
-| **Total** | | **543** | **all pass** |
+| **Total** | | **548** | **all pass** |
 
 CI is [this workflow](https://github.com/nickthelegend/lathra/actions/workflows/ci.yml): it runs on every push to `main`, and all of it when started by hand. The M4 numbers of Dec 24 come from a fresh clone. Started by hand, it also builds the VRF on a Mac and compares it with the program on testnet, and breaks the raffle's rules one at a time (`examples/raffle/mutants.mjs`): all 18 broken raffles turn a test red.
 
