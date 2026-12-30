@@ -157,7 +157,7 @@ In an encrypted round of private perps the server keeps each trader's position, 
 - **A market order in private perps has no price limit.** It fills against whatever is in the book. In a two-person round the other side can ask far above the oracle price, and at 10x that fill alone can liquidate you. Use a limit order to cap the price. The house bot quotes around the oracle price.
 - **A few bytes of a quote are not signed.** The length field of the signature block, the newline after the last certificate and the zero padding after it can change without changing the result.
 - **Known gap (an address of its own):** Phala gives the machine a public address, and our gate with its limits can't stand in front of that. A stranger can fill the machine with sessions (it takes 2,000 at a time), and new players then use the public server. A stranger can also hand it so many apps that it forgets the others; our server hands those over again when somebody opens them. No stake is in danger.
-- **Known gap (liveness):** if the server goes down in the middle of a session, the session is lost and ends in a refund after the timeout. Funds are safe; the session cannot go on.
+- **Known gap (liveness):** a restart loses unfinished sessions. For auctions, rock paper scissors and our sealed tender, the practice server keeps public settlement arguments on disk and retries after a restart. If no result was saved or nobody submits it in time, anyone can request a refund after timeout.
 - **Known gap (selective abort):** the enclave image is honest by assumption. A dishonest operator cannot change the image without changing the measurement, but it *can* stop the VM. That forces a refund, not a theft.
 
 ## The line to a secure machine

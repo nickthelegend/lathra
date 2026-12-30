@@ -1,6 +1,6 @@
 # Testing
 
-The testnet suites send real transactions to Stellar testnet. The unit suites use real Intel-signed TDX quotes and real drand rounds, and four stand-ins: the contract's tests a price feed with Reflector's interface, `vrf.test.ts` a draw that somebody else finishes first, and two SDK tests an RPC on this computer (`read.test.ts` replays what testnet answered on Dec 22, `top-up.test.ts` plays a node of the wrong network).
+The testnet suites send real transactions to Stellar testnet. The unit suites use real Intel-signed TDX quotes and real drand rounds, and five stand-ins. The payout queue tests supply their own clock, reader and sender. The contract tests use a price feed with Reflector's interface. `vrf.test.ts` uses a draw that somebody else finishes first, and two SDK tests use an RPC on this computer (`read.test.ts` replays what testnet answered on Dec 22, `top-up.test.ts` plays a node of the wrong network).
 
 Without keys, `pnpm verify` runs the tests of the SDK, the bots, the server for AI agents and the contracts, and checks the live contracts and the transactions in the README and in [docs/PROOF.md](docs/PROOF.md). `pnpm verify --all` adds the engine with its apps and the verifier. [How long that takes on a clean machine](#from-a-fresh-clone).
 
@@ -29,9 +29,13 @@ pnpm --filter @lathra/web dev        # start the page on port 5180
 pnpm exec tsx scripts/open-tender-page.ts  # another terminal, Chrome, 390 px, real testnet wallets
 ```
 
-The Chrome check compares the displayed ciphertext with Stellar, waits for three prices and payment, checks every transaction link format and tests for horizontal overflow. It is separate from the counts below.
+The Chrome check reloads during the countdown, compares the displayed ciphertext with Stellar, waits for three prices and payment, checks every transaction link format and tests for horizontal overflow. It is separate from the counts below.
 
-## Counts (updated Dec 30 2026)
+With `pnpm start` running, `pnpm exec tsx scripts/visitor-pages.ts` checks source links, page titles, phone and desktop layouts, old and current anchors, the perps sample, retries and hash searches in Chrome. `pnpm test:pages --apps` also checks the wording around the refused cheat and the other auction’s proof.
+
+The two recovery tests below run without a browser. One closes all four clients and restarts the server before payment. The other stops the page controller during the countdown and starts a new one with the saved strings. It uses a map for tab storage. Both tests use fresh testnet accounts and real contracts.
+
+## Counts (updated Dec 31 2026)
 
 | Suite | Command | Tests | Where it ran |
 |---|---|---:|---|
@@ -49,7 +53,10 @@ The Chrome check compares the displayed ciphertext with Stellar, waits for three
 | What an app is written with | `cd crates && cargo test -p lathra-app` | 3 | CI |
 | Off-chain verifier (dcap-qvl) | `cd crates && cargo test -p lathra-verifier` | 13 | CI |
 | SDK unit | `pnpm --filter @lathra/sdk test` | 109 | Mac, Dec 30 |
-| What the bots send, and when the second server waits for its neighbour | `pnpm --filter @lathra/house test` | 11 | CI and M4 |
+| Bot messages, neighbours and pending payouts | `pnpm --filter @lathra/house test` | 15 | Mac, Dec 31 |
+| Guide anchors, perps example, transaction list and connection errors | `pnpm exec vitest run scripts/test/visitor.test.ts` | 4 | Mac, Dec 31 |
+| Sealed tender paid after restart | `pnpm exec vitest run scripts/test/payout.testnet.test.ts` | 1 | Mac, Dec 31, Stellar testnet |
+| Open tender resumed and paid | `pnpm exec vitest run scripts/test/open-reload.testnet.test.ts` | 1 | Mac, Dec 31, Stellar testnet |
 | The server for AI agents, over stdio | `pnpm --filter @lathra/mcp test` | 10 | Mac, Dec 30 |
 | Checks before a machine is registered | `pnpm exec vitest run deploy/phala` | 10 | CI and M4 |
 | The ports `pnpm start` takes | `pnpm test` | 5 | CI and M4 |
@@ -64,7 +71,7 @@ The Chrome check compares the displayed ciphertext with Stellar, waits for three
 | The losing offers of a tender, looked for in the owner's data, the server's answers and every byte on Stellar; and three bots of the server that bid | `vitest run test/testnet/agents.testnet.test.ts` in `packages/sdk`, with `pnpm start` running | 2 | M4, Dec 30 |
 | Two payouts from Stellar on one ciphertext | `vitest run test/testnet/purse.testnet.test.ts` in `packages/sdk`, with `pnpm start:encrypted` running | 1 | M4, Dec 30 |
 | An agent draws, checks, bids, opens a tender and lets another agent in, on Stellar testnet | `pnpm --filter @lathra/mcp test:testnet` | 5 | M4, Dec 30, against our public server |
-| **Total** | | **562** | Sum of the listed runs on their respective dates |
+| **Total** | | **572** | Sum of the listed runs on their respective dates |
 
 CI is [this workflow](https://github.com/nickthelegend/lathra/actions/workflows/ci.yml): it runs on every push to `main`, and all of it when started by hand. The M4 numbers of Dec 24 come from a fresh clone. Started by hand, it also builds the VRF on a Mac and compares it with the program on testnet, and breaks the raffle's rules one at a time (`examples/raffle/mutants.mjs`): all 18 broken raffles turn a test red.
 

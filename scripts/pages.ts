@@ -707,7 +707,7 @@ if (process.argv.includes("--apps")) {
     await p.getByRole("button", { name: "Try to cheat" }).click({ timeout: 180_000 });
     await p.locator(".verdict").waitFor({ timeout: 100_000 });
     const said = await text(".verdict"), tx = await p.locator(".verdict a").getAttribute("href");
-    if (!said.includes("Refused") || !said.includes("InvalidInput")) throw new Error(`the theft: ${said}`);
+    if (!said.includes("Cheat attempt") || !said.includes("Refused") || !said.includes("InvalidInput")) throw new Error(`the theft: ${said}`);
     await failedOnStellar(tx!);
     await picture(p, "tender-theft");
     await phone(p, "tender-theft");
@@ -737,8 +737,10 @@ if (process.argv.includes("--apps")) {
     await picture(p, "agents-winner");
     await phone(p, "agents-winner");
     await next(4);
+    await p.locator(".ag-say h1", { hasText: /Stellar checked another auction.s proof .*Dec 26/ }).waitFor();
     await lie.click();
     await p.locator(".ag-lie strong", { hasText: "Refused" }).waitFor({ timeout: 100_000 });
+    await p.locator(".ag-lie strong", { hasText: "Cheat attempt" }).waitFor();
     for (const at of [5, 6]) await next(at);
     await amounts(price);
     for (const at of [7, 8]) await next(at);

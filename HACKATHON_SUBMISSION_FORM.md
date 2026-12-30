@@ -111,7 +111,7 @@ Every one is on the contracts that are live now. More, with the code behind each
 
 ## How it is tested
 
-562 tests pass, 79 of them on Stellar testnet (one needs our key). `pnpm verify` asks the live contracts and looks up every transaction in the README and in `docs/PROOF.md`. `pnpm promises` tries 21 promises against the live server; the one about a secure machine can't be tried there. Neither needs a key.
+TESTING.md records 572 passing tests across its listed runs, 81 of them on Stellar testnet (one needs our key). `pnpm verify` asks the live contracts and looks up every transaction in the README and in `docs/PROOF.md`. `pnpm promises` tries 21 promises against the live server; the one about a secure machine can't be tried there. Neither needs a key.
 
 ## Who it is for, and who else is there
 

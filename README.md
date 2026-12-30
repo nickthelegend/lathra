@@ -51,7 +51,7 @@ On December 25 Lathra ran in a real secure machine for 49 minutes: an auction, a
 - **Your rules decide who sees what.** Only what your code names goes out, and only to whom it names. It has no other way out: no network, no disk, no clock.
 - **Luck nobody can choose,** inside a session: a secret committed on Stellar before the start, hashed with a drand number that did not exist yet. Your SDK checks both with every result. That the app then kept to it, only a secure machine proves: a server without one could still sign another winner.
 - **One settlement, signed twice:** ed25519 and the post-quantum ML-DSA-65. The contract checks both, and that the payouts are exactly the pot.
-- **You get paid with the laptop closed,** if somebody hands in the result in time. Anybody can, and it pays everybody. If nobody does, anybody can send every stake back. The SDK does both by itself, and needs no server for the second.
+- **You get paid with the laptop closed,** if somebody hands in the result in time. Anybody can, and it pays everybody. If nobody does, anybody can send every stake back. Our practice server saves the signed result or proof for auctions, sealed tenders and rock paper scissors. It retries payment after a restart while the contract still accepts it. The SDK can also send stakes back without the server.
 - **You pay only what you agreed to.** Before a deposit the SDK compares the app, the stake, the players, the time and the price feed with what you asked for, and with the session on Stellar.
 - **Prices from the Reflector oracle,** which the contract reads again itself.
 - **Nobody can change the contracts' code,** not even we: they have no function for it. In the one for secure machines our key decides which program counts as ours; it can't move money. The random numbers, drand's rounds, the proven auction and the open tender have no admin at all.
@@ -75,6 +75,8 @@ On December 25 Lathra ran in a real secure machine for 49 minutes: an auction, a
 **Open tender: https://lathra-stellar.vercel.app/demos/open-tender.** It sends no bids to our server. In a clone, after `pnpm install`, `pnpm exec tsx scripts/open-tender.ts` runs the same contract on Stellar testnet. [Rules, assumptions and receipts](docs/OPEN-TENDER.md)
 
 **In your browser: https://lathra-stellar.vercel.app.** Nothing to install, no account, only test money. Bots or test wallets of ours take the other seats, and they are labelled.
+
+[Explorer](https://lathra-stellar.vercel.app/explorer?tab=txs) combines the dated runs saved in this repository with recent events from the session, auction, beacon and draw contracts. Search by transaction hash or draw id. The RPC keeps a limited history, and some contracts, including the open tender, publish no events.
 
 **Or try to cheat: https://lathra-stellar.vercel.app/cheat.** Name another winner, change a price, flip a bit of a random number's proof, take the pot. Stellar refuses each while you watch, and you get the failed transaction.
 
