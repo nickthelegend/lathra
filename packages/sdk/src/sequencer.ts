@@ -238,6 +238,8 @@ export class SequencerError extends Error {
     readonly setupRequired = false,
     /** the venue is full: a place is free within this many seconds */
     readonly freeIn?: number,
+    /** the clock it goes by, in unix seconds, if this computer's is off */
+    readonly now?: number,
   ) {
     super(message);
   }
@@ -288,10 +290,17 @@ export class SequencerClient {
    */
   payIn = (player: string, session: string) => this.call<PaidIn>(`/accounts/${player}/pay`, { method: "POST", body: JSON.stringify({ session }) });
   /** Your own account there, in whole tokens. It comes sealed to a key made for this one question; `orderKey` is the server's (`status`). */
-  async openAccount(who: Asker, orderKey: string): Promise<{ token: string; amount: string; payouts: number }[]> {
+  async openAccount(who: Asker, orderKey: string, again = true): Promise<{ token: string; amount: string; payouts: number }[]> {
     const line = new SealedLine(), time = Math.floor(Date.now() / 1000) + this.behind;
     const signature = await who.sign(`lathra-account:${who.address}:${time}:${line.key}`);
-    const { sealed } = await this.call<{ sealed: string[] }>(`/accounts/${who.address}`, { method: "POST", body: JSON.stringify({ time, key: line.key, signature }) });
+    const body = JSON.stringify({ time, key: line.key, signature });
+    const answer = await this.call<{ sealed: string[] }>(`/accounts/${who.address}`, { method: "POST", body }).catch((e: SequencerError) => (e.now && again ? e.now : Promise.reject(e)));
+    if (typeof answer === "number") {
+      // this computer's clock is off: once more with the server's
+      this.behind += answer - time;
+      return this.openAccount(who, orderKey, false);
+    }
+    const { sealed } = answer;
     line.start(orderKey, `account:${who.address}`, String(time));
     for (const piece of sealed) {
       const said = line.read(piece);
@@ -325,7 +334,7 @@ export class SequencerClient {
     }
     if (!res.ok) {
       const freeIn = typeof body.freeIn === "number" ? body.freeIn : undefined;
-      throw new SequencerError(String(body.error ?? (res.statusText || `HTTP ${res.status}`)), res.status, body.setupRequired === true, freeIn);
+      throw new SequencerError(String(body.error ?? (res.statusText || `HTTP ${res.status}`)), res.status, body.setupRequired === true, freeIn, typeof body.now === "number" ? body.now : undefined);
     }
     return body as T;
   }

@@ -178,7 +178,11 @@ async fn open(State(s): State<Arc<AppState>>, Path(player): Path<String>, Json(r
         Err(r) => return r,
     };
     let time = req.time.to_string();
-    if player_key(&player).is_err() || now().abs_diff(req.time) > CLOCK_SECS || !signed_by(&player, &open_message(&player, req.time, &req.key), &req.signature) {
+    let at = now();
+    if at.abs_diff(req.time) > CLOCK_SECS {
+        return (StatusCode::UNAUTHORIZED, Json(json!({ "error": "This question is too old. Check your computer's clock.", "now": at }))).into_response();
+    }
+    if player_key(&player).is_err() || !signed_by(&player, &open_message(&player, req.time, &req.key), &req.signature) {
         return err(StatusCode::UNAUTHORIZED, "only the player this account belongs to can open it");
     }
     let Ok((_, mut ours)) = e.keys.line(&req.key, &format!("account:{player}"), &time) else {
