@@ -12,6 +12,7 @@ export interface LathraNetwork {
   /** the UNATTESTED practice SessionHub, a separate contract (same escrow, anyone's key) */
   practiceHub: string;
   beacon: string;
+  openTender?: string;
   /** the auction that pays only on a proof */
   provenAuction?: string;
   /** random numbers with a proof */

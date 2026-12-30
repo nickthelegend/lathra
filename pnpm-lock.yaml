@@ -113,10 +113,10 @@ importers:
         specifier: ^2.5.0
         version: 2.5.0
       '@noble/curves':
-        specifier: ^2.0.0
+        specifier: 2.5.0
         version: 2.5.0
       '@noble/hashes':
-        specifier: ^2.0.0
+        specifier: 2.5.0
         version: 2.5.0
       '@noble/post-quantum':
         specifier: ^0.8.0

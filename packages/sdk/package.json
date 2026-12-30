@@ -24,8 +24,8 @@
   },
   "dependencies": {
     "@noble/ciphers": "^2.5.0",
-    "@noble/curves": "^2.0.0",
-    "@noble/hashes": "^2.0.0",
+    "@noble/curves": "2.5.0",
+    "@noble/hashes": "2.5.0",
     "@noble/post-quantum": "^0.8.0",
     "@stellar/stellar-sdk": "^17.5.0",
     "buffer": "^6.0.3",
