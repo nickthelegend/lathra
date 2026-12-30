@@ -1,0 +1,30 @@
+name: look
+on:
+  push:
+    branches: ["look/**"]
+permissions:
+  contents: read
+jobs:
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        server: ["start", "start:encrypted"]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: |
+          nohup pnpm ${{ matrix.server }} > start.log 2>&1 &
+          for i in $(seq 120); do curl -sf http://localhost:5180/ >/dev/null && curl -sf http://localhost:8790/status >/dev/null && break; sleep 2; done
+          tail -20 start.log
+      - run: SHOTS=shots pnpm test:pages --apps
+      - if: always()
+        run: tail -40 start.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "pages-${{ strategy.job-index }}", path: shots }
