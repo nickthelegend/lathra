@@ -1,3 +1,4 @@
+import perpsExample from "../lib/perps-example.ts?raw";
 /** The five calls, running for real: each line of the code lights up when the network has done it. And what the demos' screens share. */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
@@ -35,17 +36,17 @@ export const tenderRows = (app: string, price: string): Row[] => lines(shortApp(
 /** An app somebody handed in: this page doesn't know what it takes. */
 export const foreignRows = (app: string): Row[] => lines(shortApp(app), <>lathra.address, {str('"free"')}</>, stake(10), "…");
 
-/** What a developer writes for each of the three apps (docs/SDK.md). The perps page came first and talks to the older client. */
+/** What a developer writes for each of the three apps (docs/SDK.md). */
 export const LINES: { [D in Demo]: (said: Said) => Row[] } = {
   auction: ({ auction }) => [FIRST, open("auction", <>{"  "}players: [seller, me, {str('"free"')}],<br />{"  "}stake: {str(20)},<br /></>), middle(null)[0], ["deposit", <>{kw("await")} s.{fn("deposit")}({"{ "}bid: {str(`"${auction.bid}"`)}{" }"});</>], LAST],
   rps: ({ rps }) => lines("rps", <>me, {str('"bot"')}</>, stake(10), <>hand: {str(`"${rps.hand}"`)}</>),
-  perps: ({ perps }) => [
-    [null, <>{kw("const")} seq = {kw("new")} {fn("SequencerClient")}(url);</>],
-    ["open", <>{kw("const")} m = {kw("await")} seq.{fn("createMarket")}(<br />{"  "}[me, bot], stake, wallet);</>],
-    ["on", <>{kw("const")} conn = seq.{fn("connect")}(m.marketId,<br />{"  "}me, status.orderKey, sign, show);</>],
-    ["send", <>conn.{fn("order")}({"{"}<br />{"  "}side: {str(`"${perps.side}"`)}, size: {str(perps.size)},<br />{"  "}kind: {str('"market"')}, leverage: {str(5)},<br />{"});"}</>],
-    ["settle", <>conn.{fn("settle")}();</>],
-  ],
+  perps: ({ perps }) => perpsExample.slice(perpsExample.indexOf("const lathra")).trim()
+    .replace('side: "long", size: 500', `side: "${perps.side}", size: ${perps.size}`)
+    .split("\n").map((line): Row => [
+      /side:|s\.send/.test(line) ? "send" : null,
+      line.split(/("[^"]*"|\b(?:const|await|connect|open|deposit|send|settle|on|\d+)\b)/).map((part, i) =>
+        <span key={i} className={i % 2 ? /^(const|await)$/.test(part) ? "k" : /^["0-9]/.test(part) ? "s" : "f" : undefined}>{part}</span>),
+    ]),
 };
 /** In the first screen: the same lines, with the one that carries the player's choice lit. */
 export const Snippet = ({ app, said }: { app: Demo; said: Said }) => <pre className="snip">{LINES[app](said).map(([call, line], i) => <code key={i} className={call === (app === "auction" ? "deposit" : "send") ? "lit" : ""}>{line}</code>)}</pre>;

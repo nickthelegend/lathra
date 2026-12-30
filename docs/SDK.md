@@ -215,6 +215,8 @@ It ends without the server, too. It watches the session on Stellar, and two minu
 stakes back to whoever asks: `settle` asks. `result` is null after that, and when somebody paid out what this server never told you. If the page
 is closed as well, `pnpm tsx scripts/refund.ts <id>` does it from a clone of the repository, for anybody's session.
 
+For auctions, rock paper scissors and our sealed tender (including the bots demo), the practice server saves the public result or proof and submits it if the session stays open. It normally waits 30 seconds, or 75 for the tender. A late result leaves less time. A restart before the server saves the result can still lead to a refund.
+
 ## What the apps say
 
 Seats are numbers from 0. Amounts are whole tokens as text, up to 7 places.
@@ -304,7 +306,7 @@ The winner gets both stakes. A draw sends them back. Who never plays loses to wh
 
 ### perps
 
-What the trading page runs: [the older client](#the-trading-page) speaks to it.
+The [landing example](../apps/web/src/lib/perps-example.ts) opens a session with one free seat. Share `s.id` with the other trader so they can join and deposit. Each trader sends `s.send({ order })` with a `PerpOrder`. The [trading page](#the-trading-page) uses the market client for its live book and bot.
 
 ## Bots, and what whoever runs the server sees
 

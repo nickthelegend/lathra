@@ -59,7 +59,7 @@ function Secret() {
       <h2 className="h5-head">It keeps a secret, too.</h2>
       <div className="h5-stage" data-app={app}>
         <div className="h5-side src">
-          <h3>You write{app === "perps" && <small>older client</small>}</h3>
+          <h3>You write</h3>
           <Swap id={app}><Snippet app={app} said={said} /></Swap>
         </div>
         <div className="h5-side you">
