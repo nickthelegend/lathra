@@ -5,8 +5,9 @@
  *   pnpm test:pages     in another; needs Google Chrome. Reads only: nothing is sent to Stellar
  *   pnpm test:pages --random    also draws random numbers on testnet, from /random and from the landing. The server needs its key for that
  *   pnpm test:pages --round     also plays a real round of perps against the bot: start, order, peek, cash out
- *   pnpm test:pages --apps      also bids in a real auction and plays a real hand of rock paper scissors, against bots; once more with
- *                               a wallet that stands in for the extension, and a key made here
+ *   pnpm test:pages --cheat     also sends the five lies of /cheat to testnet, and looks each refusal up on the ledger
+ *   pnpm test:pages --apps      also bids in a real auction, offers in a real tender and tries to steal its money, and plays a real hand of
+ *                               rock paper scissors; once more with a wallet that stands in for the extension, and a key made here
  *
  * BASE (default http://localhost:5180), SHOTS (a folder for screenshots), CHROME (path of another Chrome)
  */
@@ -345,11 +346,24 @@ await step("Auction", async (p) => {
   await p.getByRole("button", { name: "Seal my bid" }).waitFor();
   return `${await text("h1")} "${await text(".auc-trust")}"`;
 });
+await step("Tender", async (p) => {
+  await open("/demos/tender");
+  await p.getByRole("button", { name: "Seal my offer" }).waitFor();
+  return `${await text(".auc-l .c4")}: ${await text("h1")} "${await text(".auc-trust")}"`;
+});
 await step("Rock paper scissors", async (p) => {
   await open("/demos/rps");
   await p.locator(".rps-pick button").nth(2).waitFor();
   return `${await text("h1")}. "${await text(".rps-trust")}"`;
 });
+/** The ledger's own word on a transaction that a page calls refused. */
+async function failedOnStellar(url: string) {
+  const hash = url.split("/").pop()!, horizon = `https://horizon-testnet.stellar.org/transactions/${hash}`;
+  let r = await fetch(horizon);
+  for (let i = 0; i < 15 && r.status === 404; i++) r = (await new Promise((ok) => setTimeout(ok, 1_000)), await fetch(horizon));
+  if (!r.ok) throw new Error(`Horizon answers ${r.status} about ${hash}`);
+  if (((await r.json()) as { successful: boolean }).successful) throw new Error(`Stellar says that ${hash} went through`);
+}
 /** Sold on Dec 23 on the public server. The one behind this page has never heard of it, but Stellar has. */
 const SOLD = { id: "447b444ee54f7e63", price: "14.46" };
 await step("An auction the server has forgotten", async () => {
@@ -364,9 +378,32 @@ await step("An auction the server has forgotten", async () => {
   await p.context().close();
   return `${saw}, ${link}`;
 });
+const LIES = ["Winner", "Price", "Proof", "Round", "Pot"];
+await step("Try to cheat", async (p) => {
+  await open("/cheat");
+  const saw: string[] = [];
+  for (const lie of LIES) {
+    await p.locator(".lies button", { hasText: lie }).click();
+    saw.push(await text(".cheat legend"));
+  }
+  if (await p.locator(".verdict").count()) throw new Error("a verdict before anything was sent");
+  return saw.join(", ");
+});
+await step("Try to cheat with Stellar cut off", async (p) => {
+  const off = /soroban-testnet\.stellar\.org|friendbot\.stellar\.org|horizon-testnet\.stellar\.org/;
+  await p.route(off, (r) => r.abort());
+  await open("/cheat");
+  await p.getByRole("button", { name: "Send it to Stellar" }).click();
+  const v = p.locator(".verdict");
+  await v.waitFor({ timeout: 100_000 });
+  const said = await text(".verdict");
+  await p.unroute(off);
+  if (!said.startsWith("No answer") || (await v.locator("a").count())) throw new Error(`a silent node has to be called silent, but: ${said}`);
+  return said;
+});
 await step("Addresses that lead nowhere", async () => {
   const saw: string[] = [];
-  for (const path of ["/demos/auction/0123456789abcdef", "/demos/rps/0123456789abcdef", "/demos/rps/nonsense", "/trade/0123456789abcdef"]) {
+  for (const path of ["/demos/auction/0123456789abcdef", "/demos/tender/0123456789abcdef", "/demos/rps/0123456789abcdef", "/demos/rps/nonsense", "/trade/0123456789abcdef"]) {
     const p = await stranger(path);
     await p.getByText("Not found", { exact: true }).waitFor();
     await reach(p);
@@ -519,6 +556,24 @@ if (process.argv.includes("--random")) {
   });
 }
 
+if (process.argv.includes("--cheat")) {
+  await step("Five lies to Stellar", async (p) => {
+    await open("/cheat");
+    await p.getByRole("button", { name: "Send all five" }).click();
+    await p.locator(".cheat:not([data-busy]) .lies b").nth(LIES.length - 1).waitFor({ timeout: 300_000 });
+    const words = await p.locator(".lies b").allInnerTexts();
+    if (!words.every((w) => w === "Refused")) throw new Error(words.join(", "));
+    const saw: string[] = [];
+    for (const lie of LIES) {
+      await p.locator(".lies button", { hasText: lie }).click();
+      const tx = (await p.locator(".verdict a").first().getAttribute("href"))!;
+      await failedOnStellar(tx);
+      saw.push(`${lie}: ${await text(".verdict code")}, ${tx}`);
+    }
+    if (new Set(saw.map((x) => x.split("/").pop())).size !== LIES.length) throw new Error("two lies share a transaction");
+    return saw.join("; ");
+  });
+}
 if (process.argv.includes("--apps")) {
   // an auction's payout is under its proof
   const paid = (p: Page) => p.locator('a[href*="/tx/"]', { hasText: "1 payout" }).or(p.locator('.zk a[href*="/tx/"]')).first();
@@ -564,9 +619,9 @@ if (process.argv.includes("--apps")) {
     return `${await bar.innerText()}: ${await word.innerText()}, ${await pay.getAttribute("href")}. The whole code panel to be seen at ${WINDOWS.length} window sizes. A file that is no app: "${no}"`;
   });
   /** Who won and what, in words and by the colour of the page, as this player sees it. */
-  const outcome = (p: Page) => p.evaluate<string>(`[document.querySelector("main").className.trim(), ...[...document.querySelectorAll("main h1, .auc-price, .rps-say p, .bids strong, .bids b, .rps-duel img, main a[href*='/tx/']")].map((x) => x.alt ?? x.innerText)].join(" | ").replace(/\\s+/g, " ")`);
+  const outcome = (p: Page) => p.evaluate<string>(`[document.querySelector("main").className.trim(), ...[...document.querySelectorAll("main h1, .auc-price, .rps-say p, .bids strong, .bids b, .rps-duel img, main a[href*='/tx/']:not(.verdict a)")].map((x) => x.alt ?? x.innerText)].join(" | ").replace(/\\s+/g, " ")`);
   /** A session against bots. Somebody else opens its address meanwhile, and the player reloads it when it is over. */
-  const demo = async (name: string, app: "auction" | "rps", go: (p: Page) => Promise<void>, theirs: RegExp) => {
+  const demo = async (name: string, app: "auction" | "rps" | "tender", go: (p: Page) => Promise<void>, theirs: RegExp, beforePaid?: (p: Page) => Promise<string>) => {
     let other: Page | undefined, meanwhile = "", before = "", look = "", href: string | null = null;
     const there = async (p: Page, when: string) => {
       const link = p.locator('main a[href*="/tx/"]').first();
@@ -588,12 +643,13 @@ if (process.argv.includes("--apps")) {
       await picture(other, `${name}-stranger-meanwhile`);
       await p.locator(".trail a").first().waitFor(); // and the player's own page, with the first transaction on it
       await reach(p);
+      const lied = await beforePaid?.(p);
       await paid(p).waitFor({ timeout: 180_000 });
       href = await paid(p).getAttribute("href");
       await p.waitForTimeout(1_000);
       before = await outcome(p);
       look = await p.locator("main").getAttribute("class") ?? "";
-      return `${before}, ${href}`;
+      return `${lied ? `${lied}, then ` : ""}${before}, ${href}`;
     });
     if (app === "auction") await step("Two lies about that auction", async (p) => {
       if (!href) throw new Error("there was no auction");
@@ -645,6 +701,17 @@ if (process.argv.includes("--apps")) {
     await page.getByRole("button", { name: "Another one" }).click({ timeout: 5_000 }).catch(() => undefined);
   };
   await demo("auction", "auction", (p) => p.getByRole("button", { name: "Seal my bid" }).click(), /^Sold$/);
+  await demo("tender", "tender", (p) => p.getByRole("button", { name: "Seal my offer" }).click(), /^Lowest offer won$/, async (p) => {
+    await p.getByRole("button", { name: "Try to cheat" }).click({ timeout: 180_000 });
+    await p.locator(".verdict").waitFor({ timeout: 100_000 });
+    const said = await text(".verdict"), tx = await p.locator(".verdict a").getAttribute("href");
+    if (!said.includes("Refused") || !said.includes("InvalidInput")) throw new Error(`the theft: ${said}`);
+    await failedOnStellar(tx!);
+    await picture(p, "tender-theft");
+    await phone(p, "tender-theft");
+    await p.locator(".steal .hot").click();
+    return `${said}, ${tx}`;
+  });
   await demo("hand", "rps", (p) => p.locator(".rps-pick button").first().click(), /^(It’s over|A draw)$/);
   await step("A hand with a friend: the link", async (p) => {
     await open("/demos/rps");
