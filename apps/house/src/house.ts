@@ -29,7 +29,7 @@ import {
 } from "../../../packages/sdk/src/index.js";
 import { Buffer } from "node:buffer";
 import type { AppSession } from "./gate.js";
-import { play, thinkMs } from "./plays.js";
+import { patience, play, thinkMs } from "./plays.js";
 import { quotes, sameQuotes } from "./quotes.js";
 
 /** The most the house puts into one market: 200 USDC, in stroops. */
@@ -39,7 +39,7 @@ const REFILL_XLM = "1000";
 const POLL_MS = 1500;
 /** A deposit that failed is tried again: Friendbot, the DEX and the RPC all have bad minutes. */
 const TRIES = 4;
-/** The opponent's page pays out as soon as the result is signed. This long after it, the house does. */
+/** The opponent's page pays a market out as soon as the result is signed. This long after it, the house does. */
 const PAY_AFTER_MS = 45_000;
 
 export interface HouseOptions {
@@ -192,7 +192,7 @@ export class House {
     } catch (e) {
       this.log(`${at.app} ${at.id}: ${(e as Error).message}`);
     }
-    await this.again(6, () => s.settle({ after: PAY_AFTER_MS / 1000 }));
+    await this.again(6, () => s.settle({ after: patience(at.app) }));
   }
 
   /** Its account on Stellar, made when it is first needed. */
