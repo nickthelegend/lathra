@@ -11,7 +11,7 @@ The main container, without root, with a read-only disk, but one folder for the 
 - **Keys** are made in memory at every start and written nowhere. The first visitor after a start registers the new key on the practice contract, which takes any key.
 - **Who may use it:** a page on any address may use the apps (`/apps`, `/sessions`, `/vrf`, `/status`, `/attestation`). The trading page's own routes (`/markets`) and the operator's window answer our page only.
 - **Limits:** 12 sessions at a time, 2 for a wallet, 5 for a network address, 20 new ones an hour. At most 100 XLM or 100 USDC from each player, and 15 minutes. The whole list: `docs/SDK.md`, Limits.
-- **Apps from outside:** anybody can hand one in, 20 an hour from a network address. Each is a wasm file that an interpreter runs, with no way to anything outside its session and an end to all it may use ([the numbers](../../docs/SDK.md#limits)). They survive a new start. The bots don't play them, because such an app could take their stake every time. To take one away: delete its file from the volume and start the container anew; whoever has the file can hand it in again.
+- **Apps from outside:** anybody can hand one in, 20 an hour from a network address. Each is a wasm file that an interpreter runs, with no way to anything outside its session and an end to all it may use ([the numbers](../../docs/SDK.md#limits)). They survive a new start. The bots play none of them but our own tender, which they know by its code: any other could take their stake every time. To take one away: delete its file from the volume and start the container anew; whoever has the file can hand it in again.
 - **When it is full**, the page says so, with the time until a session ends at the latest.
 - **When somebody leaves**, a bot in the session pays it out once there is a result. If there was none, it sends every stake back after the timeout.
 - **When the server starts anew**, open sessions stop. The contract still holds the stakes, and the page offers the refund after the timeout.
@@ -27,7 +27,8 @@ It runs only when `deploy.sh` is told to (`LATHRA_ENCRYPTED=1`). It is the same 
 - **It stays out of the way.** One processor, but only while nobody else on the server wants it (`cpu_shares: 2`), and 600 MB. If it needs more, it ends alone and starts anew.
 - **It watches a neighbour.** With `LATHRA_NEIGHBOUR=https://…`, an event stream with one event every few seconds, it takes no new round while those come more than 3 seconds late or not at all, and for 5 minutes after. A round that is on goes on.
 - **It is not attested,** and its key is on the same server: we could read these accounts as well.
-- **It has private perps only.** Apps, sessions and random numbers are the main container's, and only that one gets the two files for random numbers.
+- **It keeps what players won.** `/accounts/<player>/pay` adds a payout from Stellar to that player's encrypted total ([how](../../docs/FHE.md#what-a-player-has-won)). /demos/agents uses it.
+- **Of the apps it has private perps only.** Apps, sessions and random numbers are the main container's, and only that one gets the two files for random numbers.
 
 GitHub tries both containers with every change here, with real rounds: [`practice-both.yml`](../../.github/workflows/practice-both.yml).
 

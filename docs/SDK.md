@@ -384,7 +384,7 @@ starts anew about once a day. The 32 apps that were used last stay. It takes:
 | New sessions | 20 an hour for a network address |
 | Lines | 12 for a network address |
 | Random numbers | 30 an hour for a network address, 120 for a caller; 20 XLM of fees a day in all |
-| Apps handed in | 20 an hour for a network address, 4 at the same moment. The bots play only our own |
+| Apps handed in | 20 an hour for a network address, 4 at the same moment. The bots play only our own, and our tender |
 
 Every server holds an app that was handed in to these:
 
