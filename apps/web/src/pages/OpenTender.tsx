@@ -22,9 +22,11 @@ export function OpenTenderPage() {
     <img className="auc-bg" src="/art/v6/scene-chairs.webp" width={1536} height={1024} alt="Pink school chairs before a curtain" />
     <div className="auc-l">
       <span className="c4">Stellar testnet · Test XLM</span>
-      <motion.h1 role="status" key={run?.status} initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.36, ease: EASE }}>
-        {error ? "It stopped" : run?.status ?? "Nobody opens it early"}
-      </motion.h1>
+      <div aria-live="polite">
+        <motion.h1 key={run?.status} initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.36, ease: EASE }}>
+          {error ? "It stopped" : run?.status ?? "Nobody opens it early"}
+        </motion.h1>
+      </div>
       {!run && <><p>{JOB} Budget 20 XLM.</p><p>Everyone sees every price after drand.</p></>}
       {state && !error && <>
         <p>drand round {String(state.round)}</p>
