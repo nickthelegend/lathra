@@ -215,14 +215,16 @@ export class ContractHandle {
   }
 
   private async send<T>(name: string, args: object | undefined, force: boolean, margin: bigint) {
+    // nothing is sent yet, so a node that is too busy to simulate is asked again
+    const simulate = () => throttled(() => this.simulated(name, args));
     try {
-      let tx = await this.simulated(name, args);
+      let tx = await simulate();
       const payer = this.signer?.keypair;
       let has = payer ? await this.purse(payer) : MAX_FEE;
       if (payer && this.signer?.topUp && simulatedFee(tx) > has) {
         await this.fill(name, payer, simulatedFee(tx), has, margin);
         // that took some seconds, and the price moves with every ledger
-        [tx, has] = [await this.simulated(name, args), await this.purse(payer)];
+        [tx, has] = [await simulate(), await this.purse(payer)];
       }
       const fee = simulatedFee(tx);
       if (fee > has && payer) throw tooDear(name, fee, has, "this wallet can spend");

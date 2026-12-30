@@ -18,6 +18,8 @@ const quote = Buffer.from(read("dstack/tdx-lite-getquote.json").quote, "hex");
 let rpc: Server;
 let hub: ContractHandle;
 const asked: string[] = [];
+/** how many times more the node says that it has too much to do */
+let busy = 0;
 
 beforeAll(async () => {
   Config.setAllowHttp(true);
@@ -27,7 +29,8 @@ beforeAll(async () => {
       const { id, method } = JSON.parse(body) as { id: unknown; method: string };
       asked.push(method);
       res.setHeader("content-type", "application/json");
-      res.end(JSON.stringify({ jsonrpc: "2.0", id, result: recorded.answers[method] }));
+      const no = method === "simulateTransaction" && busy > 0 && busy--;
+      res.end(JSON.stringify({ jsonrpc: "2.0", id, ...(no ? { error: { code: -32004, message: "preflight queue full; retry later" } } : { result: recorded.answers[method] }) }));
     });
   }).listen(0, "127.0.0.1");
   await new Promise((r) => rpc.once("listening", r));
@@ -48,4 +51,11 @@ it("gives the contract's answer when the call would cost more than a transaction
   expect(Buffer.from(a.measurement).toString("hex")).toBe(parseTdxQuote(quote).measurement);
   expect(a.debug).toBe(false);
   expect(new Set(asked)).toEqual(new Set(["getLedgerEntries", "simulateTransaction"])); // nothing was sent
+});
+
+it("asks a busy node again before it sends, and not only when it reads", async () => {
+  busy = 2;
+  // the recorded price is more than a transaction can carry: to know it, the node has to have answered
+  await expect(hub.write("verify_quote", { quote })).rejects.toMatchObject({ code: "FeeTooHigh" });
+  expect(busy).toBe(0);
 });
