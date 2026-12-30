@@ -141,5 +141,12 @@
     "deployTx": "ed4674d2e069a548701f5bcca1bae333286695f1e4ef6066c38e1fa7858351cb",
     "deployedAt": "2026-12-25T10:31:32.656Z",
     "note": "built by CI on Linux; the program was uploaded for the trial of the same day"
+  },
+  "openTender": {
+    "contract": "CDE4YBJZBDHRTCQXB47L7EOAHTUGFEMUTIT4A2TGZMSFCVFIOIO3FNAR",
+    "wasmHash": "d90e8c5634313e1d74970afc8bf731bb7b67591d876dcff01a460440ab7bb1ec",
+    "uploadTx": "5630e0b47b0878ed0e23ccfefeb451a6bd87500bd4dacc99a6ea060bd1d39f9c",
+    "deployTx": "9f133de53d72600f9c4d0143889212e2e7827d07ccc266312a93a1e974e93d57",
+    "deployedAt": "2026-12-30T16:30:27.761Z"
   }
 }
