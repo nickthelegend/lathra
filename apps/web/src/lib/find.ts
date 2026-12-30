@@ -73,7 +73,8 @@ async function onStellar(id: string): Promise<Hit | null> {
 
 /** Our server, or the secure machine beside it, whichever has this one. Null: neither. */
 async function ask(id: string): Promise<{ raw: Raw; attested: boolean } | null> {
-  for (const { seq, attested } of await places().catch(() => [null!])) {
+  const available = await places().catch(() => { throw new NotConnected("Not connected"); });
+  for (const { seq, attested } of available) {
     const res = seq && (await fetch(`${seq.url}/sessions/${id}`, { signal: AbortSignal.timeout(20_000) }).catch(() => null));
     if (res?.status === 404) continue;
     if (!res?.ok) throw new NotConnected("Our server doesn’t answer.");

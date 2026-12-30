@@ -11,7 +11,8 @@ import { machineOf } from "../lib/machines";
 import { isAttested, keepRounds, keptRounds, lookUpRound, recentSessions, sessionHash, type Listed } from "../lib/sessions";
 import { STATE, amount, pot, stateOf } from "../lib/sessionState";
 import { ago, money, shares, short, tokenName, utc } from "../lib/format";
-import { named, type Kind } from "../lib/runs";
+import { archive, findHash, merged, recentTransactions, type Entry } from "../lib/transactions";
+import { type Kind } from "../lib/runs";
 import { AnimatePresence, Btn, BtnLink, Indicator, Reveal, motion, useGroupId } from "../motion/kit";
 
 const TABS = [
@@ -37,7 +38,19 @@ export function Explorer() {
     const [atts, older, encl] = await Promise.all([liveQuotes(), oldQuotes(), readHub().then((h) => h.listEnclaves())]);
     return { attestations: atts.length + older.length, enclaves: encl.length };
   }, [go]);
-  const counts: Partial<Record<TabId, number>> = { ...rest.data, txs: RUNS.length, sessions: rounds.live ? (rounds.rows![0]?.n ?? 0) : undefined };
+  const [recent, setRecent] = useState<Entry[]>([]);
+  const feed = useAsync(async () => {
+    if (tab !== "txs") return;
+    const events = await recentTransactions(NET);
+    setRecent(events);
+  }, [tab]);
+  useEffect(() => {
+    if (tab !== "txs") return;
+    const timer = setInterval(() => document.visibilityState === "visible" && feed.reload(), 15_000);
+    return () => clearInterval(timer);
+  }, [tab, feed.reload]);
+  const entries = useMemo(() => merged(SAVED, recent), [recent]);
+  const counts: Partial<Record<TabId, number>> = { ...rest.data, txs: tab === "txs" ? entries.length : undefined, sessions: rounds.live ? (rounds.rows![0]?.n ?? 0) : undefined };
   const tabs = useRef<HTMLDivElement>(null);
   // on a phone the tabs scroll sideways; keep the open one in sight
   useEffect(() => { tabs.current?.querySelector(".on")?.scrollIntoView({ block: "nearest", inline: "center" }); }, [tab]);
@@ -54,21 +67,22 @@ export function Explorer() {
             </button>
           ))}
         </div>
-        <Search />
+        <Search entries={entries} />
       </div>
       <div role="tabpanel" className="ex-stage" data-tab={tab}>
         {tab === "sessions" && <Rounds {...rounds} />}
         {tab === "attestations" && <Quotes />}
         {tab === "enclaves" && <Enclaves />}
         {tab === "beacon" && <Beacon />}
-        {tab === "txs" && <Transactions />}
+        {tab === "txs" && <Transactions entries={entries} failed={!!feed.error} retry={feed.reload} />}
       </div>
     </main>
   );
 }
 
 /** A round's number or hash, or a 64-character quote hash, goes straight to its page. */
-function Search() {
+function Search({ entries }: { entries: Entry[] }) {
+  const [hit, setHit] = useState<Entry | null>(null);
   const nav = useNavigate();
   const [v, setV] = useState("");
   const [bad, setBad] = useState("");
@@ -76,23 +90,32 @@ function Search() {
   async function go(e: FormEvent) {
     e.preventDefault();
     const quote = v.trim().replace(/^0x/i, "").toLowerCase();
-    if (isQuoteHash(quote)) return nav(`/explorer/attestation/${quote}`);
+    setBad("");
+    setHit(null);
     setBusy(true);
     try {
+      if (isQuoteHash(quote)) {
+        const entry = await findHash(NET, quote, entries);
+        if (entry) return setHit(entry);
+        return nav(`/explorer/attestation/${quote}`);
+      }
       const id = await lookUpRound(v);
       if (id === "old") setBad("Too old for a number. Use its id.");
       else if (id) nav(`/explorer/session/${id}`);
-      else setBad("No such round or quote.");
+      else setBad("Not found here");
     } catch {
-      setBad("Stellar did not answer. Try again.");
+      setBad("Not connected. Try again.");
     } finally {
       setBusy(false);
     }
   }
   return (
     <form className="ex-search" onSubmit={go} role="search">
-      <input aria-label="Round number or quote hash" aria-invalid={!!bad} aria-describedby={bad ? "ex-msg" : undefined} value={v} onChange={(e) => { setV(e.target.value); setBad(""); }} placeholder="Round or quote hash" spellCheck={false} autoComplete="off" />
+      <input aria-label="Round, draw, transaction or quote hash" readOnly={busy} aria-invalid={!!bad} aria-describedby={bad ? "ex-msg" : undefined} value={v} onChange={(e) => { setV(e.target.value); setBad(""); setHit(null); }} placeholder="Round, draw or hash" spellCheck={false} autoComplete="off" />
       <button type="submit" aria-label="Search" disabled={busy}><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M9 3a6 6 0 1 0 3.6 10.8l3.3 3.3 1.4-1.4-3.3-3.3A6 6 0 0 0 9 3Zm0 2a4 4 0 1 1 0 8 4 4 0 0 1 0-8Z" fill="currentColor" /></svg></button>
+      {hit && <p role="status">{hit.name} {hit.draw && short(hit.draw)} · {hit.tx
+        ? <a className="link4" href={txUrl(NET, hit.tx)} target="_blank" rel="noreferrer">Stellar Expert ↗</a>
+        : <a className="link4" href={contractUrl(NET, NET.vrf!)} target="_blank" rel="noreferrer">Draw contract ↗</a>}</p>}
       {bad && <p id="ex-msg" role="alert">{bad}</p>}
     </form>
   );
@@ -222,7 +245,7 @@ function Enclaves() {
   if (!q.data.length)
     return (
       <Blank art="setup" chip="Setup required" title="No enclave yet.">
-        <BtnLink className="btn4 hot xl" to="/docs/run#the-attested-venue">What it needs</BtnLink>
+        <BtnLink className="btn4 hot xl" to="/docs/run#in-a-secure-machine">What it needs</BtnLink>
       </Blank>
     );
   return (
@@ -274,22 +297,23 @@ function Beacon() {
 
 /** Real counts from testnet-runs.jsonl, bucketed into about 48 bars. */
 const KINDS: [Kind, string][] = [["round", "Rounds"], ["beacon", "Randomness"], ["quote", "Quotes"], ["refused", "Refused"], ["setup", "Setup"]];
-const TXS = RUNS.map((r) => ({ ...r, ...named(r.label), at: new Date(r.at).getTime() / 1000 }));
+const SAVED = archive(RUNS);
 
-/** A wall with one pane per transaction this repo sent. Point at a kind and the others go dark. */
-function Transactions() {
+function Transactions({ entries, failed, retry }: { entries: Entry[]; failed: boolean; retry: () => void }) {
   const [list, setList] = useState(false);
   const [kind, setKind] = useState<Kind | null>(null);
-  const [over, setOver] = useState<(typeof TXS)[number] | null>(null);
-  const shown = useMemo(() => TXS.filter((t) => !kind || t.kind === kind), [kind]);
+  const [over, setOver] = useState<Entry | null>(null);
+  const shown = useMemo(() => entries.filter((t) => !kind || t.kind === kind), [entries, kind]);
   const [cut, more] = useCut(shown);
-  const say = over ?? shown[0];
+  const say = shown.find((t) => over && t.tx === over.tx) ?? shown[0];
   return (
     <div className="tx4">
+      <p>Saved through {utc(SAVED[0].at)} · Recent Stellar events</p>
+      {failed && <p role="alert">Not connected. <button className="link4" onClick={retry}>Try again</button></p>}
       <div className="tx-kinds" role="group" aria-label="Kind">
         {KINDS.map(([k, label]) => (
           <button key={k} type="button" className={`tx-${k} ${kind === k ? "on" : ""}`} aria-pressed={kind === k} onClick={() => { setKind(kind === k ? null : k); setOver(null); }}>
-            {label}<small>{TXS.filter((t) => t.kind === k).length}</small>
+            {label}<small>{entries.filter((t) => t.kind === k).length}</small>
           </button>
         ))}
       </div>
@@ -312,8 +336,8 @@ function Transactions() {
       ) : (
         <>
           <a className="tx-say" href={say.tx ? txUrl(NET, say.tx) : undefined} target="_blank" rel="noreferrer"><b className={`tx-${say.kind}`}>{say.name}</b><span>{ago(say.at)}</span></a>
-          <div className="tx-wall" role="img" aria-label={`${TXS.length} transactions, one pane each`} onPointerLeave={(e) => e.pointerType === "mouse" && setOver(null)}>
-            {TXS.map((t, i) => (
+          <div className="tx-wall" role="img" aria-label={`${entries.length} transactions, one pane each`} onPointerLeave={(e) => e.pointerType === "mouse" && setOver(null)}>
+            {entries.map((t, i) => (
               // a mouse previews and opens; a finger previews, and the line above opens
               <a key={i} tabIndex={-1} className={`tx-${t.kind} ${kind && kind !== t.kind ? "off" : ""} ${t === say ? "at" : ""}`} style={{ animationDelay: `${Math.min(i * 4, 480)}ms` }} href={t.tx ? txUrl(NET, t.tx) : undefined} target="_blank" rel="noreferrer" onPointerEnter={() => setOver(t)} onClick={(e) => (e.nativeEvent as globalThis.PointerEvent).pointerType !== "mouse" && e.preventDefault()} />
             ))}
