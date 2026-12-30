@@ -8,6 +8,7 @@ import build from "../../../../docs/BUILD.md?raw";
 import run from "../../../../docs/RUN.md?raw";
 import architecture from "../../../../docs/ARCHITECTURE.md?raw";
 import sdk from "../../../../docs/SDK.md?raw";
+import mcp from "../../../../docs/MCP.md?raw";
 import security from "../../../../docs/SECURITY.md?raw";
 import comparison from "../../../../docs/COMPARISON.md?raw";
 import testing from "../../../../TESTING.md?raw";
@@ -16,6 +17,7 @@ const PAGES = [
   { slug: "vrf", title: "Random numbers", file: "VRF.md", md: vrf },
   { slug: "build", title: "Build an app", file: "BUILD.md", md: build },
   { slug: "sdk", title: "SDK", file: "SDK.md", md: sdk },
+  { slug: "mcp", title: "AI agents", file: "MCP.md", md: mcp },
   { slug: "architecture", title: "Architecture", file: "ARCHITECTURE.md", md: architecture },
   { slug: "security", title: "Security", file: "SECURITY.md", md: security },
   { slug: "comparison", title: "Comparison", file: "COMPARISON.md", md: comparison },
@@ -77,7 +79,7 @@ function useActiveHeading(ids: string[]) {
   return active;
 }
 
-const ART: Record<string, V2Name> = { vrf: "feat-beacon", build: "feat-tee", run: "head-trade", architecture: "doc-architecture", sdk: "doc-sdk", security: "doc-security", comparison: "doc-comparison", testing: "doc-testing" };
+const ART: Record<string, V2Name> = { vrf: "feat-beacon", build: "feat-tee", run: "head-trade", architecture: "doc-architecture", sdk: "doc-sdk", mcp: "head-verify", security: "doc-security", comparison: "doc-comparison", testing: "doc-testing" };
 
 /** Copy buttons in rendered code blocks (event delegation: the markdown is plain HTML). */
 async function onCopy(e: MouseEvent<HTMLElement>) {

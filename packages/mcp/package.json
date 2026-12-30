@@ -1,0 +1,21 @@
+{
+  "name": "@lathra/mcp",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Random numbers with a proof and sealed rounds on Stellar testnet, for AI agents",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p .",
+    "test": "vitest run test/unit",
+    "test:testnet": "vitest run test/testnet --testTimeout 400000 --no-file-parallelism"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "^2.6.0",
+    "@stellar/stellar-sdk": "^17.5.0",
+    "zod": "^4.2.0"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "^2.6.0"
+  }
+}

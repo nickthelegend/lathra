@@ -152,7 +152,7 @@ jobs:
           pnpm --dir circuits install --ignore-workspace --ignore-scripts --frozen-lockfile
           node --test circuits/test/circuit.test.mjs circuits/test/key.test.mjs
       - run: pnpm typecheck
-      - name: Unit tests (SDK, house, ports)
+      - name: Unit tests (SDK, house, the server for AI agents, ports)
         run: pnpm test
       - name: The checks of a machine's boot record
         run: |

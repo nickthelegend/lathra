@@ -1,5 +1,5 @@
 /**
- * `pnpm start` and `pnpm verify` come through here, so that each works as the first command after `git clone`:
+ * `pnpm start`, `pnpm verify` and the server for AI agents come through here, so that each works as the first command after `git clone`:
  * it installs the packages when they are missing or the lock file changed, then runs scripts/<name>.ts in this process.
  * Plain Node, because nothing is installed yet.
  */
@@ -18,7 +18,7 @@ if (Number(process.versions.node.split(".")[0]) < 22) fail(`Setup required: Lath
 
 const changed = (file) => (existsSync(ROOT + file) ? statSync(ROOT + file).mtimeMs : 0);
 if (changed("node_modules/.modules.yaml") < changed("pnpm-lock.yaml")) {
-  console.log("Installing the packages. This happens once.");
+  console.error("Installing the packages. This happens once."); // not to stdout: an AI agent reads that one (scripts/mcp.ts)
   const args = ["install", "--frozen-lockfile", "--reporter=append-only"];
   // pnpm tells its scripts where it is; Corepack and `npm install -g` both give a .cjs that Node runs
   const self = process.env.npm_execpath;

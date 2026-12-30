@@ -13,6 +13,7 @@
 | A message, hidden from the operator | **Not today.** Whoever runs the server could change the program and read it. Only a secure machine hides it from them |
 | The secure machine | On December 25 Lathra ran in a real secure machine for 49 minutes: an auction, a game, private perps with encrypted accounts, and two handed-in apps, all paid out on testnet. That machine is deleted. Stellar checked Intel's proof of it: [its program allowed](https://stellar.expert/explorer/testnet/tx/abf89dd2c4594c10e520387f49b6f2774b0d95d0a6e1fd9290d7b47cb0266f94), [its key registered](https://stellar.expert/explorer/testnet/tx/a18e84ea90f039370b99d5c3f1049f6a019c51e79c78d7e43e7ebd2b6bf48c21). **The public server has never run in one, and the auction with a proof has not either.** [What it did](PROOF.md#the-secure-machine-december-25) |
 | The check of Intel's proof in the contract | **Real**, run on Intel's sample and on [our own machine's](proof/2026-12-23/README.md) |
+| The server for AI agents | **Real**, on testnet, with a throwaway wallet of its own and our public server, so an agent's bid is **not hidden from us**. [How it is used](MCP.md) |
 | The other players when you play alone | **Bots**, labelled. They put in real test money and can lose. Their bids and hands are random |
 | Audit | None |
 

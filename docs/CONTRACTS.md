@@ -38,6 +38,7 @@ What they did: [docs/PROOF.md](PROOF.md#on-contracts-since-replaced).
 | `crates/sequencer` | The engine: `app.rs` (what an app is), `session.rs` (seats, sealed messages, the clock, the two signatures), `apps/` (auction, rock paper scissors, private perps), HTTP and WebSocket |
 | `crates/verifier` | `lathra-verifier`: dcap-qvl TCB and CRL checks, key binding, RTMR3 replay |
 | `packages/sdk` | `@lathra/sdk`: the five calls ([docs](SDK.md)) |
+| `packages/mcp` | The server for AI agents ([docs](MCP.md)) |
 | `apps/web` | Landing, build, demos, explorer, docs |
 | `apps/house` | The bots, and the gate in front of the server |
 | `deploy/phala` | The attested sequencer's image and the steps behind `scripts/phala.sh` ([guide](PHALA.md)) |

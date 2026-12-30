@@ -116,6 +116,7 @@ All players in them are wallets of ours, made for these tests. [All transactions
 | [The auction's proof](docs/ZK.md) | What it shows, what it hides, and how its key was made |
 | [Build](docs/BUILD.md) | Your own private app from an empty folder |
 | [SDK](docs/SDK.md) | Every call, each app's messages, the parts underneath |
+| [AI agents](docs/MCP.md) | An MCP server with a throwaway wallet: draw and check a number, bid, open a tender, get paid |
 | [Architecture](docs/ARCHITECTURE.md) | A session step by step, and what the contract checks |
 | [Security](docs/SECURITY.md) | What the operator, the other players and the public can see |
 | [What is real, and what is not](docs/WHAT-IS-REAL.md) | Each part with its state, and who checks what |

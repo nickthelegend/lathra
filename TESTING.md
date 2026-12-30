@@ -35,6 +35,7 @@ One testnet test changes the live contract's allowlist for a few seconds. It is 
 | Off-chain verifier (dcap-qvl) | `cd crates && cargo test -p lathra-verifier` | 13 | CI |
 | SDK unit | `pnpm --filter @lathra/sdk test` | 105 | CI and an Apple M4 |
 | What the bots send, and when the second server waits for its neighbour | `pnpm --filter @lathra/house test` | 10 | CI and M4 |
+| The server for AI agents, over stdio | `pnpm --filter @lathra/mcp test` | 9 | CI and M4 |
 | Checks before a machine is registered | `pnpm exec vitest run deploy/phala` | 10 | CI and M4 |
 | The ports `pnpm start` takes | `pnpm test` | 5 | CI and M4 |
 | How long the page waits for a silent server | `pnpm test` | 3 | CI and M4 |
@@ -44,7 +45,8 @@ One testnet test changes the live contract's allowlist for a few seconds. It is 
 | The gate in front of the server | `pnpm test:start` | 22 | CI by hand. Real sequencer, nothing sent to Stellar |
 | SDK on Stellar testnet | `pnpm test:testnet`, with `pnpm start` running | 65 | M4, all of them on Dec 26, against the sequencer GitHub built; the 5 about apps that are handed in also in CI. One is skipped without the deployer's key |
 | Random numbers on Stellar testnet | `vitest run test/testnet/vrf.testnet.test.ts` in `packages/sdk`, `LATHRA_SERVER` being a server with the VRF's key | 3 | M4, Dec 26, against our public server |
-| **Total** | | **524** | **all pass** |
+| An agent draws, checks, bids, opens a tender and lets another agent in, on Stellar testnet | `pnpm --filter @lathra/mcp test:testnet` | 5 | M4, Dec 30, against our public server |
+| **Total** | | **538** | **all pass** |
 
 CI is [this workflow](https://github.com/nickthelegend/lathra/actions/workflows/ci.yml): it runs on every push to `main`, and all of it when started by hand. The M4 numbers of Dec 24 come from a fresh clone. Started by hand, it also builds the VRF on a Mac and compares it with the program on testnet, and breaks the raffle's rules one at a time (`examples/raffle/mutants.mjs`): all 18 broken raffles turn a test red.
 

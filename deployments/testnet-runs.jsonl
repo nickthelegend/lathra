@@ -826,3 +826,7 @@
 {"at":"2026-12-30T07:44:44.924Z","label":"tender 6e74ec8218873d18: deposit, by the school","tx":"2bb54054ef8165d28fd511d0a7828e8a92812ee96406c0ed48e80ecac05d63ee","result":null}
 {"at":"2026-12-30T07:45:17.934Z","label":"tender 6e74ec8218873d18: settle with the winner's money for a company that lost, refused","tx":"4b755f3635da0d48cddf8e683a92bfa215c54fbd565139770e5e0ebdbc11efce","result":"SignatureInvalid"}
 {"at":"2026-12-30T07:45:35.800Z","label":"tender 6e74ec8218873d18: settle, the lowest offer is paid","tx":"af21f4e79625ae83c7cea7743bb7686cac5db33cf0db479fcde31d5f3ba3a315","result":["15.2345679","20","24.7654321","20"]}
+{"at":"2026-12-30T07:50:54.546Z","label":"an agent over MCP: draws a random number","tx":"4688be6a78e311049cd9b59105ec741de1ce9b1cd31958e76e25d2b3f552f7ef","result":2}
+{"at":"2026-12-30T07:51:24.395Z","label":"an agent over MCP: auction b793b706c9240bc5, paid on a proof","tx":"0acfb896c89b1e46af884bdc848238ba299d760b2bb5cb7dcdd38aea84924dae","result":["30.62","20","9.38","20"]}
+{"at":"2026-12-30T07:52:27.916Z","label":"an agent over MCP: tender 5c55a016f83b27ab, the lowest offer is paid","tx":"7dcaa911d9bdea7d1b2e2ad39c5fe4b8da1d59622e6ee825fe4df27630eb6a67","result":["17","23","20","20"]}
+{"at":"2026-12-30T07:53:20.686Z","label":"an agent over MCP: auction ac866b283ffc4d2f, opened by one agent and won by another","tx":"4f7f9e72efb36bdfef7cecea6a4ca17a5602943b01068f092d07daa8eefcb5a9","result":["12","8"]}
