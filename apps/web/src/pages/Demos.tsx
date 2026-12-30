@@ -1,7 +1,6 @@
-import { APPS, type App } from "../components/Minis";
 import { Built } from "./Landing";
 
-/** /demos: five apps, one engine. */
+/** /demos: six apps. */
 export function Demos() {
-  return <main className="land demos5"><Built head="Five apps, one engine" apps={Object.keys(APPS) as App[]} /></main>;
+  return <main className="land demos5"><Built head="Six demos" apps={["tender", "quick", "agents", "auction", "perps", "rps"]} /></main>;
 }

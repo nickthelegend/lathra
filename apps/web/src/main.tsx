@@ -30,6 +30,7 @@ import { AgentsPage } from "./pages/Agents";
 import { Demos } from "./pages/Demos";
 import { Auction } from "./pages/Auction";
 import { Rps } from "./pages/Rps";
+import { OpenTenderPage } from "./pages/OpenTender";
 import { TenderPage } from "./pages/Tender";
 import { Random } from "./pages/Random";
 import { Cheat } from "./pages/Cheat";
@@ -78,6 +79,7 @@ function Pages() {
         <Route path="/demos" element={<Demos />} />
         <Route path="/demos/agents" element={<AgentsPage />} />
         <Route path="/demos/auction/:id?" element={<Auction />} />
+        <Route path="/demos/open-tender" element={<OpenTenderPage />} />
         <Route path="/demos/tender/:id?" element={<TenderPage />} />
         <Route path="/demos/rps/:id?" element={<Rps />} />
         <Route path="/demos/perps" element={<Navigate to="/trade" replace />} />

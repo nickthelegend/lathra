@@ -1,0 +1,64 @@
+import { useRef, useState } from "react";
+import { TESTNET, bytesToHex, fromStroops, txUrl } from "@lathra/sdk";
+import { JOB, tenderDemo, type TenderDemo } from "../lib/open-tender";
+import { useNow } from "../lib/useNow";
+import { Btn, EASE, motion } from "../motion/kit";
+
+export function OpenTenderPage() {
+  const [price, setPrice] = useState("6.5");
+  const [run, setRun] = useState<TenderDemo>();
+  const [error, setError] = useState("");
+  const demo = useRef<ReturnType<typeof tenderDemo> | null>(null);
+  const now = useNow();
+  const state = run?.state;
+  const left = (at: bigint) => Math.max(0, Math.ceil(Number(at) - now / 1000));
+  const start = (resume = false) => {
+    setError("");
+    if (!resume) demo.current = tenderDemo(setRun);
+    void (resume ? demo.current!.finish() : demo.current!.start(price)).catch((e: Error) => setError(e.message));
+  };
+  const winner = state?.bids.find((b) => b.bidder === state.winner);
+  return <main className="auc tend quick" data-live={run ? true : undefined}>
+    <img className="auc-bg" src="/art/v6/scene-chairs.webp" width={1536} height={1024} alt="Pink school chairs before a curtain" />
+    <div className="auc-l">
+      <span className="c4">Stellar testnet · Test XLM</span>
+      <motion.h1 role="status" key={run?.status} initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.36, ease: EASE }}>
+        {error ? "It stopped" : run?.status ?? "Nobody opens it early"}
+      </motion.h1>
+      {!run && <><p>{JOB} Budget 20 XLM.</p><p>Everyone sees every price after drand.</p></>}
+      {state && !error && <>
+        <p>drand round {String(state.round)}</p>
+        {!state.settled && <p className="auc-price" data-clock>{left(state.release) || left(state.close)}<small>s</small></p>}
+        {!state.settled && <p>{left(state.release) ? "Until prices open" : "Until settlement"}</p>}
+        {winner?.price && <p className="auc-price">{fromStroops(winner.price)}<small>XLM</small></p>}
+      </>}
+      {error && <p role="alert">{error}</p>}
+    </div>
+    <div className="auc-r">
+      {!run ? <div className="slip-card auc-slip">
+        <label htmlFor="quick-price">Your price</label>
+        <p className="slip-n">{price}<small>XLM</small></p>
+        <input id="quick-price" type="range" min="1" max="20" step="0.5" value={price}
+          style={{ "--p": `${(Number(price) - 1) / 19 * 100}%` } as React.CSSProperties} onChange={(e) => setPrice(e.target.value)} />
+        <span>Test wallets · Two other bidders</span>
+        <Btn className="btn4 hot xl" onClick={() => start()}>Seal my price</Btn>
+        <span>1 XLM deposit · No audit</span>
+      </div> : <div className="slip-card quick-book" data-id={run.id?.toString()} data-paid={run.paid}>
+        <b>{JOB}</b>
+        <span>Test wallets · 1 XLM deposit each</span>
+        {state?.bids.map((b) => {
+          const price = run.prices?.find((p) => p.bidder === b.bidder)?.price ?? b.price;
+          const bytes = [b.u, b.v, b.w].map(bytesToHex).join("");
+          return <details key={b.bidder}>
+            <summary>{run.names[b.bidder] ?? b.bidder.slice(0, 8)} <strong>{price != null ? fromStroops(price) + " XLM" : bytes.slice(0, 12) + "…"}</strong></summary>
+            <code data-sealed>{bytes}</code>
+          </details>;
+        })}
+        {!!run.links.length && <nav aria-label="Stellar transactions">{run.links.map(({ step, hash }) =>
+          <a key={hash} href={txUrl(TESTNET, hash)} target="_blank" rel="noreferrer">{step} ↗</a>)}</nav>}
+        {error && run.id != null && <Btn className="btn4 hot" onClick={() => start(true)}>Resume opening and payment</Btn>}
+        {(state?.settled || error) && <Btn className="btn4" onClick={() => { setRun(undefined); setError(""); }}>Another tender</Btn>}
+      </div>}
+    </div>
+  </main>;
+}

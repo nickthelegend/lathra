@@ -101,6 +101,7 @@ function Five() {
 
 const SHOTS: Record<App, [src: string, alt: string]> = {
   agents: ["/art/shots/agents.webp", "Three bots offered for a job. The lowest one's envelope is open; the other two are gone, and their prices were never told"],
+  quick: ["/art/v6/scene-chairs.webp", "School chairs on stage before the prices open"],
   tender: ["/art/shots/tender.webp", "The sealed tender after a theft was tried: refused by Stellar, and what the other companies offered stays behind a curtain"],
   auction: ["/art/shots/auction.webp", "The auction after the draw: sold for 15.76 XLM, and what each bot bid stays behind a curtain"],
   rps: ["/art/shots/rps.webp", "Rock paper scissors: two chrome hands, paper beats rock"],
@@ -115,7 +116,8 @@ export function Built({ head = "Built on Lathra", apps }: { head?: string; apps:
         {apps.map((d) => (
           <TapLink key={d} className={`b-${d}`} to={APPS[d].to}>
             <Shot src={SHOTS[d][0]} alt={SHOTS[d][1]} />
-            <b>{APPS[d].name}</b>
+            <b>{APPS[d].name}{apps.includes("quick") && (d === "tender" || d === "quick") &&
+              <small>{d === "tender" ? "Losers stay secret" : "Nobody can look early"}</small>}</b>
           </TapLink>
         ))}
       </div>
