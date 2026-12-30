@@ -44,9 +44,9 @@ export function tenderDemo(update: (s: TenderDemo) => void) {
     let t = await readTender(id);
     show({ state: t });
     if (!t.settled && Date.now() < Number(t.close) * 1000) {
-      show({ status: "Waiting for drand" });
+      show({ status: "No key exists yet" });
       await until(buyer, t.release);
-      show({ status: "Checking drand’s signature" });
+      show({ status: "The key is out" });
       await openBids(buyer, id, {
         revealed: (prices) => show({ prices, status: "Stellar is checking each price" }),
         sent: (step, hash, bidder) => link(step === "beacon" ? "Round" : "Open · " + (view.names[bidder!] ?? bidder!.slice(0, 8)), hash),

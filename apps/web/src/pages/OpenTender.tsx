@@ -27,7 +27,7 @@ export function OpenTenderPage() {
           {error ? "It stopped" : run?.status ?? "Nobody opens it early"}
         </motion.h1>
       </div>
-      {!run && <><p>{JOB} Budget 20 XLM.</p><p>Everyone sees every price after drand.</p></>}
+      {!run && <><p>{JOB} Budget 20 XLM.</p><p>Then everyone can read every price.</p></>}
       {state && !error && <>
         <p>drand round {String(state.round)}</p>
         {!state.settled && <p className="auc-price" data-clock>{left(state.release) || left(state.close)}<small>s</small></p>}

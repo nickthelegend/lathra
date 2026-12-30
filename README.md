@@ -67,12 +67,12 @@ On December 25 Lathra ran in a real secure machine for 49 minutes: an auction, a
 | [**Sealed auction**](https://lathra-stellar.vercel.app/demos/auction) | Who bid what stays secret. The price is the second highest bid: whose it was, and every other bid, is never told | [`auction.rs`](crates/sequencer/src/apps/auction.rs) and [its contract](contracts/proven-auction/src/lib.rs) |
 | [**Private perps**](https://lathra-stellar.vercel.app/trade) | Each order stays secret until it is matched: XLM with up to 10x, against the Reflector price. In an encrypted round you see what the server holds next to what you see | [`perps.rs`](crates/sequencer/src/apps/perps.rs) |
 | [**Sealed tender**](https://lathra-stellar.vercel.app/demos/tender) | A school needs 200 chairs. The lowest offer wins, and the others are never told. Our server signs who was lowest; no proof shows it | [`examples/tender`](examples/tender), handed in like yours |
-| [**Open tender**](docs/OPEN-TENDER.md) | Prices stay sealed until a drand round. Then everyone can read them. Stellar checks each opening and pays the lowest eligible price | [Contract](contracts/open-tender) · [Demo](apps/web/src/pages/OpenTender.tsx) |
+| [**Open tender**](docs/OPEN-TENDER.md) | Prices stay sealed until a drand round. Then everyone can read them. Stellar checks each opening and pays the lowest eligible price | [Contract](contracts/open-tender) · [Demo](https://lathra-stellar.vercel.app/demos/open-tender) |
 | [**Rock paper scissors**](https://lathra-stellar.vercel.app/demos/rps) | Both hands stay secret until both are in | [`rps.rs`](crates/sequencer/src/apps/rps.rs) |
 
 ## Try it
 
-**Open tender** runs at `/demos/open-tender` locally. It sends no bids to our server. Try the same contract with `pnpm exec tsx scripts/open-tender.ts` on Stellar testnet. [Rules, assumptions and receipts](docs/OPEN-TENDER.md)
+**Open tender: https://lathra-stellar.vercel.app/demos/open-tender.** It sends no bids to our server. Try the same contract with `pnpm exec tsx scripts/open-tender.ts` on Stellar testnet. [Rules, assumptions and receipts](docs/OPEN-TENDER.md)
 
 **In your browser: https://lathra-stellar.vercel.app.** Nothing to install, no account, only test money. Bots take the other seats, and they are labelled as bots.
 
