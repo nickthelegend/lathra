@@ -1,10 +1,12 @@
 {
   "name": "@lathra/sdk",
-  "version": "0.4.0",
-  "private": true,
+  "version": "0.5.0",
   "description": "Random numbers and private sessions for any Stellar app",
   "type": "module",
   "license": "MIT",
+  "keywords": ["stellar", "soroban", "vrf", "random", "drand", "sealed-bid", "fhe", "zero-knowledge", "privacy"],
+  "homepage": "https://lathra-stellar.vercel.app",
+  "engines": { "node": ">=22" },
   "repository": { "type": "git", "url": "git+https://github.com/nickthelegend/lathra.git", "directory": "packages/sdk" },
   "files": ["dist"],
   "main": "dist/index.js",
@@ -15,7 +17,7 @@
       "import": "./dist/index.js"
     }
   },
-  "publishConfig": { "bin": { "lathra": "dist/cli.js" } },
+  "publishConfig": { "access": "public", "bin": { "lathra": "dist/cli.js" } },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc --noEmit -p tsconfig.json",

@@ -145,5 +145,5 @@ Stellar, Soroban, Rust, VRF, FHE, Zero-knowledge, Intel TDX, drand, ML-DSA-65, P
 
 - Repo: https://github.com/nickthelegend/lathra
 - Web app: https://lathra-stellar.vercel.app
-- SDK: https://github.com/nickthelegend/lathra/releases/tag/v0.4.0
+- SDK: https://github.com/nickthelegend/lathra/releases/tag/v0.5.0
 - Video: https://lathra-stellar-film.vercel.app
