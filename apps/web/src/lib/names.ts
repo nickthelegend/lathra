@@ -26,3 +26,12 @@ export function useNames(players: string[], ours: boolean): string[] {
   }, [ours]).data;
   return nameAll(players, me(players), bots ?? []);
 }
+
+/**
+ * A losing bid in an auction, as far as this person can work it out from the price: it is the second highest bid, so somebody among the losers bid
+ * exactly that. `losers` counts the sealed losing bids, this person's too, and `mine` is their own losing bid, null when they won or only look.
+ */
+export function losingBid(price: string, losers: number, mine: string | null): string {
+  if (losers === 1 || (losers === 2 && mine !== null && Number(mine) < Number(price))) return price;
+  return `${price} or less`;
+}

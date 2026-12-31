@@ -1,4 +1,4 @@
-/** /demos/auction: one lantern, two to four sealed bids. The highest wins and pays the second highest; whose that was, and the other bids, are never told. Its contract pays only on a proof. */
+/** /demos/auction: one lantern, two to four sealed bids. The highest wins and pays the second highest; the other bids are never told. Its contract pays only on a proof. */
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Door } from "../components/Door";
@@ -10,6 +10,7 @@ import { Switch } from "../components/Veil";
 import { AnimatePresence, Btn, BtnLink, EASE, SPRING, motion } from "../motion/kit";
 import { usePlay, type Play } from "../lib/play";
 import type { Terms } from "../lib/lathra";
+import { losingBid } from "../lib/names";
 import { fromStroops, toStroops } from "@lathra/sdk";
 
 const ITEM = "The Lathra lantern";
@@ -126,6 +127,8 @@ function namesIn(p: Play): string[] {
 function Bids({ p, a, over }: { p: Play; a: ReturnType<typeof read>; over: boolean }) {
   const players = p.state?.players ?? [{ address: null, you: false, bot: true, paid: false, done: false }, { address: null, you: true, bot: false, paid: false, done: false }];
   const names = p.state ? namesIn(p) : ["", "You"];
+  const losing = (x: { paid: boolean }, seat: number) => seat > 0 && seat !== a.sold?.winner && (x.paid || a.sealed.has(seat));
+  const mine = players.some((x, seat) => x.you && losing(x, seat)) ? a.bid : null;
   return (
     <motion.ul className="bids" initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={SPRING}>
       {players.map((x, seat) => {
@@ -135,7 +138,7 @@ function Bids({ p, a, over }: { p: Play; a: ReturnType<typeof read>; over: boole
         return (
           <li key={seat} className={`${x.you ? "you" : ""} ${shut ? "shut" : ""} ${top ? "top" : ""}`}>
             <span>{names[seat]}{top && <b>Won</b>}</span>
-            {x.you && a.bid ? <strong>{a.bid}<small>XLM</small></strong> : <><i aria-label={shut ? "A sealed bid" : "No bid yet"} />{over && shut && <em>{!a.sold || top ? "Never shown" : `${a.sold.price} or less`}</em>}</>}
+            {x.you && a.bid ? <strong>{a.bid}<small>XLM</small></strong> : <><i aria-label={shut ? "A sealed bid" : "No bid yet"} />{over && shut && <em>{!a.sold || top ? "Never shown" : losingBid(a.sold.price, players.filter(losing).length, mine)}</em>}</>}
           </li>
         );
       })}

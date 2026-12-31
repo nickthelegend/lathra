@@ -411,6 +411,12 @@
 /* ---------------------------------------------------------------- the auction: the lantern in the middle, words left, your bid right, everybody's bids below */
 .auc { position: relative; isolation: isolate; height: calc(100svh - var(--nav)); min-height: 660px; overflow: hidden; background: #0b0610; }
 .auc-bg { -webkit-mask: linear-gradient(90deg, #0000, #000 14%, #000 86%, #0000); mask: linear-gradient(90deg, #0000, #000 14%, #000 86%, #0000); position: absolute; z-index: -1; left: 50%; top: 0; width: auto; max-width: none; height: 100%; translate: -50% 0; transition: transform 1.2s var(--ease); transform-origin: 50% 60%; }
+@media (min-width: 861px) { /* on a phone the picture has its own mask */
+  .auc[data-live] .auc-bg, .auc.won .auc-bg { /* smaller than its room now: the floor fades out too */
+    -webkit-mask: linear-gradient(90deg, #0000, #000 14%, #000 86%, #0000), linear-gradient(#000 76%, #0000 99%); -webkit-mask-composite: source-in;
+    mask: linear-gradient(90deg, #0000, #000 14%, #000 86%, #0000), linear-gradient(#000 76%, #0000 99%); mask-composite: intersect;
+  }
+}
 .auc[data-live] .auc-bg { transform: translateY(-9%) scale(0.86); }
 .auc.won .auc-bg { transform: translateY(-9%) scale(0.94); }
 .auc-l { position: absolute; left: max(32px, calc(50vw - 660px)); top: 44%; translate: 0 -50%; width: min(420px, 31vw); display: grid; gap: 20px; justify-items: start; }

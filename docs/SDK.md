@@ -287,8 +287,9 @@ that is still open or was refunded, too. `auction.getSession(id)` has the status
 
 With one bidder and no reserve the price is 0, so set a reserve. The winner gets the stake minus the price, the seller the stake plus the price,
 everybody else the stake. An account that can't take its payout holds up nobody: `settle` names the amount in `owed`, and `lathra.claim(s.id)` gets
-it later. What everybody can see: who won and the price, which is somebody's bid, not whose. Every other bid is never told to anybody, not even
-after the end; the machine that makes the proof has to read them all.
+it later. What everybody can see: who won and the price, which is the second highest bid. The result doesn't say whose, but with two bidders it
+is the loser's, and with three the lowest bidder can tell that it was the other loser's. Every other bid is never told to anybody, not even after
+the end; the machine that makes the proof has to read them all.
 
 `proven: false` in the terms opens the auction the way every other app runs, with a signed result: there you `send({ bid })`, `send({ pass: true })`
 passes, and drand's number decides a tie.

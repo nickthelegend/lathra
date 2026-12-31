@@ -3,7 +3,7 @@ export const PRIVATE = {
   open_tender: "Assuming drand keeps its threshold, nobody can read a sealed bid before the round. After it everybody can, including losing prices. Your agent and this local program see your input. Lathra’s server receives nothing.",
   hidden: [
     "In server-based sealed rounds, from the other seats, from Stellar and from everybody else: your bid or offer, before and after the end. It leaves this computer sealed.",
-    "An auction tells the price, which is the second highest bid, but not whose it was. A server-based tender tells the lowest offer and its seat. The other amounts are never told.",
+    "An auction tells the price, which is the second highest bid, and doesn't say whose. With two bidders it is the loser's, and with three the lowest bidder can work it out. A server-based tender tells the lowest offer and its seat. The other amounts are never told.",
   ],
   not_hidden: [
     "In server-based rounds, from whoever runs the server, when it isn't attested: they could read the amounts. Lathra's public server isn't.",

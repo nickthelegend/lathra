@@ -2,7 +2,7 @@
 import { expect, it } from "vitest";
 import type { PrivateEvent } from "@lathra/sdk";
 import { shares } from "../../apps/web/src/lib/format.js";
-import { nameAll } from "../../apps/web/src/lib/names.js";
+import { losingBid, nameAll } from "../../apps/web/src/lib/names.js";
 import { why } from "../../apps/web/src/lib/why.js";
 
 const sum = (l: number[]) => Math.round(l.reduce((a, b) => a + b, 0) * 100) / 100;
@@ -43,4 +43,12 @@ it("names this browser and the bots, and nobody else", () => {
   expect(nameAll(["A", "B"], "B", ["A"])).toEqual(["Bot", "You"]);
   expect(nameAll(["A", "B", "C", "D"], "A", ["B", "D"])).toEqual(["You", "Bot 1", "Trader C", "Bot 2"]);
   expect(nameAll(["A", "B"], null, [])).toEqual(["Trader A", "Trader B"]);
+});
+
+it("an auction's losing bids say what the price gives away, and no more", () => {
+  expect(losingBid("17.42", 1, null)).toBe("17.42"); // two bidders: the price is the loser's
+  expect(losingBid("17.42", 2, "12")).toBe("17.42"); // I bid less, so it was the other loser
+  expect(losingBid("17.42", 2, "17.42")).toBe("17.42 or less"); // it was me: the other stays open
+  expect(losingBid("17.42", 2, null)).toBe("17.42 or less"); // the winner, or somebody who looks: one of the two
+  expect(losingBid("17.42", 3, "12")).toBe("17.42 or less");
 });

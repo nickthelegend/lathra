@@ -32,7 +32,7 @@ Only what the app's rules name for them, and the rules are short enough to read:
 
 | App | During | At the end |
 |---|---|---|
-| [Sealed auction](../crates/sequencer/src/apps/auction.rs) | that a seat has sent something | who won, and the price: the second highest bid, but not whose it was. The other bids are never told |
+| [Sealed auction](../crates/sequencer/src/apps/auction.rs) | that a seat has sent something | who won, and the price: the second highest bid. The result doesn't say whose, but with two bidders everybody knows, and with three the lowest bidder does. The other bids are never told |
 | [Open tender](OPEN-TENDER.md) | bidder, deposit and sealed bytes | every well-formed price after the round, then the winner and payment |
 | [Sealed tender](../examples/tender) | that a seat has made its offer | who offered least, and how much. The other offers are never told |
 | [Rock paper scissors](../crates/sequencer/src/apps/rps.rs) | that a seat has played | both hands |

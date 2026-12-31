@@ -64,7 +64,7 @@ On December 25 Lathra ran in a real secure machine for 49 minutes: an auction, a
 |---|---|---|
 | [**Raffle**](https://lathra-stellar.vercel.app/random) | One random number | [`examples/raffle`](examples/raffle) |
 | [**Bots bid for a job**](https://lathra-stellar.vercel.app/demos/agents) | Three simple bots of ours, not AI, offer random prices in secret, the lowest is paid, and the two losing offers are told to nobody. A random number picks who checks the work. Pull the curtain at any step to see its data | [`Agents.tsx`](apps/web/src/pages/Agents.tsx), and [the test that looks for the losing offers](packages/sdk/test/testnet/agents.testnet.test.ts) |
-| [**Sealed auction**](https://lathra-stellar.vercel.app/demos/auction) | Who bid what stays secret. The price is the second highest bid: whose it was, and every other bid, is never told | [`auction.rs`](crates/sequencer/src/apps/auction.rs) and [its contract](contracts/proven-auction/src/lib.rs) |
+| [**Sealed auction**](https://lathra-stellar.vercel.app/demos/auction) | Bids stay sealed. The price is the second highest bid; the winner's and the lower ones are never told. We don't say whose the price was, but with two or three bidders somebody can work it out | [`auction.rs`](crates/sequencer/src/apps/auction.rs) and [its contract](contracts/proven-auction/src/lib.rs) |
 | [**Private perps**](https://lathra-stellar.vercel.app/trade) | Each order stays secret until it is matched: XLM with up to 10x, against the Reflector price. In an encrypted round you see what the server holds next to what you see | [`perps.rs`](crates/sequencer/src/apps/perps.rs) |
 | [**Sealed tender**](https://lathra-stellar.vercel.app/demos/tender) | A school needs 200 chairs. The lowest offer wins, and the others are never told. Our server signs who was lowest; no proof shows it | [`examples/tender`](examples/tender), handed in like yours |
 | [**Open tender**](docs/OPEN-TENDER.md) | Prices stay sealed until a drand round. Then everyone can read them. Stellar checks each opening and pays the lowest eligible price | [Contract](contracts/open-tender) · [Demo](https://lathra-stellar.vercel.app/demos/open-tender) |
@@ -72,9 +72,9 @@ On December 25 Lathra ran in a real secure machine for 49 minutes: an auction, a
 
 ## Try it
 
-**Open tender: https://lathra-stellar.vercel.app/demos/open-tender.** It sends no bids to our server. In a clone, after `pnpm install`, `pnpm exec tsx scripts/open-tender.ts` runs the same contract on Stellar testnet. [Rules, assumptions and receipts](docs/OPEN-TENDER.md)
-
 **In your browser: https://lathra-stellar.vercel.app.** Nothing to install, no account, only test money. Bots or test wallets of ours take the other seats, and they are labelled.
+
+**Open tender: https://lathra-stellar.vercel.app/demos/open-tender.** Takes about three minutes: the bids open with a public drand round, not when we say so. It sends no bids to our server. In a clone, after `pnpm install`, `pnpm exec tsx scripts/open-tender.ts` runs the same contract on Stellar testnet. [Rules, assumptions and receipts](docs/OPEN-TENDER.md)
 
 [Explorer](https://lathra-stellar.vercel.app/explorer?tab=txs) combines the dated runs saved in this repository with recent events from the session, auction, beacon and draw contracts. Search by transaction hash or draw id. The RPC keeps a limited history, and some contracts, including the open tender, publish no events.
 
