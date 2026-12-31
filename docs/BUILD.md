@@ -247,8 +247,7 @@ An app can also be compiled into your server: `Apps::lathra().with::<Hands>("han
 
 - **In a page:** the same calls, with Freighter or any wallet that has `signTransaction` and `signMessage` in place of `Keypair`. See
   [SDK.md](SDK.md).
-- **More to read:** [the sealed auction](../crates/sequencer/src/apps/auction.rs), 80 lines with the comments, has private answers, a
-  draw between equal bids, and params.
+- **More to read:** [the sealed auction](../crates/sequencer/src/apps/auction.rs) shows private replies and parameters. Its signed version draws between equal bids. The proven version uses seat order.
 - **A second example:** [a sealed tender](../examples/tender). The lowest price gets the job, and nobody is told the other prices.
 - **On a secure machine:** the same server built with `--no-default-features` alone, in an Intel TDX machine whose proof Stellar checks:
   [PHALA.md](PHALA.md). There the signed result also proves that your app ran and no other

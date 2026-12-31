@@ -1,6 +1,6 @@
 # Run it
 
-One command starts everything on your computer: the server with its three apps, the web app and three bots to play against. No keys and no account. It uses Stellar testnet with test money. One thing isn't made on your computer: the random numbers. Their contract takes the proofs of one key only, so `pnpm start` asks our public server for them. [With a key and a contract of your own](VRF.md#run-it-yourself) nothing leaves it.
+One command starts everything on your computer: the server with its three apps, the web app and three bots to play against. No keys and no account. It uses Stellar testnet with test money. One thing isn't made on your computer: the random numbers. Their contract takes the proofs of one key only, so `pnpm start` asks our public server for them. [With a key and a contract of your own](VRF.md#run-it-yourself) you can run your own prover. You still contact Stellar and drand.
 
 ```bash
 pnpm start
@@ -42,21 +42,21 @@ The page measures your computer when it starts and says the time before you play
 pnpm verify
 ```
 
-It asks the live contracts on testnet, looks up every transaction in the README and in the [longer list](PROOF.md), and runs the unit tests of the SDK and the bot and the contract tests. It sends nothing. The contract tests need Rust; without it, the rest runs and the command says what it left out. `pnpm verify --all` adds the engine with its three apps and the quote checker.
+It asks the live contracts on testnet, looks up every transaction in the README and in the [longer list](PROOF.md), and runs the unit tests of the SDK, bots and MCP server, plus contract and raffle tests. It sends nothing. The contract tests need Rust; without it, the rest runs and the command says what it left out. `pnpm verify --all` adds the engine with its three apps and the quote checker.
 
 `pnpm promises` is the one that sends: it plays an auction, a game and an app it hands in, lies to a player, cuts two others off, and prints a line for each promise that was kept or not. It uses our public server, or yours: `pnpm promises --server http://localhost:8790`.
 
-With `pnpm start` in another terminal, `pnpm test:pages` opens the main pages in Chrome. `pnpm test:pages --round` also plays a real round. `--random` also draws random numbers on testnet. `--apps` also plays an auction and a game. On every page, each button and link must get the press itself, in two low laptop windows and on a small phone.
+With `pnpm start` in another terminal, `pnpm test:pages` opens the main pages in Chrome. `pnpm test:pages --round` also plays a real round. `--random` also draws random numbers on testnet. `--apps` also exercises the auction, game, sealed tender and bots demo. On every page, each button and link must get the press itself, in two low laptop windows and on a small phone.
 
 ## The demos
 
 | | What you do | Takes |
 |---|---|---|
-| `/demos/auction` | A bot sells, you bid against others. You see that they have bid, not what. The winner pays the second highest bid | about a minute |
+| `/demos/auction` | A bot sells, you bid against others. You see that they have bid, not what. The price is the second highest bid or the reserve | about a minute |
 | `/demos/rps` | Rock paper scissors against a bot. Neither hand shows before both are in | about a minute |
 | `/trade` | Private perps: XLM with up to 10x against a bot, matched every 6 seconds | a minute and a half |
 
-Your browser makes a throwaway wallet, and testnet gives it its XLM (for perps it swaps some for test USDC). The first session after a start also registers the server's new key on the practice contract. Then your browser opens the session on Stellar and puts in your stake; the bots put in theirs. What you send is sealed in your browser. At the end the server signs the result twice, your browser checks it and posts it, and the contract pays. It costs nothing.
+Your browser makes a throwaway wallet, and testnet gives it its XLM (for perps it swaps some for test USDC). The first SessionHub session after a start also registers the server's new key on the practice contract. Then your browser opens the session on Stellar and puts in your stake; the bots put in theirs. What you send is sealed in your browser. SessionHub checks two signatures. The default auction contract checks a proof instead. Fees and stakes use test money.
 
 **Peek** on the trading page shows what an operator can read of your orders, and what the network sees instead. The auction and the game have no such window, but whoever runs the server could build one.
 

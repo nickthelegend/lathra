@@ -503,7 +503,7 @@ On 25 December 2026 a second `tdx.small` ran for 49 minutes, with commit [`9574b
 | What it did | On Stellar |
 |---|---|
 | Its proof passed every check of step 5, dstack's own verifier among them ([the run](https://github.com/nickthelegend/lathra/actions/runs/51757933973)) | [allowed](https://stellar.expert/explorer/testnet/tx/abf89dd2c4594c10e520387f49b6f2774b0d95d0a6e1fd9290d7b47cb0266f94), [registered](https://stellar.expert/explorer/testnet/tx/a18e84ea90f039370b99d5c3f1049f6a019c51e79c78d7e43e7ebd2b6bf48c21) |
-| Private perps on encrypted accounts: a match in 344 seconds | [98.57 and 101.43 USDC](https://stellar.expert/explorer/testnet/tx/f669a34a58f1607eb32f39cdf20311e00c466b3a1436f5fe5a474b7860fed4ad) |
+| Private perps on encrypted accounts: a match in 344 seconds | [98.573 and 101.427 USDC](https://stellar.expert/explorer/testnet/tx/f669a34a58f1607eb32f39cdf20311e00c466b3a1436f5fe5a474b7860fed4ad) |
 | The same from the trading page, against our bot: a match in 450 seconds, the payout 75 seconds after **Cash out** | [99.99 USDC](https://stellar.expert/explorer/testnet/tx/60871e8c4f68f6e1ea93c307e83398cb5b8b887e5cabb4a18b0dbfb4e7b5a8f9) |
 | Two auctions, one by script and one from the page | [29, 11, 20 XLM](https://stellar.expert/explorer/testnet/tx/8d3fbad9cc1c100745176323ed7fa01744d419a2be59786b5f115091a65c88f7), [the page's](https://stellar.expert/explorer/testnet/tx/4ea96694af294aab4ec5944bccb18a4a0c57b0ef5aaa9bf53074482b9ed93316) |
 | Rock paper scissors, and the guide's app, handed in | [20, 0 XLM](https://stellar.expert/explorer/testnet/tx/b0c73f869a09685492b13a979a7f59a6b6bae0418d851dc29c1d4ec4556ac9b9), [20, 0 XLM](https://stellar.expert/explorer/testnet/tx/49c9c668839690fdc09bd139832728ef810f1d93a3da79a217066c904eda961f) |

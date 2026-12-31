@@ -14,11 +14,11 @@ For server-based sessions, the operator is whoever runs the server. Without a se
 |---|---|---|
 | Your bid, hand or order | **Yes, if they change the program.** It has no route and no log that shows a message, except private perps: there the operator's window (Peek) shows orders on purpose | No: opened only inside the machine |
 | When you send something | Yes | Yes |
-| How long it is, from outside | No: everything on the line goes in pieces of 4,096 bytes, both ways. Only a message over 1,792 bytes takes two or three, and what everybody may see as many as it needs | The same |
+| How long it is, from outside | The piece count can reveal a size range. Messages go in pieces of 4,096 bytes, both ways. Only a message over 1,792 bytes takes two or three, and what everybody may see as many as it needs | The same |
 | What the app answers you | Yes | No: sealed to a key that your program makes for this one line |
 | Can they use what they read, or tell somebody? | **Yes, if they are dishonest** | Not without changing the program, which changes its measurement |
 | Can they run other code than the app they were handed? | **Yes.** The SDK only makes them put the app's sha256 into the session's hash on Stellar. It can't see what runs | Not without changing the program, which changes its measurement |
-| Can they invent a result? | **Yes: a practice key can sign any payouts that add up to the pot.** Your SDK notices a message of yours that is missing from the log, not a rule that was broken. **Not in the auction:** its contract pays only on [a proof](#the-auctions-proof) | No: only the measured program holds the signing keys |
+| Can they invent a result? | **Yes: a practice key can sign any payouts that add up to the pot.** Your SDK notices a message of yours that is missing from the log, not a rule that was broken. **The default auction is different:** its contract pays only on [a proof](#the-auctions-proof) | No: only the measured program holds the signing keys |
 | Can they pay anybody outside the session? | No: the contract pays the pot to the session's players only | No: same check |
 | Can they fake a price? | They can't invent one: the contract asks Reflector. They could sign an older real one | Not without changing the program, which changes its measurement |
 | Can they stop the service? | Yes: everybody gets their stake back after the timeout | Yes: same refund |
@@ -32,7 +32,7 @@ Only what the app's rules name for them, and the rules are short enough to read:
 
 | App | During | At the end |
 |---|---|---|
-| [Sealed auction](../crates/sequencer/src/apps/auction.rs) | that a seat has sent something | who won, and the price: the second highest bid. The result doesn't say whose, but with two bidders everybody knows, and with three the lowest bidder does. The other bids are never told |
+| [Sealed auction](../crates/sequencer/src/apps/auction.rs) | that a seat has sent something | who won and the price, which can be the reserve. With distinct qualifying bids, two bidders can identify the losing bid. With three, the lowest bidder can identify the other losing bid |
 | [Open tender](OPEN-TENDER.md) | bidder, deposit and sealed bytes | every well-formed price after the round, then the winner and payment |
 | [Sealed tender](../examples/tender) | that a seat has made its offer | who offered least, and how much. The other offers are never told |
 | [Rock paper scissors](../crates/sequencer/src/apps/rps.rs) | that a seat has played | both hands |
@@ -54,7 +54,7 @@ What you send is hidden. The money around it is not.
 
 - **On Stellar, for good:** which accounts were in a session, what each paid in, what each was paid, the hash of the log and, for perps, the oracle's price. In an auction the payouts are the winner and the price.
 - **From the server, while it runs:** the session's public state: app, params, players, who has paid in. After the end also the signed result, with the hashes of the messages. A hash of a sealed message says nothing about what is in it.
-- **When something is said.** Both ways everything is sealed inside TLS, in pieces of one size, so whoever ends the TLS line sees neither a bid nor its length. They see that somebody says something and when. Without a secure machine nothing proves that the key it is sealed to is the server's: somebody who runs the line in front of it could put in their own.
+- **When something is said.** Both ways everything is sealed inside TLS, in pieces of one size, so whoever ends the TLS line cannot read a bid but can count pieces. They see that somebody says something and when. Without a secure machine nothing proves that the key it is sealed to is the server's: somebody who runs the line in front of it could put in their own.
 
 In private perps a careful reader can work out much of what a trader did from the payout and the prices, **after** the round is over. **In a round of two, the other side knows your trade as soon as it is filled:** whatever you bought is what the other sold. The curtain then only hides an order until it is matched. More traders in a round hide more: the contract allows up to six.
 
@@ -85,7 +85,7 @@ In private perps a careful reader can work out much of what a trader did from th
   - The practice venue is a different contract, built from the same source with the `practice` feature. Its `register_practice_key` does not exist in the attested build, and the attested build's `register_enclave` does not exist in the practice one.
   - A practice key that signs a valid settlement for the attested hub is refused with `UnknownEnclave`. That is a test and a real failed transaction ([transactions](PROOF.md#what-the-contracts-refuse)).
   - The sequencer opens the practice venue only when it is built with the `practice` feature **and** started with `--unattested-dev`. The TDX image is built without the feature. Without the flag, it refuses to start sessions without a dstack quote, and it refuses the dstack simulator.
-- **Session ids cannot collide or be raced.** An id is the first 8 bytes of `sha256("lathra/session-id/v3" ‖ creator ‖ salt)`, so the caller knows it before sending, and nobody else can claim it: the creator signs. Shared lists have a constant size, so sessions opened in the same ledger do not outgrow each other's resource limits. Four opens sent at the same moment all succeed on testnet.
+- **Session ids do not share a counter.** The contract rejects a duplicate id with `SessionExists`. An id is the first 8 bytes of `sha256("lathra/session-id/v3" ‖ creator ‖ salt)`, so the caller knows it before sending, and nobody else can claim it: the creator signs. Shared lists have a constant size, so sessions opened in the same ledger do not outgrow each other's resource limits. Four opens sent at the same moment all succeed on testnet.
 - **Hybrid post-quantum signatures.** `settle` and `checkpoint` need an ed25519 signature **and** an ML-DSA-65 signature (FIPS 204, context `lathra/v2`) over the same digest, by the registered pair. No PQ signature: `PqSignatureMissing`. A PQ signature by another key, over another digest or with another context: the host's `ml_dsa_65_verify` fails the call. Tests cover each case.
 - **Oracle-checked mark.** On a session with an oracle, the signed mark `{price, timestamp}` must equal the oracle's `price(asset, timestamp)` (`OraclePriceMismatch`). A session without an oracle must sign `0/0`.
 - **Funds only go to depositors.** `settle` pays exactly the pot (stake × traders) to the session's traders, in amounts that were signed. It refuses payouts that are one stroop off (`BadPayouts`, [on testnet](PROOF.md#two-apps-on-the-engine-december-23-and-24)). `refund` returns each deposit to its own trader after the timeout, and anyone may call it.
@@ -104,7 +104,7 @@ In private perps a careful reader can work out much of what a trader did from th
 - **TCB status and CRLs are not checked on chain.**
   - A quote from an unpatched platform passes the on-chain signature checks. Today's Intel collateral rates the dcap-qvl v4 sample **OutOfDate**, and the contract still accepts it.
   - Mitigation: the admin allowlists a measurement only after `lathra-verifier` reports the TCB status, the CRLs and the RTMR3 event-log replay.
-  - This puts the admin in the trust base for *which* platforms count; it is not in the trust base for funds.
+  - This puts the admin in the trust base for *which* platforms count; it cannot withdraw funds directly, but an approved program can sign unfair payouts among players.
   - Moving TCB Info and the CRLs on chain is possible (they are P-256 signed too), but it was cut for transaction size and time.
 - **An app's rules are not checked on chain,** except the auction's, by its proof. The contract trusts the attested image to keep to them. For an app that was handed in, the image signs its sha256 with the result ([what that proves](#what-the-other-players-see)). That trust is the point of attestation: the image is pinned by measurement, so changing the code changes the measurement.
 - **Oracle recency is not enforced on chain.** The contract checks that the signed price is a real Reflector record at that timestamp, not that it is the newest one. The measured image always uses `lastprice`; a modified image would have a different measurement. A future version could require `timestamp ≥ ledger time − 2 × resolution`.
@@ -113,12 +113,12 @@ In private perps a careful reader can work out much of what a trader did from th
 
 ## Random numbers
 
-To know a [Lathra VRF](VRF.md) number early or to steer it, somebody needs our key and most of drand's operators, or Stellar validators who hold the ledger's clock back several ledgers in a row. What stays:
+To know a [Lathra VRF](VRF.md) number early or to steer it, somebody needs our key and most of drand's operators, or validators exploiting a [lagging ledger clock](VRF.md#what-it-does-not-do), including after a long gap. What stays:
 
 - **We can refuse to prove, or be slow.** We don't know what the number would have been.
-- **The node we send a proof to, and the validators, see it a moment early.** Whoever delays it changes the drand round it gets, to another one that nobody knows.
+- **The node we send a proof to, and the validators, see it a moment early.** Delay can change the assigned round. Under normal timing it is still in the future.
 - **Stellar's clock can lag.** drand's round is 10 to 12 seconds after the time of the ledger that takes our proof, and Stellar only asks that a ledger's time is later than the one before. A validator who leads three ledgers in a row, or one after a gap of about 12 seconds, can keep `prove` out until the clock is so far behind that the round it gets is public. Then they can choose whether this is the ledger; the bets are fixed by then. The longest gap in 3,000 ledgers each, on December 25: 6 seconds on mainnet, 5 on testnet. With real money the contract should be deployed with 10 rounds of lead, 28 to 30 seconds: much harder, not impossible.
-- **If our server dies after `prove`**, the number still comes: anybody can send `finish`.
+- **If our server dies after `prove`**, anybody can send `finish` once drand publishes the round.
 - **The key is in a file on the server**, in the program that also runs apps from outside. Those run in an interpreter with no way out of their session. Whoever got out all the same would have the key and the paying accounts' test XLM: they could prove as we do, and would know no number early.
 - **A proof is in no answer and no log of the server.** It leaves it only inside `prove`.
 - The contract has had no audit, and the server signs only for draws the contract already has.

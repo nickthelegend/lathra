@@ -8,9 +8,7 @@ No audit has looked at it.
 A Mac builds this source into the program that is live, sha256 `c4305bab…`, while Linux puts four small helper functions in another order and gets
 `8a079840…`, for the very same source: [this CI job](https://github.com/nickthelegend/lathra/actions/runs/51759929461/job/160012620083) builds it on a Mac and compares.
 
-**We can't hide a number we don't like. We don't know it either.** Our proof is on Stellar before the number exists, and from then on
-anybody can finish it. To know a number early or to steer it, somebody needs our key and most of drand's operators, or Stellar validators who hold
-the ledger's clock back several ledgers in a row.
+**We can't hide a number we don't like. We don't know it either.** Under normal timing the proof lands before the drand round, then anybody can finish. This assumes drand withholds its signature until release and [Stellar’s clock does not lag](#what-it-does-not-do).
 
 ## From a page
 
@@ -69,7 +67,7 @@ comes from [drand](https://drand.love), whose signature nobody has until its rou
 - **We don't know the number when we prove**, because the round is still to come. So there is nothing to like or dislike.
 - **When we know it, we can't stop it.** Everybody learns it in the same moment, and anybody can send `finish`. If our server dies in between,
   the SDK sends it from your account.
-- **drand's operators don't know our half** until it is on Stellar, and by then their round is named.
+- The contract names the round when it accepts the proof. Nodes can see the submitted proof before inclusion.
 
 `number(id, min, max)` is all 256 bits modulo the size of the range. No number is likelier than another by more than 2⁻¹⁹².
 

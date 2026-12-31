@@ -168,12 +168,12 @@ interface Sealed { eph: string; nonce: string; ct: string }
 ```
 
 Seals the message to the machine's key (X25519, HKDF-SHA256, ChaCha20-Poly1305), bound to this session and to you: nobody can send it again
-as theirs or elsewhere. It is filled up to 256 bytes first, so that its length tells nothing. Resolves when the app has taken it. Rejects with
+as theirs or elsewhere. The SDK pads it to a multiple of 256 bytes. Resolves when the app has taken it. Rejects with
 the app's reason when it has not, for example `one bid each`. Called before the stakes are in, it waits for them. At most 4 KB.
 
 The whole line is sealed as well, both ways, with a key your SDK makes for it and your signature covers. Everything on it goes in pieces of
 4,096 bytes: one for an answer to you, one for a message of yours up to 1,792 bytes, up to three for a longer one. So whoever ends TLS in front
-of the server reads neither a bid nor how long it was. They still see when something is said, and without a secure machine nothing proves that
+of the server sees the piece count, which can reveal a size range, but cannot read the bid. They still see when something is said, and without a secure machine nothing proves that
 the server's key is the server's.
 
 ## 4. on
@@ -207,13 +207,13 @@ interface Settled { payouts: string[]; you: string; txHash: string; txs: Tx[]; r
 ```
 
 Says that you have nothing more to send, waits for the result, checks it, and pays it out. A session ends when the app is over, when every
-player has called `settle`, or when its time is over. Checked before anything is sent: the payouts add up, both signatures are good, the seed
+player has called `settle`, or when its time is over. For a signed result the SDK checks that the payouts add up, both signatures are good, the seed
 fits its hash, and every message of yours is in the log. If somebody else paid it out first, `txHash` is their transaction. If a player never
 paid in, `settle` waits until the time is over and sends the stakes back (`refunded: true`).
 
 It ends without the server, too. It watches the session on Stellar, and two minutes after the last moment for messages the contract gives the
 stakes back to whoever asks: `settle` asks. `result` is null after that, and when somebody paid out what this server never told you. If the page
-is closed as well, `pnpm tsx scripts/refund.ts <id>` does it from a clone of the repository, for anybody's session.
+is closed as well, `pnpm tsx scripts/refund.ts <id>` does it from a clone of the repository, for a timed-out session on either hub. The script does not query the proven auction contract.
 
 For auctions, rock paper scissors and our sealed tender (including the bots demo), the practice server saves the public result or proof and submits it if the session stays open. It normally waits 30 seconds, or 75 for the tender. A late result leaves less time. A restart before the server saves the result can still lead to a refund.
 
@@ -223,11 +223,10 @@ Seats are numbers from 0. Amounts are whole tokens as text, up to 7 places.
 
 ### auction
 
-A sealed auction. Seat 0 sells, the others bid. The highest bid wins and pays the **second** highest, so bidding what it is worth to you is the
-best you can do. Everybody puts in the same stake, the seller too; no bid can be higher than it.
+A sealed auction. Seat 0 sells, the others bid. The highest eligible bid wins. The price is the second highest bid or the reserve, whichever is higher. Everybody puts in the same stake, the seller too; no bid can be higher than it.
 
 Its end is **proven**. A contract of its own holds the stakes, and it pays only when a zero knowledge proof shows that this winner and this price
-follow from the sealed bids. The proof tells nothing else about them. So nobody, whoever runs the server included, can name another winner.
+follow from the sealed bids. The proof tells nothing else about them. This depends on the [proof setup](ZK.md#the-proofs-key).
 
 ```ts
 const s = await lathra.open("auction", {
@@ -287,9 +286,8 @@ that is still open or was refunded, too. `auction.getSession(id)` has the status
 
 With one bidder and no reserve the price is 0, so set a reserve. The winner gets the stake minus the price, the seller the stake plus the price,
 everybody else the stake. An account that can't take its payout holds up nobody: `settle` names the amount in `owed`, and `lathra.claim(s.id)` gets
-it later. What everybody can see: who won and the price, which is the second highest bid. The result doesn't say whose, but with two bidders it
-is the loser's, and with three the lowest bidder can tell that it was the other loser's. Every other bid is never told to anybody, not even after
-the end; the machine that makes the proof has to read them all.
+it later. Everybody sees the winner and price. With two distinct bids above the reserve, the price identifies the losing bid.
+With three distinct qualifying bids, the lowest bidder can identify the other losing bid. The prover reads all bids.
 
 `proven: false` in the terms opens the auction the way every other app runs, with a signed result: there you `send({ bid })`, `send({ pass: true })`
 passes, and drand's number decides a tie.

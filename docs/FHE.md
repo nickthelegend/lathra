@@ -43,7 +43,7 @@ It hides no payment: every payout is on Stellar, so whoever adds up all of a pla
 | Our public server, December 26, one processor | 95 seconds |
 | The same, December 30 | 144 seconds |
 
-That secure machine paid the round out on Stellar: [98.57 and 101.43 test USDC](https://stellar.expert/explorer/testnet/tx/f669a34a58f1607eb32f39cdf20311e00c466b3a1436f5fe5a474b7860fed4ad). So did our public server, 2 minutes 40 seconds after the round was opened: [99.87 and 100.13](https://stellar.expert/explorer/testnet/tx/83519a07a27c9b68be04e558b6e273ed62b302262f43d5968fad844cef31a361).
+That secure machine paid the round out on Stellar: [98.573 and 101.427 test USDC](https://stellar.expert/explorer/testnet/tx/f669a34a58f1607eb32f39cdf20311e00c466b3a1436f5fe5a474b7860fed4ad). So did our public server, 2 minutes 40 seconds after the round was opened: [99.87 and 100.13](https://stellar.expert/explorer/testnet/tx/83519a07a27c9b68be04e558b6e273ed62b302262f43d5968fad844cef31a361). On December 31 a round was played on the live page like a visitor would: 1,000 XLM long, matched on encrypted accounts, then cashed out, 2 minutes 45 seconds after the order. Stellar paid [99.937 and 100.063](https://stellar.expert/explorer/testnet/tx/39c8723c3ca7ca39d9dbc5edc944208936e1b08700abcd5142408d482ed6903f).
 
 A quick round, the page's other choice, keeps the same accounts as plain numbers in memory and matches at once.
 

@@ -10,7 +10,7 @@
 | [VRF](VRF.md), random numbers | [`CBV7DH…66ZZ`](https://stellar.expert/explorer/testnet/contract/CBV7DHOWDO4HT3JQXYZKRNPCESYMV3CDZAHZTXS76TQNKQGTF4ID66ZZ) | [`f831f265…48a6`](https://stellar.expert/explorer/testnet/tx/f831f2657d20ed516106910816cd4163fcc407389ebebfd22d4fc94b3be348a6) |
 | [The proven auction](ZK.md), pays on a zero-knowledge proof | [`CAWJJ6…USJC`](https://stellar.expert/explorer/testnet/contract/CAWJJ6EO25FDX7ZRIK5IUJBPQSAUENZYNUXWO5JTHMJF27HZ3JXDUSJC) | [`cb23fb74…ed6f`](https://stellar.expert/explorer/testnet/tx/cb23fb7487fcfe1d11cdcee5193084f12638fcb08b742452b1f6d379a26ced6f) |
 | [The open tender](OPEN-TENDER.md), offers sealed to a drand round | [`CDE4YB…FNAR`](https://stellar.expert/explorer/testnet/contract/CDE4YBJZBDHRTCQXB47L7EOAHTUGFEMUTIT4A2TGZMSFCVFIOIO3FNAR) | [`9f133de5…3d57`](https://stellar.expert/explorer/testnet/tx/9f133de53d72600f9c4d0143889212e2e7827d07ccc266312a93a1e974e93d57) |
-| [Raffle](../examples/raffle), the example that uses it | [`CDFWG7…HPZA`](https://stellar.expert/explorer/testnet/contract/CDFWG73G4REKGQL52OCFVUPEBPRE2I6MFKG2G4SWQVKM55XPVB4FHPZA) | [`ed4674d2…51cb`](https://stellar.expert/explorer/testnet/tx/ed4674d2e069a548701f5bcca1bae333286695f1e4ef6066c38e1fa7858351cb) |
+| [Raffle](../examples/raffle), the example that uses the VRF | [`CDFWG7…HPZA`](https://stellar.expert/explorer/testnet/contract/CDFWG73G4REKGQL52OCFVUPEBPRE2I6MFKG2G4SWQVKM55XPVB4FHPZA) | [`ed4674d2…51cb`](https://stellar.expert/explorer/testnet/tx/ed4674d2e069a548701f5bcca1bae333286695f1e4ef6066c38e1fa7858351cb) |
 | Oracle: Reflector XLM/USD (not ours) | [`CCYOZJ…RN63`](https://stellar.expert/explorer/testnet/contract/CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63) | |
 | Stakes: Stellar's own XLM (not ours) | [`CDLZFC…CYSC`](https://stellar.expert/explorer/testnet/contract/CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC) | |
 | Stakes and margin: Circle testnet USDC (not ours) | [`CBIELT…DAMA`](https://stellar.expert/explorer/testnet/contract/CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA) | |
@@ -25,7 +25,7 @@ Still readable in the explorer.
 | SessionHub v1 | [`CBK7S5…PG6L`](https://stellar.expert/explorer/testnet/contract/CBK7S5M6GR3HXPLIQNEQSUDLYARDIVUIEWRTTEUQVKWNM2FY4SIHPG6L) | ed25519 only, no oracle |
 | Beacon v1 | [`CDZBPW…3ZD7`](https://stellar.expert/explorer/testnet/contract/CDZBPWVZRELKP7FWRLJAD7G7XQXWTVUVPYEFRIFI4RSJWWXUSOOU3ZD7) | Counted ids |
 
-Six more are listed in `deployments/testnet.json`: a v2 hub replaced after 5 minutes, two short-lived v3 hubs whose shared lists grew with every session, so opens in the same ledger ran out of resources, a first VRF, and two proven auctions with a trial key.
+Six more are listed in `deployments/testnet.json`: a short-lived v2 hub without `verify_mark`, two short-lived v3 hubs whose shared lists grew with every session, so opens in the same ledger ran out of resources, a first VRF, and two proven auctions with a trial key.
 
 What they did: [docs/PROOF.md](PROOF.md#on-contracts-since-replaced).
 
