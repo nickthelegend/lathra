@@ -337,7 +337,7 @@ await step("Build", async (p) => {
 });
 await step("Demos", async (p) => {
   await open("/demos");
-  const links = p.locator(".built-in a");
+  const links = p.locator(".dm-grid a");
   await links.first().waitFor();
   return (await links.allInnerTexts()).join(", ");
 });

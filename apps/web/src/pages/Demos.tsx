@@ -1,6 +1,9 @@
-import { Built } from "./Landing";
+/** /demos: everything there is to try. The fastest one leads. */
+import { Tiles } from "../components/Tiles";
 
-/** /demos: six apps. */
-export function Demos() {
-  return <main className="land demos5"><Built head="Six demos" apps={["tender", "quick", "agents", "auction", "perps", "rps"]} /></main>;
-}
+export const Demos = () => (
+  <main className="land demos6">
+    <h1>Pick a demo.</h1>
+    <Tiles />
+  </main>
+);

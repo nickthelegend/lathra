@@ -1,6 +1,7 @@
 /** What Lathra gives a Stellar app: random numbers with a proof, then secrets, then everything around them. */
 import { useEffect, useState } from "react";
-import { APPS, DEMOS, START, Theirs, Yours, useSealed, useTurns, type App, type Demo, type Said } from "../components/Minis";
+import { DEMOS, START, Theirs, Yours, useSealed, useTurns, type Demo, type Said } from "../components/Minis";
+import { Tiles } from "../components/Tiles";
 import { Draw, Press } from "../components/Draw";
 import { useRandom } from "../lib/random";
 import { Gets } from "../components/Gets";
@@ -12,7 +13,7 @@ import { NET, txUrl } from "../lib/net";
 import { TENDER } from "../lib/hosted";
 import { priceOf, useTender } from "../lib/tender";
 import { Switch } from "../components/Veil";
-import { AnimatePresence, BtnLink, EASE, TapLink, motion, usePulse, useReducedMotion } from "../motion/kit";
+import { AnimatePresence, BtnLink, EASE, motion, usePulse, useReducedMotion } from "../motion/kit";
 
 export function Landing() {
   return (
@@ -21,13 +22,13 @@ export function Landing() {
       <Secret />
       <Gets />
       <Five />
-      <Built apps={["agents", ...ORDER]} />
+      <Built />
       <Operator />
     </main>
   );
 }
 
-/** The apps on this page, after the agents' job. /demos has them all. */
+/** The apps the secret is shown with. */
 const ORDER = ["auction", "perps"] as const satisfies Demo[];
 
 /** A random number with a proof, drawn on the first screen: the lines for it, the number, and its three transactions. */
@@ -99,32 +100,16 @@ function Five() {
   );
 }
 
-const SHOTS: Record<App, [src: string, alt: string]> = {
-  agents: ["/art/shots/agents.webp", "Three bots offered for a job. The lowest one's envelope is open; the other two are gone, and their prices were never told"],
-  quick: ["/art/v6/scene-chairs.webp", "School chairs on stage before the prices open"],
-  tender: ["/art/shots/tender.webp", "The sealed tender after a theft was tried: refused by Stellar, and what the other companies offered stays behind a curtain"],
-  auction: ["/art/shots/auction.webp", "The auction after the draw: sold for 15.76 XLM, and what each bot bid stays behind a curtain"],
-  rps: ["/art/shots/rps.webp", "Rock paper scissors: two chrome hands, paper beats rock"],
-  perps: ["/art/shots/trade.webp", "The trading page: a chart, and the order book behind a curtain"],
-};
-/** Apps on one engine, each as it really looks. */
-export function Built({ head = "Built on Lathra", apps }: { head?: string; apps: readonly App[] }) {
+/** Five of the demos; /demos has them all. */
+function Built() {
   return (
     <section className="built5">
-      <h2>{head}</h2>
-      <div className={`built-in n${apps.length}`}>
-        {apps.map((d) => (
-          <TapLink key={d} className={`b-${d}`} to={APPS[d].to}>
-            <Shot src={SHOTS[d][0]} alt={SHOTS[d][1]} />
-            <b>{APPS[d].name}{apps.includes("quick") && (d === "tender" || d === "quick") &&
-              <small>{d === "tender" ? "Losers stay secret" : "Nobody can look early"}</small>}</b>
-          </TapLink>
-        ))}
-      </div>
+      <h2>Built on Lathra</h2>
+      <Tiles only={["quick", "encrypted", "auction", "perps", "agents"]} />
+      <BtnLink className="btn4 xl" to="/demos">All demos</BtnLink>
     </section>
   );
 }
-const Shot = ({ src, alt }: { src: string; alt: string }) => <img src={src} alt={alt} width={1440} height={900} loading="lazy" />;
 
 /** Practice and attested in one place: the same box, clear or sealed. Our public server is the clear one. */
 function Operator() {

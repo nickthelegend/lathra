@@ -229,6 +229,22 @@ Changed by script afterwards: one broken row of the lantern's lattice was repair
 |---|---|---|
 | `v6/scene-chairs.webp` | /demos/tender, background | A stack of school chairs in the place of the lantern. [`art/chairs.py`](art/chairs.py) makes it: `blender -b --factory-startup -P docs/art/chairs.py -- chairs.png 160 100`. The black was lifted to #0b0610 afterwards. |
 | `v7/envelope.webp` | /demos/agents, the offers | The envelope of `v4/feat-order.webp`, cut out, 920 x 660, its edge faded. The page burns it on a canvas |
-| `shots/agents.webp` | the tile of /demos/agents | The page itself, step 3, without its buttons |
+| `shots/agents.webp` | the tile of /demos/agents until Dec 31 | The page itself, step 3, without its buttons |
 
 `v3/scene-refused.webp` came back with /cheat.
+
+## v8 (Dec 31): `v8/`, generated with ChatGPT
+
+The nine tiles of /demos, five of them on the landing too. Asked for as one set through the Codex CLI: the same stage, curtain, camera and light in every picture, one object on it. Only our own `v5/scene-lantern` and `v6/scene-chairs` were attached as references. They took the place of the cropped screenshots (`shots/`).
+
+| File | Object |
+|---|---|
+| `v8/random.webp` | A die of black glass on one corner, its pips glowing pink |
+| `v8/open-tender.webp` | A stack of pink school chairs |
+| `v8/encrypted.webp` | A price chart inside a block of glass, broken up by its facets; cut a little closer afterwards |
+| `v8/auction.webp` | The lantern with the glowing lattice |
+| `v8/perps.webp` | A price chart, half of it behind a small curtain |
+| `v8/sealed-tender.webp` | Three sealed envelopes in a rack, the middle one lifted |
+| `v8/bots.webp` | Three small robots, each with a closed envelope |
+| `v8/rps.webp` | Two robot hands, a fist and a flat hand |
+| `v8/cheat.webp` | A closed glass box, and the crowbar that bent on it |
