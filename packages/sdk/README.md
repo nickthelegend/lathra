@@ -2,6 +2,10 @@
 
 Random numbers and private sessions for any Stellar app. For the browser and Node 22+.
 
+```sh
+npm install @lathra/sdk @stellar/stellar-sdk
+```
+
 ```ts
 import { connect } from "@lathra/sdk";
 import { Keypair } from "@stellar/stellar-sdk";

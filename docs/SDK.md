@@ -3,7 +3,7 @@
 Random numbers and private sessions for any Stellar app. Works in the browser and in Node 22+.
 
 ```sh
-npm install @stellar/stellar-sdk https://github.com/nickthelegend/lathra/releases/download/v0.5.0/lathra-sdk-0.5.0.tgz
+npm install @lathra/sdk @stellar/stellar-sdk
 ```
 
 ## A random number

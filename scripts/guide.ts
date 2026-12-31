@@ -25,7 +25,7 @@ function here(command: string): string {
   if (!local) return command;
   const crate = /^cargo add (lathra-app|lathra-sequencer)/.exec(command)?.[1];
   if (crate) return command.replace(/--git \S+ --tag \S+/, `--path "${ROOT}crates/${crate.slice(7)}"`);
-  return command.replace(/https:\S+\.tgz/, () => `"${pack()}"`);
+  return command.startsWith("npm install") ? command.replace("@lathra/sdk", () => `"${pack()}"`) : command;
 }
 function pack(): string {
   const to = join(from, "pack");

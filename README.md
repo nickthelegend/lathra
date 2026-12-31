@@ -27,7 +27,7 @@ A contract can't roll dice, and it can't keep a secret: whatever it can see, eve
 
 - **The gap.** Stellar's contracts have a random number generator, and [its own documentation](https://docs.rs/soroban-sdk/latest/soroban_sdk/prng/index.html) warns about it: validators control the seed, and the seed is public as soon as a ledger is nominated. Secrets have no place at all, because everybody can read what a contract stores.
 - **Who feels it.** A team that runs a raffle, a mint with rare pieces, a card game, an auction or a tender. Today they ask people to trust their server, or build the cryptography themselves.
-- **What they get.** One SDK. A number takes one call and half a minute, a private session takes five calls, and Stellar checks the result before money moves. An AI agent can use both through [MCP](docs/MCP.md).
+- **What they get.** One SDK, [`npm install @lathra/sdk`](https://www.npmjs.com/package/@lathra/sdk). A number takes one call and half a minute, a private session takes five calls, and Stellar checks the result before money moves. An AI agent can use both through [MCP](docs/MCP.md).
 - **How it could earn.** A small fee for each draw and each private session. Today Lathra takes none.
 - **Where it stands.** On testnet, with our own demos and test wallets. We know of no outside project that uses it yet.
 
