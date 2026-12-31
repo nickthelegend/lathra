@@ -17,11 +17,19 @@ A contract can't roll dice, and it can't keep a secret: whatever it can see, eve
 | Working tests | [573 tests](#tests) across Rust, circuit, TypeScript and testnet runs, including [81 on testnet](TESTING.md#counts-updated-dec-31-2026). Run `pnpm verify --all` for the core suites with Rust, then see [CI](https://github.com/nickthelegend/lathra/actions/workflows/ci.yml) and [TESTING.md](TESTING.md) for the rest. |
 | Proof | Run `pnpm verify --live` to check every transaction in the [proof table](#proof) and [full list](docs/PROOF.md), including expected failures. |
 | Innovation | The [draw contract](docs/VRF.md) checks our signature before choosing a future drand round. The [auction contract](docs/ZK.md) checks a proof of the winner and price without publishing the bid list. |
-| Who needs it | Developers building [raffles](examples/raffle), [sealed tenders](examples/tender) or [private trading sessions](docs/FHE.md) can use the same SDK. |
+| Who needs it | Teams on Stellar who build a [raffle](examples/raffle), a [sealed tender](examples/tender) or a [private trading session](docs/FHE.md). [Why they can't do it with Stellar alone](#who-needs-it). |
 | Not real yet | Test money, no audit. The [unattested public server](docs/WHAT-IS-REAL.md) can read inputs, and the [auction setup](docs/ZK.md#the-proofs-key) depends on us discarding secret material. |
 | Built since December 14 | History starts on [December 17, 2026](https://github.com/nickthelegend/lathra/commit/c582bec) with about 590 commits up to December 31. We [reused](docs/HISTORY.md) motion helpers from Daka, fee and top-up code from Orak, and third-party libraries and samples. |
 
 <img src="docs/shots/random.webp" width="800" alt="A finished draw on Lathra's page: the number, and the three transactions that made it">
+
+## Who needs it
+
+- **The gap.** Stellar's contracts have a random number generator, and [its own documentation](https://docs.rs/soroban-sdk/latest/soroban_sdk/prng/index.html) warns about it: validators control the seed, and the seed is public as soon as a ledger is nominated. Secrets have no place at all, because everybody can read what a contract stores.
+- **Who feels it.** A team that runs a raffle, a mint with rare pieces, a card game, an auction or a tender. Today they ask people to trust their server, or build the cryptography themselves.
+- **What they get.** One SDK. A number takes one call and half a minute, a private session takes five calls, and Stellar checks the result before money moves. An AI agent can use both through [MCP](docs/MCP.md).
+- **How it could earn.** A small fee for each draw and each private session. Today Lathra takes none.
+- **Where it stands.** On testnet, with our own demos and test wallets. We know of no outside project that uses it yet.
 
 ## 1. Random numbers, with a proof
 
