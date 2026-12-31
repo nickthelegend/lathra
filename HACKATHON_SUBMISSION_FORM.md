@@ -38,7 +38,7 @@ Our stricter contract takes a signing key only with Intel's proof of the exact p
 
 ## 4. A winner that is proven (zero knowledge)
 
-In the sealed auction the contract refuses a wrong winner and a wrong price: it pays only with a Groth16 proof that the highest of the committed bids won and that the price is the second highest. The price is one of the losing bids, but nobody learns whose. Every other losing bid stays hidden. We made the proof's key ourselves, so on that step you trust that we threw its secret away. This covers the auction only. The server still sees the bids, and it can refuse to prove; then everybody is paid back.
+In the sealed auction the contract refuses a wrong winner and a wrong price: it pays only with a Groth16 proof that the highest of the committed bids won and that the price is the second highest. The price is one of the losing bids. We don't say whose, but with two or three bidders somebody can work it out. Every other losing bid stays hidden. We made the proof's key ourselves, so on that step you trust that we threw its secret away. This covers the auction only. The server still sees the bids, and it can refuse to prove; then everybody is paid back.
 
 ## 5. Try to cheat, and Stellar says no
 
@@ -111,7 +111,7 @@ Every one is on the contracts that are live now. More, with the code behind each
 
 ## How it is tested
 
-TESTING.md records 572 passing tests across its listed runs, 81 of them on Stellar testnet (one needs our key). `pnpm verify` asks the live contracts and looks up every transaction in the README and in `docs/PROOF.md`. `pnpm promises` tries 21 promises against the live server; the one about a secure machine can't be tried there. Neither needs a key.
+TESTING.md records 573 passing tests across its listed runs, 81 of them on Stellar testnet (one needs our key). `pnpm verify` asks the live contracts and looks up every transaction in the README and in `docs/PROOF.md`. `pnpm promises` tries 21 promises against the live server; the one about a secure machine can't be tried there. Neither needs a key.
 
 ## Who it is for, and who else is there
 
