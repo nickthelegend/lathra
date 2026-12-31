@@ -12,4 +12,4 @@ export const roundOf = (app: string) => round.replace(/^.*\n/, "").replace("proc
 export const RULES_INSTALL = line("cargo add ");
 export const PAGE_INSTALL = line("npm install ");
 /** In one line, for a folder that has no SDK yet: a bare `npx lathra` would ask npm's registry for whatever has that name there. */
-export const DEPLOY = `npx -p ${PAGE_INSTALL.split(" ").at(-1)} lathra deploy app.wasm`;
+export const DEPLOY = `npx -p ${PAGE_INSTALL.split(" ").find((w) => w.includes("lathra"))} lathra deploy app.wasm`;
