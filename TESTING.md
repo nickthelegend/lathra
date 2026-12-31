@@ -151,7 +151,7 @@ The engine (99 in the practice build; 89 of them run in the build for a secure m
   - One test for each [limit](docs/SDK.md#limits): the file, the memory, the steps, the size and number of messages, the bytes for one player only, one player's share, the sessions that run, the apps kept.
   - An app that traps, calls itself for ever or answers nonsense ends its own session. The one beside it plays on.
   - Apps in a folder are there after a restart, and a file that was changed is not.
-- `hosted_memory.rs` (1, on Linux): five kinds of files that are made to cost as much as they can. 12 sessions of any of them take less than 100 MB, and 32 that are opened at the same moment less than 25 MB.
+- `hosted_memory.rs` (1, on Linux): five kinds of files that are made to cost as much as they can. 12 sessions of any of them take less than 100 MB, and 32 that are opened at the same moment less than 32 MB (usually 10 to 21, once 25). The container has 600 MB.
 - `apps.rs` (17, and the example in `app.rs`):
   - the auction: the highest bid pays the second highest, the reserve holds, a draw is decided by the randomness, and nobody is told a bid that isn't theirs;
   - rock paper scissors: every pair of hands, who never plays loses, a hand is not told before both are in;
