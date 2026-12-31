@@ -1,0 +1,104 @@
+[
+  {
+    "rule": "js/biased-cryptographic-random",
+    "file": "apps/house/src/plays.ts",
+    "count": 1,
+    "why": "What a practice bot thinks a thing is worth. It is a test player's price, not one of Lathra's random numbers, and dividing by 2^32 isn't biased."
+  },
+  {
+    "rule": "js/biased-cryptographic-random",
+    "file": "apps/web/src/lib/tender.ts",
+    "count": 1,
+    "why": "A test wallet's price in a demo, one of 19. The bias is under one in 200 million, and no draw uses it."
+  },
+  {
+    "rule": "js/clear-text-storage-of-sensitive-data",
+    "file": "apps/web/src/lib/lathra.ts",
+    "count": 1,
+    "why": "A throwaway testnet key, made in this browser and kept there on purpose, so that a visitor can try the app without a wallet. It never holds real money and is never sent anywhere."
+  },
+  {
+    "rule": "js/clear-text-storage-of-sensitive-data",
+    "file": "apps/web/src/lib/round.ts",
+    "count": 1,
+    "why": "A throwaway testnet key, made in this browser and kept there on purpose, so that a visitor can try the app without a wallet. It never holds real money and is never sent anywhere."
+  },
+  {
+    "rule": "js/double-escaping",
+    "file": "apps/web/src/lib/docs.ts",
+    "count": 1,
+    "why": "Makes the anchor names of our own documents, which are built into the page. No visitor's text comes here."
+  },
+  {
+    "rule": "js/file-system-race",
+    "file": "deploy/phala/steps.ts",
+    "count": 3,
+    "why": "It looks whether its own file is there and then reads or writes it. The path is fixed, no visitor chooses it, and only the account that runs the program writes in that folder. This one is a script we start by hand."
+  },
+  {
+    "rule": "js/file-system-race",
+    "file": "scripts/extend-storage.ts",
+    "count": 2,
+    "why": "It looks whether its own file is there and then reads or writes it. The path is fixed, no visitor chooses it, and only the account that runs the program writes in that folder. This one is a script we start by hand."
+  },
+  {
+    "rule": "js/file-system-race",
+    "file": "scripts/vrf-key.ts",
+    "count": 2,
+    "why": "It looks whether its own file is there and then reads or writes it. The path is fixed, no visitor chooses it, and only the account that runs the program writes in that folder. This one is a script we start by hand."
+  },
+  {
+    "rule": "js/file-system-race",
+    "file": "scripts/vrf-payers.ts",
+    "count": 2,
+    "why": "It looks whether its own file is there and then reads or writes it. The path is fixed, no visitor chooses it, and only the account that runs the program writes in that folder. This one is a script we start by hand."
+  },
+  {
+    "rule": "js/incomplete-multi-character-sanitization",
+    "file": "apps/web/src/lib/docs.ts",
+    "count": 3,
+    "why": "The same: it shortens headings of our own documents and doesn't guard against anybody's text."
+  },
+  {
+    "rule": "js/incomplete-sanitization",
+    "file": "deploy/phala/rehearsal/hub.ts",
+    "count": 1,
+    "why": "Builds a search pattern from type names written in this same file."
+  },
+  {
+    "rule": "js/regex/missing-regexp-anchor",
+    "file": "scripts/lib/refused.ts",
+    "count": 1,
+    "why": "Reads the labels of our own list of transactions."
+  },
+  {
+    "rule": "js/regex/missing-regexp-anchor",
+    "file": "scripts/pages.ts",
+    "count": 1,
+    "why": "Cuts a test browser off from Stellar. Matching too much would only cut off more."
+  },
+  {
+    "rule": "js/request-forgery",
+    "file": "apps/house/src/gate.ts",
+    "count": 1,
+    "why": "The path is compared with a fixed list before it comes here (route() and upgrade()), and the host is ours, from the server's settings."
+  },
+  {
+    "rule": "js/request-forgery",
+    "file": "packages/sdk/src/lathra.ts",
+    "count": 1,
+    "why": "The caller of the SDK names the server. It runs with the caller's own rights, in their page or program."
+  },
+  {
+    "rule": "js/user-controlled-bypass",
+    "file": "packages/sdk/src/lathra.ts",
+    "count": 1,
+    "why": "The server's first message starts the sign-in. Whether the player is let in is decided on the server, by the signature."
+  },
+  {
+    "rule": "js/user-controlled-bypass",
+    "file": "packages/sdk/src/sequencer.ts",
+    "count": 1,
+    "why": "The same as in lathra.ts: the client answers a challenge, the server checks it."
+  }
+]

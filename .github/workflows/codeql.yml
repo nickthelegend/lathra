@@ -1,6 +1,7 @@
 name: Security scan
 
 # GitHub's own code scanner (CodeQL). It looks for known kinds of mistakes in the code. It isn't an audit.
+# A serious finding fails the run until somebody has read it and written down why it is fine (.github/scan/reviewed.json).
 on:
   push:
     branches: [main, "scan/**"]
@@ -35,6 +36,19 @@ jobs:
           languages: ${{ matrix.language }}
           build-mode: none
           queries: security-extended
+          # test files hold fixed keys and commands on purpose
+          config: |
+            paths-ignore:
+              - "**/test/unit/**"
+              - "**/test/testnet/**"
+              - "**/test/browser/**"
+              - "**/test/wallet/**"
+              - "**/tests/**"
+              - "**/test.rs"
+              - "e2e/**"
       - uses: github/codeql-action/analyze@v4
         with:
+          output: scan-result
           category: /language:${{ matrix.language }}
+      - name: Every serious finding has been read
+        run: python3 .github/scan/check.py scan-result

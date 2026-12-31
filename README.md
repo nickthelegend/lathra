@@ -1,5 +1,5 @@
 # Lathra
-[![CI](https://github.com/nickthelegend/lathra/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/nickthelegend/lathra/actions/workflows/ci.yml) [![573 tests](https://img.shields.io/badge/tests-573-blue)](#tests) [![Stellar testnet](https://img.shields.io/badge/Stellar-testnet-5746ad)](docs/CONTRACTS.md) [![MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![CI](https://github.com/nickthelegend/lathra/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/nickthelegend/lathra/actions/workflows/ci.yml) [![Security scan](https://github.com/nickthelegend/lathra/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/nickthelegend/lathra/actions/workflows/codeql.yml) [![573 tests](https://img.shields.io/badge/tests-573-blue)](#tests) [![Stellar testnet](https://img.shields.io/badge/Stellar-testnet-5746ad)](docs/CONTRACTS.md) [![MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 **Random numbers and secrets for any Stellar app.** *Lathra* is Greek for "in secret".
 
@@ -141,6 +141,8 @@ We controlled all the test wallets in these runs. [More transactions and the cod
 ## Tests
 
 [TESTING.md](TESTING.md#counts-updated-dec-31-2026) records **573 tests** across separate runs. No single command runs them all.
+
+On every push to main, and once a week, a [security scan](.github/workflows/codeql.yml) (GitHub's CodeQL) reads the TypeScript, the Rust and the workflows. A serious finding fails it until somebody has read it and [written down why it is fine](.github/scan/reviewed.json). It is a scanner, not an audit.
 
 | Suite | Tests | Command | What it checks |
 |---|---:|---|---|
