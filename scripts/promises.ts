@@ -11,7 +11,7 @@ import { parseArgs } from "node:util";
 import { Config, Keypair, hash } from "@stellar/stellar-sdk";
 import {
   BeaconContract, SessionHub, TESTNET, Vrf, appAddress, balances, bytesToHex, connect, deploy, fetchRound, friendbot, fromStroops, futureRound, hexToBytes, hybridKeygen, keypairSigner, logRoot,
-  roundTime, seedCommitment, settleArgs, signHybrid, toStroops, txUrl, usualServer, type Lathra, type LathraNetwork, type LiveSession, type Proven, type Result, type SequencerAttestation, type SequencerStatus, type Tx,
+  roundTime, roundTxs, seedCommitment, settleArgs, signHybrid, toStroops, txUrl, usualServer, type Lathra, type LathraNetwork, type LiveSession, type Proven, type Result, type SequencerAttestation, type SequencerStatus, type Tx,
 } from "../packages/sdk/src/index.js";
 import { SealedLine } from "../packages/sdk/src/line.js";
 
@@ -144,6 +144,9 @@ async function auction() {
     must(result.payouts.join() === [toStroops("20") + toStroops(BIDS[0]), toStroops("20"), toStroops("20") - toStroops(BIDS[0]), toStroops("20")].map(fromStroops).join(), `it pays ${result.payouts}`);
     return { saw: `${BIDS[1]} won and pays ${BIDS[0]}` };
   });
+  // our practice server hands this result in by itself, half a minute after it was signed
+  const have = () => Promise.all(all.map((p) => balances(p.address, net.horizon)));
+  const was = await have();
   const { hub, beacon } = stranger;
   await friendbot(net, stranger.address);
   await post(beacon, result.drandRound);
@@ -154,34 +157,24 @@ async function auction() {
     must(r?.randomness === result.drand && result.randomness === bytesToHex(hash(Buffer.from(result.seed + result.drand, "hex"))), "it was not made from the secret and drand's number");
     return { saw: `the secret's hash was on Stellar ${Math.round(roundTime(result.drandRound) - s.openedAt)} s before drand's number existed`, tx: openedBy(txs) };
   });
-  const args = settleArgs(result);
-  await promise("The contract refuses 0.0000001 XLM too much", async () => {
-    const no = await hub.refusedSettle({ ...args, payouts: args.payouts.map((p, i) => (i ? p : p + 1n)) }, stranger.enclave);
-    must(no.code === "BadPayouts", `it said ${no.code}`);
-    return { saw: "BadPayouts", tx: no.txHash };
-  });
-  await promise("The contract refuses a result without the post-quantum signature", async () => {
-    const no = await hub.refusedSettle({ ...args, pqSignature: undefined }, stranger.enclave);
-    must(no.code === "PqSignatureMissing", `it said ${no.code}`);
-    return { saw: "PqSignatureMissing", tx: no.txHash };
-  });
   await promise("Everybody is paid with the laptop closed", async () => {
     for (const s of sessions) s.close();
-    const have = () => Promise.all(all.map((p) => balances(p.address, net.horizon)));
-    const was = await have();
-    const { txHash } = await hub.settle(args);
+    const open = async () => (await hub.getSession(number)).status === "open";
+    if (net === TESTNET) for (let i = 0; i < 30 && (await open()); i++) await sleep(2000);
+    let who = "the server";
+    if (await open()) { // one that pays nobody by itself: anybody else can
+      await hub.settle(settleArgs(result));
+      who = "a stranger";
+    }
+    const now = await hub.getSession(number);
+    must(now.status === "settled", `the session is ${now.status}`);
     let got: bigint[] = [];
-    for (let i = 0; i < 20 && String(got) !== String(args.payouts); i++) { // Horizon can be a ledger behind
+    for (let i = 0; i < 20 && String(got) !== String(result.payouts.map(toStroops)); i++) { // Horizon can be a ledger behind
       if (i) await sleep(1000);
       got = (await have()).map((b, j) => toStroops(b.xlm) - toStroops(was[j].xlm));
     }
-    must(String(got) === String(args.payouts), `the seats got ${got.map((x) => fromStroops(x)).join(" / ")} XLM`);
-    return { saw: `a stranger handed the result in, ${result.payouts.join(" / ")} XLM`, tx: txHash };
-  });
-  await promise("A result pays once", async () => {
-    must((await hub.getSession(number)).status === "settled", "it was not paid a first time");
-    await refused(hub.settle(args), "SessionNotOpen", "it paid twice");
-    return { saw: "the second time: SessionNotOpen" };
+    must(String(got) === String(result.payouts.map(toStroops)), `the seats got ${got.map((x) => fromStroops(x)).join(" / ")} XLM`);
+    return { saw: `with every page closed ${who} handed the result in, ${result.payouts.join(" / ")} XLM`, tx: (await roundTxs(net, hub.h.contractId, { id: number, openedAt: now.openedAt })).txs.find((t) => t.what === "settled")?.txHash };
   });
 }
 
@@ -210,9 +203,9 @@ async function provenAuction() {
   });
 }
 
-/** Two friends and rock paper scissors: one of them is lied to, then the server is gone for both. */
+/** Two friends: one of them is lied to, then the server is gone for both. With a handed-in app, whose results our server never hands in. */
 async function trouble() {
-  const { ann, bob, a, opened } = await table("rps", 100, 45);
+  const { ann, bob, a, opened } = await table(await deploy(new Uint8Array(file("apps/web/public/hands.wasm")), { name: "hands", server }), 100, 45);
   await promise("A server that isn't attested says so", async () => {
     must(ann.attested || ann.warning, "it says nothing");
     return { saw: ann.attested ? "this one is attested" : ann.warning! };
@@ -253,14 +246,33 @@ async function ownApp() {
   const b = await bob.open(a.id);
   await b.deposit();
   let paid: string | undefined;
+  const signed = new Promise<Result>((ok) => a.on("result", ok));
+  await a.send({ hand: "rock" });
+  await b.send({ hand: "paper" });
+  // nobody hands this one in by itself, so there is time to try what the contract refuses
+  const args = settleArgs(await signed);
+  await post(ann.beacon, (await signed).drandRound);
+  await promise("The contract refuses 0.0000001 XLM too much", async () => {
+    const no = await ann.hub.refusedSettle({ ...args, payouts: args.payouts.map((p, i) => (i ? p + 1n : p)) }, ann.enclave);
+    must(no.code === "BadPayouts", `it said ${no.code}`);
+    return { saw: "BadPayouts", tx: no.txHash };
+  });
+  await promise("The contract refuses a result without the post-quantum signature", async () => {
+    const no = await ann.hub.refusedSettle({ ...args, pqSignature: undefined }, ann.enclave);
+    must(no.code === "PqSignatureMissing", `it said ${no.code}`);
+    return { saw: "PqSignatureMissing", tx: no.txHash };
+  });
   await promise("It is played and paid like ours", async () => {
-    await a.send({ hand: "rock" });
-    await b.send({ hand: "paper" });
     const [end] = await Promise.all([a.settle(), b.settle()]);
     must(end.payouts.join() === "0,20" && end.result, `it paid ${end.payouts}${end.refunded ? ", a refund" : ""}`);
     must((await ann.hub.getSession(a.number)).stateRoot === logRoot(a.number, end.result.log, app), "the result on Stellar was not made with this app's code");
     paid = end.txHash;
     return { saw: "paper beat rock, 0 / 20 XLM, and the hash of its code is in the result", tx: paid };
+  });
+  await promise("A result pays once", async () => {
+    must((await ann.hub.getSession(a.number)).status === "settled", "it was not paid a first time");
+    await refused(ann.hub.settle(args), "SessionNotOpen", "it paid twice");
+    return { saw: "the second time: SessionNotOpen" };
   });
   if (!named) return console.log("  --           no secure machine is running, so there is none to check");
   await promise("The secure machine passes the check on your own computer", async () => {

@@ -1,11 +1,11 @@
 # Testing
 
-The testnet suites send real transactions to Stellar testnet. The unit suites use real Intel-signed TDX quotes and real drand rounds, and five stand-ins. The payout queue tests supply their own clock, reader and sender. The contract tests use a price feed with Reflector's interface. `vrf.test.ts` uses a draw that somebody else finishes first, and two SDK tests use an RPC on this computer (`read.test.ts` replays what testnet answered on Dec 22, `top-up.test.ts` plays a node of the wrong network).
+The testnet suites send real transactions to Stellar testnet. The unit suites use real Intel-signed TDX quotes and real drand rounds, and several stand-ins. The payout queue tests supply their own clock, reader and sender. The contract tests use a price feed with Reflector's interface. `vrf.test.ts` uses a draw that somebody else finishes first, and two SDK tests use an RPC on this computer (`read.test.ts` replays what testnet answered on Dec 22, `top-up.test.ts` plays a node of the wrong network).
 
 Without keys, `pnpm verify` runs the tests of the SDK, the bots, the server for AI agents and the contracts, and checks the live contracts and the transactions in the README and in [docs/PROOF.md](docs/PROOF.md). `pnpm verify --all` adds the engine with its apps and the verifier. [How long that takes on a clean machine](#from-a-fresh-clone).
 
 ```bash
-pnpm verify               # everything that needs no keys, but not the engine
+pnpm verify               # live reads, SDK, house, MCP and (with Rust) contracts and raffle
 pnpm verify --all         # the engine, its apps and the quote checker too
 pnpm promises             # each promise tried on testnet, on our public server or on --server <address>; exit code 1 if one is not kept
 pnpm test:guide           # docs/BUILD.md, word for word, from an empty folder: write, build, deploy and play your own app on testnet
@@ -13,10 +13,12 @@ pnpm test:start           # the whole start next to other apps that hold its por
 pnpm test:pages --round   # the main pages in Chrome, and a real round; needs `pnpm start` in another terminal
 pnpm test:pages --random  # the main pages, and four random numbers drawn on testnet; needs `pnpm start` in another terminal
 pnpm test:pages --cheat   # the main pages, and the five lies of /cheat sent to testnet; needs `pnpm start` in another terminal
-pnpm test:testnet         # real testnet transactions; needs `pnpm start` too, and skips one test without the deployer's key
+pnpm test:testnet         # real testnet transactions; see the server settings below. One case needs the deployer
 ```
 
 One testnet test changes the live contract's allowlist for a few seconds. It is skipped unless `LATHRA_ADMIN` names the stellar CLI identity to sign with. Its key lives in the stellar CLI's config, never in this repository.
+
+`pnpm test:testnet` selects the whole SDK testnet directory. The 65 cases reported for Dec 26 and the separate draw, refusal, bot and encrypted payout rows below are parts of that directory. Use the listed server settings for each group. The draw tests need a prover and the encrypted payout needs `pnpm start:encrypted`. The MCP and recovery tests run separately.
 
 ## Quicknet tender
 
@@ -65,7 +67,7 @@ The two recovery tests below run without a browser. One closes all four clients 
 | What the address of a session leads to: its end, a seat, or neither | `pnpm test` | 10 | CI and M4 |
 | The whole of `pnpm start` next to other apps on its ports | `pnpm test:start` | 4 | M4, and CI by hand. Real sequencer, nothing sent to Stellar |
 | The gate in front of the server | `pnpm test:start` | 23 | CI by hand. Real sequencer, nothing sent to Stellar |
-| SDK on Stellar testnet | `pnpm test:testnet`, with `pnpm start` running | 65 | M4, all of them on Dec 26, against the sequencer GitHub built; the 5 about apps that are handed in also in CI. One is skipped without the deployer's key |
+| SDK on Stellar testnet, Dec 26 subset | `pnpm test:testnet` now includes the next four rows | 65 | M4, all of them on Dec 26, against the sequencer GitHub built; the 5 about apps that are handed in also in CI. One is skipped without the deployer's key |
 | Random numbers on Stellar testnet | `vitest run test/testnet/vrf.testnet.test.ts` in `packages/sdk`, `LATHRA_SERVER` being a server with the VRF's key | 3 | M4, Dec 26, against our public server |
 | Lies about an auction, a random number and a tender, each refused on Stellar testnet | `vitest run test/testnet/cheat.testnet.test.ts test/testnet/tender.testnet.test.ts` in `packages/sdk` | 3 | M4, Dec 30, against our public server |
 | The losing offers of a tender, looked for in the owner's data, the server's answers and every byte on Stellar; and three bots of the server that bid | `vitest run test/testnet/agents.testnet.test.ts` in `packages/sdk`, with `pnpm start` running | 2 | M4, Dec 30 |
@@ -73,13 +75,15 @@ The two recovery tests below run without a browser. One closes all four clients 
 | An agent draws, checks, bids, opens a tender and lets another agent in, on Stellar testnet | `pnpm --filter @lathra/mcp test:testnet` | 5 | M4, Dec 30, against our public server |
 | **Total** | | **573** | Sum of the listed runs on their respective dates |
 
-CI is [this workflow](https://github.com/nickthelegend/lathra/actions/workflows/ci.yml): it runs on every push to `main`, and all of it when started by hand. The M4 numbers of Dec 24 come from a fresh clone. Started by hand, it also builds the VRF on a Mac and compares it with the program on testnet, and breaks the raffle's rules one at a time (`examples/raffle/mutants.mjs`): all 18 broken raffles turn a test red.
+These include 81 testnet cases. The port and startup counts assume IPv6 loopback. The engine count includes a Linux GNU memory test. The separate ceremony tests are outside this total.
+
+CI is [this workflow](https://github.com/nickthelegend/lathra/actions/workflows/ci.yml): it runs on every push to `main`. A manual run adds jobs unless you select the contracts-only option. The M4 numbers of Dec 24 come from a fresh clone. Started by hand, it also builds the VRF on a Mac and compares it with the program on testnet, and breaks the raffle's rules one at a time (`examples/raffle/mutants.mjs`): all 18 broken raffles turn a test red.
 
 Two more suites are started by hand in the same workflow ("Run workflow"):
 - **The guide**: follows `docs/BUILD.md` from an empty folder on a clean Linux machine. On Dec 24, from the source of v0.3.0 and against a server with the public one's limits, 73 seconds went by from the empty folder to [the payout of the app it had just written](https://stellar.expert/explorer/testnet/tx/5cc030c661510a1f93e0dc6d75fb870e33b2d728b6ab0770dad078686df42d95). The guide's second half, the same file on a server of one's own, took 105 more seconds with compiling and paid out [there too](https://stellar.expert/explorer/testnet/tx/b4f96e84d6110baddff97679292f9b8092ca5225617a9077f9f9fca4de52f837).
 - **Container**: builds `docker compose` on a clean Linux machine, waits for "Lathra is running" and plays real sessions of all three apps and of handed-in ones on testnet against it.
 
-`pnpm promises` is not in the count: it tries 21 promises live. On Dec 26 our public server kept 20 of them, in 224 seconds. The other one is about a secure machine, and none was running: it says so and is not counted as kept. Against a server that claims a secure machine it doesn't have, it said so and ended with exit code 1.
+`pnpm promises` is not in the count: it tries 21 promises live. On Dec 31 our public server kept 20 of them, in 223 seconds. The other one is about a secure machine, and none was running: it says so and is not counted as kept. Against a server that claims a secure machine it doesn't have, it said so and ended with exit code 1.
 
 On Dec 25 both containers of the public server were tried [on a machine of GitHub's](https://github.com/nickthelegend/lathra/actions/runs/51769299731), behind Traefik and with the page, on real testnet ([`try.ts`](deploy/practice/try.ts)): [the round the server records itself](https://stellar.expert/explorer/testnet/tx/326fd674c70259b34af20be475d8f2b26898c03152c2de3254270120e90f0b75), then [a visitor's on encrypted accounts](https://stellar.expert/explorer/testnet/tx/5eaaf654e598ed30b4d680733be1ed31353b95a45bfb9c9d43847e70674e1d48), whose match took 88 seconds with one processor, and [one on plain accounts beside it](https://stellar.expert/explorer/testnet/tx/5fe049ad2e2c9add43f5a8775fdc72145e51036dd6ee50a68b10220b66f843be), matched in 3 seconds. Somebody who came meanwhile was told when the place is free. The container with encrypted accounts took 280 MB at most, of 600, and the other one 74. When the neighbour's ticks stopped it took no new round, without it the page still showed the recorded one, and the way back to the version before was gone through as well.
 
@@ -179,7 +183,7 @@ The engine (99 in the practice build; 89 of them run in the build for a secure m
 
 Verifier (13): Intel's samples pass the TCB and CRL checks or fail for the named reason, and the program's hash is read from a machine's event log only if the log adds up to the signed register.
 
-SDK on testnet (65), every transaction recorded in `deployments/testnet-runs.jsonl`:
+SDK on testnet (65 in the Dec 26 group). Selected transactions are in `deployments/testnet-runs.jsonl`.
 - beacon:
   - live quicknet rounds are submitted and verified on chain by pairing;
   - commit to a future round, then reveal.
@@ -204,11 +208,11 @@ SDK on testnet (65), every transaction recorded in `deployments/testnet-runs.jso
   - **`verify_mark` matched Reflector on chain**.
 - the apps (8), with the five calls and wallets made for the test:
   - **a sealed auction with four wallets, from the open seats to one payout**;
-  - **nobody can read another player's bid**: every frame of all four lines, both ways, and every HTTP question and answer are searched for each bid, and every sealed piece has one size. A stranger's signature doesn't open a player's line;
+  - **the test looks for leaks to other players**: every frame of all four lines, both ways, and every HTTP question and answer are searched for each bid, and every sealed piece has one size. A stranger's signature doesn't open a player's line;
   - **the contract refuses that auction's result with one stroop too much and without the ML-DSA-65 signature**: both are real failed transactions;
   - one person against two bots; a game of rock paper scissors; a stake given back when the other player never pays in; a server that claims to be a secure machine whose key is not on Stellar any more is refused.
 - the auction whose end is proven (7), on its own contract:
-  - a seller and three bidders: stakes with commitments, then the bids, and the server proves the end. Nobody is told a bid that is not theirs, and Stellar has only the commitments;
+  - a seller and three bidders: stakes with commitments, then the bids, and the server proves the end. the prover reads the bids. Stellar records commitments, winner and price;
   - **the contract refuses every other end**, asked without a transaction, and pays everybody in one transaction, once;
   - a closed account that can't be paid holds up nobody, and gets its money when it is back;
   - a bidder who never opens their commitment: everybody has the stake back;
@@ -260,7 +264,7 @@ What our calls were charged that day:
 
 The contracts' own code was the bigger risk: every call tops the code up to 60 days (hubs) or 30 days (beacons), and one idle day of a hub's code cost about 250 XLM at 10:42 UTC. After two quiet days the next caller would have paid about 500 XLM for it.
 
-So `pnpm extend:storage` pays the rent ahead, from outside, from throwaway Friendbot accounts. It covers all 370 entries of our nine contracts, retired ones included: code, instances, past rounds, registered keys, quotes, allowlist entries and drand rounds. **Everything stored by Dec 22, 18:46 UTC is paid until June 20, 2027**, the longest the network allows (180 days). No call tops up a hub before Apr 21, or a beacon before May 21. That took 14 transactions and 1,832 XLM at the new price. Earlier that day, at the high price, 69 transactions and 19,659 XLM had bought 65 days for the two hubs' code and 33 for the beacons' ([every payment](deployments/storage-extensions.jsonl)).
+So `pnpm extend:storage` pays the rent ahead, from outside, from throwaway Friendbot accounts. On Dec 22 it covered 370 entries across the nine contracts then recorded, including retired versions. The current script omits the open tender. The entries included code, instances, past rounds, registered keys, quotes, allowlist entries and drand rounds. **Everything covered by that run at Dec 22, 18:46 UTC is paid until June 20, 2027**, the longest the network allows (180 days). No call tops up a hub before Apr 21, or a beacon before May 21. That took 14 transactions and 1,832 XLM at the new price. Earlier that day, at the high price, 69 transactions and 19,659 XLM had bought 65 days for the two hubs' code and 33 for the beacons' ([every payment](deployments/storage-extensions.jsonl)).
 
 A round pays only for its own new data, kept 60 days. The Trade page simulates that fee against the live contract every minute and shows it before you start. At 18:49 UTC it said 1.6 XLM; the simulation gave 1.647 and the network charged 1.43.
 
