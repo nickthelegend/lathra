@@ -100,5 +100,11 @@
     "file": "packages/sdk/src/sequencer.ts",
     "count": 1,
     "why": "The same as in lathra.ts: the client answers a challenge, the server checks it."
+  },
+  {
+    "rule": "rust/hard-coded-cryptographic-value",
+    "file": "crates/sequencer/src/keys.rs",
+    "count": 2,
+    "why": "The zeros are empty buffers that the next lines fill: the number of the message on a line whose key is new for every socket, and the two public keys that salt the key derivation."
   }
 ]

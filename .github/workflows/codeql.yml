@@ -45,6 +45,7 @@ jobs:
               - "**/test/wallet/**"
               - "**/tests/**"
               - "**/test.rs"
+              - "**/*_test.rs"
               - "e2e/**"
       - uses: github/codeql-action/analyze@v4
         with:
