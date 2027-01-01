@@ -206,7 +206,7 @@ a.c4:hover { text-decoration-color: var(--accent); }
 .dem7.d-encrypted b { font-size: clamp(34px, 3.6vw, 54px); letter-spacing: -0.05em; font-weight: 560; }
 .dem7.d-encrypted .dem-say { padding: 20px 24px 26px; }
 
-.demos7 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); height: calc(100svh - var(--nav)); min-height: 680px; }
+.demos7 { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr); height: calc(100svh - var(--nav)); min-height: 680px; }
 .lead7 { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; background: var(--accent); color: var(--night); text-decoration: none; }
 .lead7 .dem-say { align-items: flex-start; padding: 30px var(--gut); }
 .lead7 b { font-size: clamp(54px, 7vw, 112px); line-height: 0.88; letter-spacing: -0.06em; font-weight: 560; }
@@ -214,8 +214,8 @@ a.c4:hover { text-decoration-color: var(--accent); }
 .lead7 .dem-pic { padding: 0; }
 .lead7 .dem-pic svg { transition: scale 500ms var(--ease); transform-origin: 50% 100%; }
 .lead7:hover .dem-pic svg { scale: 1 1.06; }
-.rows7 { display: grid; grid-auto-rows: minmax(0, 1fr); min-width: 0; }
-.rows7 a { display: grid; grid-template-columns: 148px minmax(0, 1fr) auto; align-items: center; gap: 24px; padding: 0 var(--gut) 0 24px; border-bottom: 1px solid var(--hair); color: var(--ink); text-decoration: none; transition: background 160ms var(--ease); }
+.rows7 { display: grid; grid-auto-rows: minmax(0, 1fr); min-width: 0; min-height: 0; }
+.rows7 a { display: grid; grid-template-rows: minmax(0, 1fr); grid-template-columns: 148px minmax(0, 1fr) auto; align-items: center; gap: 24px; padding: 0 var(--gut) 0 24px; border-bottom: 1px solid var(--hair); color: var(--ink); text-decoration: none; transition: background 160ms var(--ease); }
 .rows7 a:hover { background: #2a0a1e; }
 .rows7 b { font-size: clamp(26px, 2.5vw, 38px); line-height: 1; letter-spacing: -0.045em; font-weight: 560; }
 .rows7 .dem-pic { height: 100%; padding: 12px 0; }
@@ -315,7 +315,7 @@ a.c4:hover { text-decoration-color: var(--accent); }
   .built7 { grid-template-columns: minmax(0, 1fr); }
   .dem7 { height: 250px; }
   .dem7.d-encrypted { grid-column: auto; grid-row: auto; min-height: 380px; }
-  .demos7 { grid-template-columns: minmax(0, 1fr); height: auto; min-height: 0; }
+  .demos7 { grid-template: none / minmax(0, 1fr); height: auto; min-height: 0; }
   .lead7 { height: 360px; }
   .lead7 .dem-say { padding: 20px; }
   .rows7 { grid-auto-rows: 92px; }

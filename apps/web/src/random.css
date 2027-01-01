@@ -71,6 +71,7 @@
 .rn-duo h2 { margin: 0; font-size: clamp(42px, 5.2vw, 84px); line-height: 0.95; letter-spacing: -0.055em; font-weight: 560; white-space: nowrap; }
 .rn-duo footer { display: flex; align-content: start; align-items: center; flex-wrap: wrap; gap: 6px 18px; }
 .rn-code { flex: 1; display: grid; align-items: center; margin: 0; padding: 20px 24px 26px; border: 0; background: none; overflow-x: auto; }
+.rn-calls .b5-top, .rn-calls .rn-code { padding-inline: 0; }
 .rn-code code { padding: 0; border: 0; background: none; font-size: clamp(13.5px, 1.12vw, 16px); line-height: 2; white-space: pre; color: #eadff0; font-feature-settings: "calt" 0; }
 .rn-code .k { color: #b492ff; }
 .rn-code .f { color: #ff7cc0; font-weight: 600; }
@@ -92,11 +93,15 @@
 .btn4 .at i { width: 14px; height: 14px; background: var(--accent); animation: blink7 1s steps(2, jump-none) infinite; }
 .btn4.hot[aria-disabled="true"]:has(.at) { opacity: 1; background: var(--raise); color: var(--ink); }
 
+/* no room beside the round's number */
+@media (max-width: 1420px) and (min-width: 861px) {
+  .rn-clock { position: static; justify-content: space-between; margin-top: auto; }
+  .rn-clock.live { justify-content: flex-start; }
+}
 @media (max-width: 1180px) and (min-width: 861px) {
   .piece > header { flex-wrap: wrap; gap: 0 10px; }
   .piece > header b { font-size: 20px; }
   .piece > header a { flex-basis: 100%; margin: 0; }
-  .rn-clock { position: static; margin-top: auto; }
 }
 @media (max-height: 800px) and (min-width: 861px) {
   .rn { min-height: 660px; }

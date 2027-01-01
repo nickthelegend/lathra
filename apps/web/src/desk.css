@@ -272,6 +272,7 @@
   .stake7 b { font-size: 64px; }
   .go7 { position: fixed; z-index: 20; inset: auto 0 0; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); padding: 12px 20px calc(14px + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--hair); }
   .go7 > :only-child { grid-column: 1 / -1; }
+  body:has(.go7, .thumb4) .foot4 { padding-bottom: 96px; }
   .pos4 { padding: 12px 20px; grid-template-columns: auto auto 1fr; align-items: center; }
   .pos4 .row4 { grid-column: auto; justify-content: flex-end; }
   .pos4 .btn4 { flex: none; padding: 0 14px; }

@@ -332,7 +332,7 @@
 .shelf7 section:first-child a:nth-of-type(1) { background: var(--accent); color: var(--night); border-color: var(--accent); }
 
 .docs { display: grid; grid-template-columns: 210px minmax(0, 800px) 220px; justify-content: space-between; gap: 44px; max-width: none; min-height: 0; margin: 0; padding: 0 var(--gut) 60px; }
-.docs-side { position: sticky; top: calc(var(--nav) + 30px); align-self: start; display: grid; height: auto; margin-top: 38px; padding: 0; border: 0; }
+.docs-side { position: sticky; top: var(--nav); align-self: start; display: grid; height: auto; max-height: calc(100svh - var(--nav)); margin-top: 8px; padding: 30px 0; border: 0; overflow-y: auto; scrollbar-width: none; }
 .docs-side a { display: flex; align-items: center; min-height: 44px; padding: 0 0 0 16px; border-radius: 0; background: none; box-shadow: inset 2px 0 0 var(--hair); color: var(--ink-2); font-size: 17px; text-decoration: none; }
 .docs-side a:is(:hover, .on) { background: none; color: var(--ink); }
 .docs-side a.on { box-shadow: inset 4px 0 0 var(--accent); font-weight: 600; }
@@ -567,6 +567,8 @@
   .lies button { flex-direction: column; justify-content: center; align-items: flex-start; gap: 2px; }
 }
 @media (min-width: 861px) and (max-height: 820px) {
+  .b7-top { padding-block: 18px 16px; }
+  .build5 h1 { font-size: clamp(48px, 5.4vw, 80px); }
   .cheat { min-height: 620px; }
   .cheat h1 { font-size: clamp(48px, 5.4vw, 80px); }
   .cheat-l { gap: 14px; padding-block: 22px 20px; }
@@ -688,7 +690,7 @@
   .shelf7 section + section { border-left: 0; border-top: 1px solid var(--hair); }
   .shelf7 :is(h2, section a) { padding-inline: 20px; }
   .docs { display: block; padding: 0 20px 40px; }
-  .docs-side { position: static; display: flex; gap: 22px; margin: 0 -20px; padding: 0 20px; overflow-x: auto; border-bottom: 1px solid var(--hair); scrollbar-width: none; }
+  .docs-side { position: static; display: flex; max-height: none; gap: 22px; margin: 0 -20px; padding: 0 20px; overflow-x: auto; border-bottom: 1px solid var(--hair); scrollbar-width: none; }
   .docs-side a { min-height: 52px; padding: 0; box-shadow: none; white-space: nowrap; }
   .docs-side a.on { box-shadow: inset 0 -3px 0 var(--accent); }
   .docs-hero { padding-top: 24px; margin-bottom: 22px; }

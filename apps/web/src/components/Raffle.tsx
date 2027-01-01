@@ -2,7 +2,6 @@
 import type { CSSProperties } from "react";
 import { ContractHandle } from "@lathra/sdk";
 import { Buffer } from "buffer";
-import { SPRING, motion } from "../motion/kit";
 import { readVrf } from "../lib/random";
 import { NET, RUNS, accountUrl, deployment } from "../lib/net";
 import { bytesOf, hexOf } from "../lib/format";
@@ -33,10 +32,10 @@ export function Tickets({ r, links = false }: { r: Played | null; links?: boolea
   return (
     <ol className="tickets">
       {Array.from({ length: r?.tickets ?? 10 }, (_, t) => (
-        <motion.li key={t} className={r?.ticket === t ? "won" : ""} style={{ "--w": r ? wallets.indexOf(r.owners[t]!) : 0 } as CSSProperties} initial={false} animate={{ y: r?.ticket === t ? (links ? -12 : -22) : 0 }} transition={SPRING}>
+        <li key={t} className={r?.ticket === t ? "won" : ""} style={{ "--w": r ? wallets.indexOf(r.owners[t]!) : 0 } as CSSProperties}>
           <b>{t}</b>
           {links && r && <a href={accountUrl(NET, r.owners[t]!)} target="_blank" rel="noreferrer" aria-label={`Ticket ${t}: its owner`}>{r.owners[t]!.slice(-4)}</a>}
-        </motion.li>
+        </li>
       ))}
     </ol>
   );
