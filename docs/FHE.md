@@ -2,7 +2,7 @@
 
 In private perps every trader has an account of three numbers: position, cost and cash. In an encrypted round each of them is a ciphertext ([TFHE](https://github.com/zama-ai/tfhe-rs), 64-bit signed integers), and the program calculates on the ciphertexts. This is fully homomorphic encryption, FHE: adding, multiplying and comparing numbers without opening them.
 
-See it at [/trade](https://lathra-stellar.vercel.app/trade): choose **Encrypted**, and the page shows what the server holds next to what you see. On your own computer: `pnpm start:encrypted`.
+See it at [/trade/encrypted](https://lathra-stellar.vercel.app/trade/encrypted): the page shows what the server holds next to what you see. [The last round](https://lathra-stellar.vercel.app/trade/encrypted/last) is recorded. On your own computer: `pnpm start:encrypted`.
 
 ## What runs on encrypted numbers
 

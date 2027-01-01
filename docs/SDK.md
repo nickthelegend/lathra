@@ -1,22 +1,11 @@
 # @lathra/sdk
 
-Random numbers and private sessions for any Stellar app. Works in the browser and in Node 22+.
+Privacy infrastructure for Stellar, as one package. Your app gets sealed messages, private sessions that Stellar pays out, an auction with a
+zero-knowledge proof, offers under a time lock, encrypted totals, the check of a secure machine, and random numbers with a proof. Works in the browser and in Node 22+.
 
 ```sh
 npm install @lathra/sdk @stellar/stellar-sdk
 ```
-
-## A random number
-
-```ts
-import { connect } from "@lathra/sdk";
-import { Keypair } from "@stellar/stellar-sdk";
-
-const lathra = await connect(Keypair.random());        // a throwaway key gets its test XLM by itself
-const { number, id } = await lathra.random({ min: 1, max: 100 });   // about half a minute
-```
-
-Stellar checks it, and anybody can check it again: [all about it](#random-numbers).
 
 ## A private session
 
@@ -30,6 +19,10 @@ Only a secure machine hides them from who runs it. On December 25 Lathra ran in 
 Stellar checked Intel's proof of it: [its program allowed](https://stellar.expert/explorer/testnet/tx/abf89dd2c4594c10e520387f49b6f2774b0d95d0a6e1fd9290d7b47cb0266f94), [its key registered](https://stellar.expert/explorer/testnet/tx/a18e84ea90f039370b99d5c3f1049f6a019c51e79c78d7e43e7ebd2b6bf48c21). [How to rent one](PHALA.md).
 
 ```ts
+import { connect } from "@lathra/sdk";
+import { Keypair } from "@stellar/stellar-sdk";
+
+const lathra = await connect(Keypair.random());        // a throwaway key gets its test XLM by itself
 const s = await lathra.open("rps", { players: [lathra.address, "bot"], stake: 10 });
 s.on("message", (m) => console.log(m));                // what the app tells you, and only you
 await s.deposit();
@@ -38,6 +31,14 @@ const { payouts, txHash } = await s.settle();          // ["20", "0"]
 ```
 
 Your own app instead of `rps`: write three functions, hand the file in, open it by its address. [BUILD.md](BUILD.md).
+
+## A random number
+
+```ts
+const { number, id } = await lathra.random({ min: 1, max: 100 });   // about half a minute
+```
+
+Stellar checks it, and anybody can check it again: [all about it](#random-numbers).
 
 ## connect
 

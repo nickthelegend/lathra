@@ -1,7 +1,7 @@
 # Your own private app
 
-From an empty folder to a private app on Stellar testnet, in about five minutes. You write three functions, build one file and hand it to
-Lathra's server. It is live, and you have nothing to run. You need [Rust](https://rustup.rs) and Node 22 or newer. No server, no account, no
+Lathra is privacy infrastructure for Stellar, and this page puts your app on it: from an empty folder to a private app on testnet, in about
+five minutes. You write three functions, build one file and hand it to Lathra's server. It is live, and you have nothing to run. You need [Rust](https://rustup.rs) and Node 22 or newer. No server, no account, no
 key, no contract: the wallets are made as you go and Stellar's testnet gives them their XLM.
 
 The example is rock paper scissors for money. Two people who play it over the internet need to show their hands at the same moment. Here nobody

@@ -2,19 +2,6 @@
 
 These notes come from public docs, repos and on-chain reads in December 2026; see the links. Where something is not known, this page says so.
 
-## Random numbers
-
-| | Lathra VRF | [Stellar VRF](https://github.com/NibrasD/Stellar-VRF) (NibrasD) | [NebulaVRF](https://github.com/NebulaVRF/vrf-contract) | [Drand-Relay](https://github.com/kaankacar/Drand-Relay) |
-|---|---|---|---|---|
-| Where | testnet | **mainnet**, since December 6 | testnet | testnet until October; you run your own |
-| Knows the number before everybody else | nobody, unless [Stellar's clock lags](VRF.md#what-it-does-not-do) | the operator, seconds before publishing | whoever asks | nobody |
-| Can keep back a number they know | nobody, after our proof is on Stellar | the operator; the fee then goes back | whoever asks | nobody |
-| Calls your contract back | no | **yes** | no | no |
-
-Stellar VRF uses the same two sources, and is on mainnet: take it if you need numbers there today. [The whole table, and how ours works](VRF.md#others).
-
-Under it lies **Lathra's beacon**, a contract that checks drand's rounds. It is the same idea as Drand-Relay, written independently: credit to Drand-Relay, NebulaVRF and VRF-Soroban for showing the BLS12-381 path on Soroban. What ours adds is that a session names its round before the round exists (2 rounds or more ahead), and that `settle` wants that round on chain. A drand round alone is **beacon randomness, not a VRF**: it is public once it is published. In a market, rounds only order fills inside a batch; the clock, not the sequencer, decides which round.
-
 ## Private execution for other people's apps
 
 MagicBlock's Private Ephemeral Rollups are what Lathra wants to be for Stellar: a place where any app can run in private and settle on its chain. They are in production on Solana, for programs of any size, with low latency. **Lathra is much narrower:** sessions of two to six players with one stake each, on testnet, and no secure machine runs now.
@@ -54,6 +41,19 @@ Somebody whose position is large enough to be worth trading against: a market ma
 This is not a theory. On March 16, 2025 a trader on Hyperliquid, where every position is public, held a bitcoin short of about $450 million at 40x. Another trader saw it and called on X for others to join in and push the price until it was liquidated. Bitcoin rose from $83,183 to more than $84,690 within about an hour, and the holder paid in $5 million more to stay in ([crypto.news, March 17, 2025](https://crypto.news/a-whale-is-being-hunted-down-for-short-positioning-over-5400-btc-with-40x-leverage/)). That hunt failed: the position was closed two days later with a profit ([The Block, March 19, 2025](https://www.theblock.co/news/markets/2025-03-19-infamous-hyperliquid-leverage-trader-closes-520-million-short-btc-position-netting-9-4-million-profit-346979)). But it was possible only because everyone could see the position.
 
 Our demo is far from that size. It is one market on testnet, with test money.
+
+## Random numbers
+
+| | Lathra VRF | [Stellar VRF](https://github.com/NibrasD/Stellar-VRF) (NibrasD) | [NebulaVRF](https://github.com/NebulaVRF/vrf-contract) | [Drand-Relay](https://github.com/kaankacar/Drand-Relay) |
+|---|---|---|---|---|
+| Where | testnet | **mainnet**, since December 6 | testnet | testnet until October; you run your own |
+| Knows the number before everybody else | nobody, unless [Stellar's clock lags](VRF.md#what-it-does-not-do) | the operator, seconds before publishing | whoever asks | nobody |
+| Can keep back a number they know | nobody, after our proof is on Stellar | the operator; the fee then goes back | whoever asks | nobody |
+| Calls your contract back | no | **yes** | no | no |
+
+Stellar VRF uses the same two sources, and is on mainnet: take it if you need numbers there today. [The whole table, and how ours works](VRF.md#others).
+
+Under it lies **Lathra's beacon**, a contract that checks drand's rounds. It is the same idea as Drand-Relay, written independently: credit to Drand-Relay, NebulaVRF and VRF-Soroban for showing the BLS12-381 path on Soroban. What ours adds is that a session names its round before the round exists (2 rounds or more ahead), and that `settle` wants that round on chain. A drand round alone is **beacon randomness, not a VRF**: it is public once it is published. In a market, rounds only order fills inside a batch; the clock, not the sequencer, decides which round.
 
 ## Others on Soroban, read on December 23, 2026
 

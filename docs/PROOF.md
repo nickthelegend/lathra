@@ -2,19 +2,32 @@
 
 Every row is a real transaction on Stellar testnet. Those marked as failed were sent to fail. `pnpm verify` looks each of them up, and compares why a failed one failed with the reason given here. Stellar's node keeps that reason for a week; ours are in [`refusals.json`](proof/refusals.json). Those that matter most are also in the [README](../README.md#proof).
 
-## A random number, December 25
+## Private perps on encrypted accounts, our public server
 
-A raffle on [`examples/raffle`](../examples/raffle), played by wallets of ours: ten tickets, 5 XLM each. From the draw to the payout it took 25 seconds.
+Each trader's position, cost and cash are ciphertexts, and the checks and the fill are calculated on them ([FHE.md](FHE.md)). Stellar sees the payout, not the calculation. This server is not attested, and the key is on it too.
 
 | Claim | Transaction | Code |
 |---|---|---|
-| The raffle is opened: ten tickets at most, 5 XLM each | [`a08a5ae5…e403`](https://stellar.expert/explorer/testnet/tx/a08a5ae51be3bd849203b5ef0e74f05f0fe1fc025bc6c5448b46fb9a5c3ce403) | [`open`](../examples/raffle/src/lib.rs#L134) |
-| The bets are closed, and the raffle asks for its number. The drand round has yet to be assigned | [`4a8c8d41…7e7d`](https://stellar.expert/explorer/testnet/tx/4a8c8d41f4c2dea0ee0c11e60e1656f016c4879b1ad8cce7e7211eaae38a7e7d) | [`draw`](../contracts/vrf/src/lib.rs#L218) |
-| Our half: the contract checks our key's signature over this draw, and only now names a drand round, 4 ahead | [`28d206b6…3e41`](https://stellar.expert/explorer/testnet/tx/28d206b68f4721c6fec94ad70b43060cd8faf8b4eaeb0afb8cc4f8a77bb93e41) | [`prove`](../contracts/vrf/src/lib.rs#L231) |
-| drand's half: the beacon contract checks that round's signature, and the number is there | [`da29fa22…9cb5`](https://stellar.expert/explorer/testnet/tx/da29fa2210141cda7af6ee4b79ee7998aeea1b7462d26f2e0258358d47749cb5) | [`finish`](../contracts/vrf/src/lib.rs#L252) |
-| The raffle pays its winner the pot, 50 XLM | [`73600d36…fba0`](https://stellar.expert/explorer/testnet/tx/73600d36e64cdb386cc52750da86b0b203e401e1e044d8868fab57fc576afba0) | [`pay`](../examples/raffle/src/lib.rs#L192) |
+| Played on the live page on December 31, as a visitor would: 1,000 XLM long, then cashed out. Paid 99.937 / 100.063 USDC | [`39c8723c…903f`](https://stellar.expert/explorer/testnet/tx/39c8723c3ca7ca39d9dbc5edc944208936e1b08700abcd5142408d482ed6903f) | [`fhe.rs`](../crates/sequencer/src/fhe.rs), [`perps.rs`](../crates/sequencer/src/apps/perps.rs) |
+| Ours, against our own bot, December 30: 2,000 XLM long. Paid 99.518 / 100.482 USDC. This is the round in the README's picture | [`05a959d9…3623`](https://stellar.expert/explorer/testnet/tx/05a959d9f88a40066dc24868eb4755f0fb069f60475abc846d3fe05b6fcd3623) | [`record.ts`](../apps/house/src/record.ts) |
+| Another one, December 26: 99.87 / 100.13 USDC | [`83519a07…a361`](https://stellar.expert/explorer/testnet/tx/83519a07a27c9b68be04e558b6e273ed62b302262f43d5968fad844cef31a361) | [`settle`](../contracts/session-hub/src/lib.rs#L1001) |
 
-How the parts fit together, and what this can't do: [Random numbers](VRF.md).
+## The secure machine, December 25
+
+On December 25 Lathra ran in a real secure machine for 49 minutes: an auction, a game, private perps with encrypted accounts, and two handed-in apps, all paid out on testnet. That machine is deleted. It was commit [`9574b42`](https://github.com/nickthelegend/lathra/tree/9574b42), played by throwaway accounts of ours, by script and from the page. No attested venue runs now. How long each step took: [PHALA.md](PHALA.md#what-the-real-machine-added).
+
+| Claim | Transaction | Code |
+|---|---|---|
+| The hub's admin allowed its program, after [the check of its proof](https://github.com/nickthelegend/lathra/actions/runs/51757933973) | [`abf89dd2…6f94`](https://stellar.expert/explorer/testnet/tx/abf89dd2c4594c10e520387f49b6f2774b0d95d0a6e1fd9290d7b47cb0266f94) | |
+| The contract checked Intel's proof of the machine and took its key | [`a18e84ea…8c21`](https://stellar.expert/explorer/testnet/tx/a18e84ea90f039370b99d5c3f1049f6a019c51e79c78d7e43e7ebd2b6bf48c21) | [`register_enclave`](../contracts/session-hub/src/lib.rs#L1262) |
+| Private perps on encrypted accounts, by script: 98.573 / 101.427 USDC | [`f669a34a…d4ad`](https://stellar.expert/explorer/testnet/tx/f669a34a58f1607eb32f39cdf20311e00c466b3a1436f5fe5a474b7860fed4ad) | [`settle`](../contracts/session-hub/src/lib.rs#L1001) |
+| The same from the trading page, against our bot: 99.99 USDC to the visitor | [`60871e8c…a8f9`](https://stellar.expert/explorer/testnet/tx/60871e8c4f68f6e1ea93c307e83398cb5b8b887e5cabb4a18b0dbfb4e7b5a8f9) | [`settle`](../contracts/session-hub/src/lib.rs#L1001) |
+| Two auctions: 29 / 11 / 20 XLM by script, and one from the page | [`8d3fbad9…88f7`](https://stellar.expert/explorer/testnet/tx/8d3fbad9cc1c100745176323ed7fa01744d419a2be59786b5f115091a65c88f7) [`4ea96694…3316`](https://stellar.expert/explorer/testnet/tx/4ea96694af294aab4ec5944bccb18a4a0c57b0ef5aaa9bf53074482b9ed93316) | [`auction.rs`](../crates/sequencer/src/apps/auction.rs) |
+| Rock paper scissors: 20 / 0 XLM | [`b0c73f86…c9b9`](https://stellar.expert/explorer/testnet/tx/b0c73f869a09685492b13a979a7f59a6b6bae0418d851dc29c1d4ec4556ac9b9) | [`rps.rs`](../crates/sequencer/src/apps/rps.rs) |
+| Two apps handed in: [the guide's](BUILD.md), 20 / 0 XLM, and [the sealed tender](../examples/tender/README.md), 15.5 / 20 / 24.5 / 20 XLM | [`49c9c668…961f`](https://stellar.expert/explorer/testnet/tx/49c9c668839690fdc09bd139832728ef810f1d93a3da79a217066c904eda961f) [`b4be45f0…b3e2`](https://stellar.expert/explorer/testnet/tx/b4be45f098dfad6f1e53954771f21642ee520ac4d937be56242cc405613cb3e2) | [`apps/house`](../apps/house/src/plays.ts) |
+| The machine is deleted, so its key was revoked. The seven rounds it signed stay paid | [`fb922d69…ff20`](https://stellar.expert/explorer/testnet/tx/fb922d6977daf19196feaa57b8863ce7a14fff25599cda0b3ff9f4b48722ff20) | [`revoke_enclave`](../contracts/session-hub/src/lib.rs#L1250) |
+
+The auction with a proof has not run in a secure machine.
 
 ## Auctions whose end is proven, December 26
 
@@ -47,23 +60,6 @@ Played by wallets the test made, with the SDK's five calls ([`apps.testnet.test.
 
 What is not a transaction: since version 0.3 the same test records everything on all four players' lines, in both directions, and every other question and answer. No bid is in any of it, and every piece has one size. Opened at each player's end, the highest and the lowest bid are with their own bidder only. Somebody else's signature does not open a player's line.
 
-## The secure machine, December 25
-
-On December 25 Lathra ran in a real secure machine for 49 minutes: an auction, a game, private perps with encrypted accounts, and two handed-in apps, all paid out on testnet. That machine is deleted. It was commit [`9574b42`](https://github.com/nickthelegend/lathra/tree/9574b42), played by throwaway accounts of ours, by script and from the page. No attested venue runs now. How long each step took: [PHALA.md](PHALA.md#what-the-real-machine-added).
-
-| Claim | Transaction | Code |
-|---|---|---|
-| The hub's admin allowed its program, after [the check of its proof](https://github.com/nickthelegend/lathra/actions/runs/51757933973) | [`abf89dd2…6f94`](https://stellar.expert/explorer/testnet/tx/abf89dd2c4594c10e520387f49b6f2774b0d95d0a6e1fd9290d7b47cb0266f94) | |
-| The contract checked Intel's proof of the machine and took its key | [`a18e84ea…8c21`](https://stellar.expert/explorer/testnet/tx/a18e84ea90f039370b99d5c3f1049f6a019c51e79c78d7e43e7ebd2b6bf48c21) | [`register_enclave`](../contracts/session-hub/src/lib.rs#L1262) |
-| Private perps on encrypted accounts, by script: 98.573 / 101.427 USDC | [`f669a34a…d4ad`](https://stellar.expert/explorer/testnet/tx/f669a34a58f1607eb32f39cdf20311e00c466b3a1436f5fe5a474b7860fed4ad) | [`settle`](../contracts/session-hub/src/lib.rs#L1001) |
-| The same from the trading page, against our bot: 99.99 USDC to the visitor | [`60871e8c…a8f9`](https://stellar.expert/explorer/testnet/tx/60871e8c4f68f6e1ea93c307e83398cb5b8b887e5cabb4a18b0dbfb4e7b5a8f9) | [`settle`](../contracts/session-hub/src/lib.rs#L1001) |
-| Two auctions: 29 / 11 / 20 XLM by script, and one from the page | [`8d3fbad9…88f7`](https://stellar.expert/explorer/testnet/tx/8d3fbad9cc1c100745176323ed7fa01744d419a2be59786b5f115091a65c88f7) [`4ea96694…3316`](https://stellar.expert/explorer/testnet/tx/4ea96694af294aab4ec5944bccb18a4a0c57b0ef5aaa9bf53074482b9ed93316) | [`auction.rs`](../crates/sequencer/src/apps/auction.rs) |
-| Rock paper scissors: 20 / 0 XLM | [`b0c73f86…c9b9`](https://stellar.expert/explorer/testnet/tx/b0c73f869a09685492b13a979a7f59a6b6bae0418d851dc29c1d4ec4556ac9b9) | [`rps.rs`](../crates/sequencer/src/apps/rps.rs) |
-| Two apps handed in: [the guide's](BUILD.md), 20 / 0 XLM, and [the sealed tender](../examples/tender/README.md), 15.5 / 20 / 24.5 / 20 XLM | [`49c9c668…961f`](https://stellar.expert/explorer/testnet/tx/49c9c668839690fdc09bd139832728ef810f1d93a3da79a217066c904eda961f) [`b4be45f0…b3e2`](https://stellar.expert/explorer/testnet/tx/b4be45f098dfad6f1e53954771f21642ee520ac4d937be56242cc405613cb3e2) | [`apps/house`](../apps/house/src/plays.ts) |
-| The machine is deleted, so its key was revoked. The seven rounds it signed stay paid | [`fb922d69…ff20`](https://stellar.expert/explorer/testnet/tx/fb922d6977daf19196feaa57b8863ce7a14fff25599cda0b3ff9f4b48722ff20) | [`revoke_enclave`](../contracts/session-hub/src/lib.rs#L1250) |
-
-The auction with a proof has not run in a secure machine.
-
 ## The secure machine, December 23
 
 The first one. It ran commit [`ec37a2b`](https://github.com/nickthelegend/lathra/tree/ec37a2b): private perps only, before the engine for apps existed. It is deleted too. What it left behind is in [docs/proof/2026-12-23](proof/2026-12-23/README.md), and `pnpm proof` checks it.
@@ -91,6 +87,20 @@ The first one. It ran commit [`ec37a2b`](https://github.com/nickthelegend/lathra
 | A round against the bot settled at 99.88 / 100.12 USDC | open [`216674f1…ff42`](https://stellar.expert/explorer/testnet/tx/216674f1ad4c069ef5705e235534196225007d2ae714dfd816163ad867c0ff42), settle [`e36b642a…81f3`](https://stellar.expert/explorer/testnet/tx/e36b642a646a57649018bdf3d0ceb9848e71d419b0b868e0b191d46ec2d081f3) | [`practice.testnet.test.ts:129`](../packages/sdk/test/testnet/practice.testnet.test.ts#L129) |
 | A round was left open and the venue stopped; **Refund** in the app returned both 100 USDC stakes after the timeout. Anyone can send it: a third account refunded another expired round | open [`9e1406ad…79e4`](https://stellar.expert/explorer/testnet/tx/9e1406adf9e0c6899e8c6806dc35e95383ba9c739b08bc59b26b095544ab79e4), refund [`4c52b14f…47d5`](https://stellar.expert/explorer/testnet/tx/4c52b14f4cb29993f10d0d01fe97ccbfa7029fc4c91a6425983adef5b30647d5), by a third account [`5eb3df4f…112a`](https://stellar.expert/explorer/testnet/tx/5eb3df4f8bccd507ff11cd447e4ceb738f913bbcd5d185a7b67e56a4c65e112a) | [`lib.rs:1079`](../contracts/session-hub/src/lib.rs#L1079) |
 | Four sessions opened at the same moment all succeed: no shared counter was needed | [`6d8c4911…c7ac`](https://stellar.expert/explorer/testnet/tx/6d8c4911c5781de711700e18f1bd198ae154ef4fecdd676d25913ab43c77c7ac) [`683aacae…cd5d`](https://stellar.expert/explorer/testnet/tx/683aacae9f338f84ae88e546f8afd773e4de21744ae3126c024337ab98f7cd5d) [`35dd7119…2f2e`](https://stellar.expert/explorer/testnet/tx/35dd711907be774397a75bc9ad88f0a3f73cf9dca309afc96a5f0fcaf1fe2f2e) [`08c28135…d2bf`](https://stellar.expert/explorer/testnet/tx/08c2813514ed42c4f054d421bb1584e339c896d974bfbbfe35eeeaf35a78d2bf) | [`lib.rs:784`](../contracts/session-hub/src/lib.rs#L784) |
+
+## A random number, December 25
+
+A raffle on [`examples/raffle`](../examples/raffle), played by wallets of ours: ten tickets, 5 XLM each. From the draw to the payout it took 25 seconds.
+
+| Claim | Transaction | Code |
+|---|---|---|
+| The raffle is opened: ten tickets at most, 5 XLM each | [`a08a5ae5…e403`](https://stellar.expert/explorer/testnet/tx/a08a5ae51be3bd849203b5ef0e74f05f0fe1fc025bc6c5448b46fb9a5c3ce403) | [`open`](../examples/raffle/src/lib.rs#L134) |
+| The bets are closed, and the raffle asks for its number. The drand round has yet to be assigned | [`4a8c8d41…7e7d`](https://stellar.expert/explorer/testnet/tx/4a8c8d41f4c2dea0ee0c11e60e1656f016c4879b1ad8cce7e7211eaae38a7e7d) | [`draw`](../contracts/vrf/src/lib.rs#L218) |
+| Our half: the contract checks our key's signature over this draw, and only now names a drand round, 4 ahead | [`28d206b6…3e41`](https://stellar.expert/explorer/testnet/tx/28d206b68f4721c6fec94ad70b43060cd8faf8b4eaeb0afb8cc4f8a77bb93e41) | [`prove`](../contracts/vrf/src/lib.rs#L231) |
+| drand's half: the beacon contract checks that round's signature, and the number is there | [`da29fa22…9cb5`](https://stellar.expert/explorer/testnet/tx/da29fa2210141cda7af6ee4b79ee7998aeea1b7462d26f2e0258358d47749cb5) | [`finish`](../contracts/vrf/src/lib.rs#L252) |
+| The raffle pays its winner the pot, 50 XLM | [`73600d36…fba0`](https://stellar.expert/explorer/testnet/tx/73600d36e64cdb386cc52750da86b0b203e401e1e044d8868fab57fc576afba0) | [`pay`](../examples/raffle/src/lib.rs#L192) |
+
+How the parts fit together, and what this can't do: [Random numbers](VRF.md).
 
 ## Single checks
 

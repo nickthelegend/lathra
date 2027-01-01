@@ -1,14 +1,23 @@
 # Architecture: what runs where
 
-A session is one round of your app: two to six players, one stake each, sealed messages, one payout. The main components are listed below.
+Lathra is privacy infrastructure for Stellar: other apps are built on it. Your app calls the SDK. Lathra's engine opens the sealed messages, runs your app's rules and signs or proves the result. Contracts on Stellar hold the stakes, check the result and pay.
+
+Four blocks do the private part, and each has its own page or section:
+
+1. **FHE:** in an encrypted round of private perps the engine calculates on accounts it keeps encrypted ([FHE.md](FHE.md)).
+2. **A secure machine:** the engine can run in Intel TDX, and the contract checks Intel's proof of it ([below](#with-and-without-a-secure-machine)). None runs now.
+3. **Zero-knowledge:** the auction's contract pays only on a proof of the winner and the price ([ZK.md](ZK.md)).
+4. **Random numbers:** our signature and drand's, both checked by the contract ([VRF.md](VRF.md)).
+
+A session is one round of your app: two to six players, one stake each, sealed messages, one payout. These are the parts:
 
 | Part | Where it runs | Code |
 |---|---|---|
+| **The machine**: opens the messages, runs your app, keeps the encrypted accounts, signs the result | your server, or an Intel TDX virtual machine | `crates/sequencer`, `deploy/phala` |
 | **SessionHub** contract: holds the stakes, checks the result, pays | Stellar (Soroban, Protocol 30) | `contracts/session-hub` |
+| [Proven auction](ZK.md), [open tender](OPEN-TENDER.md) and [raffle](../examples/raffle) | Stellar (Soroban) | `contracts/proven-auction`, `contracts/open-tender`, `examples/raffle` |
 | **Beacon** contract: checks drand's numbers | Stellar (Soroban) | `contracts/beacon` |
 | **VRF** contract: random numbers with a proof ([VRF.md](VRF.md)) | Stellar (Soroban) | `contracts/vrf`; the server proves in `crates/sequencer/src/vrf.rs` |
-| [Proven auction](ZK.md), [open tender](OPEN-TENDER.md) and [raffle](../examples/raffle) | Stellar (Soroban) | `contracts/proven-auction`, `contracts/open-tender`, `examples/raffle` |
-| **The machine**: opens the messages, runs your app, signs the result | your server, or an Intel TDX virtual machine | `crates/sequencer`, `deploy/phala` |
 
 The pieces around them:
 
