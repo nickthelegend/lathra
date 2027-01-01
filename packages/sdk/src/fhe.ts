@@ -38,7 +38,7 @@ export interface FheEngine {
   /** of Zama's tfhe-rs */
   version: string;
   key: { bytes: number; sha256: string };
-  /** the engine's X25519 key: what you send is sealed to it. A secure machine's quote covers it (`checkMachine`). */
+  /** the engine's X25519 key: what you send is sealed to it. It comes through the relayer, and nothing here proves it. A secure machine's quote covers it: compare it yourself (`checkMachine`). */
   sealTo: string;
   operations: FheOperation[];
   /** `bits`: of a number, with its sign. Ciphertexts are kept `minutes` long, `each` for one address and `atOnce` in all. */
@@ -64,7 +64,7 @@ export class Secret {
     [this.id, this.kind, this.sha256, this.bytes, this.piece] = [k.id, k.kind, k.sha256, k.bytes, k.piece];
   }
 }
-/** How each was made, as a hash over what went into it. The engine says the same under its seal when it opens one, so nobody on the way can have another sum calculated. */
+/** How each was made, as a hash over what went into it. The engine says the same under its seal when it opens one: if somebody on the way had another sum calculated, it shows. That holds when `sealTo` is the engine's own. */
 const made = new WeakMap<Secret, string>();
 
 const [LEAST, MOST] = [-(2 ** 31), 2 ** 31 - 1];
