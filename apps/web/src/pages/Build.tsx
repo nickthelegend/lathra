@@ -56,7 +56,7 @@ function Drop({ onApp }: { onApp: (app: Hosted) => void }) {
 
 /** One real call of each, out of docs/SDK.md. */
 const TOOLS = [
-  ["Encrypted accounts", "await server.openAccount(wallet, key)", "/docs/fhe"],
+  ["FHE", "await fhe.add(salary, bonus)", "/fhe"],
   ["Secure machine", "await hub.checkAttestation(quote)", "/docs/sdk#check-an-attestation"],
   ["Zero-knowledge", "await auction.check(id, { winner, price, proof })", "/docs/zk"],
   ["Time lock", "await sealBid(wallet, tender, price, deposit)", "/docs/time-lock"],

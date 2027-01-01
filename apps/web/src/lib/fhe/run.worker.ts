@@ -44,6 +44,10 @@ const text = (x: unknown): string =>
   typeof x === "string" ? x : x instanceof Secret ? `Secret(${x.bytes.toLocaleString("en-US")} bytes)` : typeof x === "object" && x ? JSON.stringify(x) : String(x);
 const named = (x: unknown) => (x instanceof Secret ? `#${x.id}` : typeof x === "number" ? x : text(x));
 
+/** Made here, for this page alone, and gone with it. */
+const kp = Keypair.random();
+const me = { address: kp.publicKey(), sign: (m: string) => Buffer.from(kp.sign(Buffer.from(m, "utf8"))).toString("hex") };
+
 async function run({ code, server }: Ask) {
   const t0 = performance.now();
   const say = (m: Say) => post({ ...m, at: Math.round(performance.now() - t0) });
@@ -76,8 +80,6 @@ async function run({ code, server }: Ask) {
     connect: async (who: Parameters<typeof Fhe.connect>[0], o: Parameters<typeof Fhe.connect>[1] = {}) =>
       watched(await track("connect", [], () => Fhe.connect(who, { server, ...o, onStep: (s) => (say({ t: "step", call: now, s }), o.onStep?.(s)) }))),
   };
-  const kp = Keypair.random(); // only for this run
-  const me = { address: kp.publicKey(), sign: (m: string) => Buffer.from(kp.sign(Buffer.from(m, "utf8"))).toString("hex") };
   const log = (...a: unknown[]) => say({ t: "log", line: here(), text: a.map(text).join(" ") });
   try {
     const go = new AsyncFunction("Fhe", "me", "console", ...HIDDEN, `${code}\n//# sourceURL=code.js`);

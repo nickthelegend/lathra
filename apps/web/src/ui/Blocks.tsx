@@ -54,7 +54,7 @@ function Fhe() {
   }, [at, mine, reduce]);
   const d = DID[at]!;
   return (
-    <Block id="fhe" name="FHE" className="b-fhe" chips={<><span className="c4">Recorded {PLAYED}</span><span className="c4 warn">Key on our server</span></>} act={<BtnLink className="btn4 white xl" to="/trade/encrypted">Encrypted perps</BtnLink>}>
+    <Block id="accounts" name="Encrypted accounts" className="b-fhe" chips={<><span className="c4">Recorded {PLAYED}</span><span className="c4 warn">Key on our server</span></>} act={<BtnLink className="btn4 white xl" to="/trade/encrypted">Encrypted perps</BtnLink>}>
       <div className="ask7" role="radiogroup" aria-label="What was calculated on the encrypted account">
         {DID.map((x, i) => <button key={x.say} type="button" role="radio" aria-checked={i === at} className={i === at ? "on" : ""} onClick={() => (take(true), setAt(i))}><span>{x.say}</span><b>{(x.ms! / 1000).toFixed(1)} s</b></button>)}
       </div>

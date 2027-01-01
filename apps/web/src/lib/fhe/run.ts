@@ -48,6 +48,8 @@ const SIGN: Record<string, string> = { add: "+", sub: "−", mul: "×", gt: ">",
 const put = (x: string | number) => (typeof x === "number" ? x.toLocaleString("en-US") : x);
 const how = (method: string, a: (string | number)[]) =>
   SIGN[method] ? `${put(a[0]!)} ${SIGN[method]} ${put(a[1]!)}` : method === "select" ? `${a[0]} ? ${a[1]} : ${a[2]}` : `${method}(${a.map(put).join(", ")})`;
+/** A number without a name is called by what was typed, or by how it was made. */
+const called = (r: Row) => r.name || (r.typed !== null ? put(Number(r.typed)) : r.how ? `(${r.how})` : "it");
 const nameOn = (code: string[], line: number) => /\b(?:const|let|var)\s+([\w$]+)\s*=/.exec(code[line - 1] ?? "")?.[1] ?? "";
 const MAKES = /\b(?:const|let|var)\s+([\w$]+)\s*=\s*await\s+[\w$]+\.(encrypt|add|sub|mul|gt|ge|lt|min|max|select)\(([^()]*)\)/;
 
@@ -71,7 +73,7 @@ export function hear(r: Run, m: Heard, code: string[], now: number): Run {
       r = mark({ ...r, is: "on" }, m.line, { is: "now", from: was?.from ?? m.at, ms: 0 });
       if (m.method === "connect") return { ...r, calls: { ...r.calls, [m.id]: { line: m.line, row: null } } };
       if (m.method === "decrypt") return { ...r, calls: { ...r.calls, [m.id]: { line: m.line, row: secrets[0] ?? null } } };
-      const args = m.args.map((a, i) => (secrets[i] === undefined ? a : r.rows[secrets[i]!]!.name || r.rows[secrets[i]!]!.how || "it"));
+      const args = m.args.map((a, i) => (secrets[i] === undefined ? a : called(r.rows[secrets[i]!]!)));
       const row: Row = { ...EMPTY, name: nameOn(code, m.line), ...(m.method === "encrypt" ? { typed: String(m.args[0]) } : { how: how(m.method, args), from: r.rows[secrets[0] ?? -1]?.held?.piece ?? null }) };
       return { ...r, rows: [...r.rows, row], calls: { ...r.calls, [m.id]: { line: m.line, row: r.rows.length } } };
     }
@@ -108,8 +110,8 @@ export function hear(r: Run, m: Heard, code: string[], now: number): Run {
 /** What went wrong, for somebody who may have written the line. */
 export function said(message: string, freeIn?: number): string {
   if (freeIn) return `The engine is busy. Try again in ${Math.ceil(freeIn)} s.`;
-  const not = /^(?:Can't find variable: )?([\w$]+)(?: is not defined)?$/.exec(message);
-  if (not) return `There is no “${not[1]}”.`;
+  const not = /^(?:Can't find variable: ([\w$]+)|([\w$]+) is not defined)$/.exec(message);
+  if (not) return `There is no “${not[1] ?? not[2]}”.`;
   if (/is not a function/.test(message)) return `There is no function ${message.replace(/ is not a function.*/, "")}.`;
   if (/unreachable|failed to fetch/i.test(message)) return "The engine doesn’t answer.";
   if (/timed? ?out|aborted/i.test(message)) return "The engine took too long.";

@@ -68,7 +68,7 @@ function Line({ r, rows, rest }: { r: Row; rows: number; /** planned, and not ru
 const WHO = [["You", "public key"], ["Relayer", "no key"], ["Engine", "holds the key"]] as const;
 /** `plan`: the numbers the code is going to make. Their places stand empty until they are there. */
 export function Lanes({ run, plan, lead }: { run: Run; plan: Row[]; lead?: React.ReactNode }) {
-  const all = run.rows.length ? [...run.rows, ...(run.is === "on" ? plan.slice(run.rows.length) : [])] : plan;
+  const all = run.is === "done" ? run.rows : [...run.rows, ...plan.slice(run.rows.length)];
   const rows = ROWS[Math.min(all.length, ROWS.length - 1)]!;
   const list = useRef<HTMLOListElement>(null);
   useEffect(() => {

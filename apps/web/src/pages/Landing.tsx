@@ -9,6 +9,7 @@ import { priceOf, useTender } from "../lib/tender";
 import { BtnLink } from "../motion/kit";
 import { Blocks } from "../ui/Blocks";
 import { Built } from "../ui/Built";
+import { Live } from "../ui/Live";
 import { Recorded } from "../ui/Split";
 
 const FOUR = [["fhe", "FHE"], ["machine", "Secure machine"], ["zk", "Zero-knowledge"], ["random", "Random numbers"]] as const;
@@ -21,13 +22,14 @@ export const Landing = () => (
         <div className="top-act">
           <nav className="four7" aria-label="What Lathra is made of">{FOUR.map(([id, name]) => <a key={id} href={`#${id}`}>{name}</a>)}</nav>
           <div className="row4">
-            <BtnLink className="btn4 hot xl" to="/trade/encrypted">See it encrypted</BtnLink>
-            <BtnLink className="btn4 xl" to="/build">Build</BtnLink>
+            <BtnLink className="btn4 hot xl" to="/fhe">Run FHE</BtnLink>
+            <BtnLink className="btn4 xl" to="/trade/encrypted">Encrypted perps</BtnLink>
           </div>
         </div>
       </div>
       <Recorded />
     </section>
+    <Live />
     <Blocks />
     <SmallTools />
     <Calls />
