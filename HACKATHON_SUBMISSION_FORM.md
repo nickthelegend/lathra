@@ -18,16 +18,25 @@ Everything on Stellar is public: your position, your bid, your next move. So an 
 
 Lathra (Greek for "in secret") is privacy infrastructure for Stellar. Other apps are built on it. An app calls one SDK, Lathra does the private part, and contracts on Stellar hold the money, check the result and pay. It has four building blocks:
 
-- **FHE:** accounts that stay encrypted while the server calculates on them.
+- **FHE:** run code on encrypted numbers, and keep accounts that stay encrypted while the server calculates on them.
 - **A secure machine:** a contract on Stellar checks Intel's proof of it.
 - **Zero-knowledge:** an auction that pays only on a proof of the winner and the price.
 - **Random numbers:** each with a proof that Stellar checks.
 
 Under them, every message of a session is encrypted in the browser.
 
-## 1. Accounts that stay encrypted (FHE)
+## 1. Code on encrypted numbers (FHE)
 
-In private perps each trader has three numbers: position, cost and cash. In an encrypted round each of them is a ciphertext of 526,872 bytes. The margin check, the fill, the funding and the liquidation check are calculated on the ciphertexts, with Zama's TFHE library. https://lathra-stellar.vercel.app/trade/encrypted shows what you see next to what the server holds.
+`@lathra/sdk/fhe` calculates on numbers while they stay encrypted:
+
+- **You** encrypt a number in your browser, with the engine's public key.
+- **The relayer** carries sealed bytes. It has no key.
+- **The engine** adds, subtracts, multiplies and compares the ciphertexts, without opening them.
+- **You** sign, and the engine opens that one answer and seals it to your browser.
+
+https://lathra-stellar.vercel.app/fhe is an editor with five examples. Press **Run** and the code runs on our real engine. Beside it you see what you, the relayer and the engine had of every number. Change the code and run it again. The engine holds the decryption key, and on our public server that is us.
+
+**Accounts that stay encrypted.** In private perps each trader has three numbers: position, cost and cash. In an encrypted round each of them is a ciphertext of 526,872 bytes. The margin check, the fill, the funding and the liquidation check are calculated on the ciphertexts, with Zama's TFHE library. https://lathra-stellar.vercel.app/trade/encrypted shows what you see next to what the server holds.
 
 Opened are the yes or no of each check, your own account for you after each match, all positions when one is closed by force, and both final amounts. Your order is not under FHE: it arrives sealed and is opened inside the server to be matched.
 
@@ -110,7 +119,7 @@ Testnet, test money, no audit. And:
 - **The FHE key is on the same server that calculates.** So today encryption guards against memory dumps, logs and mistakes, not against us. A secure machine is built to keep the key from us too. Stellar doesn't check the FHE calculation itself.
 - **Our public server is not attested.** We run it, so we could read what players send. Other players and Stellar can't.
 - **We made the auction's zero-knowledge key ourselves.** On that step you trust that we threw its secret away. The server that makes the proof reads the bids. It can refuse to prove, and then everybody is paid back.
-- **FHE is in our perps and in the encrypted total.** An app you hand in can't calculate on encrypted numbers yet.
+- **FHE is in the SDK, in our perps and in the encrypted total.** The rules of an app you hand in can't use it yet.
 - **Only the auction and the open tender have their winner checked by a contract.** In every other app you trust the program, and whoever runs the server, to name the right one.
 - **We can refuse to prove a random number, or be slow.** We would do it without knowing the number. With real money it needs a longer lead: 10 drand rounds in place of 4, about 18 seconds more.
 - **Payouts are public.** In an auction they show the winner and the price.
@@ -135,12 +144,13 @@ Nothing of Lathra existed before December 14. The first commit is from December 
 
 ## Try it in three minutes
 
-1. Open https://lathra-stellar.vercel.app/trade/encrypted/last. It is a recorded round on encrypted accounts: on the left what the trader saw, on the right what the server held. It plays at four times the speed.
-2. Play one yourself: open https://lathra-stellar.vercel.app/trade/encrypted and press **Start a round**. There is nothing to install and no account, and your browser makes a test wallet. It takes about four minutes. One round runs at a time; if somebody is playing, the page says when it is free.
-3. Open https://lathra-stellar.vercel.app/demos/auction, pick a bid and press **Seal my bid**. Two bots bid too. After about a minute you see who won and the price, which Stellar paid on a zero-knowledge proof. The list of bids is never shown.
-4. Open https://lathra-stellar.vercel.app/demos/open-tender, pick a price and press **Seal my price**. For about a minute no key exists for it. Then all three prices turn over. About a minute and a half later Stellar pays the lowest. Keep the page open until then.
-5. Open https://lathra-stellar.vercel.app/random and press **Draw 1 to 100**. In about half a minute you have a number, with links to its three transactions on Stellar.
-6. For developers: `docs/BUILD.md` in the repository is your own private app in about five minutes.
+1. Open https://lathra-stellar.vercel.app/fhe and press **Run**. Your browser encrypts 4,200 and 900, the engine adds them without opening them, and opens the answer only for your signature: 5,100. It takes a few seconds. Then change the numbers, or pick another example.
+2. Open https://lathra-stellar.vercel.app/trade/encrypted/last. It is a recorded round on encrypted accounts: on the left what the trader saw, on the right what the server held. It plays at four times the speed.
+3. Play one yourself: open https://lathra-stellar.vercel.app/trade/encrypted and press **Start a round**. There is nothing to install and no account, and your browser makes a test wallet. It takes about four minutes. One round runs at a time; if somebody is playing, the page says when it is free.
+4. Open https://lathra-stellar.vercel.app/demos/auction, pick a bid and press **Seal my bid**. Two bots bid too. After about a minute you see who won and the price, which Stellar paid on a zero-knowledge proof. The list of bids is never shown.
+5. Open https://lathra-stellar.vercel.app/demos/open-tender, pick a price and press **Seal my price**. For about a minute no key exists for it. Then all three prices turn over. About a minute and a half later Stellar pays the lowest. Keep the page open until then.
+6. Open https://lathra-stellar.vercel.app/random and press **Draw 1 to 100**. In about half a minute you have a number, with links to its three transactions on Stellar.
+7. For developers: `docs/BUILD.md` in the repository is your own private app in about five minutes.
 
 ## Team
 

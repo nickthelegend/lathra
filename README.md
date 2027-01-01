@@ -5,7 +5,7 @@
 
 Everything on Stellar is public. Lathra gives Stellar apps encrypted accounts, sealed inputs, a secure machine, zero-knowledge proofs and random numbers that Stellar checks, through one SDK.
 
-**[Open it on testnet](https://lathra-stellar.vercel.app)** · [See an encrypted round](https://lathra-stellar.vercel.app/trade/encrypted/last) · [Watch the film](https://lathra-stellar-film.vercel.app) · [Build on it](docs/BUILD.md) · [npm](https://www.npmjs.com/package/@lathra/sdk)
+**[Open it on testnet](https://lathra-stellar.vercel.app)** · **[Run code on encrypted numbers](https://lathra-stellar.vercel.app/fhe)** · [See an encrypted round](https://lathra-stellar.vercel.app/trade/encrypted/last) · [Watch the film](https://lathra-stellar-film.vercel.app) · [Build on it](docs/BUILD.md) · [npm](https://www.npmjs.com/package/@lathra/sdk)
 
 ## What it is
 
@@ -15,7 +15,7 @@ Lathra is infrastructure: other apps are built on it. Your app calls the SDK, La
 flowchart LR
   app["Your app"] --> sdk["Lathra SDK<br/>seals every message"]
   subgraph lathra["Lathra"]
-    fhe["FHE<br/>accounts stay encrypted"]
+    fhe["FHE<br/>code on encrypted numbers"]
     tee["Secure machine<br/>Intel TDX"]
     zk["Zero-knowledge<br/>the auction's winner is proven"]
     rnd["Random numbers<br/>with a proof"]
@@ -26,7 +26,7 @@ flowchart LR
 
 | Block | What your app gets | More |
 |---|---|---|
-| **FHE** | Accounts that stay encrypted while the server calculates on them | [1](#1-accounts-that-stay-encrypted-fhe) |
+| **FHE** | Code that runs on encrypted numbers, and accounts that stay encrypted while the server calculates on them | [1](#1-accounts-that-stay-encrypted-fhe) |
 | **Secure machine** | A machine built to keep out even whoever rents it. A contract on Stellar checks Intel's proof of it. It ran on December 25, and none runs now | [2](#2-a-secure-machine-that-stellar-checks-tee) |
 | **Zero-knowledge** | An auction whose winner and price the contract accepts only with a proof. The list of bids is never published | [3](#3-a-winner-that-is-proven-zero-knowledge) |
 | **Random numbers** | A number nobody chose, with a proof that Stellar checks | [5](#5-random-numbers) |
@@ -37,7 +37,8 @@ Under them, the SDK encrypts every message of a session before it leaves the bro
 
 | | |
 |---|---|
-| Try it | Play [an encrypted round](https://lathra-stellar.vercel.app/trade/encrypted): press **Start a round**. It takes about four minutes and needs no wallet of your own and no real money. Less time? [The last one is recorded](https://lathra-stellar.vercel.app/trade/encrypted/last). Left is what the trader saw, right is what the server held. |
+| Try it | Open [the FHE editor](https://lathra-stellar.vercel.app/fhe) and press **Run**. Your browser encrypts 4,200 and 900, the engine adds them without opening them, and opens the answer for your signature: 5,100. A few seconds. Change the numbers and run it again. |
+| Then play | Play [an encrypted round](https://lathra-stellar.vercel.app/trade/encrypted): press **Start a round**. It takes about four minutes and needs no wallet of your own and no real money. Less time? [The last one is recorded](https://lathra-stellar.vercel.app/trade/encrypted/last). Left is what the trader saw, right is what the server held. |
 | Watch it | [The film](https://lathra-stellar-film.vercel.app) |
 | What is new here | The server checks margin, fills orders and looks for liquidations [on encrypted accounts](docs/FHE.md). A Soroban contract [checks Intel's proof of a secure machine itself](docs/ARCHITECTURE.md#the-attestation-check-what-runs-on-chain-what-runs-off-chain). The [auction contract](docs/ZK.md) pays only on a proof of the winner and the price. |
 | What runs on Stellar | [Seven testnet contracts](docs/CONTRACTS.md#contracts-on-stellar-testnet) of ours. Start with the one that pays [the encrypted rounds](https://stellar.expert/explorer/testnet/contract/CAVM2KO2QAR3K5WEQD6N37XHMTLAJ6TRQEEIIRBFMTQP3IVFWFUEGR3O). |
@@ -53,6 +54,27 @@ Under them, the SDK encrypts every message of a session before it leaves the bro
 A round we played against our own bot on December 30, as the page recorded it. [Stellar paid it out](https://stellar.expert/explorer/testnet/tx/05a959d9f88a40066dc24868eb4755f0fb069f60475abc846d3fe05b6fcd3623).
 
 ## 1. Accounts that stay encrypted (FHE)
+
+### Your own code on encrypted numbers
+
+```ts
+const salary = await fhe.encrypt(4200);          // in your browser
+const bonus  = await fhe.encrypt(900);
+const total  = await fhe.add(salary, bonus);     // at the engine, still encrypted
+await fhe.decrypt(total);                        // you sign, and read 5100
+```
+
+| | What it does | Its key |
+|---|---|---|
+| **You** | Encrypt in your browser, and sign to see one result | The engine's public key, which only encrypts |
+| **The relayer** | Carries sealed bytes | None |
+| **The engine** | Adds, subtracts, multiplies and compares the ciphertexts. Opens one result, for your signature, and seals it to your browser | The decryption key |
+
+[<img src="docs/shots/fhe.webp" width="800" alt="The FHE editor after a run on January 1. Left, twelve lines of code with the time each took and the answer 5100. Right, three columns: you with 4,200, 900 and 5,100, the relayer and the engine with encrypted bytes only">](https://lathra-stellar.vercel.app/fhe)
+
+On our public server the engine is ours, so we hold that key. [A secure machine](#2-a-secure-machine-that-stellar-checks-tee) is built to keep it from us too. From your own code: `@lathra/sdk/fhe`, in the package from 0.5.1 on, and [an example](examples/fhe/README.md) that runs from this repository. [What each of the three knows](docs/FHE.md#fhe-in-code)
+
+### Private perps on encrypted accounts
 
 In private perps each trader has an account of three numbers: position, cost and cash. In an encrypted round each of them is a ciphertext. The server calculates on the ciphertexts without opening them. That is fully homomorphic encryption, FHE, with [Zama's library](https://github.com/zama-ai/tfhe-rs).
 
