@@ -309,7 +309,8 @@ export class SequencerClient {
     throw new SequencerError("the server's answer ends in the middle", 0);
   }
 
-  private async call<T>(path: string, init?: RequestInit, who?: Asker, again = true): Promise<T> {
+  /** @internal one question to this server */
+  async call<T>(path: string, init?: RequestInit, who?: Asker, again = true): Promise<T> {
     const time = Math.floor(Date.now() / 1000) + this.behind;
     const proof = who && {
       "x-lathra-trader": who.address,

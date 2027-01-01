@@ -130,6 +130,13 @@ importers:
       poseidon-lite:
         specifier: 0.3.0
         version: 0.3.0
+    devDependencies:
+      node-tfhe:
+        specifier: 1.8.2
+        version: 1.8.2
+      tfhe:
+        specifier: 1.8.2
+        version: 1.8.2
 
 packages:
 
@@ -1153,6 +1160,9 @@ packages:
     resolution: {integrity: sha512-d5F42lBs2joQkGNrIMVwWvM9wfSqvU/a3Lg+1GJMbNhflgOE6riYjwjkfCyNzNpvblWPeLIUn5Z78Rx6mAGXBg==}
     engines: {node: '>=18'}
 
+  node-tfhe@1.8.2:
+    resolution: {integrity: sha512-jvGvhFaOSeoV9jQi2pQsf7GsFezPMiulXUDeTdsOVCEwF+FfW2TRHMadnfXllJaHwzqIaPFuctzFHMexrfFlFg==}
+
   obug@2.2.1:
     resolution: {integrity: sha512-XrsrhT5sybtKI6wakr2SPOlGZWWYbUXZ7a0jT8/QOeAPau+1X/bSegNe5YR75oJmEZQbKningirmGOEJCIk61Q==}
     engines: {node: '>=12.20.0'}
@@ -1273,6 +1283,9 @@ packages:
 
   std-env@4.3.0:
     resolution: {integrity: sha512-OtU/EgQ1kIm5KwqQpBC6ZEMXrZRui11w8zgfTWp8cdO9B8OaPsbA8bTHO2P+HNo1VlUTGMVBwPhydu6poeXiag==}
+
+  tfhe@1.8.2:
+    resolution: {integrity: sha512-4uuJDE6OIu43E3HGbSl55erbWZ0ATiWNNyB3Z9RRzZt/DpEbgIZctrxnTGOomKj57NSOuAPt5aM8McojJgi+mw==}
 
   tinybench@2.9.0:
     resolution: {integrity: sha512-0+DUvqWMValLmha6lr4kD8iAMK1HzV0/aKnCtWb9v9641TnP/MFb7Pc2bxoxQjTXAErryXVgUOfv2YqNllqGeg==}
@@ -2291,6 +2304,8 @@ snapshots:
 
   node-releases@2.0.69: {}
 
+  node-tfhe@1.8.2: {}
+
   obug@2.2.1: {}
 
   path-key@3.1.1: {}
@@ -2418,6 +2433,8 @@ snapshots:
   stackback@0.0.2: {}
 
   std-env@4.3.0: {}
+
+  tfhe@1.8.2: {}
 
   tinybench@2.9.0: {}
 
