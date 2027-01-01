@@ -121,7 +121,7 @@ Nobody can change our contracts' code, not even we. The random numbers, drand's 
 
 ## How it is tested
 
-587 tests pass across separate runs, 81 of them on Stellar testnet (one needs our key). `pnpm verify` asks the live contracts and looks up every transaction in the README's proof table and in `docs/PROOF.md`. `pnpm promises` tries 21 promises against the live server; the one about a secure machine can't be tried there. Neither needs a key. On every push to main GitHub's CodeQL scans the code too. A serious finding fails the run until somebody has read it and written down why it is fine.
+591 tests pass across separate runs, 81 of them on Stellar testnet (one needs our key). `pnpm verify` asks the live contracts and looks up every transaction in the README's proof table and in `docs/PROOF.md`. `pnpm promises` tries 21 promises against the live server; the one about a secure machine can't be tried there. Neither needs a key. On every push to main GitHub's CodeQL scans the code too. A serious finding fails the run until somebody has read it and written down why it is fine.
 
 ## Who it is for, and who else is there
 

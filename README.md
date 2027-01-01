@@ -1,5 +1,5 @@
 # Lathra
-[![CI](https://github.com/nickthelegend/lathra/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/nickthelegend/lathra/actions/workflows/ci.yml) [![Security scan](https://github.com/nickthelegend/lathra/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/nickthelegend/lathra/actions/workflows/codeql.yml) [![587 tests](https://img.shields.io/badge/tests-587-blue)](#tests) [![Stellar testnet](https://img.shields.io/badge/Stellar-testnet-5746ad)](docs/CONTRACTS.md) [![MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![CI](https://github.com/nickthelegend/lathra/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/nickthelegend/lathra/actions/workflows/ci.yml) [![Security scan](https://github.com/nickthelegend/lathra/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/nickthelegend/lathra/actions/workflows/codeql.yml) [![591 tests](https://img.shields.io/badge/tests-591-blue)](#tests) [![Stellar testnet](https://img.shields.io/badge/Stellar-testnet-5746ad)](docs/CONTRACTS.md) [![MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 **Privacy infrastructure for Stellar.** *Lathra* is Greek for "in secret".
 
@@ -42,7 +42,7 @@ Under them, the SDK encrypts every message of a session before it leaves the bro
 | What is new here | The server checks margin, fills orders and looks for liquidations [on encrypted accounts](docs/FHE.md). A Soroban contract [checks Intel's proof of a secure machine itself](docs/ARCHITECTURE.md#the-attestation-check-what-runs-on-chain-what-runs-off-chain). The [auction contract](docs/ZK.md) pays only on a proof of the winner and the price. |
 | What runs on Stellar | [Seven testnet contracts](docs/CONTRACTS.md#contracts-on-stellar-testnet) of ours. Start with the one that pays [the encrypted rounds](https://stellar.expert/explorer/testnet/contract/CAVM2KO2QAR3K5WEQD6N37XHMTLAJ6TRQEEIIRBFMTQP3IVFWFUEGR3O). |
 | Build on it | `npm install @lathra/sdk @stellar/stellar-sdk`, then [your own private app in five minutes](docs/BUILD.md). |
-| Working tests | [587 tests](#tests) across Rust, circuit, TypeScript and testnet runs, [81 of them on testnet](TESTING.md#counts-updated-jan-1-2027). See [CI](https://github.com/nickthelegend/lathra/actions/workflows/ci.yml). |
+| Working tests | [591 tests](#tests) across Rust, circuit, TypeScript and testnet runs, [81 of them on testnet](TESTING.md#counts-updated-jan-1-2027). See [CI](https://github.com/nickthelegend/lathra/actions/workflows/ci.yml). |
 | Proof | `pnpm verify --live` looks up every transaction in the [proof table](#proof) and the [full list](docs/PROOF.md), also those that were sent to fail. |
 | Who needs it | Apps on Stellar with [something to hide until it is settled](#who-needs-it): a position, a bid, a price. |
 | Not real yet | Testnet, test money, no audit. [What that means, part by part](#what-isnt-real-yet). |
@@ -170,7 +170,7 @@ When it says "Lathra is running" (10 to 25 seconds on our machines), open the li
 
 ## Tests
 
-[TESTING.md](TESTING.md#counts-updated-jan-1-2027) records **587 tests** across separate runs. No single command runs them all.
+[TESTING.md](TESTING.md#counts-updated-jan-1-2027) records **591 tests** across separate runs. No single command runs them all.
 
 On every push to main, and once a week, a [security scan](.github/workflows/codeql.yml) (GitHub's CodeQL) reads the TypeScript, the Rust and the workflows. A serious finding fails it until somebody has read it and [written down why it is fine](.github/scan/reviewed.json). It is a scanner, not an audit.
 
@@ -183,7 +183,7 @@ On every push to main, and once a week, a [security scan](.github/workflows/code
 | Sealed tender | 2 | `cd examples/tender && cargo test` | Offers and payouts |
 | Auction circuit and key | 24 | `node --test circuits/test/circuit.test.mjs circuits/test/key.test.mjs` | Bid rules and key consistency |
 | SDK, bots, MCP | 114 + 15 + 10 | `pnpm test` | Wallets, retries and agent tools |
-| Visitor, ports, waits, page text, routing | 4 + 5 + 3 + 17 + 10 | `pnpm test` | Links, timeouts and session state |
+| Visitor, ports, waits, page text, routing, code page | 4 + 5 + 3 + 17 + 10 + 4 | `pnpm test` | Links, timeouts and session state |
 | Machine registration | 10 | `pnpm exec vitest run deploy/phala` | Boot records |
 | Startup and gate | 4 + 24 | `pnpm test:start` | Port conflicts and access controls |
 | SDK on testnet | 65 + 3 + 3 + 2 + 1 | `pnpm test:testnet` | Sessions, draws, refusals, bots and encrypted totals |

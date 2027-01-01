@@ -66,6 +66,7 @@ The two recovery tests below run without a browser. One closes all four clients 
 | How long the page waits for a silent server | `pnpm test` | 3 | CI and M4 |
 | What the page says: orders that arrived, a round's result and its reason, the proofs, the runs called refused, the version in the install lines, what an auction's price gives away | `pnpm test` | 17 | CI and M4 |
 | What the address of a session leads to: its end, a seat, or neither | `pnpm test` | 10 | CI and M4 |
+| What the code page shows of a run: every step in its own row, a busy engine waited for, errors at their line | `pnpm test` | 4 | CI and M4 |
 | The whole of `pnpm start` next to other apps on its ports | `pnpm test:start` | 4 | M4, and CI by hand. Real sequencer, nothing sent to Stellar |
 | The gate in front of the server | `pnpm test:start` | 24 | CI by hand. Real sequencer, nothing sent to Stellar |
 | SDK on Stellar testnet, Dec 26 subset | `pnpm test:testnet` now includes the next four rows | 65 | M4, all of them on Dec 26, against the sequencer GitHub built; the 5 about apps that are handed in also in CI. One is skipped without the deployer's key |
@@ -75,7 +76,7 @@ The two recovery tests below run without a browser. One closes all four clients 
 | Two payouts from Stellar on one ciphertext | `vitest run test/testnet/purse.testnet.test.ts` in `packages/sdk`, with `pnpm start:encrypted` running | 1 | M4, Dec 30 |
 | Encrypt, calculate and open with the real engine, and a relayer that writes down what it carries and then cheats | `vitest run test/testnet/fhe.testnet.test.ts` in `packages/sdk`, with `pnpm start:encrypted` running | 2 | M4, Jan 1. Nothing sent to Stellar |
 | An agent draws, checks, bids, opens a tender and lets another agent in, on Stellar testnet | `pnpm --filter @lathra/mcp test:testnet` | 5 | M4, Dec 30, against our public server |
-| **Total** | | **587** | Sum of the listed runs on their respective dates |
+| **Total** | | **591** | Sum of the listed runs on their respective dates |
 
 These include 81 testnet cases. The port and startup counts assume IPv6 loopback. The engine count includes a Linux GNU memory test. The separate ceremony tests are outside this total.
 
