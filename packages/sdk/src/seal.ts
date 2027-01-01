@@ -40,17 +40,23 @@ export function sealingKeys(): { key: string; secret: string } {
 }
 
 /** `fixed` is for test vectors only. */
-export function seal(key: string, message: object, sessionId: string, player: string, fixed: { eph?: Uint8Array; nonce?: Uint8Array } = {}): Sealed {
-  const to = open32("the machine's key", key);
+type Fixed = { eph?: Uint8Array; nonce?: Uint8Array };
+export function seal(key: string, message: object, sessionId: string, player: string, fixed: Fixed = {}): Sealed {
   const json = enc.encode(JSON.stringify(message));
   if (json.length > LONGEST) throw new Error(`a message is at most ${LONGEST} bytes, this one has ${json.length}`);
   const filled = new Uint8Array(Math.ceil(json.length / BLOCK) * BLOCK).fill(32); // spaces after JSON are JSON
   filled.set(json);
+  return sealBytes(key, filled, sessionId, player, fixed);
+}
+
+/** Any bytes, of any length, which the wire then shows. */
+export function sealBytes(key: string, plain: Uint8Array, sessionId: string, player: string, fixed: Fixed = {}): Sealed {
+  const to = open32("the machine's key", key);
   const secret = fixed.eph ?? x25519.utils.randomSecretKey();
   const eph = x25519.getPublicKey(secret);
   const nonce = fixed.nonce ?? crypto.getRandomValues(new Uint8Array(12));
   const k = envelopeKey(x25519.getSharedSecret(secret, to), eph, to, INFO);
-  return { eph: bytesToHex(eph), nonce: bytesToHex(nonce), ct: bytesToHex(chacha20poly1305(k, nonce, aad(sessionId, player)).encrypt(filled)) };
+  return { eph: bytesToHex(eph), nonce: bytesToHex(nonce), ct: bytesToHex(chacha20poly1305(k, nonce, aad(sessionId, player)).encrypt(plain)) };
 }
 
 /** What the machine does. Throws when the key, the session, the player or one bit differs. */

@@ -18,9 +18,13 @@ export default defineConfig({
   resolve: {
     alias: {
       buffer: "buffer/",
+      "@lathra/sdk/fhe": fileURLToPath(new URL("../../packages/sdk/src/fhe.ts", import.meta.url)),
       "@lathra/sdk": fileURLToPath(new URL("../../packages/sdk/src/index.ts", import.meta.url)),
     },
   },
+  // its wasm lies beside its script, and the page that encrypts runs it in a worker
+  optimizeDeps: { exclude: ["tfhe"] },
+  worker: { format: "es" },
   server: { port: Number(process.env.LATHRA_WEB_PORT ?? 5180), fs: { allow: ["../.."] } },
   build: { target: "es2022", chunkSizeWarningLimit: 3000 },
 });

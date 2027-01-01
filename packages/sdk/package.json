@@ -15,6 +15,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./fhe": {
+      "types": "./dist/fhe.d.ts",
+      "import": "./dist/fhe.js"
     }
   },
   "publishConfig": { "access": "public", "bin": { "lathra": "dist/cli.js" } },
@@ -32,5 +36,17 @@
     "@stellar/stellar-sdk": "^17.5.0",
     "buffer": "^6.0.3",
     "poseidon-lite": "0.3.0"
+  },
+  "peerDependencies": {
+    "node-tfhe": "1.8.2",
+    "tfhe": "1.8.2"
+  },
+  "peerDependenciesMeta": {
+    "node-tfhe": { "optional": true },
+    "tfhe": { "optional": true }
+  },
+  "devDependencies": {
+    "node-tfhe": "1.8.2",
+    "tfhe": "1.8.2"
   }
 }
