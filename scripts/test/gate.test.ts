@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { Keypair } from "@stellar/stellar-sdk";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { SequencerClient, TESTNET, appAddress, askMessage, connect as player, deploy, type OperatorView, type ServerMsg } from "../../packages/sdk/src/index.js";
-import { Gate, LARGEST_APP, PUBLIC, cover, type GateOptions, type Limits } from "../../apps/house/src/gate.js";
+import { Gate, LARGEST_APP, LARGEST_INPUT, PUBLIC, cover, type GateOptions, type Limits } from "../../apps/house/src/gate.js";
 import { freePort } from "../lib/port.js";
 import { sequencerBinary } from "../lib/sequencer.js";
 
@@ -348,6 +348,38 @@ describe("the gate", { timeout: 30_000 }, () => {
     await Promise.all([open(person()), open(person())]);
     slow.close();
     rmSync(dir, { recursive: true });
+  });
+
+  it("carries encrypted numbers as they are, for anybody's page, and not too large or too often", async () => {
+    expect((await openGate(PUBLIC), await get("/fhe"))).toMatchObject({ status: 404, body: { error: "This server does not calculate on encrypted numbers." } });
+    gate.close();
+    // in the engine's place: it says what reached it
+    const engine = createServer(async (q, a) => {
+      let body = "";
+      for await (const b of q) body += b;
+      a.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(q.url === "/status" ? { ready: true, accounts: { payouts: true } } : { at: `${q.method} ${q.url}`, body }));
+    });
+    const behind = (await freePort(port + 300, 500))!;
+    await new Promise<void>((ok) => engine.listen(behind, "127.0.0.1", ok));
+    let late = false;
+    await openGate({ stepsPerAddress: 3, readsPerAddress: 2 }, behind, { perpsOnly: true, wait: () => (late ? { why: "Later.", freeIn: 30 } : null) });
+    const page = { origin: "https://somebody.example" };
+    const say = (path: string, body: string) => get(path, { method: "POST", body, headers: page });
+    expect(await get("/fhe", { headers: page })).toMatchObject({ status: 200, allowed: page.origin, body: { at: "GET /fhe", body: "" } });
+    expect((await get("/fhe/key")).body.at).toBe("GET /fhe/key");
+    const sealed = "ab".repeat(17_000);
+    expect((await say("/fhe/inputs", sealed)).body).toEqual({ at: "POST /fhe/inputs", body: sealed });
+    expect((await say("/fhe/inputs", "a".repeat(LARGEST_INPUT + 1))).status).toBe(413);
+    late = true;
+    expect(await say("/fhe/run", "{}")).toMatchObject({ status: 503, body: { error: "Later. Try again within a minute.", freeIn: 30 } });
+    expect((await say("/fhe/open", "{}")).status).toBe(200); // that takes no time
+    late = false;
+    expect(await say("/fhe/run", "{}")).toMatchObject({ status: 429, body: { freeIn: 60 } });
+    expect((await say("/fhe/open", "a".repeat(5000))).status).toBe(413);
+    expect((await say("/fhe/open", "{}")).status).toBe(429);
+    for (const path of ["/fhe/other", "/fhe/key/x"]) expect((await get(path)).status).toBe(404);
+    expect((await get("/fhe/run")).status).toBe(404);
+    engine.close();
   });
 
   it("counts a round once while it is being opened", async () => {

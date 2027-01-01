@@ -18,11 +18,25 @@ use std::time::{Duration, Instant};
 use sha2::{Digest, Sha256};
 use tfhe::prelude::*;
 use crate::accounts::AccountView;
-use tfhe::{generate_keys, set_server_key, ClientKey, ConfigBuilder, FheBool, FheInt64, ServerKey};
+use tfhe::{
+    conformance::ListSizeConstraint,
+    generate_keys,
+    safe_serialization::{safe_deserialize_conformant, safe_serialize},
+    set_server_key,
+    shortint::parameters::{
+        current_params::compact_public_key_only::p_fail_2_minus_128::ks_pbs::V1_8_PARAM_PKE_TO_BIG_MESSAGE_2_CARRY_2_KS_PBS_TUNIFORM_2M128_ZKV2 as INPUT,
+        PARAM_KEYSWITCH_TO_BIG_MESSAGE_2_CARRY_2_KS_PBS_TUNIFORM_2M128 as INPUT_TO_ACCOUNT,
+    },
+    ClientKey, CompactCiphertextList, CompactCiphertextListConformanceParams, CompactPublicKey, ConfigBuilder, FheBool, FheInt32, FheInt64, ServerKey,
+};
 
 pub struct FheEngine {
     client: ClientKey,
     server: ServerKey,
+    /// Whoever has this can encrypt a number for the engine (`fhe_code.rs`), and nothing else. Serialised.
+    pub public: Vec<u8>,
+    /// what an encrypted number from outside has to look like
+    input: CompactCiphertextListConformanceParams,
     pub keygen_time: Duration,
 }
 
@@ -43,11 +57,17 @@ impl FheEngine {
     /// this happens at boot, so the client key never leaves the enclave.
     pub fn generate() -> Self {
         let t = Instant::now();
-        let config = ConfigBuilder::default().build();
+        // Numbers from outside come in under a key of their own, and are switched to the key of the accounts here. Whoever sends broken
+        // ciphertexts on purpose and has them opened can work out a key bit by bit: then it is that one, which opens no account.
+        let config = ConfigBuilder::default().use_dedicated_compact_public_key_parameters((INPUT, INPUT_TO_ACCOUNT)).build();
         let (client, server) = generate_keys(config);
+        let mut public = Vec::new();
+        safe_serialize(&CompactPublicKey::new(&client), &mut public, LARGEST).expect("the public key serialises");
         FheEngine {
             client,
             server,
+            public,
+            input: CompactCiphertextListConformanceParams::from_parameters_and_size_constraint(INPUT, ListSizeConstraint::exact_size(1)),
             keygen_time: t.elapsed(),
         }
     }
@@ -68,7 +88,21 @@ impl FheEngine {
     pub fn decrypt_bool(&self, c: &FheBool) -> bool {
         c.decrypt(&self.client)
     }
+
+    pub fn decrypt_32(&self, c: &FheInt32) -> i32 {
+        c.decrypt(&self.client)
+    }
+
+    /// One 32-bit number that somebody encrypted to `public` with Zama's library, in Rust or in a browser. Needs `activate`.
+    pub fn take(&self, bytes: &[u8]) -> Result<FheInt32, String> {
+        let list: CompactCiphertextList = safe_deserialize_conformant(bytes, LARGEST, &self.input).map_err(|e| format!("that is no ciphertext for this engine: {e:.200}"))?;
+        let not = "that is not one 32-bit number with a sign";
+        list.expand().map_err(|e| format!("{not}: {e:.200}"))?.get::<FheInt32>(0).map_err(|_| not)?.ok_or_else(|| not.into())
+    }
 }
+
+/// Bytes of a serialised public key or input, at most. They have 33 KB and 17 KB.
+const LARGEST: u64 = 64 << 10;
 
 /// One trader's encrypted account.
 #[derive(Clone)]

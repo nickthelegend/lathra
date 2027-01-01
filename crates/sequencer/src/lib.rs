@@ -13,6 +13,8 @@ pub mod digest;
 pub mod drand;
 #[cfg(feature = "fhe")]
 pub mod fhe;
+#[cfg(feature = "fhe")]
+pub mod fhe_code;
 pub mod hosted;
 pub mod keys;
 pub mod markets;

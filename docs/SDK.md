@@ -353,6 +353,30 @@ await vrf.finish(result);                              // once it is proved and 
 await vrf.check(result, proof, round, signature);      // the contract checks them: a changed bit is refused (BadProof)
 ```
 
+## Calculate on encrypted numbers
+
+You encrypt a number on your computer, a server calculates on the ciphertext, and only your signature opens the result. What the server and the
+relayer see: [FHE.md](FHE.md#fhe-in-code). It is an entry of its own, because it brings Zama's library: `npm i tfhe@1.8.2` for a page,
+`npm i node-tfhe@1.8.2` for Node.
+
+```ts
+import { Fhe } from "@lathra/sdk/fhe";
+
+const fhe = await Fhe.connect({ address, sign });      // sign: (text) => signature in hex, by the key of that address
+const salary = await fhe.encrypt(4200);                // here, on your computer
+const total = await fhe.add(salary, await fhe.encrypt(900));
+await fhe.decrypt(total);                              // you sign, the answer comes sealed to you: 5100
+```
+
+- **Numbers** are whole, 32 bits with a sign. What gets larger wraps around, like an `int32`.
+- **Steps:** `add`, `sub`, `gt`, `ge` and `lt` take an encrypted number, and another one or a plain one. `mul` takes a plain one. `min` and `max` take two encrypted ones. `select(when, yes, no)` takes an encrypted answer of `gt`, `ge` or `lt`. The server can read the plain ones, the relayer can't.
+- **`Secret`** is what you get: `id`, `kind` (`"number"` or `"yes-no"`), `sha256`, `bytes` and a `piece` of the ciphertext at the server.
+- **`onStep`**, an option of `connect`, is called with everything that happens: who did it, the bytes, and the milliseconds.
+- **`server`**, an option of `connect`: Lathra's public one unless you name yours. `fhe.engine` has its limits.
+- A full or busy server throws a `SequencerError` with `freeIn`, the seconds until you can try again. A ciphertext that is not there any more has the status 404: encrypt the number again.
+
+A program to run: [examples/fhe](../examples/fhe/README.md).
+
 ## The server's routes
 
 | Route | |
@@ -367,6 +391,9 @@ await vrf.check(result, proof, round, signature);      // the contract checks th
 | `POST /apps/:app/sessions/:id/settlement` | signs the result again, for the session's current number on Stellar |
 | `GET /vrf` | whether the server proves random draws now: `{ ready, contract, reason, freeIn }` |
 | `POST /vrf/:id` | makes the number of a draw that is on Stellar, and answers when it is a step further, or after 12 seconds: `{ step, prove, finish, round, roundAt, value }`, `step` being `proving`, `waiting` or `finished`. Ask until it is `finished`. Nothing to sign |
+| `GET /fhe`, `GET /fhe/key` | at a server with encrypted accounts, on ours under `/encrypted`: what it calculates, its limits and how long each step took the last time; the public key, base64 |
+| `POST /fhe/inputs`, `POST /fhe/run` | `{ owner, eph, nonce, ct }`, sealed to the server's `orderKey` for that owner: an encrypted number, or `{ op, with }`. Both answer `{ id, kind, sha256, bytes, piece, ms }` |
+| `POST /fhe/open` | `{ owner, id, time, key, signature }`: one result for its owner, sealed to `key` |
 | `GET /apps/:app/sessions/:id/ws` | the players' line: a signed challenge first, then sealed pieces of one size. A line without a key is refused |
 
 ### Limits
@@ -386,6 +413,7 @@ starts anew about once a day. The 32 apps that were used last stay. It takes:
 | New sessions | 20 an hour for a network address |
 | Lines | 12 for a network address |
 | Random numbers | 30 an hour for a network address, 120 for a caller; 20 XLM of fees a day in all |
+| Encrypted numbers | 20 steps a minute for a network address. 12 ciphertexts for an address, 48 in all, for 10 minutes |
 | Apps handed in | 20 an hour for a network address, 4 at the same moment. The bots play only our own, and our tender |
 
 Every server holds an app that was handed in to these:

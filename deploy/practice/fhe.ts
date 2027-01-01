@@ -1,0 +1,72 @@
+/**
+ * Numbers that are encrypted outside, on the public server's second container as it stands on a server (compose.yaml): every step once,
+ * then as many ciphertexts as it keeps, and what that takes of its memory. practice-both.yml starts it while the server plays its own
+ * round, which goes first. Nothing is sent to Stellar.
+ *
+ *   API=https://lathra.test DIR=/opt/hk/lathra OUT=shots pnpm tsx deploy/practice/fhe.ts
+ */
+import { execFileSync } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { Keypair } from "@stellar/stellar-sdk";
+import { Fhe, type FheStep } from "../../packages/sdk/src/fhe.js";
+import { SequencerError } from "../../packages/sdk/src/index.js";
+
+const need = (k: string) => process.env[k] ?? (() => { throw new Error(`Setup required: ${k}`); })();
+const [API, DIR, OUT] = ["API", "DIR", "OUT"].map(need);
+mkdirSync(OUT, { recursive: true });
+const began = Date.now();
+const say = (what: string) => console.log(`${((Date.now() - began) / 1000).toFixed(1).padStart(6)} s  ${what}`);
+const must = (what: string, ok: unknown) => { if (!ok) throw new Error(`not so: ${what}`); say(`ok  ${what}`); };
+const compose = (...a: string[]) => execFileSync("docker", ["compose", "--profile", "encrypted", ...a], { encoding: "utf8", cwd: DIR }).trim();
+const memory = (what: "current" | "peak") => Math.round(Number(compose("exec", "-T", "encrypted", "cat", `/sys/fs/cgroup/memory.${what}`)) / 1e5) / 10;
+
+const ms: Record<string, number[]> = {};
+const waits: Record<string, number> = {};
+const join = () => {
+  const kp = Keypair.random();
+  const onStep = (s: FheStep) => void (s.by === "engine" && "ms" in s && (ms[s.what] ??= []).push(s.ms));
+  return Fhe.connect({ address: kp.publicKey(), sign: (m) => Buffer.from(kp.sign(Buffer.from(m))).toString("hex") }, { server: API, onStep });
+};
+/** As a page does it: when the server says later, later. */
+async function patient<T>(ask: () => Promise<T>): Promise<T> {
+  for (;;) {
+    try {
+      return await ask();
+    } catch (e) {
+      if (!(e instanceof SequencerError) || !e.freeIn) throw e;
+      if (Date.now() - began > 25 * 60_000) throw new Error(`still not after 25 minutes: ${e.message}`);
+      waits[e.message.split(".")[0]!] = (waits[e.message.split(".")[0]!] ?? 0) + e.freeIn;
+      await new Promise((r) => setTimeout(r, Math.min(e.freeIn!, 60) * 1000));
+    }
+  }
+}
+
+const before = memory("current");
+say(`the container has ${before} MB`);
+const ann = await patient(join);
+const a = await patient(() => ann.encrypt(4200)), b = await patient(() => ann.encrypt(-900));
+say("two numbers are in");
+const open = async (s: Parameters<Fhe["decrypt"]>[0]) => patient(() => ann.decrypt(s));
+must("4200 + -900 = 3300", (await open(await patient(() => ann.add(a, b)))) === 3300);
+must("4200 - -900 = 5100", (await open(await patient(() => ann.sub(a, b)))) === 5100);
+must("4200 × -3 = -12600", (await open(await patient(() => ann.mul(a, -3)))) === -12600);
+const more = await patient(() => ann.gt(a, b));
+must("4200 > -900", (await open(more)) === true);
+must("-900 ≥ -900", (await open(await patient(() => ann.ge(b, -900)))) === true);
+must("not 4200 < -900", (await open(await patient(() => ann.lt(a, b)))) === false);
+must("the smaller one is -900", (await open(await patient(() => ann.min(a, b)))) === -900);
+must("the larger one is 4200", (await open(await patient(() => ann.max(a, b)))) === 4200);
+must("yes chooses the first", (await open(await patient(() => ann.select(more, a, b)))) === 4200);
+const calm = memory("current");
+say(`every step once: ${JSON.stringify(ms)} ms`);
+
+const { atOnce, each } = ann.engine.limits;
+for (let n = 0; n < atOnce / each; n++) {
+  const one = await patient(join);
+  for (let i = 0; i < each; i++) await patient(() => one.encrypt(i));
+  say(`${(n + 1) * each} more, ${memory("current")} MB now`);
+}
+const numbers = { ms, waited: waits, memoryMB: { before, afterEveryStep: calm, full: memory("current"), peak: memory("peak") }, ciphertexts: atOnce };
+say(JSON.stringify(numbers));
+writeFileSync(`${OUT}/fhe.json`, JSON.stringify(numbers, null, 2));
+must("the container was never started anew", execFileSync("docker", ["inspect", "-f", "{{.RestartCount}}", compose("ps", "-q", "encrypted")], { encoding: "utf8" }).trim() === "0");

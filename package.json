@@ -25,6 +25,7 @@
     "test:pages": "tsx scripts/pages.ts",
     "test:guide": "tsx scripts/guide.ts",
     "example": "tsx scripts/example.ts",
+    "example:fhe": "tsx --tsconfig examples/fhe/tsconfig.json examples/fhe/total.ts",
     "relayer": "tsx scripts/beacon-relayer.ts",
     "extend:storage": "tsx scripts/extend-storage.ts"
   },

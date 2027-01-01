@@ -60,17 +60,18 @@ export function sealBytes(key: string, plain: Uint8Array, sessionId: string, pla
 }
 
 /** What the machine does. Throws when the key, the session, the player or one bit differs. */
-export function openSealed(secret: string, sealed: Sealed, sessionId: string, player: string): object {
+export const openSealed = (secret: string, sealed: Sealed, sessionId: string, player: string): object =>
+  JSON.parse(new TextDecoder().decode(openBytes(secret, sealed, sessionId, player))) as object;
+
+export function openBytes(secret: string, sealed: Sealed, sessionId: string, player: string): Uint8Array {
   const own = open32("the secret", secret);
   const eph = open32("the message's key", sealed.eph);
   const k = envelopeKey(x25519.getSharedSecret(own, eph), eph, x25519.getPublicKey(own), INFO);
-  let pt: Uint8Array;
   try {
-    pt = chacha20poly1305(k, hexToBytes(sealed.nonce), aad(sessionId, player)).decrypt(hexToBytes(sealed.ct));
+    return chacha20poly1305(k, hexToBytes(sealed.nonce), aad(sessionId, player)).decrypt(hexToBytes(sealed.ct));
   } catch {
     throw new Error("this message does not open: it was sealed for another key, session or player, or changed on the way");
   }
-  return JSON.parse(new TextDecoder().decode(pt)) as object;
 }
 
 /** Names a sealed message in the session's log. */

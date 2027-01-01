@@ -161,7 +161,7 @@ export class Fhe {
     return this.open(s, Math.floor(Date.now() / 1000), true);
   }
 
-  private run(what: FheOperation, ...with_: (Secret | number)[]): Promise<Secret> {
+  private async run(what: FheOperation, ...with_: (Secret | number)[]): Promise<Secret> {
     const how = [what, ...with_.map((x) => (x instanceof Secret ? this.from(x) : whole(x)))].join(":");
     const message = { op: what, with: with_.map((x) => (x instanceof Secret ? x.id : whole(x))) };
     return this.send("/fhe/run", seal(this.engine.sealTo, message, "fhe-run", this.me.address), what, hash(how));

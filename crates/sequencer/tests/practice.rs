@@ -249,3 +249,77 @@ fn the_practice_venue_will_not_start_against_the_attested_hub() {
     let e = check_venue(HUB, "attested").unwrap_err().to_string();
     assert!(e.contains("only runs against a practice SessionHub"), "{e}");
 }
+
+/// `@lathra/sdk/fhe` over the real routes: what goes in is sealed to the engine, and only the signature of its owner gets a number out.
+#[cfg(feature = "fhe")]
+#[tokio::test]
+async fn an_encrypted_number_goes_in_is_added_to_and_opens_for_its_owner_only() {
+    use ed25519_dalek::{Signer, SigningKey};
+    use lathra_sequencer::{
+        fhe_code::open_message,
+        keys::{message_aad, seal, MESSAGE_INFO},
+    };
+    use tfhe::{
+        safe_serialization::{safe_deserialize, safe_serialize},
+        CompactCiphertextList, CompactPublicKey,
+    };
+
+    let cfg = cfg();
+    let e = Arc::new(enclave(&cfg, None).unwrap());
+    let rpc = Rpc::new(&cfg.rpc_url, &cfg.read_account).unwrap();
+    let app = router(AppState::new(cfg, Readiness::Ready(e.clone()), rpc));
+    let (ann, bob) = (SigningKey::from_bytes(&[1; 32]), SigningKey::from_bytes(&[2; 32]));
+    let address = |k: &SigningKey| format!("{}", stellar_strkey::ed25519::PublicKey(k.verifying_key().to_bytes()));
+    let body = |kind: &str, for_: &str, owner: &str, plain: &[u8]| {
+        let sealed = seal(&e.keys.order_public, plain, MESSAGE_INFO, &message_aad(kind, for_), rand::random(), rand::random());
+        let mut v = serde_json::to_value(sealed).unwrap();
+        v["owner"] = owner.into();
+        v.to_string()
+    };
+
+    let (s, about) = call(&app, "GET", "/fhe", "").await;
+    assert_eq!((s, &about["version"], &about["ms"]["add"], &about["busy"]), (200, &"1.8.2".into(), &Value::Null, &Value::Null));
+    let (_, key) = call(&app, "GET", "/fhe/key", "").await;
+    let key = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, key["key"].as_str().unwrap()).unwrap();
+    assert_eq!(about["key"]["bytes"], key.len());
+    let public: CompactPublicKey = safe_deserialize(key.as_slice(), 1 << 20).unwrap();
+    let mut number = Vec::new();
+    safe_serialize(&CompactCiphertextList::builder(&public).push(-4200i32).build_packed(), &mut number, 1 << 20).unwrap();
+
+    let me = address(&ann);
+    let (s, a) = call(&app, "POST", "/fhe/inputs", body("fhe-input", &me, &me, &number)).await;
+    assert_eq!((s, &a["kind"]), (200, &"number".into()), "{a}");
+    // sealed for Ann: nobody hands the same bytes in as his own, and what is sealed as an input is no step
+    assert_eq!(call(&app, "POST", "/fhe/inputs", body("fhe-input", &me, &address(&bob), &number)).await.0, 409);
+    assert_eq!(call(&app, "POST", "/fhe/run", body("fhe-input", &me, &me, &number[..500])).await.0, 409);
+    assert_eq!(call(&app, "POST", "/fhe/inputs", body("fhe-input", &me, &me, &[0; 30_000])).await.0, 413);
+    let (s, no) = call(&app, "POST", "/fhe/inputs", body("fhe-input", &me, &me, b"5")).await;
+    assert!(s == 400 && no["error"].as_str().unwrap().starts_with("that is no ciphertext for this engine"), "{no}");
+
+    let step = format!(r#"{{"op":"add","with":["{}",900]}}"#, a["id"].as_str().unwrap());
+    let (s, sum) = call(&app, "POST", "/fhe/run", body("fhe-run", &me, &me, step.as_bytes())).await;
+    assert_eq!(s, 200, "{sum}");
+    assert_eq!(call(&app, "POST", "/fhe/run", body("fhe-run", &address(&bob), &address(&bob), step.as_bytes())).await.0, 403);
+    let (s, no) = call(&app, "POST", "/fhe/run", body("fhe-run", &me, &me, b"{}")).await;
+    assert!(s == 400 && no["error"].as_str().unwrap().starts_with("a step is an operation"), "{no}");
+    assert!(call(&app, "GET", "/fhe", "").await.1["ms"]["add"].is_u64());
+
+    // her own line: the same two keys make it on her side and on the engine's
+    let id = sum["id"].as_str().unwrap();
+    let secret = x25519_dalek::StaticSecret::from([7; 32]);
+    let line = hex::encode(x25519_dalek::PublicKey::from(&secret).to_bytes());
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+    let ask = |owner: &str, by: &SigningKey, time: u64| {
+        let signature = hex::encode(by.sign(open_message(owner, id, time, &line).as_bytes()).to_bytes());
+        serde_json::json!({ "owner": owner, "id": id, "time": time, "key": line, "signature": signature }).to_string()
+    };
+    assert_eq!(call(&app, "POST", "/fhe/open", ask(&me, &bob, now)).await.0, 401);
+    assert_eq!(call(&app, "POST", "/fhe/open", ask(&address(&bob), &bob, now)).await.0, 403);
+    let (s, late) = call(&app, "POST", "/fhe/open", ask(&me, &ann, now - 301)).await;
+    assert!(s == 401 && late["now"].is_u64());
+    let (s, said) = call(&app, "POST", "/fhe/open", ask(&me, &ann, now)).await;
+    assert_eq!(s, 200, "{said}");
+    let (_, mut machine) = e.keys.line(&line, &format!("fhe:{id}"), &now.to_string()).unwrap();
+    let opened: Value = serde_json::from_str(&machine.open(said["sealed"][0].as_str().unwrap()).unwrap().unwrap()).unwrap();
+    assert_eq!(opened["value"], -3300);
+}
