@@ -50,7 +50,7 @@ function Line({ r, rows, rest }: { r: Row; rows: number; /** planned, and not ru
       <div className="fx-you">
         <span className="fx-name">{name}</span>
         {r.typed !== null ? <b className="fx-n" style={long(number(r.typed))}>{number(r.typed)}</b> : r.how && r.how !== name && <b className="fx-how">{r.how}</b>}
-        {r.sealed && <span className="fx-sealed"><Cells hex={r.sealed.piece.slice(0, 24)} cols={12} plain label={`${name}, encrypted here`} /><small>encrypted in {time(r.sealed.ms)}</small></span>}
+        {r.sealed && <span className="fx-sealed"><Cells hex={r.sealed.piece.slice(0, 24)} cols={12} plain label={`${name}, encrypted here`} /><small><span>encrypted in </span>{time(r.sealed.ms)}</small></span>}
         {r.signed && r.opened === null && <small className="fx-sign">You sign</small>}
         <AnimatePresence>
           {r.opened !== null && (

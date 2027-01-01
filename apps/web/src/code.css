@@ -61,13 +61,15 @@
 .fx-open small { margin-top: 8px; color: var(--night); }
 /* four and more: each is half as high */
 .many .fx-you { padding-block: 10px 12px; }
-.many .fx-name { max-width: 50%; }
+.many .fx-name { max-width: 70%; }
+.many .fx-sealed small span { display: none; }
 .many .fx-n { font-size: min(44px, calc(120cqi / var(--len))); }
 .many .fx-how { font-size: 19px; }
 .many .fx-sealed { margin-top: 8px; }
 .many .fx-sealed .cells7 { height: 10px; }
 .many :is(.fx-sealed, .fx-open) small, .many .fx-sign { position: absolute; top: 12px; right: 16px; margin: 0; }
 .many .fx-open { padding-block: 10px 12px; }
+.many .fx-open span { max-width: 52%; }
 .many .fx-open b { font-size: min(68px, calc(140cqi / var(--len))); }
 .fx-tile { position: relative; min-width: 0; overflow: hidden; }
 /* the places of the bytes that will come */
