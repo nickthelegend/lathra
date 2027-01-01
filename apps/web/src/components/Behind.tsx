@@ -105,19 +105,19 @@ const held = (seen: WatchMsg[], who: "you" | "other") => (seen.filter((m) => m.w
 
 const ROWS: WatchStep[] = ["margin", "fill", "funding", "closing"];
 /** The four steps on our own account in the match that runs or was last, as the server told them. Cashing out has none of them. */
-function match(seen: WatchMsg[]): { did: Did[]; at: number } {
+function match(seen: WatchMsg[]): { did: Did[]; at: number; since: number } {
   const none = (): Did[] => ROWS.map((_, i) => ({ say: DID[i]!.say, ms: null }));
-  let did = none(), at = -1, anew = false;
+  let did = none(), at = -1, since = 0, anew = false;
   for (const m of seen) {
     if (m.what === "begin") anew = true;
     if (m.who !== "you") continue;
     const i = "step" in m && m.step ? ROWS.indexOf(m.step) : -1;
     if (i >= 0 && anew) (did = none()), (anew = false);
-    if (m.what === "step" && i >= 0) at = i;
+    if (m.what === "step" && i >= 0) (at = i), (since = m.at);
     else if (m.what === "took" && i >= 0) (did[i]!.ms = m.ms), (at = i + 1);
     else if (m.what === "opened" && m.yes !== undefined) did[m.of === "margin" ? 0 : 3]!.yes = m.yes;
   }
-  return { did, at };
+  return { did, at, since };
 }
 
 interface LiveProps extends Pick<Round, "seen" | "calculating"> {
@@ -138,7 +138,7 @@ export function Live({ seen, calculating, paying: signed, bot, mine, recorded, o
   const list = useMemo(() => scenes(seen, recorded ? "the" : "your"), [seen, recorded]);
   const { scene, done } = usePlay(list, recorded ? 2 : 6);
   const own = held(seen, "you"), theirs = held(seen, "other");
-  const { did, at } = useMemo(() => match(seen), [seen]);
+  const { did, at, since } = useMemo(() => match(seen), [seen]);
   // not before the last step could be read: the two signatures
   const paying = (!scene || (done && scene.station === "Signs")) && signed;
   return (
@@ -154,7 +154,7 @@ export function Live({ seen, calculating, paying: signed, bot, mine, recorded, o
         {close && <button type="button" className="btn4 sm" onClick={close}>Orders</button>}
       </>}
       footLeft={order && <p className="ord7 on">{order}</p>}
-      footRight={<Steps did={did} at={at} ms={DID[Math.min(3, Math.max(0, at))]!.ms ?? 0} />}
+      footRight={<Steps did={did} at={at} ms={DID[Math.min(3, Math.max(0, at))]!.ms ?? 0} since={since} />}
       bot={bot && theirs ? NUMBERS.map(([k]) => theirs[k].piece.slice(-22)).join("") : undefined}
     />
   );

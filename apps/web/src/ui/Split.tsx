@@ -1,8 +1,9 @@
 /** The same account twice: what its owner sees, and the bytes the server holds and calculates with. */
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, EASE, motion, useReducedMotion } from "../motion/kit";
 import { Cipher, orderText } from "../components/Veil";
 import { money } from "../lib/format";
+import { Time } from "../lib/useNow";
 import { DID, HELD, ORDER_BYTES, PLAYED, ROUND, SAW, type Did, type Held } from "../lib/recorded";
 import { Cells } from "./cells";
 
@@ -78,13 +79,15 @@ export function Split({ mine, held, busy, you = "You see", server = "The server 
 }
 
 const secs = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
-/** The steps of one match. `at`: the one that runs, for `ms` on this screen. Every time on it is the server's own. */
-export function Steps({ did, at, ms }: { did: Did[]; at: number; ms: number }) {
+/** The steps of one match. `at`: the one that runs, for about `ms`, and `since` when if it is a live one: whoever comes in the middle of it sees how far it is. Every time on it is the server's own. */
+export function Steps({ did, at, ms, since }: { did: Did[]; at: number; ms: number; since?: number }) {
+  const read = useContext(Time);
+  const gone = useMemo(() => (since ? Math.max(0, read() - since) : 0), [at, since]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <ol className="steps7">
       {did.map((d, i) => (
         <li key={d.say} className={i < at ? "done" : i === at ? "now" : ""}>
-          <i><i style={i === at ? { animationDuration: `${ms}ms` } : undefined} /></i>
+          <i><i style={i === at ? { animationDuration: `${ms}ms`, animationDelay: `${-gone}ms` } : undefined} /></i>
           <span>{d.say}</span>
           <b>{i < at && d.yes !== undefined ? (d.yes ? "yes" : "no") : d.ms === null ? "–" : secs(d.ms)}</b>
         </li>
