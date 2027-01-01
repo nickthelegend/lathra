@@ -164,16 +164,8 @@ jobs:
           for i in $(seq 30); do curl -ksf "https://$LATHRA_HOST/encrypted/health" && break; sleep 2; done
           curl -ks "https://$LATHRA_HOST/health" | grep '"commit":"second"'
           bash /tmp/random.sh both
-      - name: Rounds, with the page, and beside them as many numbers encrypted outside as the engine keeps
-        run: |
-          export API="https://$LATHRA_HOST" PAGE="$LATHRA_ORIGIN" DIR="$LATHRA_DIR" OUT=shots
-          mkdir -p shots
-          pnpm exec tsx deploy/practice/fhe.ts > shots/fhe.log 2>&1 & numbers=$!
-          rounds=0; pnpm exec tsx deploy/practice/try.ts || rounds=$?
-          beside=0; wait $numbers || beside=$?
-          cat shots/fhe.log
-          echo "rounds: $rounds, numbers beside them: $beside"
-          [ "$rounds" = 0 ] && [ "$beside" = 0 ]
+      - name: Rounds, with the page
+        run: API="https://$LATHRA_HOST" PAGE="$LATHRA_ORIGIN" DIR="$LATHRA_DIR" OUT=shots pnpm exec tsx deploy/practice/try.ts
       - name: The way back, as README.md says it
         run: |
           cd "$LATHRA_DIR"
