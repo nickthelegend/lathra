@@ -27,9 +27,9 @@ export function Answer({ say }: { say: Said }) {
     </AnimatePresence>
   );
 }
-export function Block({ name, chips, act, say, className = "", children }: { name: string; chips?: ReactNode; act: ReactNode; say?: Said; className?: string; children: ReactNode }) {
+export function Block({ id, name, chips, act, say, className = "", children }: { id: string; name: string; chips?: ReactNode; act: ReactNode; say?: Said; className?: string; children: ReactNode }) {
   return (
-    <article className={`blk7 ${className}`}>
+    <article id={id} className={`blk7 ${className}`}>
       <header><h3>{name}</h3><div className="chips7">{chips}</div></header>
       <div className="blk-pic">{children}</div>
       <footer><div className="row4">{act}</div>{say !== undefined && <Answer say={say} />}</footer>
@@ -37,8 +37,8 @@ export function Block({ name, chips, act, say, className = "", children }: { nam
   );
 }
 
-/** position and cost, before the trade and after it */
-const BYTES = HELD.map((h) => h.position.piece.slice(-64) + h.cost.piece.slice(-64)) as [string, string];
+/** out of position, cost and cash, before the trade and after it */
+const BYTES = HELD.map((h) => [h.position, h.cost, h.cash].map((x, i) => x.piece.slice(i * 6, i * 6 + 44)).join("") + h.position.piece.slice(-22)) as [string, string];
 const TRADE = DID.findIndex((d) => d.say === "Add the trade");
 /** What the server asked our encrypted account, and the one bit it got to read. */
 function Fhe() {
@@ -54,12 +54,12 @@ function Fhe() {
   }, [at, mine, reduce]);
   const d = DID[at]!;
   return (
-    <Block name="FHE" className="b-fhe" chips={<><span className="c4">Recorded {PLAYED}</span><span className="c4 warn">Key on our server</span></>} act={<BtnLink className="btn4 hot xl" to="/trade/encrypted">Encrypted perps</BtnLink>}>
+    <Block id="fhe" name="FHE" className="b-fhe" chips={<><span className="c4">Recorded {PLAYED}</span><span className="c4 warn">Key on our server</span></>} act={<BtnLink className="btn4 white xl" to="/trade/encrypted">Encrypted perps</BtnLink>}>
       <div className="ask7" role="radiogroup" aria-label="What was calculated on the encrypted account">
         {DID.map((x, i) => <button key={x.say} type="button" role="radio" aria-checked={i === at} className={i === at ? "on" : ""} onClick={() => (take(true), setAt(i))}><span>{x.say}</span><b>{(x.ms! / 1000).toFixed(1)} s</b></button>)}
       </div>
       <div className="ask-on">
-        <Cells hex={BYTES[at > TRADE || (at === TRADE && open) ? 1 : 0]} cols={8} busy={!open} label="Position and cost, encrypted" />
+        <Cells hex={BYTES[at > TRADE || (at === TRADE && open) ? 1 : 0]} cols={11} busy={!open} label="Position, cost and cash, encrypted" />
         <AnimatePresence mode="popLayout">
           {open && <motion.p key={at} className="ask-out" initial={{ opacity: 0, scale: reduce ? 1 : 0.92 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, transition: { duration: 0.1 } }} transition={{ duration: 0.28, ease: EASE }}><small>Opened</small><b>{d.yes === undefined ? "nothing" : d.yes ? "yes" : "no"}</b></motion.p>}
         </AnimatePresence>
@@ -103,8 +103,8 @@ function Machine() {
   }
   const say: Said = busy ? { word: "Asking Stellar" } : !res ? null : res.ok ? { word: flipped === null ? "Real" : "Still passes", why: flipped === null ? "Intel signed it." : "Nobody signs that byte.", good: true } : { word: res.why === "Stellar did not answer." ? "No answer" : "Refused", why: res.why, good: false };
   return (
-    <Block name="Secure machine" className="b-tee" say={say} chips={<><a className="c4" href={txUrl(NET, MACHINE.tx)} target="_blank" rel="noreferrer">Ran Dec 25</a>{at?.attested ? <span className="c4 ok">Attested now</span> : <span className="c4 warn">Public server: not attested</span>}</>} act={<>
-      {flipped === null ? <Btn className="btn4 hot xl" disabled={busy || !bytes} onClick={() => void ask(bytes!, null)}>Ask Stellar</Btn> : <Btn className="btn4 hot xl" onClick={() => flip(flipped)}>Repair it</Btn>}
+    <Block id="machine" name="Secure machine" className="b-tee" say={say} chips={<><a className="c4" href={txUrl(NET, MACHINE.tx)} target="_blank" rel="noreferrer">Ran Dec 25</a>{at?.attested ? <span className="c4 ok">Attested now</span> : <span className="c4 warn">Public server: not attested</span>}</>} act={<>
+      {flipped === null ? <Btn className="btn4 white xl" disabled={busy || !bytes} onClick={() => void ask(bytes!, null)}>Ask Stellar</Btn> : <Btn className="btn4 white xl" onClick={() => flip(flipped)}>Repair it</Btn>}
       <BtnLink className="btn4 xl" to="/explorer/verify">Any quote</BtnLink>
     </>}>
       {bytes && <QuotePlate bytes={bytes} busy={busy} bad={res && !res.ok ? res.part : null} flipped={flipped} onFlip={flip} />}
@@ -129,7 +129,7 @@ function Zk() {
     setBusy(false);
   }
   return (
-    <Block name="Zero-knowledge" className="b-zk" say={say} chips={<><a className="c4" href={txUrl(NET, SHOWN.tx)} target="_blank" rel="noreferrer">A real payout</a>{KEY_MADE !== "A" && <span className="c4 warn">Proof key made by us</span>}</>} act={<><Btn className="btn4 hot xl" disabled={busy} onClick={() => void ask(who)}>Ask Stellar</Btn><BtnLink className="btn4 xl" to="/demos/auction">Sealed auction</BtnLink></>}>
+    <Block id="zk" name="Zero-knowledge" className="b-zk" say={say} chips={<><a className="c4" href={txUrl(NET, SHOWN.tx)} target="_blank" rel="noreferrer">A real payout</a>{KEY_MADE !== "A" && <span className="c4 warn">Proof key made by us</span>}</>} act={<><Btn className="btn4 white xl" disabled={busy} onClick={() => void ask(who)}>Ask Stellar</Btn><BtnLink className="btn4 xl" to="/demos/auction">Sealed auction</BtnLink></>}>
       <div className="won7">
         <p>Who won?</p>
         <div role="radiogroup" aria-label="Who won?">{SEATS.map((s) => <button key={s} type="button" role="radio" aria-checked={s === who} disabled={busy} className={s === who ? "on" : ""} onClick={() => void ask(s)}><span>Bidder {s}</span>{s === who && <b>{SHOWN.price} XLM</b>}</button>)}</div>
@@ -148,7 +148,7 @@ function Numbers() {
     ["drand’s number", d.txs.finish, !!d.drand || (!step && !!d.txs.finish)],
   ] as const;
   return (
-    <Block name="Random numbers" className="b-rnd" chips={<BtnLink className="c4" to="/random">{d.mine ? "Your draw" : "Drawn Dec 25"}</BtnLink>} act={<><Press r={r} tells /><BtnLink className="btn4 xl" to="/random">See a draw</BtnLink></>}>
+    <Block id="random" name="Random numbers" className="b-rnd" chips={<BtnLink className="c4" to="/random">{d.mine ? "Your draw" : "Drawn Dec 25"}</BtnLink>} act={<><Press r={r} tells /><BtnLink className="btn4 xl" to="/random">See a draw</BtnLink></>}>
       <div className="orb num7" data-step={step ?? "rest"}>
         <NumberField number={d.number} step={step} hex={(d.proof ?? "") + (d.signature ?? "") + (d.id ?? "") + (d.txs.draw ?? "") + (d.txs.prove ?? "")} />
         {d.number !== null && <b className="orb-n sr">{d.number}</b>}

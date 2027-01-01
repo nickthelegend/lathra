@@ -13,8 +13,8 @@ export function glow(v: number): string {
 const ink = (v: number) => (v > 172 ? "#25020f" : "#ffd9ec");
 export const bytesIn = (hex: string) => hex.match(/../g) ?? [];
 
-const COL_MS = 34, ROW_MS = 46, CHURN_MS = 340;
-/** `busy`: somebody calculates with them. When the bytes change, the new ones come in from the left. */
+const COL_MS = 42, ROW_MS = 60, ROLL_MS = 360;
+/** `busy`: somebody calculates with them. When the bytes change, each cell rolls to its new one, from the left to the right. */
 export const Cells = memo(function Cells({ hex, cols, busy = false, plain = false, label }: { hex: string; cols: number; busy?: boolean; /** without digits */ plain?: boolean; label: string }) {
   const box = useRef<HTMLSpanElement>(null);
   const [first] = useState(() => bytesIn(hex));
@@ -26,24 +26,26 @@ export const Cells = memo(function Cells({ hex, cols, busy = false, plain = fals
     was.current = hex;
     const put = (i: number, b: string) => {
       const v = parseInt(b, 16);
-      if (!plain) all[i]!.textContent = b;
+      if (!plain) all[i]!.firstElementChild!.textContent = b;
       all[i]!.style.background = glow(v);
       all[i]!.style.color = ink(v);
     };
     const left = new Set(to.keys());
     const finish = () => left.forEach((i) => all[i] && put(i, to[i]!));
     if (reduce) return finish();
-    const t0 = performance.now(), start = to.map((_, i) => (i % cols) * COL_MS + Math.floor(i / cols) * ROW_MS + Math.random() * 90);
-    let raf = 0, last = 0;
+    const t0 = performance.now(), start = to.map((_, i) => (i % cols) * COL_MS + Math.floor(i / cols) * ROW_MS);
+    const rolls = new Set<number>();
+    let raf = 0;
     const tick = (now: number) => {
-      if (now - last > 45) {
-        last = now;
-        for (const i of left) {
-          const t = now - t0 - start[i]!;
-          if (t < 0) continue;
-          if (t > CHURN_MS || from[i] === to[i]) put(i, to[i]!), left.delete(i);
-          else put(i, ((Math.random() * 256) | 0).toString(16).padStart(2, "0"));
+      for (const i of left) {
+        const t = now - t0 - start[i]!;
+        if (t < 0) continue;
+        if (from[i] === to[i] || !all[i]) { left.delete(i); continue; }
+        if (!rolls.has(i)) {
+          rolls.add(i);
+          (plain ? all[i]! : all[i]!.firstElementChild!).animate(plain ? [{ opacity: 1 }, { opacity: 0, offset: 0.5 }, { opacity: 1 }] : [{ transform: "none" }, { transform: "translateY(-180%)", offset: 0.499 }, { transform: "translateY(180%)", offset: 0.5 }, { transform: "none" }], { duration: ROLL_MS, easing: "ease-in-out" });
         }
+        if (t > ROLL_MS / 2) put(i, to[i]!), left.delete(i);
       }
       if (left.size) raf = requestAnimationFrame(tick);
     };
@@ -52,7 +54,7 @@ export const Cells = memo(function Cells({ hex, cols, busy = false, plain = fals
   }, [hex, cols, plain, reduce]);
   return (
     <span ref={box} className={`cells7 ${busy ? "busy" : ""} ${plain ? "plain" : ""}`} style={{ "--cols": cols } as React.CSSProperties} role="img" aria-label={label}>
-      {first.map((b, i) => <i key={i} aria-hidden="true" style={{ background: glow(parseInt(b, 16)), color: ink(parseInt(b, 16)) }}>{plain ? "" : b}</i>)}
+      {first.map((b, i) => <i key={i} aria-hidden="true" style={{ background: glow(parseInt(b, 16)), color: ink(parseInt(b, 16)) }}>{plain ? null : <b>{b}</b>}</i>)}
     </span>
   );
 });

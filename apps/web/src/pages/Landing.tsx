@@ -11,14 +11,19 @@ import { Blocks } from "../ui/Blocks";
 import { Built } from "../ui/Built";
 import { Recorded } from "../ui/Split";
 
+const FOUR = [["fhe", "FHE"], ["machine", "Secure machine"], ["zk", "Zero-knowledge"], ["random", "Random numbers"]] as const;
+
 export const Landing = () => (
   <main className="land land7">
     <section className="top7">
       <div className="top-say">
         <h1>Privacy infrastructure <br className="brk" />for Stellar.</h1>
-        <div className="row4">
-          <BtnLink className="btn4 hot xl" to="/trade/encrypted">See it encrypted</BtnLink>
-          <BtnLink className="btn4 xl" to="/build">Build</BtnLink>
+        <div className="top-act">
+          <nav className="four7" aria-label="What Lathra is made of">{FOUR.map(([id, name]) => <a key={id} href={`#${id}`}>{name}</a>)}</nav>
+          <div className="row4">
+            <BtnLink className="btn4 hot xl" to="/trade/encrypted">See it encrypted</BtnLink>
+            <BtnLink className="btn4 xl" to="/build">Build</BtnLink>
+          </div>
         </div>
       </div>
       <Recorded />

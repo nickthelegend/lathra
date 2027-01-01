@@ -30,6 +30,9 @@ export function Roll({ value, format }: { value: number; format: (n: number) => 
 export interface Mine { position: number; cost: number; cash: number }
 const whole = (n: number) => Math.round(Math.abs(n)).toLocaleString("en-US");
 const ROWS = [["position", "Position"], ["cost", "Cost"], ["cash", "Cash"]] as const;
+/** Of the 32 bytes the server tells of a number, the 26 that stand here. Each number starts a little later, so what repeats in them stands under nothing like it. */
+const COLS = 13;
+const part = (piece: string, row: number) => piece.slice(row * 6, row * 6 + COLS * 4);
 
 interface SplitProps {
   mine: Mine;
@@ -57,13 +60,13 @@ export function Split({ mine, held, busy, you = "You see", server = "The server 
     <div className={`sp7 ${busy ? "busy" : ""} ${bot ? "duo" : ""} ${room ? "plain" : ""} ${className}`}>
       <header className="sp-l"><h2>{you}</h2>{left}</header>
       {room ? <div className="sp-room">{room}</div> : <header className="sp-r"><h2>{server}</h2>{held && <span className="sp-size"><b>{held.position.bytes.toLocaleString("en-US")}</b> bytes each</span>}{right}</header>}
-      {ROWS.map(([k, name]) => (
+      {ROWS.map(([k, name], row) => (
         <div key={k} className="sp-row">
           <p className="sp-l">
             <span>{name}</span>
             <b className={k === "position" && mine.position ? (mine.position > 0 ? "up" : "down") : ""}><Roll value={k === "position" ? mine.position : k === "cost" ? Math.abs(mine.cost) : mine.cash} format={k === "position" ? whole : (n) => money(n / 1e6)} /><small>{k === "position" ? "XLM" : "USDC"}</small></b>
           </p>
-          {!room && <div className="sp-r">{held ? <Cells hex={held[k].piece.slice(-64)} cols={16} busy={busy} label={`${name}, encrypted`} /> : <span className="cells7 none" style={{ "--cols": 16 } as React.CSSProperties} />}</div>}
+          {!room && <div className="sp-r">{held ? <Cells hex={part(held[k].piece, row)} cols={COLS} busy={busy} label={`${name}, encrypted`} /> : <span className="cells7 none" style={{ "--cols": COLS } as React.CSSProperties} />}</div>}
         </div>
       ))}
       {bot && <div className="sp-row sp-bot"><p className="sp-l"><span>Bot</span><em>Hidden</em></p><div className="sp-r"><Cells hex={bot} cols={33} plain busy={busy} label="The bot's account, encrypted" /></div></div>}

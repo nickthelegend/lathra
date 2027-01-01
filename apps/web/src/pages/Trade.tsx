@@ -1,5 +1,6 @@
 import { plain } from "../lib/plain";
 import { useEffect, useState, type ReactNode, type Ref } from "react";
+import type { Recording } from "../../../house/src/recording";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Switch } from "../components/Veil";
 import { Recorded } from "../ui/Split";
@@ -106,6 +107,7 @@ export function Trade({ room }: { room?: Room }) {
                     {sealed && where?.recording && <BtnLink className="btn4 xl" to={LAST}>Last round</BtnLink>}
                   </div>
                   {venue.kind === "offline" && <p className="fee4" role="status">Not connected. <button type="button" className="link4" onClick={() => window.location.reload()}>Try again</button></p>}
+                  {sealed && where?.recording && <LastPaid from={where.recording} />}
                   {status && !sealed && <Friend me={kp.publicKey()} onStart={round.start} solo={!status.house} ready={(status.venue === "practice" || !!at?.machine) && (!status.house || !!opening.cost)} />}
                 </Front>
               )}
@@ -187,6 +189,22 @@ function PastRound() {
       <p><small>Paid</small>{data ? <b>{shares(data.payouts).map(money).join(" / ")} <em>USDC</em></b> : <b className="skeleton" aria-label="Reading it from Stellar" />}</p>
       <nav aria-label="On Stellar">{tx(PAST.deposits[0], "Deposit 1")}{tx(PAST.deposits[1], "Deposit 2")}{tx(PAST.payout, "Payout")}</nav>
     </section>
+  );
+}
+
+/** What the last round on encrypted accounts paid, and where. */
+function LastPaid({ from }: { from: string }) {
+  const { data: r } = useAsync(async () => {
+    const answer = await fetch(from);
+    return answer.ok ? ((await answer.json()) as Recording) : null;
+  });
+  if (!r) return null;
+  const [mine, theirs] = shares(r.payouts.map(BigInt)).map(money);
+  return (
+    <a className="lastp7" href={txUrl(NET, r.tx.payout)} target="_blank" rel="noreferrer" aria-label={`The last round paid ${mine} and ${theirs} USDC, on Stellar`}>
+      <span>Paid {new Date(r.playedAt * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })}<em aria-hidden="true">↗</em></span>
+      <b>{mine}<small>Ours</small></b><b>{theirs}<small>Bot</small></b>
+    </a>
   );
 }
 
@@ -283,7 +301,7 @@ function Copy({ text, label, className = "link4" }: { text: string; label: strin
 function Wallet({ address, usdc }: { address: string; usdc: string | null }) {
   return (
     <a className="wallet4" href={accountUrl(NET, address)} target="_blank" rel="noreferrer" aria-label={`Your test wallet ${short(address, 4, 4)}`}>
-      <b>{usdc ? `${money(Number(usdc))} USDC` : "New wallet"}</b><span>{short(address, 4, 4)}</span>
+      <b>{usdc ? `${money(Number(usdc))} USDC` : "Wallet"}</b><span>{short(address, 4, 4)}</span>
     </a>
   );
 }

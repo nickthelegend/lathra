@@ -91,6 +91,12 @@
 .go7 { display: grid; gap: 10px; }
 .front-in .btn4.xl, .front-in .btn4.hot { width: 100%; }
 .front-in .row4 { display: grid; gap: 10px; width: 100%; }
+.lastp7 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 6px; padding: 14px 0 4px; border-top: 1px solid var(--hair); text-decoration: none; }
+.lastp7 > span { grid-column: 1 / -1; display: flex; justify-content: space-between; font-size: 16px; color: var(--ink-2); }
+.lastp7 em { font-style: normal; color: var(--ink); }
+.lastp7:hover em { color: var(--accent-text); }
+.lastp7 b { font-size: 34px; line-height: 1; letter-spacing: -0.045em; font-weight: 600; font-variant-numeric: tabular-nums; }
+.lastp7 small { display: block; margin-top: 6px; font-size: 16px; letter-spacing: 0; font-weight: 400; color: var(--ink-2); }
 .free7 { display: grid; gap: 6px; margin: 0; font-size: 72px; line-height: 0.95; letter-spacing: -0.055em; font-weight: 560; font-variant-numeric: tabular-nums; }
 .free7 small { font-size: 17px; line-height: 1.2; letter-spacing: 0; font-weight: 400; color: var(--ink-2); }
 .friend { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
@@ -236,10 +242,11 @@
   .strip7 .unattested { min-height: 44px !important; }
   .desk7 > .ch4 { flex: 1 1 150px; min-height: 150px; }
   .desk7:not(.enc)[data-phase]:not([data-phase="trading"]):not([data-phase="closing"]) > .ch4 { min-height: 340px; }
-  .plot4 { inset: 0 64px 26px 0; }
+  .plot4 { inset: 0 80px 26px 0; }
+  .gr4.near { text-indent: -999px; overflow: hidden; }
   .hr4 { bottom: -20px; left: 20px; }
-  .gr4 { text-indent: calc(100% + 8px); }
-  .now4 b { width: 64px; padding-left: 8px; }
+  .gr4:not(.near) { text-indent: calc(100% + 10px); }
+  .now4 b { width: 80px; padding-left: 10px; }
   .desk7 > .hist-b { right: auto; left: 20px; top: 62px; background: var(--bg); }
   .desk7 .sp7, .desk7 .sp7.duo { grid-template-rows: none; border-top: 0; }
   .desk7 .sp7 > header { min-height: 42px; }
@@ -247,7 +254,7 @@
   .desk7 .sp7 p.sp-l { height: 42px; }
   .desk7 .sp7 p.sp-l b { font-size: 32px; }
   .desk7 .sp7 div.sp-r { height: 46px; }
-  .desk7 .cells7 { font-size: 11px; }
+  .desk7 .cells7 { font-size: 12px; }
   .sp-bot { display: none !important; }
   .say7 { font-size: 14px; overflow: hidden; }
   .desk7 .ord7 { min-height: 32px; margin: 0 0 8px; padding: 0 10px; font-size: 15px; }
@@ -296,8 +303,10 @@
   .tape7 .sw { margin-left: auto; }
   .tape7 .btn4 { flex: 1; }
 }
-@media (max-width: 560px) and (max-height: 850px) {
-  .desk7.enc > .ch4 { flex-basis: 118px; min-height: 118px; }
+@media (max-width: 560px) {
+  /* price, chart and account fill the screen down to the buttons */
+  .desk7.enc[data-phase="idle"] > .ch4 { flex: none; height: max(118px, calc(100svh - 682px)); min-height: 0; }
+  .desk7.enc:not([data-phase="idle"]) > .ch4 { flex-basis: 118px; min-height: 118px; }
   .desk7.enc .sp7 p.sp-l { height: 39px; }
   .desk7.enc .sp7 div.sp-r { height: 41px; }
 }

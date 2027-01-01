@@ -135,7 +135,7 @@ export function Chart({ prices, mark, entry, side = "long" }: { prices: Price[];
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={`XLM price, now ${px(data.at(-1)!.micro)} dollars`}>
         <path d={line} className="ln" vectorEffect="non-scaling-stroke" />
       </svg>
-      {marks.map((v) => <span key={v} className="gr4" style={{ top: at(v) }} aria-hidden="true">{Math.abs(y(v) - y(data.at(-1)!.micro)) > H * 0.13 && px(v)}</span>)}
+      {marks.map((v) => { const off = Math.abs(y(v) - y(data.at(-1)!.micro)) / H; return <span key={v} className={`gr4 ${off < 0.25 ? "near" : ""}`} style={{ top: at(v) }} aria-hidden="true">{off > 0.13 && px(v)}</span>; })}
       <div className="hr4" aria-hidden="true">{hours.map((d, n) => <span key={n}>{new Date(d.t * 1000).toTimeString().slice(0, 5)}</span>)}</div>
       <span className="now4" style={{ top: at(data.at(-1)!.micro) }} aria-hidden="true"><b>{px(data.at(-1)!.micro)}</b></span>
       {inRange && <span className={`en4 ${side}`} style={{ top: at(entry) }}><b>Entry</b></span>}
