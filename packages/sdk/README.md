@@ -25,9 +25,31 @@ console.log(await s.settle());                         // checked, then paid out
 const { number, id } = await lathra.random({ min: 1, max: 100 });
 ```
 
+## Calculate on encrypted numbers
+
+Node needs `npm i node-tfhe@1.8.2` for it, a page `npm i tfhe@1.8.2`: Zama's library.
+
+```ts
+import { Fhe } from "@lathra/sdk/fhe";
+import { Keypair } from "@stellar/stellar-sdk";
+
+const me = Keypair.random();
+const sign = (text: string) => Buffer.from(me.sign(Buffer.from(text))).toString("hex");
+const fhe = await Fhe.connect({ address: me.publicKey(), sign });
+
+const salary = await fhe.encrypt(4200);                // here, on your computer
+const bonus = await fhe.encrypt(900);
+const total = await fhe.add(salary, bonus);            // at the server, still encrypted
+console.log(await fhe.decrypt(total));                 // you sign, and only you get the answer: 5100
+```
+
+The relayer in between has no key. The server that calculates has it, and on Lathra's public one that is us.
+
+## What is in it
+
 | | |
 |---|---|
-| Encrypted accounts (FHE) | [Private perps on ciphertexts](https://github.com/nickthelegend/lathra/blob/v0.5.0/docs/FHE.md), and an encrypted total of what a player won |
+| Encrypted accounts (FHE) | `@lathra/sdk/fhe`, [private perps on ciphertexts](https://github.com/nickthelegend/lathra/blob/v0.5.1/docs/FHE.md), and an encrypted total of what a player won |
 | A secure machine | `connect` checks Intel's proof by itself when one runs. None runs now |
 | Zero-knowledge | `open("auction", …)`: the contract pays only on a proof of the winner and the price |
 | Sealed inputs, time lock | `send` seals every message. `sealBid` locks an offer until a drand round |
@@ -35,7 +57,7 @@ const { number, id } = await lathra.random({ min: 1, max: 100 });
 
 Stellar testnet only, unaudited. Lathra's public server is not attested: whoever runs it can read what the players send.
 
-- [All of it](https://github.com/nickthelegend/lathra/blob/v0.5.0/docs/SDK.md)
-- [Your own private app in five minutes](https://github.com/nickthelegend/lathra/blob/v0.5.0/docs/BUILD.md)
+- [All of it](https://github.com/nickthelegend/lathra/blob/v0.5.1/docs/SDK.md)
+- [Your own private app in five minutes](https://github.com/nickthelegend/lathra/blob/v0.5.1/docs/BUILD.md)
 
 MIT, Copyright (c) 2026 Nivesh Gajengi.

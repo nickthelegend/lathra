@@ -154,5 +154,5 @@ Stellar, Soroban, Privacy, Infrastructure, FHE, Intel TDX, Zero-knowledge, drand
 
 - Repo: https://github.com/nickthelegend/lathra
 - Web app: https://lathra-stellar.vercel.app
-- SDK: `npm install @lathra/sdk @stellar/stellar-sdk` (https://www.npmjs.com/package/@lathra/sdk), release https://github.com/nickthelegend/lathra/releases/tag/v0.5.0
+- SDK: `npm install @lathra/sdk @stellar/stellar-sdk` (https://www.npmjs.com/package/@lathra/sdk), release https://github.com/nickthelegend/lathra/releases/tag/v0.5.1
 - Film: https://lathra-stellar-film.vercel.app

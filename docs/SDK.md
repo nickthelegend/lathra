@@ -356,7 +356,7 @@ await vrf.check(result, proof, round, signature);      // the contract checks th
 ## Calculate on encrypted numbers
 
 You encrypt a number on your computer, a server calculates on the ciphertext, and only your signature opens the result. What the server and the
-relayer see: [FHE.md](FHE.md#fhe-in-code). It is an entry of its own, because it brings Zama's library: `npm i tfhe@1.8.2` for a page,
+relayer see: [FHE.md](FHE.md#fhe-in-code). It is in the package from 0.5.1 on, as an entry of its own, because it brings Zama's library: `npm i tfhe@1.8.2` for a page,
 `npm i node-tfhe@1.8.2` for Node.
 
 ```ts

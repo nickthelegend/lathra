@@ -1,6 +1,6 @@
 {
   "name": "@lathra/sdk",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Privacy infrastructure for Stellar: encrypted accounts (FHE), a secure machine (TEE), zero-knowledge proofs, sealed bids, private sessions and random numbers (VRF)",
   "type": "module",
   "license": "MIT",

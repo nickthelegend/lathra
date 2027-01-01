@@ -12,7 +12,7 @@ shows a hand: both send it sealed.
 ```sh
 cargo new --lib hands
 cd hands
-cargo add lathra-app --git https://github.com/nickthelegend/lathra --tag v0.5.0
+cargo add lathra-app --git https://github.com/nickthelegend/lathra --tag v0.5.1
 ```
 
 Three functions are an app: how it opens, what a message does, how it ends. It gets every message opened, and it alone decides who is told what
@@ -215,7 +215,7 @@ The same file runs on a server of yours. That one has Lathra's own three apps an
 cd ..
 cargo new server
 cd server
-cargo add lathra-sequencer --rename lathra --git https://github.com/nickthelegend/lathra --tag v0.5.0 --no-default-features --features practice
+cargo add lathra-sequencer --rename lathra --git https://github.com/nickthelegend/lathra --tag v0.5.1 --no-default-features --features practice
 ```
 
 ```rust src/main.rs
