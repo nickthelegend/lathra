@@ -9,7 +9,8 @@
  *   pnpm test:pages --apps      also bids in a real auction, offers in a real tender and tries to steal its money, gives three bots a job
  *                               (/demos/agents), and plays a real hand of rock paper scissors; once more with a wallet that stands in for the extension, and a key made here
  *
- * BASE (default http://localhost:5180), SHOTS (a folder for screenshots), CHROME (path of another Chrome)
+ * BASE (default http://localhost:5180), SHOTS (a folder for screenshots), CHROME (path of another Chrome),
+ * ONLY (a pattern: runs just the steps it matches, to look at one of them. Some go on where the one before them stopped)
  */
 import { mkdirSync } from "node:fs";
 import { Keypair, TransactionBuilder, hash } from "@stellar/stellar-sdk";
@@ -18,6 +19,7 @@ import { SessionHub, TESTNET, checkRandom, practiceNet, roundTime } from "../pac
 
 const BASE = process.env.BASE ?? "http://localhost:5180";
 const SHOTS = process.env.SHOTS;
+const ONLY = process.env.ONLY && new RegExp(process.env.ONLY);
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 /** From docs/PROOF.md: a buyer at 10x, liquidated, and the round still paid out. */
 const PAST = { id: "15896274022484011017", paid: ["162.23", "37.77"] };
@@ -89,6 +91,7 @@ let failed = 0;
 const text = async (sel: string) => (await page.locator(sel).first().innerText()).replace(/\s+/g, " ").trim();
 /** Runs one step, prints what it saw and how long that took, and takes a picture. */
 async function step(name: string, see: (p: Page) => Promise<string>) {
+  if (ONLY && !ONLY.test(name)) return;
   const t = Date.now();
   const took = () => `${((Date.now() - t) / 1000).toFixed(1).padStart(6)} s`;
   try {
@@ -128,31 +131,104 @@ async function phone(p: Page, name: string) {
 }
 const picture = async (p: Page, name: string) => void (SHOTS && (await p.waitForTimeout(1_000), await p.screenshot({ path: `${SHOTS}/${name}.png` })));
 
+/** A button in one tile, once it can be pressed. */
+const press = (p: Page, cell: string, name: string) => p.locator(`.${cell}`).getByRole("button", { name }).and(p.locator(":not([disabled])")).click();
+
 await step("Home", async (p) => {
   await open("/");
   await p.locator("h1").first().waitFor();
-  const bid = p.getByRole("slider", { name: "Your bid in XLM" }), sealed = p.locator(".h5-side.net .line");
-  const before = await sealed.innerText();
-  await bid.fill("7.5");
-  await p.locator(".snip .lit", { hasText: 'bid: "7.5"' }).waitFor();
-  await p.waitForFunction((was) => document.querySelector(".h5-side.net .line")?.textContent !== was, before);
-  return `${await text("h1")} A bid of 7.5 is in the code and the network gets other bytes`;
+  const code = (await p.locator("#fhe .code5 li").allInnerTexts()).join("\n");
+  for (const call of ["fhe.encrypt(4200)", "fhe.encrypt(900)", "fhe.add(salary, bonus)", "fhe.decrypt(total)"]) if (!code.includes(call)) throw new Error(`the code has no ${call}`);
+  // what is typed is sealed as it stands, and only its key opens it
+  const sealed = p.locator(".g-seal .get-bytes > span"), before = await sealed.innerText();
+  if (!/^[0-9a-f]{40,}$/.test(before)) throw new Error(`"${before.slice(0, 40)}" is not what sealed bytes look like`);
+  await p.getByLabel("Your secret").fill("My bid is 7.5");
+  await p.waitForFunction((was) => document.querySelector(".g-seal .get-bytes > span")?.textContent !== was, before);
+  await press(p, "g-seal", "Open it");
+  await p.locator(".g-seal .get-bytes p", { hasText: /^My bid is 7\.5$/ }).waitFor();
+  return `${await text("h1")} Four calls on encrypted numbers, and "My bid is 7.5" is other bytes until its key opens it`;
 });
-/** The landing's tiles: the button that works, the one that breaks it, and the only answer that counts as refused. */
-const TILES = [
-  ["g-seal", "Open it", "Another key", "Stays shut"], // asks no contract: the browser tries a wrong key
-  ["g-tee", "Ask the contract", "Break one bit", "Refused: A signature doesn't match."],
-  ["g-sig", "Ask the contract", "Leave one out", "Refused: The post-quantum one is missing."],
-] as const;
-const press = (p: Page, cell: string, name: string) => p.locator(`.${cell}`).getByRole("button", { name }).and(p.locator(":not([disabled])")).click();
-async function works(p: Page, [cell, good]: (typeof TILES)[number]) {
+/** What the server itself says about its engine, read beside the page. */
+const engineThere = async (p: Page, go: () => Promise<unknown>) => {
+  const [r] = await Promise.all([p.waitForResponse((r) => r.request().resourceType() === "fetch" && r.request().method() === "GET" && /\/fhe$/.test(new URL(r.url()).pathname)), go()]);
+  return r.ok() && !!((await r.json()) as { key?: object }).key;
+};
+/** The examples of /fhe, what each has to answer, and how many numbers it makes. */
+const FHE = [["Encrypt and decrypt", "4200", 1], ["Add", "5100", 3], ["Compare", "yes", 3], ["Average", "4500", 5], ["Can I afford it?", "yes", 5]] as const;
+await step("Code on encrypted numbers", async (p) => {
+  const there = await engineThere(p, () => open("/fhe"));
+  const go = p.locator(".fx-dock").getByRole("button", { name: /^Run/ }), rows = p.locator(".fx-row:not(.rest)");
+  await p.locator(".cm-content").waitFor();
+  const names = await p.locator(".fx-tabs button").allInnerTexts();
+  if (names.join() !== FHE.map(([n]) => n).join()) throw new Error(`the examples are ${names.join(", ")}`);
+  if (!there) {
+    await p.getByText("Not on this server yet", { exact: true }).waitFor();
+    for (const [name] of FHE) {
+      await p.locator(".fx-tabs").getByRole("button", { name, exact: true }).click();
+      await p.locator(".cm-content", { hasText: "Fhe.connect(me)" }).waitFor();
+      if ((await go.count()) && (await go.isEnabled())) throw new Error(`${name}: there is no engine, and it can be run`);
+      if ((await rows.count()) || (await p.locator(".fx-out b, .fx-bytes").count())) throw new Error(`${name}: an answer, and nobody calculated`);
+    }
+    await open("/");
+    await p.locator("#fhe").getByRole("link", { name: "Open the editor" }).waitFor();
+    if (await p.locator("#fhe").getByRole("button", { name: "Run it" }).count()) throw new Error("the landing offers to run it");
+    return "this server has no engine. Both pages say so and run nothing";
+  }
+  const saw: string[] = [], answer = p.locator(".fx-out b");
+  for (const [name, want, numbers] of FHE) {
+    await p.locator(".fx-tabs").getByRole("button", { name, exact: true }).click();
+    await go.and(p.locator(":not([disabled])")).click();
+    await p.locator(".fx-out :is(b, span)").first().waitFor({ timeout: 300_000 });
+    const said = await text(".fx-out");
+    if (said !== want) throw new Error(`${name}: "${said}" instead of ${want}`);
+    await p.locator(".fx-row.open", { hasText: "Signed by you" }).waitFor();
+    if ((await rows.count()) !== numbers || (await p.locator(".fx-row.open").count()) !== 1) throw new Error(`${name}: ${await rows.count()} numbers, ${await p.locator(".fx-row.open").count()} of them opened`);
+    // the relayer and the engine had bytes of each number, and not the same ones
+    for (let i = 0; i < numbers; i++) {
+      const [carried, held] = await rows.nth(i).locator(".fx-bytes .cells7").allInnerTexts();
+      if (!carried || !held || carried === held) throw new Error(`${name}, number ${i + 1}: the relayer carried "${carried}", the engine holds "${held}"`);
+    }
+    saw.push(`${name}: ${await answer.innerText()}`);
+  }
+  await p.locator(".cm-content").fill("const fhe = await Fhe.connect(me);\nawait fhe.add(nobody, 1);");
+  await go.and(p.locator(":not([disabled])")).click();
+  const bad = p.locator(".fx-out.bad span", { hasText: "nobody" });
+  await bad.waitFor();
+  if ((await bad.locator("i").innerText()) !== "Line 2") throw new Error(`a mistake in line 2: ${await bad.innerText()}`);
+  await open("/");
+  await p.locator("#fhe").getByRole("button", { name: "Run it" }).click();
+  await p.locator("#fhe .fx-row.open b", { hasText: /^5,100$/ }).waitFor({ timeout: 300_000 });
+  return `${saw.join(", ")}. A mistake is shown at its line. 5,100 on the first page too`;
+});
+/** Changes one bit in the signature of the quote on the page: the picture has a place for every byte, and says what part it belongs to. */
+async function breakQuote(p: Page) {
+  const plate = p.locator(".b-tee .qp4");
+  await plate.scrollIntoViewIfNeeded();
+  const r = (await plate.boundingBox())!;
+  for (let y = 0.1; y < 0.3; y += 0.01) {
+    const at = { x: r.width / 2, y: r.height * y };
+    await plate.hover({ position: at });
+    if (!(await plate.locator(".qp-spot b", { hasText: /^Signature$/ }).count())) continue;
+    await plate.click({ position: at });
+    return p.locator(".b-tee").getByRole("button", { name: "Repair it" }).waitFor();
+  }
+  throw new Error("no byte of the quote belongs to its signature");
+}
+/** The landing's tiles: the button that works, what breaks it, and the only answer that counts as refused. */
+const TILES: readonly { cell: string; good: string; bad: string; lie: (p: Page) => Promise<void>; want: string }[] = [
+  { cell: "g-seal", good: "Open it", bad: "Another key", lie: (p) => press(p, "g-seal", "Another key"), want: "Stays shut" }, // asks no contract: the browser tries a wrong key
+  { cell: "b-tee", good: "Ask Stellar", bad: "One bit of the quote", lie: breakQuote, want: "Refused: A signature doesn't match." },
+  { cell: "b-zk", good: "Ask Stellar", bad: "Another winner", lie: (p) => p.locator(".b-zk [role=radio][aria-checked=false]:not([disabled])").first().click(), want: "Refused: The proof says no." },
+  { cell: "g-sig", good: "Ask the contract", bad: "Leave one out", lie: (p) => press(p, "g-sig", "Leave one out"), want: "Refused: The post-quantum one is missing." },
+];
+async function works(p: Page, { cell, good }: (typeof TILES)[number]) {
   await press(p, cell, good);
-  await p.locator(`.${cell}.ok`).waitFor();
+  await p.locator(`.${cell}.ok, .${cell} .ans7.ok`).waitFor();
 }
 /** Waits for the words, not for the colour: "No answer" is red as well. It is a result of its own, neither passed nor refused, and an error here. */
-async function refused(p: Page, [cell, , bad, want]: (typeof TILES)[number]) {
-  await press(p, cell, bad);
-  const end = p.locator(`.${cell} .get-say`, { hasText: /^(Refused|Stays shut|No answer)/ });
+async function refused(p: Page, { cell, bad, lie, want }: (typeof TILES)[number]) {
+  await lie(p);
+  const end = p.locator(`.${cell} :is(.get-say, .ans7)`, { hasText: /^(Refused|Stays shut|No answer)/ });
   await end.waitFor();
   const said = (await end.locator("b, span").allInnerTexts()).join(": ");
   if (said !== want) throw new Error(`${bad}: "${said}" instead of "${want}"`);
@@ -258,7 +334,7 @@ await step("A faucet that doesn't answer", async () => {
     await p.getByText(/^Making your test wallet\.?$/).locator("visible=true").first().waitFor();
     await p.locator(".rn-why", { hasText: "Testnet’s faucet doesn’t answer, so there is no test wallet yet." }).waitFor({ timeout: 60_000 });
     if (!(await p.getByRole("button", { name: "Try again" }).isEnabled())) throw new Error("there is no way to try again");
-    if (await p.locator(".rn-wallet, .s5.four").count()) throw new Error("the page shows a wallet that isn't there");
+    if (await p.locator(".rn-wallet").count()) throw new Error("the page shows a wallet that isn't there");
     saw.push(await p.locator(".rn-why").innerText());
     await reach(p);
   }
@@ -291,7 +367,7 @@ await step("Random numbers on every screen", async () => {
   await p.setViewportSize({ width: 1440, height: 900 });
   await p.evaluate("scrollTo(0, 0)");
   const seen: string[] = [];
-  for (let i = 0; i < 30; i++) {
+  for (let i = 0; i < 34; i++) {
     await p.keyboard.press("Tab");
     const [name, ring] = await p.evaluate<[string, boolean]>(`(() => { const e = document.activeElement, s = getComputedStyle(e); return [(e.getAttribute("aria-label") || e.innerText || "").replace(/\\s+/g, " ").trim(), s.outlineStyle !== "none" && parseFloat(s.outlineWidth) >= 2]; })()`);
     if (!ring) throw new Error(`nobody sees that "${name}" has the focus`);
@@ -303,9 +379,7 @@ await step("Random numbers on every screen", async () => {
 });
 await step("What an app gets", async (p) => {
   await open("/");
-  await press(p, "g-num", "Who won?");
-  await p.locator(".g-num.ok .get-say", { hasText: "Ticket 5" }).waitFor();
-  const saw: string[] = [`Who won? ${await text(".g-num .get-say")}`];
+  const saw: string[] = [];
   for (const one of TILES) await works(p, one), saw.push(await refused(p, one));
   return saw.join("; ");
 });
@@ -319,7 +393,7 @@ await step("The same with Stellar cut off", async (p) => {
     if (!failed.includes('"No answer')) throw new Error(`a silent node has to fail the check, but: ${failed}`);
     saw.push(`${name}: no answer`);
   };
-  for (const one of TILES.slice(1)) await works(p, one), await cut(one[2], () => refused(p, one));
+  for (const one of TILES.slice(1)) await works(p, one), await cut(one.bad, () => refused(p, one));
   await open("/random");
   await p.getByRole("button", { name: "Change one bit" }).waitFor();
   await cut("Change one bit", () => oneBit(p));
@@ -337,9 +411,11 @@ await step("Build", async (p) => {
 });
 await step("Demos", async (p) => {
   await open("/demos");
-  const links = p.locator(".dm-grid a");
+  const links = p.locator(".demos7 a");
   await links.first().waitFor();
-  return (await links.allInnerTexts()).join(", ");
+  const names = await links.locator("b").allInnerTexts();
+  if (names.length < 8) throw new Error(`only ${names.join(", ")}`);
+  return names.join(", ");
 });
 await step("Auction", async (p) => {
   await open("/demos/auction");
@@ -528,18 +604,18 @@ if (process.argv.includes("--random")) {
     await watchSteps(p);
     await p.goto(BASE, { waitUntil: "domcontentloaded" });
     await go(p);
-    await p.locator(".s5 li.now", { hasText: "Making your test wallet" }).waitFor();
-    // on a phone the list is below the window, and the button says it
+    // the button says where the draw is, on a phone too
+    await p.locator(".b-rnd .btn4 .at", { hasText: "Making your test wallet" }).waitFor();
     await p.setViewportSize({ width: 390, height: 844 });
-    await p.locator(".btn4 .at", { hasText: /^drand’s number\d+ s$/ }).waitFor({ timeout: 90_000 });
+    await p.locator(".b-rnd .btn4 .at", { hasText: /^drand’s number\d+ s$/ }).waitFor({ timeout: 90_000 });
     await p.setViewportSize({ width: 1440, height: 900 });
-    const d = await same(p), links = await p.locator(".s5 a[href*='/tx/']").count();
+    const d = await same(p), links = await p.locator(".mix7 li.done a[href*='/tx/']").count();
     if (links !== 3) throw new Error(`${links} transactions instead of 3`);
     const steps = await went(p, "making, sending, proving, waiting, checking");
-    // four rows and the time: all of it in the card, and nothing on top of anything
+    // its name, three rows and the buttons: all of it in the card, and nothing on top of anything
     const out = await p.evaluate<string[]>(`(() => {
-      const card = document.querySelector(".num5 .net"), c = card.getBoundingClientRect();
-      const words = [...card.querySelectorAll("h3, .s5 li, .s5-foot")].map((e) => { const r = document.createRange(); r.selectNodeContents(e); return [e.innerText.replace(/\\s+/g, " ").trim(), r.getBoundingClientRect()]; });
+      const card = document.querySelector(".b-rnd"), c = card.getBoundingClientRect();
+      const words = [...card.querySelectorAll("h3, .chips7 a, .mix7 li, footer .btn4")].map((e) => { const r = document.createRange(); r.selectNodeContents(e); return [e.innerText.replace(/\\s+/g, " ").trim(), r.getBoundingClientRect()]; });
       return words.flatMap(([say, r], i) => [
         ...(r.top < c.top + 8 || r.bottom > c.bottom - 8 || r.left < c.left + 8 || r.right > c.right - 8 ? ['"' + say + '" leaves its card'] : []),
         ...words.slice(i + 1).filter(([, q]) => r.left < q.right && q.left < r.right && r.top < q.bottom - 1 && q.top < r.bottom - 1).map(([other]) => '"' + say + '" lies on "' + other + '"'),
@@ -549,7 +625,7 @@ if (process.argv.includes("--random")) {
     await reach(p);
     await picture(p, "home-number");
     // the same draw is on /random
-    await p.locator(".s5-foot").click();
+    await p.locator(".b-rnd .chips7 a", { hasText: "Your draw" }).click();
     await p.waitForURL(/\/random$/);
     if ((await number(p).innerText()) !== d.shown) throw new Error("/random has another number");
     await p.context().close();
@@ -673,7 +749,10 @@ if (process.argv.includes("--apps")) {
       // nobody touches the page: it sees the end by itself
       await other.locator("main h1", { hasText: theirs }).waitFor();
       await there(other, "after the end");
-      if (await other.locator(`${FORMS}, .bids`).count()) throw new Error("the page offers to play, or shows who bid");
+      if (await other.locator(FORMS).count()) throw new Error("the page offers to play");
+      // the seats that bid are on Stellar; what each of them bid, or that one is this visitor, is not for the page to say
+      const bids = await other.locator(".bids li").allInnerTexts(), told = await other.locator(".bids strong").count();
+      if (told || bids.some((b) => /\bYou\b/.test(b))) throw new Error(`the page shows who bid what: ${bids.join("; ")}`);
       await picture(other, `${name}-stranger-after`);
       const saw = await screen(other);
       await reach(other);

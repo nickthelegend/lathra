@@ -15,7 +15,7 @@ try {
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), path);
   };
   const titles = new Set<string>();
-  for (const path of ["/", "/build", "/demos", "/demos/auction", "/demos/tender", "/demos/open-tender", "/demos/rps", "/demos/agents", "/trade", "/cheat", "/proof", "/explorer", "/random", "/docs", "/docs/sdk", "/docs/security"]) {
+  for (const path of ["/", "/fhe", "/build", "/demos", "/demos/auction", "/demos/tender", "/demos/open-tender", "/demos/rps", "/demos/agents", "/trade", "/cheat", "/proof", "/explorer", "/random", "/docs", "/docs/sdk", "/docs/security"]) {
     await open(path);
     const title = await page.title();
     assert.ok(title.includes("Lathra") && !titles.has(title), title);
@@ -24,7 +24,8 @@ try {
   }
   await page.getByRole("button", { name: "Menu" }).click();
   await page.waitForTimeout(500);
-  assert.equal(await page.locator(".nav-links").evaluate((el) => getComputedStyle(el).backgroundColor), "rgb(11, 6, 16)");
+  // nothing of the page shines through the open menu
+  assert.equal(await page.locator(".nav-links").evaluate((el) => getComputedStyle(el).backgroundColor), "rgb(10, 5, 9)");
   await page.getByRole("button", { name: "Menu" }).click();
   for (const anchor of ["security#the-auctions-proof", "security#the-auction-39-s-proof", "sdk#limits"]) {
     await open("/docs/" + anchor);
@@ -42,11 +43,15 @@ try {
   }
   await page.setViewportSize({ width: 1440, height: 900 });
   await open("/demos");
-  assert.equal(await page.locator(".b-auction img").evaluate((el) => getComputedStyle(el).objectFit), "contain");
+  // every picture is drawn whole
+  assert.deepEqual(await page.locator(".demos7 a").evaluateAll((all) => all.filter((a) => {
+    const r = a.querySelector("svg")?.getBoundingClientRect();
+    return !r || r.width < 40 || r.height < 24 || r.left < -1 || r.right > innerWidth + 1;
+  }).map((a) => (a as HTMLElement).innerText)), []);
   await open("/");
-  await page.locator('.h5-apps [data-v="perps"]').click();
-  await page.locator(".secret5 .snip", { hasText: "s.send({ order })" }).waitFor();
-  assert.ok(!/older client|SequencerClient/.test(await page.locator(".secret5").innerText()));
+  await page.locator("#fhe .code5 li", { hasText: "fhe.add(salary, bonus)" }).waitFor();
+  await page.locator("#calls .code5", { hasText: "send" }).waitFor();
+  assert.ok(!/older client|SequencerClient/.test(await page.locator("main").innerText()));
   await page.setViewportSize({ width: 390, height: 844 });
   await open("/random");
   await page.getByRole("button", { name: "Change one bit" }).click();
