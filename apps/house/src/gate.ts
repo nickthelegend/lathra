@@ -46,9 +46,11 @@ export interface Limits {
   appsAtOnce: number;
   /** random numbers for one address in an hour: this server pays for them */
   drawsPerHour: number;
+  /** steps on encrypted numbers from one address in a minute, one to three seconds each */
+  stepsPerAddress: number;
 }
 export const PUBLIC: Limits = {
-  seats: 12, perTrader: 2, perAddress: 5, opensPerHour: 20, asksPerAddress: 600, asks: 6000, readsPerAddress: 20, socketsPerAddress: 12, sockets: 80, stake: 1_000_000_000n, appsPerHour: 20, appsAtOnce: 4, drawsPerHour: 30,
+  seats: 12, perTrader: 2, perAddress: 5, opensPerHour: 20, asksPerAddress: 600, asks: 6000, readsPerAddress: 20, socketsPerAddress: 12, sockets: 80, stake: 1_000_000_000n, appsPerHour: 20, appsAtOnce: 4, drawsPerHour: 30, stepsPerAddress: 20,
 };
 
 export interface Bot {
@@ -118,6 +120,10 @@ export const MACHINE = "/machine";
 export const RECORDING = "/recording";
 /** Bytes of an app: LARGEST in crates/sequencer/src/hosted.rs. */
 export const LARGEST_APP = 512 * 1024;
+/** Bytes of an encrypted number in a request: LARGEST in crates/sequencer/src/fhe_code.rs. */
+export const LARGEST_INPUT = 40_000;
+/** A step may wait for others, for 30 seconds there. */
+const STEP_MS = 60_000;
 
 /** A market whose session is not on Stellar after this long never comes: its drand round has passed. */
 const OPEN_MS = 120_000;
@@ -140,7 +146,7 @@ class Refusal extends Error {
 }
 const now = () => Math.floor(Date.now() / 1000);
 /** What an app on somebody else's page may use. There are no cookies here: whoever changes anything signs it. */
-const forEverybody = (path: string) => /^\/(apps(\/|$)|sessions\/|vrf(\/|$)|status$|attestation$)/.test(path.split("?")[0]);
+const forEverybody = (path: string) => /^\/(apps(\/|$)|sessions\/|vrf(\/|$)|fhe(\/|$)|status$|attestation$)/.test(path.split("?")[0]);
 /** "in about 4 minutes" */
 export const inWords = (secs: number) => (secs <= 60 ? "within a minute" : `in ${Math.ceil(secs / 60)} minutes at the latest`);
 
@@ -266,9 +272,9 @@ export class Gate {
   }
 
   /** Asks the sequencer. */
-  private ask(method: string, path: string, body?: string | Buffer, to = this.to, name = this.name): Promise<{ status: number; body: unknown }> {
+  private ask(method: string, path: string, body?: string | Buffer, to = this.to, name = this.name, timeout = 15_000): Promise<{ status: number; body: unknown }> {
     return new Promise((ok, no) => {
-      const q = (to.protocol === "https:" ? requestTls : request)(new URL(path, to), { method, timeout: 15_000, headers: body ? { "content-type": "application/json", "content-length": Buffer.byteLength(body) } : {} }, (a) => {
+      const q = (to.protocol === "https:" ? requestTls : request)(new URL(path, to), { method, timeout, headers: body ? { "content-type": "application/json", "content-length": Buffer.byteLength(body) } : {} }, (a) => {
         const parts: Buffer[] = [];
         a.on("data", (b: Buffer) => parts.push(b));
         a.on("error", no);
@@ -403,6 +409,8 @@ export class Gate {
       if (!(await this.readStatus()).accounts?.payouts) throw new Refusal(404, "This server keeps no encrypted accounts.");
       return this.ask(q.method!, path, q.method === "POST" ? await text(q) : undefined);
     }
+    const fhe = /^(?:GET \/fhe(?:\/key)?|POST \/fhe\/(inputs|run|open))$/.exec(what);
+    if (fhe) return this.step(q, path, ip, fhe[1]);
     if (this.o.perpsOnly && /^\/(apps|sessions|vrf)(\/|$)/.test(path)) throw new Refusal(404, "This server has private perps only.");
     if (what === "GET /attestation" || what === "GET /apps") return this.ask("GET", path);
     if (what === "POST /apps") return this.takeApp(q, ip);
@@ -434,6 +442,21 @@ export class Gate {
       return done;
     }
     throw new Refusal(404, "There is nothing here.");
+  }
+
+  /**
+   * Numbers that somebody encrypted (packages/sdk/src/fhe.ts, docs/FHE.md), on their way to the engine and back. What comes by here is
+   * sealed to the engine, or to whoever asked. This gate has no key: it looks at how long it is and how often somebody asks.
+   */
+  private async step(q: IncomingMessage, path: string, ip: string, what?: string) {
+    const { limits } = this.o;
+    if (!(await this.readStatus()).accounts?.payouts) throw new Refusal(404, "This server does not calculate on encrypted numbers.");
+    if (!what) return this.ask("GET", path);
+    const [kind, most] = what === "open" ? ["reads", limits?.readsPerAddress] : ["steps", limits?.stepsPerAddress];
+    if (most && this.minute.add(`${ip} ${kind}`) > most) throw new Refusal(429, `That was a lot from your network: more than ${most} ${what === "open" ? "answers" : "steps"} in a minute. Try again in a minute.`, { freeIn: 60 });
+    const busy = what === "open" ? null : this.draining ? { why: `${this.name} starts again soon.`, freeIn: 60 } : this.o.wait?.();
+    if (busy) throw new Refusal(503, `${busy.why} Try again ${inWords(busy.freeIn)}.`, { freeIn: busy.freeIn });
+    return this.ask("POST", path, await bytes(q, what === "inputs" ? LARGEST_INPUT : 4096, "That is too long."), this.to, this.name, STEP_MS);
   }
 
   /** The number of a draw (docs/VRF.md). Whoever asks says who they are on Stellar, in the draw. Asking again for the same one is free. */
