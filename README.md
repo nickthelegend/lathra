@@ -5,6 +5,8 @@
 
 Everything on Stellar is public. Lathra gives Stellar apps encrypted accounts, sealed inputs, a secure machine, zero-knowledge proofs and random numbers that Stellar checks, through one SDK.
 
+**New here:** a server that calculates on encrypted accounts, and Soroban contracts that check Intel's proof of a secure machine and pay an auction only on a zero-knowledge proof. [The transactions](#proof) · [What is not real yet](#what-isnt-real-yet)
+
 **[Open it on testnet](https://lathra-stellar.vercel.app)** · **[Run code on encrypted numbers](https://lathra-stellar.vercel.app/fhe)** · [See an encrypted round](https://lathra-stellar.vercel.app/trade/encrypted/last) · [Watch the film](https://lathra-stellar-film.vercel.app) · [Build on it](docs/BUILD.md) · [npm](https://www.npmjs.com/package/@lathra/sdk)
 
 ## What it is
@@ -40,14 +42,14 @@ Under them, the SDK encrypts every message of a session before it leaves the bro
 | Try it | Open [the FHE editor](https://lathra-stellar.vercel.app/fhe) and press **Run**. Your browser encrypts 4,200 and 900, the engine adds them without opening them, and opens the answer for your signature: 5,100. A few seconds. Change the numbers and run it again. |
 | Then play | Play [an encrypted round](https://lathra-stellar.vercel.app/trade/encrypted): press **Start a round**. It takes about four minutes and needs no wallet of your own and no real money. Less time? [The last one is recorded](https://lathra-stellar.vercel.app/trade/encrypted/last). Left is what the trader saw, right is what the server held. |
 | Watch it | [The film](https://lathra-stellar-film.vercel.app) |
-| What is new here | The server checks margin, fills orders and looks for liquidations [on encrypted accounts](docs/FHE.md). A Soroban contract [checks Intel's proof of a secure machine itself](docs/ARCHITECTURE.md#the-attestation-check-what-runs-on-chain-what-runs-off-chain). The [auction contract](docs/ZK.md) pays only on a proof of the winner and the price. |
+| What is new here | The server checks margin, fills orders and looks for liquidations [on encrypted accounts](docs/FHE.md). A Soroban contract [checks Intel's proof of a secure machine itself](docs/ARCHITECTURE.md#the-attestation-check-what-runs-on-chain-what-runs-off-chain). The [auction contract](docs/ZK.md) pays only on a proof of the winner and the price. [How it compares with others](docs/COMPARISON.md). |
 | What runs on Stellar | [Seven testnet contracts](docs/CONTRACTS.md#contracts-on-stellar-testnet) of ours. Start with the one that pays [the encrypted rounds](https://stellar.expert/explorer/testnet/contract/CAVM2KO2QAR3K5WEQD6N37XHMTLAJ6TRQEEIIRBFMTQP3IVFWFUEGR3O). |
 | Build on it | `npm install @lathra/sdk @stellar/stellar-sdk`, then [your own private app in five minutes](docs/BUILD.md). |
-| Working tests | [591 tests](#tests) across Rust, circuit, TypeScript and testnet runs, [81 of them on testnet](TESTING.md#counts-updated-jan-1-2027). See [CI](https://github.com/nickthelegend/lathra/actions/workflows/ci.yml). |
+| Working tests | [591 tests](#tests) across Rust, circuit, TypeScript and testnet runs, [81 of them on testnet](TESTING.md#counts-updated-jan-1-2027). [CI](https://github.com/nickthelegend/lathra/actions/workflows/ci.yml) on every push to main, and a [CodeQL scan](.github/workflows/codeql.yml). |
 | Proof | `pnpm verify --live` looks up every transaction in the [proof table](#proof) and the [full list](docs/PROOF.md), also those that were sent to fail. |
 | Who needs it | Apps on Stellar with [something to hide until it is settled](#who-needs-it): a position, a bid, a price. |
 | Not real yet | Testnet, test money, no audit. [What that means, part by part](#what-isnt-real-yet). |
-| Built since December 14 | The history starts on [December 17, 2026](https://github.com/nickthelegend/lathra/commit/c582bec) and has about 600 commits up to December 31. We [reused](docs/HISTORY.md) motion helpers from Daka, fee and top-up code from Orak, and third-party libraries and samples. |
+| Built since December 14 | Nothing of Lathra existed before December 14. The history starts on [December 17, 2026](https://github.com/nickthelegend/lathra/commit/c582bec) and has about 600 commits up to December 31. We [reused](docs/HISTORY.md) motion helpers from Daka, fee and top-up code from Orak, and third-party libraries and samples. |
 
 <img src="docs/shots/encrypted.webp" width="800" alt="A recorded encrypted round. Left, what the trader saw: position 2,000 XLM long, cost 215.91 USDC, cash 99.99 USDC. Right, what the server held for the same three numbers: ciphertexts of 526,872 bytes each">
 
@@ -246,7 +248,7 @@ Testnet, test money, no audit. And:
 - **The FHE key is on the same server that calculates.** So today encryption guards against memory dumps, logs and mistakes, not against us. A secure machine is built to keep the key from us too. Stellar doesn't check the FHE calculation itself.
 - **Our public server is not attested.** No secure machine runs now. We run that server, so we could read what players send or run other code than the app it was handed. Other players and Stellar can't read it.
 - **We made the auction's zero-knowledge key ourselves.** On that step you trust that we threw its secret away. The server that makes the proof reads the bids, and it has never done that in a secure machine.
-- **FHE is in our perps and in the encrypted total.** An app you hand in gets sealed messages, stakes and payouts, but it can't calculate on encrypted numbers yet.
+- **FHE is in the SDK, in our perps and in the encrypted total.** An app you hand in gets sealed messages, stakes and payouts, but its rules can't calculate on encrypted numbers yet.
 - **Only the auction and the open tender have their winner checked by a contract.** In every other app you trust the program, and whoever runs the server, to name the right one.
 - **We can refuse to prove a random number, or be slow.** We would do it without knowing the number. With real money it needs [a longer lead](docs/VRF.md#what-it-does-not-do).
 - **Payouts are public.** In an auction they show the winner and the price.
