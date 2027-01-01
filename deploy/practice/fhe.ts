@@ -1,7 +1,7 @@
 /**
  * Numbers that are encrypted outside, on the public server's second container as it stands on a server (compose.yaml): every step once,
- * then as many ciphertexts as it keeps, and what that takes of its memory. practice-both.yml starts it while the server plays its own
- * round, which goes first. Nothing is sent to Stellar.
+ * then as many ciphertexts as it keeps, and it stays full until a match was calculated beside them. practice-both.yml runs it while
+ * try.ts plays its rounds. Nothing is sent to Stellar.
  *
  *   API=https://lathra.test DIR=/opt/hk/lathra OUT=shots pnpm tsx deploy/practice/fhe.ts
  */
@@ -61,12 +61,35 @@ const calm = memory("current");
 say(`every step once: ${JSON.stringify(ms)} ms`);
 
 const { atOnce, each } = ann.engine.limits;
-for (let n = 0; n < atOnce / each; n++) {
-  const one = await patient(join);
-  for (let i = 0; i < each; i++) await patient(() => one.encrypt(i));
-  say(`${(n + 1) * each} more, ${memory("current")} MB now`);
+const owners = await Promise.all(Array.from({ length: atOnce / each }, () => patient(join)));
+/** when each one that is still kept went in: the thirteenth of an owner takes the place of its oldest */
+const kept: number[] = [];
+const matching = (e: unknown) => e instanceof SequencerError && /is calculating a round/.test(e.message);
+let full = 0, match: { kept: number; secs: number; mostMB: number } | null = null;
+for (let n = 0; !match; n++) {
+  if (Date.now() - began > 40 * 60_000) throw new Error("no match was calculated beside them in 40 minutes");
+  try {
+    await owners[n % owners.length]!.encrypt(n);
+    kept.push(Date.now());
+    if (kept.length > atOnce) kept.shift();
+    if (kept.length === atOnce && !full) say(`${atOnce} are in, ${(full = memory("current"))} MB`);
+    await new Promise((r) => setTimeout(r, 3100)); // the gate lets 20 a minute through
+  } catch (e) {
+    if (!(e instanceof SequencerError) || !e.freeIn) throw e;
+    if (!matching(e)) { await new Promise((r) => setTimeout(r, Math.min(e.freeIn!, 10) * 1000)); continue; }
+    const since = Date.now(), here = kept.filter((t) => since - t < 9 * 60_000).length;
+    let mostMB = 0, goesOn = true;
+    while (goesOn) {
+      mostMB = Math.max(mostMB, memory("current"));
+      await new Promise((r) => setTimeout(r, 3100));
+      goesOn = await owners[0]!.encrypt(0).then(() => false, (x) => { if (x instanceof SequencerError && x.freeIn) return matching(x); throw x; });
+    }
+    const secs = Math.round((Date.now() - since) / 1000);
+    say(`a match beside ${here} of them: steps had to wait ${secs} s, ${mostMB} MB at most`);
+    if (here === atOnce) match = { kept: here, secs, mostMB };
+  }
 }
-const numbers = { ms, waited: waits, memoryMB: { before, afterEveryStep: calm, full: memory("current"), peak: memory("peak") }, ciphertexts: atOnce };
+const numbers = { ms, waited: waits, memoryMB: { before, afterEveryStep: calm, full, duringAMatch: match, peak: memory("peak") }, ciphertexts: atOnce };
 say(JSON.stringify(numbers));
 writeFileSync(`${OUT}/fhe.json`, JSON.stringify(numbers, null, 2));
 must("the container was never started anew", execFileSync("docker", ["inspect", "-f", "{{.RestartCount}}", compose("ps", "-q", "encrypted")], { encoding: "utf8" }).trim() === "0");
