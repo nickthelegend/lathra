@@ -1,13 +1,14 @@
 /**
  * Numbers that are encrypted outside, on the public server's second container as it stands on a server (compose.yaml): every step once,
- * then as many ciphertexts as it keeps, and it stays full until a match was calculated beside them. practice-both.yml runs it while
- * try.ts plays its rounds. Nothing is sent to Stellar.
+ * then as many ciphertexts as it keeps, and a round of private perps beside them, paid out on testnet: what both take of its memory, and
+ * that a match goes first.
  *
  *   API=https://lathra.test DIR=/opt/hk/lathra OUT=shots pnpm tsx deploy/practice/fhe.ts
  */
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { Keypair } from "@stellar/stellar-sdk";
+import { record } from "../../apps/house/src/record.js";
 import { Fhe, type FheStep } from "../../packages/sdk/src/fhe.js";
 import { SequencerError } from "../../packages/sdk/src/index.js";
 
@@ -66,13 +67,29 @@ const owners = await Promise.all(Array.from({ length: atOnce / each }, () => pat
 const kept: number[] = [];
 const matching = (e: unknown) => e instanceof SequencerError && /is calculating a round/.test(e.message);
 let full = 0, match: { kept: number; secs: number; mostMB: number } | null = null;
+/** A round through the gate, as any player has it: a new wallet against the server's bot. A testnet node that is too busy gets three tries. */
+async function round(tries = 3): ReturnType<typeof record> {
+  try {
+    return await record({ url: `${API}/encrypted`, say, signal: AbortSignal.timeout(15 * 60_000) });
+  } catch (e) {
+    if (tries < 2) throw e;
+    say(`the round: ${(e as Error).message}. Once more`);
+    await new Promise((r) => setTimeout(r, 30_000));
+    return round(tries - 1);
+  }
+}
+let played: ReturnType<typeof record> | undefined;
 for (let n = 0; !match; n++) {
   if (Date.now() - began > 40 * 60_000) throw new Error("no match was calculated beside them in 40 minutes");
   try {
     await owners[n % owners.length]!.encrypt(n);
     kept.push(Date.now());
     if (kept.length > atOnce) kept.shift();
-    if (kept.length === atOnce && !full) say(`${atOnce} are in, ${(full = memory("current"))} MB`);
+    if (kept.length === atOnce && !full) {
+      say(`${atOnce} are in, ${(full = memory("current"))} MB`);
+      played = round();
+      played.catch((e: Error) => { say(`the round: ${e.message}`); process.exit(1); });
+    }
     await new Promise((r) => setTimeout(r, 3100)); // the gate lets 20 a minute through
   } catch (e) {
     if (!(e instanceof SequencerError) || !e.freeIn) throw e;
@@ -89,6 +106,8 @@ for (let n = 0; !match; n++) {
     if (here === atOnce) match = { kept: here, secs, mostMB };
   }
 }
+const paid = await played!;
+must("the round beside them is paid, and nothing is lost", paid.payouts.reduce((a, p) => a + Number(p), 0) === 2 * Number(paid.stake));
 const numbers = { ms, waited: waits, memoryMB: { before, afterEveryStep: calm, full, duringAMatch: match, peak: memory("peak") }, ciphertexts: atOnce };
 say(JSON.stringify(numbers));
 writeFileSync(`${OUT}/fhe.json`, JSON.stringify(numbers, null, 2));
