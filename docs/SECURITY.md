@@ -1,6 +1,6 @@
 # Security model
 
-Lathra is hackathon software on Stellar **testnet**. It is unaudited. This page says what each part protects, what it trusts and what it does not do.
+Lathra runs on Stellar **testnet**. It is unaudited. This page says what each part protects, what it trusts and what it does not do.
 
 ## Open tenders
 

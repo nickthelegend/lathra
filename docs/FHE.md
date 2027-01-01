@@ -39,7 +39,7 @@ The path of one number:
 | You | You sign that you want to see one result. | your Stellar key |
 | The engine | It opens that one and seals the answer to a key your browser made for it. The relayer carries sealed bytes again. | the decryption key |
 
-**The engine holds the decryption key,** and on our public server that is us. In a secure machine nobody outside can read it.
+**The engine holds the decryption key,** and on our public server that is us. A secure machine is built to keep it from us too.
 
 - **What the relayer knows:** your address, when you ask, and the size and hash of each ciphertext. From those and the time a step takes it may guess which step it was. It could leave something out. As long as the keys you hold are the engine's own, your browser notices when a step was swapped: the engine seals into each answer how the number was made.
 - **What you have to trust the relayer with:** the engine's public keys reach you through it, and `@lathra/sdk/fhe` takes them as they come. A relayer that hands out keys of its own could read and change what you send. Ours doesn't, and both are run by us. A secure machine's quote covers the engine's key, but this client does not compare it yet.

@@ -76,7 +76,7 @@ Luck: nobody can choose it. The secret is fixed before the opening, and the dran
 |---|---|---|
 | Contract | `sessionHub` | `practiceHub`: the same source, built with the `practice` feature |
 | How a signing key gets in | `register_enclave`: a TDX quote the contract verifies | `register_practice_key`: the key signs for itself, valid one day |
-| Who can read messages | nobody outside the machine | whoever runs it |
+| Who can read messages | by Intel's design, nobody outside the machine | whoever runs it |
 | Runs today | no. On December 25 Lathra ran in a real secure machine for 49 minutes: an auction, a game, private perps with encrypted accounts, and two handed-in apps, all paid out on testnet. That machine is deleted. [Its transactions](PROOF.md#the-secure-machine-december-25) | yes: `pnpm start`, and the public server |
 
 Everything after the registration is the same code in both. A practice key means nothing to the attested contract.

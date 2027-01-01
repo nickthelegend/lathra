@@ -27,7 +27,7 @@ flowchart LR
 | Block | What your app gets | More |
 |---|---|---|
 | **FHE** | Accounts that stay encrypted while the server calculates on them | [1](#1-accounts-that-stay-encrypted-fhe) |
-| **Secure machine** | A machine nobody outside can look into. A contract on Stellar checks Intel's proof of it. It ran on December 25, and none runs now | [2](#2-a-secure-machine-that-stellar-checks-tee) |
+| **Secure machine** | A machine built to keep out even whoever rents it. A contract on Stellar checks Intel's proof of it. It ran on December 25, and none runs now | [2](#2-a-secure-machine-that-stellar-checks-tee) |
 | **Zero-knowledge** | An auction whose winner and price the contract accepts only with a proof. The list of bids is never published | [3](#3-a-winner-that-is-proven-zero-knowledge) |
 | **Random numbers** | A number nobody chose, with a proof that Stellar checks | [5](#5-random-numbers) |
 
@@ -71,7 +71,7 @@ In private perps each trader has an account of three numbers: position, cost and
 
 ## 2. A secure machine that Stellar checks (TEE)
 
-Lathra's engine can run in an Intel TDX machine. Nobody outside it can read the messages or the keys, not even whoever rents it. That rests on Intel's hardware. Before the strict contract takes that machine's signing key, it checks Intel's proof of the exact program that runs there. It does that itself, in Soroban.
+Lathra's engine can run in an Intel TDX machine. It is built to keep the messages and the keys from everybody outside, also from whoever rents it. That rests on Intel's hardware. Before the strict contract takes that machine's signing key, it checks Intel's proof of the exact program that runs there. It does that itself, in Soroban.
 
 On December 25 Lathra ran in a real one for 49 minutes: an auction, a game, private perps with encrypted accounts, and two handed-in apps, all paid out on testnet. That machine is deleted, and none runs now.
 
@@ -221,7 +221,7 @@ We controlled all the test wallets in these runs. [More transactions and the cod
 
 Testnet, test money, no audit. And:
 
-- **The FHE key is on the same server that calculates.** So today encryption guards against memory dumps, logs and mistakes, not against us. In a secure machine nobody outside could read the key. Stellar doesn't check the FHE calculation itself.
+- **The FHE key is on the same server that calculates.** So today encryption guards against memory dumps, logs and mistakes, not against us. A secure machine is built to keep the key from us too. Stellar doesn't check the FHE calculation itself.
 - **Our public server is not attested.** No secure machine runs now. We run that server, so we could read what players send or run other code than the app it was handed. Other players and Stellar can't read it.
 - **We made the auction's zero-knowledge key ourselves.** On that step you trust that we threw its secret away. The server that makes the proof reads the bids, and it has never done that in a secure machine.
 - **FHE is in our perps and in the encrypted total.** An app you hand in gets sealed messages, stakes and payouts, but it can't calculate on encrypted numbers yet.

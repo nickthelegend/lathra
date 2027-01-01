@@ -57,7 +57,7 @@ export default function FhePage() {
           <BtnLink className="link4 end" to="/docs/fhe#fhe-in-code">Docs</BtnLink>
         </div>
       </section>
-      <div ref={lanes} className="fx-right"><Lanes run={run} plan={plan} lead={<p className="fx-key">Our server holds the key. In a secure machine, nobody outside can read it.</p>} /></div>
+      <div ref={lanes} className="fx-right"><Lanes run={run} plan={plan} lead={<p className="fx-key">Our server holds the key. A secure machine is built to keep it from us too.</p>} /></div>
     </main>
   );
 }

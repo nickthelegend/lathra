@@ -13,7 +13,7 @@ This page takes you from nothing to a private round on Stellar testnet, on a mac
 
 ## Words used here
 
-- **Secure machine:** a rented computer with an Intel chip that locks its memory (Intel calls this TDX). The company that runs it can switch it off, but can't read it. We rent it from **Phala Cloud**.
+- **Secure machine:** a rented computer with an Intel chip that locks its memory (Intel calls this TDX). It is built so that the company that runs it can switch it off, but not read it. We rent it from **Phala Cloud**.
 - **Hub:** our contract on Stellar testnet. It holds the deposits and pays them out.
 - **Quote:** a note the machine makes, signed by Intel's keys. It says which program was started, and carries our program's public keys.
 - **Measurement:** a fingerprint of the machine's system and of our program, taken from the quote. Change one letter of the program and it changes.

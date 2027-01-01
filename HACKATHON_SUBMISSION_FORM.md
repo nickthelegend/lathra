@@ -37,7 +37,7 @@ It is slow: a match takes about one and a half to two and a half minutes on our 
 
 ## 2. A secure machine that Stellar checks (Intel TDX)
 
-In a secure machine nobody outside can read the messages or the keys, not even whoever rents it. Our strict contract takes a signing key only with Intel's proof of the exact program that runs, and it checks that proof itself, inside Soroban. On December 25 Lathra ran in a real one for 49 minutes: an auction, a game, private perps with encrypted accounts, and two handed-in apps, all paid out on testnet. That machine is deleted, and none runs now.
+A secure machine is built to keep the messages and the keys from everybody outside, also from whoever rents it. Our strict contract takes a signing key only with Intel's proof of the exact program that runs, and it checks that proof itself, inside Soroban. On December 25 Lathra ran in a real one for 49 minutes: an auction, a game, private perps with encrypted accounts, and two handed-in apps, all paid out on testnet. That machine is deleted, and none runs now.
 
 ## 3. A winner that is proven (zero-knowledge)
 
@@ -107,7 +107,7 @@ Every one is on the contracts that are live now. More, with the code behind each
 
 Testnet, test money, no audit. And:
 
-- **The FHE key is on the same server that calculates.** So today encryption guards against memory dumps, logs and mistakes, not against us. In a secure machine nobody outside could read the key. Stellar doesn't check the FHE calculation itself.
+- **The FHE key is on the same server that calculates.** So today encryption guards against memory dumps, logs and mistakes, not against us. A secure machine is built to keep the key from us too. Stellar doesn't check the FHE calculation itself.
 - **Our public server is not attested.** We run it, so we could read what players send. Other players and Stellar can't.
 - **We made the auction's zero-knowledge key ourselves.** On that step you trust that we threw its secret away. The server that makes the proof reads the bids. It can refuse to prove, and then everybody is paid back.
 - **FHE is in our perps and in the encrypted total.** An app you hand in can't calculate on encrypted numbers yet.
