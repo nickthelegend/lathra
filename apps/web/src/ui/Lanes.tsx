@@ -21,6 +21,17 @@ function Clock({ since }: { since: number }) {
   return <em>{Math.max(0, (now - since) / 1000).toFixed(1)} s</em>;
 }
 
+/** The engine calculates a round of private perps first. The run goes on by itself after it. */
+export function Hold({ until }: { until: number }) {
+  const [now, set] = useState(() => performance.now());
+  useEffect(() => {
+    const id = setInterval(() => set(performance.now()), 250);
+    return () => clearInterval(id);
+  }, []);
+  const left = Math.ceil((until - now) / 1000);
+  return <span className="hold">The engine is busy. {left > 0 ? `Goes on in ${left} s.` : "Going on."}</span>;
+}
+
 /** Six bytes in a line, and as many lines as there is room for. */
 const ROWS = [12, 12, 6, 5, 3, 3];
 function Tile({ by, piece, rows, busy, label, tags }: { by: string; piece: string | null; rows: number; busy?: boolean; label: string; tags: (React.ReactNode | false)[] }) {

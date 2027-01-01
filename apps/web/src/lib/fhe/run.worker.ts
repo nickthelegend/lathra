@@ -13,6 +13,8 @@ export type Heard = { at: number } & (
   | { t: "step"; call: number | null; s: FheStep }
   | { t: "done"; id: number; secret?: string; key?: number }
   | { t: "failed"; id: number }
+  /** the engine calculates a round first: this call goes on after so many seconds */
+  | { t: "wait"; id: number; freeIn: number }
   | { t: "log"; line: number; text: string }
   | { t: "error"; line: number | null; message: string; freeIn?: number; status?: number }
   | { t: "end" }
@@ -39,6 +41,8 @@ try {
   above = (line(e) || 3) - 1;
 }
 const here = () => line(new Error()) - above || 0;
+/** How long one call waits for a busy engine, all in all. A round of private perps takes it about a minute and a half. */
+const PATIENCE = 5 * 60_000;
 
 const text = (x: unknown): string =>
   typeof x === "string" ? x : x instanceof Secret ? `Secret(${x.bytes.toLocaleString("en-US")} bytes)` : typeof x === "object" && x ? JSON.stringify(x) : String(x);
@@ -56,18 +60,25 @@ async function run({ code, server }: Ask) {
   const track = async <T,>(method: string, args: unknown[], go: () => Promise<T>): Promise<T> => {
     const id = ++n;
     say({ t: "call", id, line: (last = here() || last), method, args: args.map(named) });
-    try {
-      now = id;
-      const waiting = go();
-      now = null;
-      const r = await waiting;
-      say({ t: "done", id, ...(r instanceof Secret && { secret: r.id }), ...(r instanceof Fhe && { key: r.key.bytes }) });
-      return r;
-    } catch (e) {
-      now = null;
-      say({ t: "failed", id });
-      throw e;
-    }
+    for (const began = performance.now(); ; )
+      try {
+        now = id;
+        const waiting = go();
+        now = null;
+        const r = await waiting;
+        say({ t: "done", id, ...(r instanceof Secret && { secret: r.id }), ...(r instanceof Fhe && { key: r.key.bytes }) });
+        return r;
+      } catch (e) {
+        now = null;
+        const { status, freeIn } = e as { status?: number; freeIn?: number };
+        if (status === 503 && freeIn && performance.now() - began + freeIn * 1000 < PATIENCE) {
+          say({ t: "wait", id, freeIn });
+          await new Promise((on) => setTimeout(on, freeIn * 1000 + 500));
+          continue;
+        }
+        say({ t: "failed", id });
+        throw e;
+      }
   };
   const watched = (fhe: Fhe) =>
     new Proxy(fhe, {

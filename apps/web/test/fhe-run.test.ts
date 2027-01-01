@@ -50,11 +50,28 @@ it("puts every step in the row of its own number", () => {
   expect([end.is, end.marks[2], end.marks[3]?.ms]).toEqual(["done", { is: "done", from: 13, ms: 27 }, 9]);
 });
 
+it("waits for a busy engine, and goes on at the same line", () => {
+  const code = "const a = await fhe.encrypt(7);";
+  const sent = [
+    { at: 0, t: "call", id: 1, line: 1, method: "encrypt", args: [7] },
+    { at: 1, t: "step", call: 1, s: { at: 0, by: "you", what: "encrypt", value: "7", ms: 1, ...bytes("aa") } },
+    { at: 1, t: "step", call: 1, s: { at: 0, by: "relayer", what: "carry", to: "engine", bytes: 26, piece: "ab" } },
+  ] as Heard[];
+  const r = play(code, [...sent, { at: 60, t: "wait", id: 1, freeIn: 47 }]);
+  expect([r.is, r.waits, r.marks[1]?.is, r.bad]).toEqual(["on", { id: 1, until: 48_060 }, "now", null]);
+  expect(r.rows).toHaveLength(1);
+  expect(r.rows[0]).toMatchObject({ sealed: { piece: "aa" }, carried: null, since: null });
+  const on = [...sent.slice(1), { at: 47_900, t: "step", call: null, s: { at: 0, by: "engine", what: "input", id: "one", ms: 8, ...bytes("a1") } }, { at: 47_900, t: "done", id: 1, secret: "one" }] as Heard[];
+  const end = on.reduce((x, m) => hear(x, m, [code], 1000 + m.at), r);
+  expect([end.waits, end.rows.length, end.rows[0]?.held?.piece, end.marks[1]?.is]).toEqual([null, 1, "a1", "done"]);
+});
+
 it("says what went wrong in plain words, at its line", () => {
   const r = play("a\nb", [{ at: 0, t: "call", id: 1, line: 2, method: "add", args: [1, 2] }, { at: 5, t: "failed", id: 1 }, { at: 5, t: "error", line: null, message: "b is not defined" }]);
   expect([r.is, r.bad?.line, r.marks[2]?.is, r.rows[0]?.since]).toEqual(["bad", 2, "bad", null]);
   expect(["b is not defined", "Can't find variable: b"].map((m) => said(m))).toEqual(["There is no “b”.", "There is no “b”."]);
   expect(said("Stopped")).toBe("Stopped.");
   expect(said("fhe.plus is not a function")).toBe("There is no function fhe.plus.");
+  expect(said("That was a lot from your network: more than 20 steps in a minute. Try again in a minute.", 60)).toBe("That was a lot in one minute. Try again in a minute.");
   expect(said("busy", 11.2)).toBe("The engine is busy. Try again in 12 s.");
 });

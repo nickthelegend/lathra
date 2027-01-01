@@ -5,7 +5,7 @@ import { EXAMPLES } from "../lib/fhe/examples";
 import { planned, said } from "../lib/fhe/run";
 import { RECORDED } from "../lib/fhe/recorded";
 import { useEngine, useRun } from "../lib/fhe/useRun";
-import { Lanes } from "./Lanes";
+import { Hold, Lanes } from "./Lanes";
 
 const ADD = EXAMPLES.find((e) => e.id === "add")!;
 const CODE = ADD.code.split("\n").filter((l) => l && !l.startsWith("//"));
@@ -37,6 +37,7 @@ export function Live() {
         <footer>
           {engine ? <Btn className="btn4 white xl" disabled={on && !old} onClick={start}>{on && !old ? "Running" : "Run it"}</Btn> : null}
           <BtnLink className={`btn4 xl ${engine ? "" : "white"}`} to="/fhe">Open the editor</BtnLink>
+          {run.waits && <p className="lv-bad"><Hold until={run.waits.until} /></p>}
           {run.bad && <p className="lv-bad">{said(run.bad.message, run.bad.freeIn)}</p>}
         </footer>
       </div>

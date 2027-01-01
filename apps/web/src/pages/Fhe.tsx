@@ -6,7 +6,7 @@ import { EXAMPLES } from "../lib/fhe/examples";
 import { planned, said } from "../lib/fhe/run";
 import { useEngine, useRun } from "../lib/fhe/useRun";
 import { RECORDED } from "../lib/fhe/recorded";
-import { Lanes } from "../ui/Lanes";
+import { Hold, Lanes } from "../ui/Lanes";
 
 const Editor = lazy(() => import("../ui/Editor"));
 
@@ -44,6 +44,7 @@ export default function FhePage() {
         <Suspense fallback={<div className="fx-edit" />}><Editor value={code} onChange={change} onRun={start} busy={on} marks={run.marks} onBroken={setBroken} /></Suspense>
         <output className={`fx-out ${bad ? "bad" : ""}`}>
           {run.out.map((x, i) => <b key={i}>{x}</b>)}
+          {run.waits && <Hold until={run.waits.until} />}
           {bad && <span>{bad.line && <i>Line {bad.line}</i>}{said(bad.message, "freeIn" in bad ? bad.freeIn : undefined)}</span>}
         </output>
         <div className="fx-dock">

@@ -40,8 +40,10 @@ export interface Run {
   early: Record<string, Bytes & { ms: number }>;
   /** the ciphertext that is being opened */
   opening: number | null;
+  /** the engine calculates something else first, until this moment on this page's clock */
+  waits: { id: number; until: number } | null;
 }
-export const REST: Run = { is: "rest", rows: [], marks: {}, out: [], bad: null, key: null, calls: {}, of: {}, early: {}, opening: null };
+export const REST: Run = { is: "rest", rows: [], marks: {}, out: [], bad: null, key: null, calls: {}, of: {}, early: {}, opening: null, waits: null };
 const EMPTY: Row = { name: "", how: null, typed: null, sealed: null, carried: null, held: null, since: null, from: null, signed: false, opened: null };
 
 const SIGN: Record<string, string> = { add: "+", sub: "−", mul: "×", gt: ">", ge: "≥", lt: "<" };
@@ -77,8 +79,12 @@ export function hear(r: Run, m: Heard, code: string[], now: number): Run {
       const row: Row = { ...EMPTY, name: nameOn(code, m.line), ...(m.method === "encrypt" ? { typed: String(m.args[0]) } : { how: how(m.method, args), from: r.rows[secrets[0] ?? -1]?.held?.piece ?? null }) };
       return { ...r, rows: [...r.rows, row], calls: { ...r.calls, [m.id]: { line: m.line, row: r.rows.length } } };
     }
+    case "wait":
+      // it got as far as the relayer, which will carry it once more
+      return { ...edit(r.calls[m.id]!.row, { carried: null, since: null }), waits: { id: m.id, until: now + m.freeIn * 1000 } };
     case "step": {
       const { s } = m, row = m.call === null ? null : r.calls[m.call]?.row;
+      if (r.waits && r.waits.id === m.call) r = { ...r, waits: null };
       if (s.by === "you" && s.what === "encrypt") return edit(row, { sealed: s });
       if (s.by === "you" && s.what === "sign") return edit(row, { signed: true });
       if (s.by === "you") return edit(r.opening, { opened: s.value });
@@ -100,7 +106,7 @@ export function hear(r: Run, m: Heard, code: string[], now: number): Run {
       return { ...r, out: [...r.out, m.text].slice(-20) };
     case "error": {
       const line = m.line ?? (Number(Object.entries(r.marks).find(([, x]) => x.is === "bad")?.[0]) || null);
-      return { ...(line ? mark(r, line, { is: "bad", from: 0, ms: 0 }) : r), is: "bad", bad: { line, message: m.message, freeIn: m.freeIn } };
+      return { ...(line ? mark(r, line, { is: "bad", from: 0, ms: 0 }) : r), is: "bad", waits: null, bad: { line, message: m.message, freeIn: m.freeIn } };
     }
     case "end":
       return { ...r, is: "done" };
@@ -109,6 +115,7 @@ export function hear(r: Run, m: Heard, code: string[], now: number): Run {
 
 /** What went wrong, for somebody who may have written the line. */
 export function said(message: string, freeIn?: number): string {
+  if (/a lot from your network/.test(message)) return "That was a lot in one minute. Try again in a minute.";
   if (freeIn) return `The engine is busy. Try again in ${Math.ceil(freeIn)} s.`;
   const not = /^(?:Can't find variable: ([\w$]+)|([\w$]+) is not defined)$/.exec(message);
   if (not) return `There is no “${not[1] ?? not[2]}”.`;

@@ -66,7 +66,7 @@ export function useRun(early = true) {
       set({ ...REST, is: "on" });
       timers.current = heard.map((m) => window.setTimeout(() => set((r) => hear(r, m, lines.current, performance.now())), m.at));
     },
-    stop: () => (end(), early && ready(), set((r) => ({ ...r, is: "bad", rows: r.rows.map((x) => ({ ...x, since: null })), marks: Object.fromEntries(Object.entries(r.marks).filter(([, m]) => m.is !== "now")), bad: { line: null, message: "Stopped" } }))),
+    stop: () => (end(), early && ready(), set((r) => ({ ...r, is: "bad", waits: null, rows: r.rows.map((x) => ({ ...x, since: null })), marks: Object.fromEntries(Object.entries(r.marks).filter(([, m]) => m.is !== "now")), bad: { line: null, message: "Stopped" } }))),
     clear: () => (end(), early && ready(), set(REST)),
   };
 }
