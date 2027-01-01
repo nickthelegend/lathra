@@ -10,7 +10,7 @@ Privacy infrastructure for Stellar.
 
 ## Summary
 
-Privacy infrastructure for Stellar. Everything on Stellar is public. Lathra gives any app encrypted accounts, sealed inputs, a secure machine, zero-knowledge proofs and random numbers that Stellar checks, through one SDK. Other apps are built on it: our demos are encrypted perps, a sealed auction, a tender that nobody can open early, and a raffle. On testnet, with test money. No audit.
+Privacy infrastructure for Stellar. Everything on Stellar is public. Lathra gives Stellar apps encrypted accounts, sealed inputs, a secure machine, zero-knowledge proofs and random numbers that Stellar checks, through one SDK. Other apps are built on it: our demos are encrypted perps, a sealed auction, a tender that nobody can open early, and a raffle. On testnet, with test money. No audit.
 
 ## What it is
 

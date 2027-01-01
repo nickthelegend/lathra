@@ -3,7 +3,7 @@
 
 **Privacy infrastructure for Stellar.** *Lathra* is Greek for "in secret".
 
-Everything on Stellar is public. Lathra gives any app encrypted accounts, sealed inputs, a secure machine, zero-knowledge proofs and random numbers that Stellar checks, through one SDK.
+Everything on Stellar is public. Lathra gives Stellar apps encrypted accounts, sealed inputs, a secure machine, zero-knowledge proofs and random numbers that Stellar checks, through one SDK.
 
 **[Open it on testnet](https://lathra-stellar.vercel.app)** · [See an encrypted round](https://lathra-stellar.vercel.app/trade/encrypted/last) · [Watch the film](https://lathra-stellar-film.vercel.app) · [Build on it](docs/BUILD.md) · [npm](https://www.npmjs.com/package/@lathra/sdk)
 

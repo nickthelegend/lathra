@@ -2,7 +2,7 @@
 
 **Privacy infrastructure for Stellar.** For the browser and Node 22+.
 
-Everything on Stellar is public. Lathra gives any app encrypted accounts, sealed inputs, a secure machine, zero-knowledge proofs and random numbers that Stellar checks, through one SDK.
+Everything on Stellar is public. Lathra gives Stellar apps encrypted accounts, sealed inputs, a secure machine, zero-knowledge proofs and random numbers that Stellar checks, through one SDK.
 
 ```sh
 npm install @lathra/sdk @stellar/stellar-sdk
