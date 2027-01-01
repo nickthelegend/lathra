@@ -120,14 +120,16 @@ function Until({ at, say, then }: { at: number; say: string; then: string }) {
 
 /** The companies side by side: your offer is a number, the winner's too, and every other stays covered. `draft`: nobody has offered yet, and this is what yours would be. */
 function Offers({ p, won, over, draft }: { p: Play; won: { seat: number; price: string } | null; over: boolean; draft: string | null }) {
-  const players = p.state?.players ?? [null, null, null, null].map((_, seat) => ({ address: null, you: seat === 1, bot: false, paid: false, done: false }));
+  /** whoever only looks, or comes when the server has forgotten it: all there is to know is what was paid out */
+  const looks = !p.state && !!p.end;
+  const players = p.state?.players ?? (p.end?.payouts ?? [null, null, null, null]).map((_, seat) => ({ address: null, you: looks ? p.you > 0 && seat === p.you : seat === 1, bot: false, paid: false, done: false }));
   const ours = ownOthers(CHAIRS);
   let n = 0;
   return (
     <ul className="bids">
       {players.map((x, seat) => {
         if (seat === 0) return null;
-        const name = x.you ? "You" : !x.address || ours.includes(x.address) ? `Wallet ${++n}` : p.you > 0 ? "Friend" : `Company ${seat}`;
+        const name = x.you ? "You" : looks ? `Company ${seat}` : !x.address || ours.includes(x.address) ? `Wallet ${++n}` : p.you > 0 ? "Friend" : `Company ${seat}`;
         const shut = askedBy(p, seat) || over, top = won?.seat === seat, price = top ? won.price : x.you ? draft ?? priceOf(p) : null;
         return (
           <li key={seat} className={`${x.you && price ? "you" : ""} ${shut ? "shut" : ""} ${top ? "top" : ""}`} style={{ "--h": price ? Number(price) / STAKE : undefined } as React.CSSProperties}>

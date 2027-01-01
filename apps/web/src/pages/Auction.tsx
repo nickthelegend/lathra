@@ -124,8 +124,9 @@ function namesIn(p: Play): string[] {
 
 /** Everybody who bids, side by side: your bid is a number, theirs stay covered for good. `draft`: nobody has bid yet, and this is what yours would be. */
 function Bids({ p, a, over, draft }: { p: Play; a: ReturnType<typeof read>; over: boolean; draft: { bid: string; names: string[] } | null }) {
-  const players = p.state?.players ?? (draft?.names ?? ["", "You", "", ""]).map((_, seat) => ({ address: null, you: seat === 1, bot: seat !== 1, paid: false, done: false }));
-  const names = p.state ? namesIn(p) : draft?.names ?? ["", "You", "", ""];
+  const players = p.state?.players ?? (p.end ? p.end.payouts.map((_, seat) => ({ address: null, you: p.you > 0 && seat === p.you, bot: false, paid: true, done: true }))
+    : (draft?.names ?? ["", "You", "", ""]).map((_, seat) => ({ address: null, you: seat === 1, bot: seat !== 1, paid: false, done: false })));
+  const names = p.state || p.end ? namesIn(p) : draft?.names ?? ["", "You", "", ""];
   const bid = draft?.bid ?? a.bid;
   const losing = (x: { paid: boolean }, seat: number) => seat > 0 && seat !== a.sold?.winner && (x.paid || a.sealed.has(seat));
   const mine = players.some((x, seat) => x.you && losing(x, seat)) ? a.bid : null;
