@@ -5,15 +5,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Recording } from "../../../house/src/recording";
 import { BtnA, BtnLink } from "../motion/kit";
-import { STAKE } from "../lib/round";
 import { NET, txUrl } from "../lib/net";
 import { everywhere } from "../lib/place";
-import { clock, money, shares, signed } from "../lib/format";
+import { clock, money, shares } from "../lib/format";
 import { useAsync } from "../lib/useAsync";
 import { Time } from "../lib/useNow";
-import { Own } from "../pages/Terminal";
-import { Behind } from "./Behind";
-import { Curtain, Switch, orderText } from "./Veil";
+import { Live } from "./Behind";
+import { Switch, orderText } from "./Veil";
 
 async function load(): Promise<Recording | null> {
   const { recording } = await everywhere();
@@ -26,17 +24,16 @@ async function load(): Promise<Recording | null> {
 export function LastRound() {
   const { data, error, reload } = useAsync(load);
   return (
-    <main className="tr last" data-phase="trading">
-      {data ? <Tape key={data.sessionId} r={data} />
-        : data === undefined && !error ? <h1 className="sr">The last encrypted round</h1>
-        : (
-          <div className="tr-front"><div className="front-in">
+    data ? <Tape key={data.sessionId} r={data} /> : (
+      <main className="desk7 none">
+        {data === undefined && !error ? <h1 className="sr">The last encrypted round</h1> : (
+          <div className="front-in">
             <h1 className="say">{error ? "The round did not load." : "No round is recorded yet."}</h1>
-            <div className="row4 mid">{error && <button type="button" className="btn4 hot xl" onClick={reload}>Try again</button>}<BtnLink className="btn4 xl" to="/trade/encrypted">Back</BtnLink></div>
-          </div></div>
+            <div className="row4">{error && <button type="button" className="btn4 hot xl" onClick={reload}>Try again</button>}<BtnLink className="btn4 xl" to="/trade/encrypted">Back</BtnLink></div>
+          </div>
         )}
-      <Curtain open={data ? 1 : 0.46} className="full" />
-    </main>
+      </main>
+    )
   );
 }
 
@@ -68,28 +65,21 @@ function Tape({ r }: { r: Recording }) {
   const paid = shares(r.payouts.map(BigInt));
   return (
     <Time.Provider value={read}>
-      <div className="term4 with5 last5">
-        <section className="top5">
+      <main className="desk7 last7 enc">
+        <header className="strip7">
           <h1>The last encrypted round</h1>
-          <p>{day(r.playedAt)} UTC<span className="c4">Ours, against our bot</span></p>
-        </section>
-        <section className="you5" aria-label="What the trader saw">
-          <header><h2>The trader saw</h2>{over && <b className={paid[0] >= Number(STAKE) / 1e7 ? "up" : "down"}>{signed(paid[0] - Number(r.stake) / 1e7)}</b>}</header>
-          <Own k="Position" v={Math.abs(a?.position ?? 0).toLocaleString("en-US")} unit={a?.position ? (a.position > 0 ? "XLM long" : "XLM short") : "XLM"} side={a?.position ? (a.position > 0 ? "long" : "short") : undefined} />
-          <Own k="Cost" v={money(Math.abs(a?.cost ?? 0) / 1e6)} unit="USDC" />
-          <Own k="Cash" v={money(a ? a.cash / 1e6 : Number(r.stake) / 1e7)} unit="USDC" />
-        </section>
-        <Behind key={turn} recorded={orderText(r.order)} seen={seen} calculating={calculating} bot about={r.about} paying={over ? { say: "Paid", sub: `${paid.map(money).join(" and ")} USDC` } : at >= r.signed && { say: "Paying out", sub: "on Stellar" }} />
-        <section className="tape5" aria-label="The recording">
-          <div className="at5"><p><b>{clock(at / 1000)}</b><span>of {clock(r.paid / 1000)}</span></p><Switch id="speed5" label="Speed" value={speed} onChange={(v) => (go(now()), setSpeed(v))} options={SPEEDS} /></div>
+          <p>{day(r.playedAt)} UTC</p><span className="c4">Ours, against our bot</span>
+        </header>
+        <Live key={turn} recorded seen={seen} calculating={calculating} bot order={at >= 0 ? orderText(r.order) : undefined} mine={{ position: a?.position ?? 0, cost: a?.cost ?? 0, cash: a?.cash ?? Number(r.stake) / 10 }} paying={over ? `Paid ${paid.map(money).join(" and ")} USDC` : at >= r.signed && "Paying out"} />
+        <footer className="tape7" aria-label="The recording">
+          <p><b>{clock(Math.max(0, at) / 1000)}</b><span>of {clock(r.paid / 1000)}</span></p>
           <i><i style={{ scale: `${Math.max(0, at) / r.paid} 1` }} /></i>
-          <div className="row4">
-            {over ? <button type="button" className="btn4" onClick={() => (go(-2000), setTurn(turn + 1))}>Again</button> : null}
-            <BtnA className="btn4 white" href={txUrl(NET, r.tx.payout)} target="_blank" rel="noreferrer">Paid on Stellar</BtnA>
-            <BtnLink className="btn4 hot" to="/trade/encrypted">Play one</BtnLink>
-          </div>
-        </section>
-      </div>
+          <Switch id="speed5" label="Speed" value={speed} onChange={(v) => (go(now()), setSpeed(v))} options={SPEEDS} />
+          {over && <button type="button" className="btn4" onClick={() => (go(-2000), setTurn(turn + 1))}>Again</button>}
+          <BtnA className="btn4" href={txUrl(NET, r.tx.payout)} target="_blank" rel="noreferrer">Paid on Stellar</BtnA>
+          <BtnLink className="btn4 hot" to="/trade/encrypted">Play one</BtnLink>
+        </footer>
+      </main>
     </Time.Provider>
   );
 }

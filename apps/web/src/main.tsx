@@ -6,10 +6,11 @@ import "./styles.css";
 import "./veil.css";
 import "./rooms.css";
 import "./infra.css";
-import "./behind.css";
 import "./random.css";
 import "./cheat.css";
 import "./agents.css";
+import "./ui.css";
+import "./desk.css";
 import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
@@ -37,8 +38,8 @@ import { Random } from "./pages/Random";
 import { Cheat } from "./pages/Cheat";
 
 const TITLES: Record<string, string> = {
-  "/": "Random numbers and secrets for Stellar", "/random": "Random numbers", "/cheat": "Try to cheat",
-  "/build": "Build with Lathra", "/demos": "Six demos", "/demos/agents": "Bots bid for a job",
+  "/": "Privacy infrastructure for Stellar", "/random": "Random numbers", "/cheat": "Try to cheat",
+  "/build": "Build with Lathra", "/demos": "Demos", "/demos/agents": "Bots bid for a job",
   "/demos/auction": "Sealed auction", "/demos/open-tender": "Open tender", "/demos/tender": "Sealed tender",
   "/demos/rps": "Rock paper scissors", "/trade": "Private perps", "/trade/quick": "Quick perps",
   "/trade/encrypted": "Encrypted perps", "/trade/encrypted/last": "Last encrypted round",

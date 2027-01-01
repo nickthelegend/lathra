@@ -1,135 +1,49 @@
-/** What Lathra gives a Stellar app: random numbers with a proof, then secrets, then everything around them. */
-import { useEffect, useState } from "react";
-import { DEMOS, START, Theirs, Yours, useSealed, useTurns, type Demo, type Said } from "../components/Minis";
-import { Tiles } from "../components/Tiles";
-import { Draw, Press } from "../components/Draw";
-import { useRandom } from "../lib/random";
-import { Gets } from "../components/Gets";
-import { CheckLink, Code, Snippet, tenderRows } from "../components/Run";
+/** Lathra is infrastructure: one real account as its owner and as the server sees it, then the four things an app gets, how to build on them, and what is built. */
+import { SmallTools } from "../components/Gets";
+import { Copy } from "../components/Copy";
+import { Code, tenderRows } from "../components/Run";
 import { Asking } from "../components/Tender";
-import { usePlace } from "../lib/place";
-import { MACHINE } from "../lib/machines";
-import { NET, txUrl } from "../lib/net";
 import { TENDER } from "../lib/hosted";
+import { PAGE_INSTALL } from "../lib/guide";
 import { priceOf, useTender } from "../lib/tender";
-import { Switch } from "../components/Veil";
-import { AnimatePresence, BtnLink, EASE, motion, usePulse, useReducedMotion } from "../motion/kit";
+import { BtnLink } from "../motion/kit";
+import { Blocks } from "../ui/Blocks";
+import { Built } from "../ui/Built";
+import { Recorded } from "../ui/Split";
 
-export function Landing() {
-  return (
-    <main className="land">
-      <Hero />
-      <Secret />
-      <Gets />
-      <Five />
-      <Built />
-      <Operator />
-    </main>
-  );
-}
-
-/** The apps the secret is shown with. */
-const ORDER = ["auction", "perps"] as const satisfies Demo[];
-
-/** A random number with a proof, drawn on the first screen: the lines for it, the number, and its three transactions. */
-function Hero() {
-  const r = useRandom();
-  return (
-    <section className="h5 num5">
-      <h1>Random numbers <br className="tight" />and secrets <br className="wide" />for <br className="tight" />any Stellar app.</h1>
-      <div className="row4 mid h5-act">
-        <Press r={r} tells />
-        <BtnLink className="btn4 xl" to="/build">Build</BtnLink>
-        <BtnLink className="btn4 xl" to="/cheat">Try to cheat</BtnLink>
-      </div>
-      <Draw />
-    </section>
-  );
-}
-
-/** What you write, what the player sees, and, behind the curtain, what the network gets. Every change is sealed again, for real, in this browser. */
-function Secret() {
-  const [touched, setTouched] = useState(false);
-  const [app, setApp] = useTurns(ORDER, touched);
-  const [said, setSaid] = useState<Said>(START);
-  const sealed = useSealed(said[app], app);
-  const cloth = usePulse<HTMLDivElement>(sealed.eph);
-  const take = () => setTouched(true);
-  return (
-    <section className="h5 secret5" onPointerDown={take} onKeyDown={take}>
-      <h2 className="h5-head">It keeps a secret, too.</h2>
-      <div className="h5-stage" data-app={app}>
-        <div className="h5-side src">
-          <h3>You write</h3>
-          <Swap id={app}><Snippet app={app} said={said} /></Swap>
-        </div>
-        <div className="h5-side you">
-          <h3>The player sees</h3>
-          <Swap id={app}><Yours id="hero-side" app={app} said={said} set={(s) => (take(), setSaid(s))} /></Swap>
-        </div>
-        <div className="h5-cloth" ref={cloth} aria-hidden="true" />
-        <div className="h5-side net">
-          <h3>The network sees</h3>
-          <Swap id={app}><Theirs app={app} sealed={sealed} /></Swap>
+export const Landing = () => (
+  <main className="land land7">
+    <section className="top7">
+      <div className="top-say">
+        <h1>Privacy infrastructure <br className="brk" />for Stellar.</h1>
+        <div className="row4">
+          <BtnLink className="btn4 hot xl" to="/trade/encrypted">See it encrypted</BtnLink>
+          <BtnLink className="btn4 xl" to="/build">Build</BtnLink>
         </div>
       </div>
-      <Switch id="hero-app" label="App" className="h5-apps" value={app} onChange={setApp} options={ORDER.map((d) => [d, <><span className="wide">{DEMOS[d].name}</span><span className="tight">{DEMOS[d].short}</span></>] as const)} />
+      <Recorded />
     </section>
-  );
-}
-function Swap({ id, children }: { id: string; children: React.ReactNode }) {
-  return (
-    <AnimatePresence mode="wait" initial={false}>
-      <motion.div key={id} className="h5-app" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.12 } }} transition={{ duration: 0.28, ease: EASE }}>{children}</motion.div>
-    </AnimatePresence>
-  );
-}
+    <Blocks />
+    <SmallTools />
+    <Calls />
+    <section className="sec7">
+      <header><h2>Built on Lathra</h2><BtnLink className="btn4" to="/demos">All demos</BtnLink></header>
+      <Built only={["encrypted", "auction", "open", "agents", "random"]} />
+    </section>
+  </main>
+);
 
 /** The five calls beside themselves, running. */
-function Five() {
+function Calls() {
   const play = useTender();
   return (
-    <section className="five5" id="calls">
-      <h2>Now run it.</h2>
+    <section className="sec7 calls7" id="calls">
+      <header><h2>Build on it</h2><div className="inst7"><code>{PAGE_INSTALL}</code><Copy text={PAGE_INSTALL} /></div></header>
       <div className="five-in">
         <Code p={play.p} rows={tenderRows(TENDER, priceOf(play.p) ?? "6.5")} />
         <Asking {...play} />
       </div>
       <BtnLink className="btn4 xl" to="/build">Open the whole example</BtnLink>
-    </section>
-  );
-}
-
-/** Five of the demos; /demos has them all. */
-function Built() {
-  return (
-    <section className="built5">
-      <h2>Built on Lathra</h2>
-      <Tiles only={["quick", "encrypted", "auction", "perps", "agents"]} />
-      <BtnLink className="btn4 xl" to="/demos">All demos</BtnLink>
-    </section>
-  );
-}
-
-/** Practice and attested in one place: the same box, clear or sealed. Our public server is the clear one. */
-function Operator() {
-  const [picked, setV] = useState<"practice" | "attested" | null>(null);
-  /** a machine that runs now and has just passed the check in this browser */
-  const at = usePlace();
-  const v = picked ?? (at?.attested ? "attested" : "practice");
-  const reduce = useReducedMotion();
-  const clear = v === "practice";
-  useEffect(() => void (new Image().src = "/art/v3/box-sealed.webp"), []);
-  return (
-    <section className="scene4 oper">
-      <motion.img src="/art/v3/box-clear.webp" alt="A clear glass box: the slips inside can be read" width={1536} height={1024} loading="lazy" animate={{ opacity: clear ? 1 : 0 }} transition={{ duration: reduce ? 0 : 0.5 }} aria-hidden={!clear} />
-      <motion.img src="/art/v3/box-sealed.webp" alt="The same box, sealed and opaque" width={1536} height={1024} loading="lazy" initial={{ opacity: 0 }} animate={{ opacity: clear ? 0 : 1 }} transition={{ duration: reduce ? 0 : 0.5 }} aria-hidden={clear} />
-      <div className="scene-top"><h2>{clear ? <>On our server, <br className="tight" />we could look.</> : <>In a secure machine, <br className="tight" />we {at?.attested ? "can’t" : "couldn’t"}.</>}</h2></div>
-      <div className="scene-bar">
-        <Switch id="oper" label="Server" value={v} onChange={setV} options={[["practice", "Our public server"], ["attested", "A secure machine"]]} />
-        {clear ? <span className="c4 warn">Never attested</span> : at?.attested ? <span className="c4">Attested. Checked in your browser just now</span> : <><a className="c4" href={txUrl(NET, MACHINE.tx)} target="_blank" rel="noreferrer">Proven Dec 25, with the apps</a><span className="c4 warn">Since deleted</span></>}
-        {!clear && at?.attested ? <CheckLink machine={at.machine!} /> : <BtnLink className="link4" to="/docs/security">Compare</BtnLink>}
-      </div>
     </section>
   );
 }

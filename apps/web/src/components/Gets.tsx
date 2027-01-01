@@ -1,19 +1,13 @@
-/** What an app gets from Lathra, as things to press: random numbers first, then the locks. Every answer comes from this browser or from the contract on testnet. */
+/** What comes with the four blocks, as things to press. Every answer comes from this browser or from the contract on testnet. */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { hybridKeygen, parseTdxQuote, signHybrid, LathraError, openSealed, seal, sealingKeys, type Sealed } from "@lathra/sdk";
+import { hybridKeygen, signHybrid, LathraError, openSealed, seal, sealingKeys, type Sealed } from "@lathra/sdk";
 import { Boil } from "./Minis";
-import { QuotePlate } from "./QuotePlate";
 import { Cell, silent, type Say } from "./Cell";
-import { Fhe, Zk } from "./Locks";
 import { More } from "./More";
-import { Numbers } from "./Raffle";
-import { Btn, BtnLink, motion } from "../motion/kit";
+import { Btn, motion } from "../motion/kit";
 import { NET, readHub, txUrl } from "../lib/net";
 import { hexOf } from "../lib/format";
-import { explain, type Result } from "../lib/quote";
 import { CLAIMS } from "../lib/claims";
-import { THREE_LOCKS } from "../lib/locks";
-import { MACHINE } from "../lib/machines";
 
 /** Type a secret, see it sealed, then try to open it: with the machine's key, and with any other. */
 function SealedInput() {
@@ -41,49 +35,6 @@ function SealedInput() {
         <Boil hex={sealed.ct} className={out !== null ? "off" : ""} />
         {out !== null && <motion.p initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }}>{out || "Nothing"}</motion.p>}
       </div>
-    </Cell>
-  );
-}
-
-/** Our own machine's quote, checked by the contract; then the same quote with one bit changed. */
-function Machine() {
-  const [bytes, setBytes] = useState<Uint8Array | null>(null);
-  const [flipped, setFlipped] = useState<number | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [res, setRes] = useState<Result | null>(null);
-  const run = useRef(0);
-  useEffect(() => {
-    void fetch(MACHINE.quote).then((r) => r.arrayBuffer()).then((b) => setBytes(new Uint8Array(b)));
-  }, []);
-  async function ask(b: Uint8Array, at: number | null) {
-    const id = ++run.current;
-    setBusy(true);
-    setRes(null);
-    let next: Result;
-    try {
-      next = { ok: true, att: await (await readHub()).checkAttestation(b), info: parseTdxQuote(b) };
-    } catch (e) {
-      next = explain(e as Error, b, at);
-    }
-    if (id === run.current) setRes(next), setBusy(false);
-  }
-  function flip(at: number) {
-    const b = bytes!.slice();
-    if (flipped !== null) b[flipped] ^= 1;
-    if (flipped === at) return setBytes(b), setFlipped(null), void ask(b, null);
-    b[at] ^= 1;
-    setBytes(b);
-    setFlipped(at);
-    void ask(b, at);
-  }
-  const say: Say = busy ? { word: "Asking Stellar" } : !res ? null : res.ok ? { word: flipped === null ? "Real" : "Still passes", why: flipped === null ? "Intel signed it." : "Nobody signs that byte.", good: true } : { word: res.why === "Stellar did not answer." ? "No answer" : "Refused", why: res.why, good: false };
-  return (
-    <Cell className="g-tee" title="Secure machine" line="A contract on Stellar checks it." say={say} chip={<a className="c4" href={txUrl(NET, MACHINE.tx)} target="_blank" rel="noreferrer">Dec 25, with the apps</a>} foot={<>
-      {(!res || (!res.ok && flipped === null)) && <Btn className="btn4 hot xl" disabled={busy || !bytes} onClick={() => void ask(bytes!, flipped)}>Ask the contract</Btn>}
-      {res && (flipped === null ? res.ok && <Btn className="btn4 hot xl" onClick={() => flip(48 + 136)}>Break one bit</Btn> : <Btn className="btn4 hot xl" onClick={() => flip(flipped)}>Repair it</Btn>)}
-      <BtnLink className="btn4 xl" to="/explorer/verify">Any quote</BtnLink>
-    </>}>
-      {bytes && <QuotePlate bytes={bytes} busy={busy} bad={res && !res.ok ? res.part : null} flipped={flipped} onFlip={flip} />}
     </Cell>
   );
 }
@@ -159,19 +110,11 @@ function Twice() {
   );
 }
 
-export function Gets() {
-  return (
-    <section className="gets" id="gets">
-      <h2>What your app gets</h2>
-      <div className={`gets-in ${THREE_LOCKS ? "locks" : ""}`}>
-        <Numbers />
-        {THREE_LOCKS && <Fhe />}
-        <Machine />
-        {THREE_LOCKS && <Zk />}
-        <SealedInput />
-        <Twice />
-      </div>
-      <More />
-    </section>
-  );
-}
+/** Smaller, and under everything above: every message travels sealed, and every payout is signed twice. */
+export const SmallTools = () => (
+  <section className="small7" aria-label="Under all of it">
+    <SealedInput />
+    <Twice />
+    <More />
+  </section>
+);

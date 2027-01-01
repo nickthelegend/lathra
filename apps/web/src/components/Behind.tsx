@@ -1,13 +1,13 @@
-/** Behind the curtain: what the server really holds while it calculates on encrypted accounts, next to what the trader sees.
+/** What the server really holds while it calculates on encrypted accounts, next to what the trader sees.
     Everything here comes from the server as it happens (`WatchMsg`); a time on the screen is the time it took there. */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { SealedNumber, SequencerStatus, WatchMsg, WatchStep } from "@lathra/sdk";
 import { AnimatePresence, SPRING, motion } from "../motion/kit";
-import { OWN_SERVER } from "../lib/net";
 import type { Round } from "../lib/round";
 import { clock, wait } from "../lib/format";
 import { useNow } from "../lib/useNow";
-import { Cipher } from "./Veil";
+import { DID, type Did } from "../lib/recorded";
+import { Split, Steps, type Mine } from "../ui/Split";
 
 const STATIONS = ["Arrives", "Opens", "Calculates", "Signs", "Pays"] as const;
 type Station = (typeof STATIONS)[number];
@@ -90,20 +90,12 @@ function usePlay(list: Scene[], behind: number): { scene: Scene | null; done: bo
 }
 
 const KEY = "lathra.behind";
-const PHONE = matchMedia("(max-width: 860px)");
-/** Is the view on? Only a server that has the window can show it. There it is on until somebody hides it; on a phone, where it takes the
-    chart's place, the chart comes first. */
+/** Is the view on? Only a server that has the window can show it. There it is on until somebody looks at the orders instead. */
 export function useBehind(status: SequencerStatus | null) {
   const [said, setSaid] = useState(() => localStorage.getItem(KEY));
-  const [phone, setPhone] = useState(PHONE.matches);
-  useEffect(() => {
-    const look = () => setPhone(PHONE.matches);
-    PHONE.addEventListener("change", look);
-    return () => PHONE.removeEventListener("change", look);
-  }, []);
   const set = (on: boolean) => (localStorage.setItem(KEY, on ? "on" : "off"), setSaid(on ? "on" : "off"));
   const can = !!status?.accounts?.window;
-  return { can, on: can && (phone ? said === "on" : said !== "off"), phone, set };
+  return { can, on: can && said !== "off", set };
 }
 export type BehindView = ReturnType<typeof useBehind>;
 
@@ -111,84 +103,66 @@ const NUMBERS = [["position", "Position"], ["cost", "Cost"], ["cash", "Cash"]] a
 type Held = Record<(typeof NUMBERS)[number][0], SealedNumber>;
 const held = (seen: WatchMsg[], who: "you" | "other") => (seen.filter((m) => m.what === "account" && m.who === who) as (WatchMsg & Held)[]).at(-1) ?? null;
 
-/** Holds the last text, so the next one can be written over it. */
-function Hex({ text }: { text: string }) {
-  const [pair, setPair] = useState([text, text]);
-  if (pair[1] !== text) setPair([pair[1], text]);
-  return <Cipher from={pair[0]} to={text} ms={900} />;
+const ROWS: WatchStep[] = ["margin", "fill", "funding", "closing"];
+/** The four steps on our own account in the match that runs or was last, as the server told them. Cashing out has none of them. */
+function match(seen: WatchMsg[]): { did: Did[]; at: number } {
+  const none = (): Did[] => ROWS.map((_, i) => ({ say: DID[i]!.say, ms: null }));
+  let did = none(), at = -1, anew = false;
+  for (const m of seen) {
+    if (m.what === "begin") anew = true;
+    if (m.who !== "you") continue;
+    const i = "step" in m && m.step ? ROWS.indexOf(m.step) : -1;
+    if (i >= 0 && anew) (did = none()), (anew = false);
+    if (m.what === "step" && i >= 0) at = i;
+    else if (m.what === "took" && i >= 0) (did[i]!.ms = m.ms), (at = i + 1);
+    else if (m.what === "opened" && m.yes !== undefined) did[m.of === "margin" ? 0 : 3]!.yes = m.yes;
+  }
+  return { did, at };
 }
 
-interface BehindProps extends Pick<Round, "seen" | "calculating"> {
+interface LiveProps extends Pick<Round, "seen" | "calculating"> {
   /** the result is signed, and its transaction on its way or there */
-  paying: false | { say: string; sub: string };
+  paying: false | string;
   /** the other trader is our bot, which shows its own account on the practice venue. Of a person there is nothing to show. */
   bot: boolean;
-  about: number | null;
-  /** it was recorded, so nobody who looks is the trader: the order it begins with */
-  recorded?: string;
+  mine: Mine;
+  /** it was recorded, so nobody who looks is the trader */
+  recorded?: boolean;
+  /** what the trader sent */
+  order?: string;
+  fly?: ReactNode;
   close?: () => void;
 }
-export function Behind({ seen, calculating, paying: signed, bot, about, recorded, close }: BehindProps) {
+/** The account as its trader sees it and as the server holds it, while it calculates. */
+export function Live({ seen, calculating, paying: signed, bot, mine, recorded, order, fly, close }: LiveProps) {
   const list = useMemo(() => scenes(seen, recorded ? "the" : "your"), [seen, recorded]);
   const { scene, done } = usePlay(list, recorded ? 2 : 6);
-  const mine = held(seen, "you"), theirs = held(seen, "other");
+  const own = held(seen, "you"), theirs = held(seen, "other");
+  const { did, at } = useMemo(() => match(seen), [seen]);
   // not before the last step could be read: the two signatures
   const paying = (!scene || (done && scene.station === "Signs")) && signed;
-  const station: Station | null = paying ? "Pays" : scene?.station ?? null;
   return (
-    <section className="bh5" aria-label="What the server holds">
-      <header>
-        <h2>The server {recorded ? "held" : "holds"}</h2>
-        <Clock calculating={calculating} about={about} />
-        {close && <button type="button" className="btn4 sm" onClick={close}>Hide</button>}
-      </header>
-      <ul className="bh-rows">
-        {NUMBERS.map(([k, name]) => (
-          <li key={k}>
-            <b>{name}</b>
-            <span className="bh-hex">{mine ? <><Hex text={mine[k].piece.slice(-64)} /><small>sha256 {mine[k].hash}</small></> : <i className="bar4" />}</span>
-            <span className="bh-size">{mine ? <>{mine[k].bytes.toLocaleString("en-US")}<small>bytes</small></> : null}</span>
-          </li>
-        ))}
-        {bot && (
-          <li className="them">
-            <b>Bot</b>
-            {NUMBERS.map(([k]) => <span key={k} className="bh-hex">{theirs ? <Hex text={theirs[k].piece.slice(-22)} /> : <i className="bar4" />}</span>)}
-          </li>
-        )}
-      </ul>
-      <div className={`bh-now ${calculating ? "on" : ""}`} role="status">
-        <AnimatePresence mode="popLayout" initial={false}>
-          {paying ? <Panel key={paying.say} {...paying} />
-            : scene ? <Panel key={scene.id} {...scene} />
-            : recorded ? <Panel key="none" say={recorded} sub="is on its way" />
-            : <Panel key="none" say="Send an order" sub={about ? `One match takes about ${wait(about)} here` : "and watch"} />}
-        </AnimatePresence>
-      </div>
-      <ol className="bh-line">
-        {STATIONS.map((s) => <li key={s} aria-current={s === station ? "step" : undefined}>{s}</li>)}
-      </ol>
-      <footer><span>{recorded ? "The" : "Your"} account stays encrypted while it calculates.</span><small>The key is on {OWN_SERVER ? "this" : "our"} server too.</small></footer>
-    </section>
+    <Split
+      you={recorded ? "The trader saw" : "You see"}
+      server={recorded ? "The server held" : "The server holds"}
+      mine={mine}
+      held={own}
+      busy={!!calculating}
+      fly={fly}
+      right={<>
+        <p className="say7" role="status"><AnimatePresence mode="popLayout" initial={false}><motion.span key={paying || scene?.say || ""} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.1 } }} transition={SPRING}>{paying || scene?.say}</motion.span></AnimatePresence>{calculating && <Since at={calculating.since} />}</p>
+        {close && <button type="button" className="btn4 sm" onClick={close}>Orders</button>}
+      </>}
+      footLeft={order && <p className="ord7 on">{order}</p>}
+      footRight={<Steps did={did} at={at} ms={DID[Math.min(3, Math.max(0, at))]!.ms ?? 0} />}
+      bot={bot && theirs ? NUMBERS.map(([k]) => theirs[k].piece.slice(-22)).join("") : undefined}
+    />
   );
 }
 
-function Panel({ say, sub, hex, since, ms, chip }: Partial<Scene> & { say: string; sub: string }) {
-  return (
-    <motion.div className="bh-scene" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.12 } }} transition={SPRING}>
-      <div>
-        <b>{say}</b>
-        <span>{sub}{ms !== undefined ? ` · ${secs(ms)}` : since ? <> · <Running since={since} /></> : null}</span>
-        {hex && <code>{hex.slice(0, 56)}</code>}
-      </div>
-      {chip && <motion.p className="bh-chip" initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={SPRING}><small>opened</small><b className={chip.length > 3 ? "long" : ""}>{chip}</b></motion.p>}
-    </motion.div>
-  );
-}
-
-/** How long the step runs already. The server's own time takes its place as soon as the step is over. */
-function Running({ since }: { since: number }) {
-  return <>{secs(Math.max(0, useNow(100) - since))}</>;
+/** How long this match is being calculated already. */
+function Since({ at }: { at: number }) {
+  return <b>{clock(Math.max(0, useNow(200) - at) / 1000)}</b>;
 }
 
 /** That a match is being calculated, for how long already, and how long it takes here. */

@@ -1,12 +1,12 @@
 import { plain } from "../lib/plain";
 import { useEffect, useState, type ReactNode, type Ref } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import type { V2Name } from "../components/Art";
-import { Curtain, Switch } from "../components/Veil";
+import { Switch } from "../components/Veil";
+import { Recorded } from "../ui/Split";
 import { Walk, type Leg } from "../components/Walk";
 import { AnimatePresence, Btn, BtnA, BtnLink, CountUp, EASE, SPRING, motion } from "../motion/kit";
 import { NET, OWN_SERVER, accountUrl, txUrl } from "../lib/net";
-import { STAKE, STEPS, busyOf, isBot, TOO_DEAR, useBalances, useBurner, useOpenCost, usePrices, useRefund, useRound, useVenue, type Opening, type Price, type Refund, type Round } from "../lib/round";
+import { STAKE, STEPS, busyOf, isBot, TOO_DEAR, useBalances, useBurner, useOpenCost, usePrices, useRefund, useRound, useVenue, type Opening, type Refund, type Round } from "../lib/round";
 import type { Room, Where } from "../lib/place";
 import { ATTESTED, PRACTICE, recentSessions } from "../lib/sessions";
 import { roundTime, type SequencerStatus } from "@lathra/sdk";
@@ -17,13 +17,7 @@ import { useNow } from "../lib/useNow";
 import { waits } from "../lib/waits";
 import { CheckLink } from "../components/Run";
 import { useBehind } from "../components/Behind";
-import { Terminal, plot } from "./Terminal";
-
-/** At rest the curtain stands parted around the public price, wide enough that no pleat runs behind it. */
-const REST = matchMedia("(max-width: 860px)").matches ? 0.42 : 0.46;
-
-/** While a round starts, the steps stand between its halves: on a wide page they fit, elsewhere it opens further. */
-const WALK = matchMedia("(min-width: 1280px)").matches ? REST : REST < 0.45 ? 0.86 : 0.7;
+import { Chart, NextPrice, Terminal } from "./Terminal";
 
 /** `room`: the one in the address. Without it the best there is. */
 export function Trade({ room }: { room?: Room }) {
@@ -46,10 +40,14 @@ export function Trade({ room }: { room?: Room }) {
   const again = () => nav(at?.room === "encrypted" ? ROOMS.encrypted : "/trade");
   const resting = phase === "idle" && !refund;
   const behind = useBehind(status);
-  // behind the curtain the round is watched to its end; only what needs an answer comes in front
-  const watched = behind.on && phase === "closing" && !round.error;
-  // the curtain parts a little more with every transaction that lands, and all the way when trading starts
-  const open = phase === "trading" || phase === "paid" || watched ? 1 : phase === "starting" ? WALK + 0.01 * (round.step ?? 0) : phase === "waiting" ? WALK + 0.03 : phase === "idle" || phase === "join" || phase === "unsure" || phase === "watching" ? REST : 0;
+  const here: Room | undefined = at?.room ?? room ?? where?.places[0].room;
+  const sealed = here === "encrypted";
+  const closing = phase === "closing" && (
+    <div className="front-in">
+      <Closing round={round} status={status} />
+      {round.error && round.state?.settlement && <Btn className="btn4 hot" onClick={round.retryPay}>Try again</Btn>}
+    </div>
+  );
 
   // the price went over the limit after the page had read it: read it again, so the screen says so too
   const { check } = opening;
@@ -57,87 +55,84 @@ export function Trade({ room }: { room?: Room }) {
     if (round.error?.startsWith(TOO_DEAR)) check();
   }, [round.error, check]);
 
+  const none = sealed && venue.kind !== "ready" && venue.kind !== "loading";
   return (
-    <main className={`tr ${watched ? "watched" : ""}`} data-phase={phase}>
+    <main className={`desk7 ${sealed ? "enc" : ""}`} data-phase={phase}>
       <h1 className="sr">Trade XLM-PERP</h1>
-      {live ? <Terminal round={round} mark={mark} prices={prices} status={status!} behind={behind} />
-        : phase === "paid" ? <Paid round={round} again={again} />
-        : null}
-      <Curtain open={open} className="full" />
-      {status?.venue === "practice" && <p className="unattested"><b>Not attested</b> <span>Other traders can't see your order. {OWN_SERVER ? "You" : "We"}, who run this server, can.</span></p>}
-      {at?.attested && <p className="unattested ok"><b>Attested</b> <span>Only the secure machine reads your order.</span> <CheckLink machine={at.machine!} /></p>}
-      {at && status?.venue !== "practice" && !at.attested && <p className="unattested"><b>Not attested</b> <span>{at.machine ? "A rehearsal, without a secure machine." : "This machine's proof does not hold."}</span></p>}
+      <header className="strip7">
+        <b className="pair">XLM<i>-PERP</i></b>
+        <span className="big-price">{mark ? `$${px(mark)}` : <span className="skeleton" aria-label="Loading price" />}</span>
+        <NextPrice at={Math.max(prices.at(-1)?.t ?? 0, Number(round.batch?.record.mark.timestamp ?? 0))} />
+        {at && (at.attested ? <span className="unattested ok"><span className="c4 ok">Attested</span><CheckLink machine={at.machine!} /></span>
+          : <Link className="c4 warn unattested" to="/docs/security" title={status?.venue === "practice" ? `Other traders can't see your order. ${OWN_SERVER ? "You" : "We"}, who run this server, can.` : at.machine ? "A rehearsal, without a secure machine." : "This machine's proof does not hold."}>Not attested</Link>)}
+        {where && (resting || phase === "starting") && <Rooms where={where} room={room ?? where.places[0].room} />}
+      </header>
 
-      {resting && where && <Rooms where={where} room={room ?? where.places[0].room} />}
-      <div className="tr-front" data-phase={phase}>
-        {phase === "idle" && !refund && !opening.cost?.over && <PriceLine prices={prices} />}
-        <AnimatePresence mode="popLayout" initial={false}>
-          {(phase === "idle" || phase === "lost") && refund && <Front key="refund"><Stopped {...refund} alive={phase === "idle"} opening={opening} onNew={status?.house && !freeAt ? () => round.start(status.house!) : undefined} /></Front>}
-          {phase === "idle" && !refund && opening.cost?.over && (
-            <Front key="dear">
-              <p className="say dear">{TOO_DEAR}</p>
-              <Fee opening={opening} />
-              <Btn className="btn4 hot xl" onClick={opening.check} disabled={opening.checking}>Check again</Btn>
-              <PastRound />
-            </Front>
-          )}
-          {resting && !opening.cost?.over && freeAt && (
-            <Front key="busy">
-              <p className="say" role="status">{plain(busyOf(status!)?.why ?? "")}</p>
-              <FreeAt at={freeAt} />
-              {room === "encrypted" && where?.recording && <BtnLink className="btn4 hot xl" to={LAST}>The last encrypted round</BtnLink>}
-            </Front>
-          )}
-          {resting && room === "encrypted" && venue.kind !== "ready" && venue.kind !== "loading" && (
-            <Front key="none">
-              <p className="say" role="status">No live round right now.</p>
-              {where?.recording && <BtnLink className="btn4 hot xl" to={LAST}>The last encrypted round</BtnLink>}
-            </Front>
-          )}
-          {resting && !(room === "encrypted" && venue.kind !== "ready" && venue.kind !== "loading") && !opening.cost?.over && !freeAt && (
-            <Front key="idle">
-              <p className="big-price"><small>XLM</small>{mark ? <span>${px(mark)}</span> : <span className="skeleton" aria-label="Loading price" />}</p>
-              {status?.house ? <Open opening={opening} onClick={() => round.start(status.house!)}>Start a round</Open> : venue.kind !== "loading" && <Watch setup={venue.kind !== "ready"} />}
-              {status?.house && <p className="fee4 whole"><span>100 test USDC.</span>{" "}<span>{waits(status).slow ? perMatch(status) : "Starts in about a minute."}</span></p>}
-              {status?.house && <Fee opening={opening} />}
-              {room === "encrypted" && where?.recording && <Link className="link4" to={LAST}>The last encrypted round</Link>}
-              {venue.kind === "offline" && <p className="fee4" role="status">Not connected. <button type="button" className="link4" onClick={() => window.location.reload()}>Try again</button></p>}
-              {status && room !== "encrypted" && <Friend me={kp.publicKey()} onStart={round.start} solo={!status.house} ready={(status.venue === "practice" || !!at?.machine) && (!status.house || !!opening.cost)} />}
-            </Front>
-          )}
-          {(phase === "starting" || phase === "waiting") && (
-            <Front key="steps">
-              <Starting round={round} status={status} />
-              {round.away && <p className="fee4" role="status">{AWAY}</p>}
-              {phase === "waiting" && round.state && !round.state.traders.some((t) => isBot(status, t)) && !round.state.deposited.every(Boolean) && <Copy text={location.href} label="Copy invite link" className="btn4 white xl" />}
-            </Front>
-          )}
-          {phase === "unsure" && (
-            <Front key="unsure">
-              <p className="say" role="status">Testnet stopped answering.</p>
-              <p className="fee4">Your payment may have gone through. Checking.</p>
-              <a className="btn4 xl" href={txUrl(NET, round.unsure!.hash)} target="_blank" rel="noreferrer">On chain</a>
-            </Front>
-          )}
-          {phase === "join" && <Front key="join"><p className="say">A trader is waiting.</p><Btn className="btn4 hot xl" onClick={round.join} disabled={status?.venue !== "practice" && !at?.machine}>Join with 100 USDC</Btn></Front>}
-          {phase === "closing" && !watched && (
-            <Front key="closing" after={0.65}>
-              <Closing round={round} status={status} />
-              {round.error && round.state?.settlement && <Btn className="btn4 hot" onClick={round.retryPay}>Try again</Btn>}
-            </Front>
-          )}
-          {phase === "lost" && refund === null && <Front key="lost"><p className="say" role="status">{round.state ? "This round has ended." : "Not found"}</p><Btn className="btn4 hot xl" onClick={again}>Another one</Btn></Front>}
-          {phase === "watching" && <Front key="watching"><p className="say" role="status">Already running</p><Btn className="btn4 hot xl" onClick={again}>Another one</Btn></Front>}
-        </AnimatePresence>
-      </div>
+      {phase === "paid" ? <Paid round={round} again={again} /> : live ? <Terminal round={round} mark={mark} prices={prices} status={status!} behind={behind} ending={closing || undefined} /> : (
+        <>
+          <section className="ch4" aria-label="Price"><Chart prices={prices} mark={mark} /></section>
+          {sealed && <Recorded />}
+          <aside className="side7">
+            <AnimatePresence mode="popLayout" initial={false}>
+              {(phase === "idle" || phase === "lost") && refund && <Front key="refund"><Stopped {...refund} alive={phase === "idle"} opening={opening} onNew={status?.house && !freeAt ? () => round.start(status.house!) : undefined} /></Front>}
+              {resting && opening.cost?.over && (
+                <Front key="dear">
+                  <p className="say dear">{TOO_DEAR}</p>
+                  <Fee opening={opening} />
+                  <Btn className="btn4 hot xl" onClick={opening.check} disabled={opening.checking}>Check again</Btn>
+                  <PastRound />
+                </Front>
+              )}
+              {resting && !opening.cost?.over && (freeAt || none) && (
+                <Front key="busy">
+                  <p className="say" role="status">{none ? "No live round right now." : plain(busyOf(status!)?.why ?? "")}</p>
+                  {freeAt && <FreeAt at={freeAt} />}
+                  {sealed && where?.recording && <BtnLink className="btn4 hot xl" to={LAST}>The last encrypted round</BtnLink>}
+                </Front>
+              )}
+              {resting && !none && !opening.cost?.over && !freeAt && (
+                <Front key="idle">
+                  {status?.house && <p className="stake7"><b>100</b><span>test USDC</span></p>}
+                  {status?.house && (
+                    <div className="terms7">
+                      <p><span>Against</span><b>Our bot</b></p>
+                      <p><span>{waits(status).slow ? "One match" : "Starts in"}</span><b>{waits(status).slow ? (status.accounts?.matchMs ? wait(status.accounts.matchMs) : "A while") : "1 min"}</b></p>
+                      {sealed && <p><span>FHE key</span><b>Our server</b></p>}
+                      <Fee opening={opening} />
+                    </div>
+                  )}
+                  <div className="go7">
+                    {status?.house ? <Open opening={opening} onClick={() => round.start(status.house!)}>Start a round</Open> : venue.kind !== "loading" && <Watch setup={venue.kind !== "ready"} />}
+                    {sealed && where?.recording && <BtnLink className="btn4 xl" to={LAST}>Last round</BtnLink>}
+                  </div>
+                  {venue.kind === "offline" && <p className="fee4" role="status">Not connected. <button type="button" className="link4" onClick={() => window.location.reload()}>Try again</button></p>}
+                  {status && !sealed && <Friend me={kp.publicKey()} onStart={round.start} solo={!status.house} ready={(status.venue === "practice" || !!at?.machine) && (!status.house || !!opening.cost)} />}
+                </Front>
+              )}
+              {(phase === "starting" || phase === "waiting") && (
+                <Front key="steps">
+                  <Starting round={round} status={status} />
+                  {round.away && <p className="fee4" role="status">{AWAY}</p>}
+                  {phase === "waiting" && round.state && !round.state.traders.some((t) => isBot(status, t)) && !round.state.deposited.every(Boolean) && <Copy text={location.href} label="Copy invite link" className="btn4 white xl" />}
+                </Front>
+              )}
+              {phase === "unsure" && (
+                <Front key="unsure">
+                  <p className="say" role="status">Testnet stopped answering.</p>
+                  <p className="fee4">Your payment may have gone through. Checking.</p>
+                  <a className="btn4 xl" href={txUrl(NET, round.unsure!.hash)} target="_blank" rel="noreferrer">On chain</a>
+                </Front>
+              )}
+              {phase === "join" && <Front key="join"><p className="say">A trader is waiting.</p><Btn className="btn4 hot xl" onClick={round.join} disabled={status?.venue !== "practice" && !at?.machine}>Join with 100 USDC</Btn></Front>}
+              {phase === "lost" && refund === null && <Front key="lost"><p className="say" role="status">{round.state ? "This round has ended." : "Not found"}</p><Btn className="btn4 hot xl" onClick={again}>Another one</Btn></Front>}
+              {phase === "watching" && <Front key="watching"><p className="say" role="status">Already running</p><Btn className="btn4 hot xl" onClick={again}>Another one</Btn></Front>}
+            </AnimatePresence>
+            {(phase === "idle" || phase === "lost") && <Wallet address={kp.publicKey()} usdc={bal?.usdc ?? null} />}
+          </aside>
+        </>
+      )}
 
       {live && round.away && !round.error && <div className="oops" role="status"><span>{AWAY}</span></div>}
-      {(phase === "idle" || phase === "lost") && (
-        <footer className="tr-foot">
-          <span className="chips"><span className="c4">Test money</span>{status?.house && !opening.cost?.over && <span className="c4">Against a bot</span>}</span>
-          <Wallet address={kp.publicKey()} usdc={bal?.usdc ?? null} />
-        </footer>
-      )}
       <AnimatePresence>
         {round.error && (
           <motion.div key="err" className="oops" role="alert" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={SPRING}>
@@ -148,9 +143,6 @@ export function Trade({ room }: { room?: Room }) {
     </main>
   );
 }
-
-/** On encrypted accounts, from the server's own measurement. */
-const perMatch = (status: SequencerStatus) => (status.accounts?.matchMs ? `One match takes about ${wait(status.accounts.matchMs)} here.` : "One match takes a while here.");
 
 const ROOMS: Record<Room, string> = { machine: "/trade", quick: "/trade/quick", encrypted: "/trade/encrypted" };
 const NAMES: Record<Room, string> = { machine: "Attested", quick: "Quick", encrypted: "Encrypted" };
@@ -170,12 +162,12 @@ const xlm = (x: number) => x.toLocaleString("en-US", { maximumFractionDigits: x 
 
 /** How long a full venue takes at most until somebody's round is over. */
 function FreeAt({ at }: { at: number }) {
-  return <p className="big-price"><small>Free within</small><span>{clock(Math.max(0, at - useNow() / 1000))}</span></p>;
+  return <p className="free7"><small>Free within</small><span>{clock(Math.max(0, at - useNow() / 1000))}</span></p>;
 }
 
-/** `after`: wait that many seconds, so the words come when the curtain has met and never stand on the order book. */
-function Front({ children, after = 0, ref }: { children: ReactNode; after?: number; ref?: Ref<HTMLDivElement> }) {
-  return <motion.div ref={ref} className="front-in" initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.28, ease: EASE, delay: after }}>{children}</motion.div>;
+/** What there is to do now, in the column beside the chart. */
+function Front({ children, ref }: { children: ReactNode; ref?: Ref<HTMLDivElement> }) {
+  return <motion.div ref={ref} className="front-in" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.1 } }} transition={{ duration: 0.28, ease: EASE }}>{children}</motion.div>;
 }
 
 // ------------------------------------------------------------ before and after a round
@@ -198,22 +190,10 @@ function PastRound() {
   );
 }
 
-/** The last hours of Reflector XLM/USD as one thread between the two halves of the curtain. */
-function PriceLine({ prices }: { prices: Price[] }) {
-  if (prices.length < 2) return null;
-  const { line, end } = plot(prices, 1000, 200, 0.12);
-  return (
-    <div className="thread" aria-hidden="true">
-      <svg viewBox="0 0 1000 200" preserveAspectRatio="none"><path d={line} vectorEffect="non-scaling-stroke" /></svg>
-      <i style={{ top: `${end / 2}%` }} />
-    </div>
-  );
-}
-
 /** From Start to the first match. Each tick is something that happened, with its transaction on Stellar. */
 function Starting({ round: { phase, step, state, mine, trail, topping }, status }: { round: Round; status: SequencerStatus | null }) {
   const now = useNow() / 1000;
-  if (phase === "waiting" && !state) return <Walk say="Finding your round" art="session-missing" legs={[]} />;
+  if (phase === "waiting" && !state) return <Walk say="Finding your round" legs={[]} />;
   const others = state ? state.traders.filter((_, i) => i !== mine) : [];
   const bot = state ? others.every((t) => isBot(status, t)) : !!status?.house;
   const inn = (t: string) => !!trail.deposits[t] || !!state?.deposited[state.traders.indexOf(t)];
@@ -230,9 +210,8 @@ function Starting({ round: { phase, step, state, mine, trail, topping }, status 
     // drand publishes it at a time everybody knows; then the bot, or this page, puts it on Stellar
     { say: "Random number", done: !!trail.beacon, tx: trail.beacon, left: due > 0 ? clock(due) : undefined },
   ];
-  const [say, art]: [string, V2Name] = at === 0 ? [STEPS[0], "feat-order"] : at === 1 ? [STEPS[1], "session-missing"] : at === 2 ? [STEPS[2], "feat-deposit"]
-    : them ? ["Waiting for the random number", "feat-beacon"] : [bot ? "The bot pays in" : "Waiting for the other side", "seen-veil"];
-  return <Walk say={topping ? TOPPING : say} art={art} legs={legs} />;
+  const say = at < 3 ? STEPS[at] : them ? "Waiting for the random number" : bot ? "The bot pays in" : "Waiting for the other side";
+  return <Walk say={topping ? TOPPING : say} legs={legs} />;
 }
 
 /** From Cash out to the money. */
@@ -251,12 +230,10 @@ function Closing({ round: { state, mine, trail, topping, unanswered, calculating
     { say: "Payout", done: false },
   ];
   // the match that runs is finished first: it may still change what is paid
-  const [say, art]: [string, V2Name] = calculating && !settlement ? [`Calculating, ${clock((now - calculating.since) / 1000)}${calculating.about ? ` of about ${clock(calculating.about / 1000)}` : ""}`, "feat-pq"]
-    : !over ? [unanswered && tradingEndsAt ? `Paid when the round ends, in ${clock(Math.max(0, tradingEndsAt - now / 1000))}` : bot ? "Asking the bot" : "Waiting for the other trader", "seen-veil"]
-    : !settlement ? ["Closing the round", "feat-pq"]
-    : !trail.beacon ? ["Paying out on Stellar", "feat-beacon"]
-    : ["Paying out on Stellar", "feat-settle"];
-  return <Walk say={topping ? TOPPING : say} art={art} legs={legs} />;
+  const say = calculating && !settlement ? `Calculating, ${clock((now - calculating.since) / 1000)}${calculating.about ? ` of about ${clock(calculating.about / 1000)}` : ""}`
+    : !over ? (unanswered && tradingEndsAt ? `Paid when the round ends, in ${clock(Math.max(0, tradingEndsAt - now / 1000))}` : bot ? "Asking the bot" : "Waiting for the other trader")
+    : !settlement ? "Closing the round" : "Paying out on Stellar";
+  return <Walk say={topping ? TOPPING : say} legs={legs} />;
 }
 
 /** No venue on this computer: show the last round that really settled instead of a dead end. */
@@ -275,7 +252,7 @@ function Watch({ setup }: { setup: boolean }) {
 
 /** The network fee of opening a round, from the network's own simulation. */
 function Fee({ opening: { cost, failed } }: { opening: Opening }) {
-  return <p className="fee4">{failed ? "The network fee did not load." : !cost ? "\u00a0" : cost.over ? `${xlm(cost.xlm)} XLM to open. This wallet can pay ${xlm(cost.purse)}.` : `Network fee ${xlm(cost.xlm)} XLM`}</p>;
+  return <p className="fee4">{failed ? "The network fee did not load." : !cost ? "\u00a0" : cost.over ? `${xlm(cost.xlm)} XLM to open. This wallet can pay ${xlm(cost.purse)}.` : <><span>Network fee</span> <b>{xlm(cost.xlm)} XLM</b></>}</p>;
 }
 
 /** Opens a round, but only once its fee is on the screen. */
@@ -328,7 +305,7 @@ function Stopped({ at, paid, busy, topping, error, unsure, tx, send, marketId, a
       <p className="say">{left > 0 && alive ? "Your round is still open." : "Your round stopped."}</p>
       {!paid ? null
         : left > 0
-        ? <p className="big-price"><small>Refund in</small><span>{clock(left)}</span></p>
+        ? <p className="free7"><small>Refund in</small><span>{clock(left)}</span></p>
         : unsure ? <a className="btn4 xl" href={txUrl(NET, unsure)} target="_blank" rel="noreferrer">On chain</a>
         : <Btn className="btn4 hot xl" disabled={busy} onClick={() => void send()}>{topping ? TOPPING : busy ? "Refunding" : "Refund 100 USDC"}</Btn>}
       {unsure && <p className="fee4" role="status">Your refund may have gone through.</p>}
@@ -350,8 +327,10 @@ function Paid({ round, again }: { round: Round; again: () => void }) {
       <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING, delay: 0.25 }}>
         <p className="paid-l">{p.refunded ? "Sent back" : "This round is over"}</p>
         <p className="paid-n two">{p.payouts.map(money).join(" / ")}<small>USDC</small></p>
-        <div className="row4"><Btn className="btn4 hot xl" onClick={again}>Another one</Btn>{onStellar}</div>
-        <Link className="link4" to={`/explorer/session/${p.sessionId}`}>The round's ticket</Link>
+        <div className="paid-foot">
+          <Link className="link4" to={`/explorer/session/${p.sessionId}`}>The round's ticket</Link>
+          <div className="row4"><Btn className="btn4 hot xl" onClick={again}>Another one</Btn>{onStellar}</div>
+        </div>
       </motion.div>
     </section>
   );
@@ -362,13 +341,17 @@ function Paid({ round, again }: { round: Round; again: () => void }) {
       <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING, delay: 0.25 }}>
         <p className="paid-l">Paid to you</p>
         <p className="paid-n"><CountUp value={p.mine} format={money} /><small>USDC</small></p>
-        <p className={`paid-d ${change >= 0 ? "up" : "down"}`}>{signed(change)}</p>
-        {round.account && <p className="paid-w">{why({ events: round.events, mark: p.mark, marks })}</p>}
-        <div className="row4">
-          <Btn className="btn4 hot xl" onClick={again}>Play again</Btn>
-          {onStellar}
+        <div className="paid-foot">
+          <div>
+            <p className={`paid-d ${change >= 0 ? "up" : "down"}`}>{signed(change)}</p>
+            {round.account && <p className="paid-w">{why({ events: round.events, mark: p.mark, marks })}</p>}
+            <Link className="link4" to={`/explorer/session/${p.sessionId}`}>Your round's ticket</Link>
+          </div>
+          <div className="row4">
+            <Btn className="btn4 hot xl" onClick={again}>Play again</Btn>
+            {onStellar}
+          </div>
         </div>
-        <Link className="link4" to={`/explorer/session/${p.sessionId}`}>Your round's ticket</Link>
       </motion.div>
     </section>
   );

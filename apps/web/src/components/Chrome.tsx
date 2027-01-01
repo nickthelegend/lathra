@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { NET, contractUrl } from "../lib/net";
-import { Btn, BtnLink, Indicator, SPRING, motion, useReducedMotion } from "../motion/kit";
+import { Btn, Indicator, SPRING, motion, useReducedMotion } from "../motion/kit";
 import { withFeatures } from "../motion/load";
+import { Logo } from "../ui/Logo";
 
-const LINKS = [["/random", "Random"], ["/build", "Build"], ["/demos", "Demos"], ["/explorer", "Explorer"], ["/docs", "Docs"]] as const;
+const LINKS = [["/build", "Build"], ["/demos", "Demos"], ["/random", "Random"], ["/explorer", "Explorer"], ["/docs", "Docs"]] as const;
 
-/** Hyperliquid-style bar: logo, links left, network + one action right. */
+/** The name and the network on the left, the five places on the right. */
 export function Nav() {
   const [open, setOpen] = useState(false);
   const menu = useRef<HTMLElement>(null);
@@ -31,7 +32,7 @@ export function Nav() {
     <motion.header className={`nav${open ? " open" : ""}`} layoutRoot>
       <div className="nav-in">
         <Link to="/" className="brand" onClick={() => setOpen(false)}>
-          lathra <small>Testnet</small>
+          <Logo /><small>Testnet</small>
         </Link>
         <nav className="nav-links" aria-label="Main" onClick={() => setOpen(false)} ref={menu}>
           {LINKS.map(([to, label]) => (
@@ -45,9 +46,6 @@ export function Nav() {
             </NavLink>
           ))}
         </nav>
-        <div className="nav-cta">
-          {!/^\/($|random|cheat|build|trade|demos\/)/.test(at) && <BtnLink className="btn4 hot sm" to="/build">Build with it</BtnLink>}
-        </div>
         <Btn className="btn small menu-btn" aria-expanded={open} aria-label="Menu" onClick={() => setOpen((o) => !o)}>
           {open ? "Close" : "Menu"}
         </Btn>
@@ -57,21 +55,21 @@ export function Nav() {
 }
 
 export const SOURCE = "https://github.com/nickthelegend/lathra";
-const FOOT = [["/random", "Random"], ["/build", "Build"], ["/demos", "Demos"], ["/cheat", "Try to cheat"], ["/explorer", "Explorer"], ["/explorer/verify", "Verify a quote"], ["/proof", "Proof"], ["/docs", "Docs"], ["/docs/security", "Security"]] as const;
+const FOOT = [["/build", "Build"], ["/demos", "Demos"], ["/random", "Random"], ["/explorer", "Explorer"], ["/explorer/verify", "Verify a quote"], ["/proof", "Proof"], ["/docs", "Docs"], ["/docs/security", "Security"]] as const;
 
-/** Logo and links. The landing page ends on the name itself, as large as the screen allows. */
+/** Logo and links. The landing page ends on the name itself, as wide as the screen. */
 export function Footer({ big = false }: { big?: boolean }) {
   return (
     <footer className={`foot4 ${big ? "big" : ""}`}>
       <div className="foot-row">
-        <Link to="/" className="brand">lathra</Link>
+        <Link to="/" className="brand" aria-label="Lathra"><Logo /></Link>
         <nav aria-label="Footer">
           {FOOT.map(([to, label]) => <Link key={to} to={to}>{label}</Link>)}
           <a href={SOURCE} target="_blank" rel="noreferrer">GitHub ↗</a>
           <a href={contractUrl(NET, NET.sessionHub)} target="_blank" rel="noreferrer">On chain</a>
         </nav>
       </div>
-      {big && <div className="foot-word" aria-hidden="true">lathra</div>}
+      {big && <div className="foot-word" aria-hidden="true"><Logo /></div>}
     </footer>
   );
 }

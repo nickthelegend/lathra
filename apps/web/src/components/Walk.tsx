@@ -1,8 +1,7 @@
 /** The two waits of a round, step by step: what is done has a tick and its transaction, what is not has neither. */
-import type { V2Name } from "./Art";
 import { NET, txUrl } from "../lib/net";
 import { short } from "../lib/format";
-import { AnimatePresence, SPRING, motion, useReducedMotion } from "../motion/kit";
+import { motion, useReducedMotion } from "../motion/kit";
 
 export interface Leg {
   say: string;
@@ -13,16 +12,11 @@ export interface Leg {
   left?: string;
 }
 
-export function Walk({ say, art, legs }: { say: string; art: V2Name; legs: Leg[] }) {
+export function Walk({ say, legs }: { say: string; legs: Leg[] }) {
   const reduce = useReducedMotion();
   const now = legs.findIndex((l) => !l.done);
   return (
     <section className="walk">
-      <div className="walk-obj" aria-hidden="true">
-        <AnimatePresence mode="popLayout" initial={false}>
-          <motion.img key={art} src={`/art/v4/${art}.webp`} width={1000} height={1239} alt="" initial={reduce ? { opacity: 0 } : { opacity: 0, y: 50, scale: 0.86 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, transition: { duration: 0.1 } }} transition={SPRING} />
-        </AnimatePresence>
-      </div>
       <div className="walk-r">
         <p className="say" role="status">{say}</p>
         {legs.length > 0 && (
