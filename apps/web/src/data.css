@@ -283,7 +283,8 @@
 .tkt { display: grid; grid-template-columns: minmax(0, 1fr) clamp(300px, 30vw, 440px); min-width: 0; }
 .tkt-main { display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; min-width: 0; }
 .tkt header { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 12px 20px; padding: 30px var(--gut) 26px; }
-.tkt h1 { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 20px; }
+.tkt h1 { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px 20px; }
+.tkt h1 small { text-indent: 0; }
 .tkt h1 .skeleton { display: inline-block; width: 1.3em; height: 0.7em; }
 .tkt h1 code { padding: 0; border: 0; background: none; font-size: 0.6em; letter-spacing: -0.05em; }
 .tkt h1 small { font-family: var(--mono); font-size: 18px; letter-spacing: 0; font-weight: 400; color: var(--ink-2); }
