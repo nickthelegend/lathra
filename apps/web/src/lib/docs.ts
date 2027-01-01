@@ -16,7 +16,7 @@ import testing from "../../../../TESTING.md?raw";
 export const PAGES = [
   { slug: "build", title: "Build an app", file: "BUILD.md", md: build },
   { slug: "sdk", title: "SDK", file: "SDK.md", md: sdk },
-  { slug: "fhe", title: "Encrypted accounts", file: "FHE.md", md: fhe },
+  { slug: "fhe", title: "FHE", file: "FHE.md", md: fhe },
   { slug: "machine", title: "Secure machine", file: "PHALA.md", md: phala },
   { slug: "zk", title: "Zero-knowledge", file: "ZK.md", md: zk },
   { slug: "time-lock", title: "Time lock", file: "OPEN-TENDER.md", md: lock },

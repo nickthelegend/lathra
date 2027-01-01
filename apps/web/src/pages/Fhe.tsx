@@ -54,7 +54,7 @@ export default function FhePage() {
           {engine === null && <span className="c4 warn">Not connected</span>}
           {old && tape && <span className="c4">Recorded {tape.on}</span>}
           {!on && code !== ex.code && <button type="button" className="link4" onClick={() => change(ex.code)}>Reset</button>}
-          <BtnLink className="link4 end" to="/docs/fhe">Docs</BtnLink>
+          <BtnLink className="link4 end" to="/docs/fhe#fhe-in-code">Docs</BtnLink>
         </div>
       </section>
       <div ref={lanes} className="fx-right"><Lanes run={run} plan={plan} lead={<p className="fx-key">Our server holds the key. In a secure machine, nobody outside can read it.</p>} /></div>
