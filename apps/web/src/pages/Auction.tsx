@@ -95,7 +95,7 @@ export function Auction() {
       <div className="auc-r">
         {!live ? (
           <motion.div className="slip-card auc-slip" initial={false} exit={{ opacity: 0 }}>
-            <dl className="lot7"><div><dt>Lot</dt><dd>{ITEM}</dd></div><div><dt>Each pays in</dt><dd>{STAKE} XLM</dd></div><div><dt>Result</dt><dd>Zero-knowledge proof</dd></div></dl>
+            <dl className="lot7"><div><dt>Each pays in</dt><dd>{STAKE} XLM</dd></div><div><dt>Result</dt><dd>Zero-knowledge proof</dd></div></dl>
             <label htmlFor="bid">Your bid</label>
             <input id="bid" type="range" min={MIN} max={STAKE} step={0.5} value={bid} style={{ "--p": `${((Number(bid) - MIN) / (STAKE - MIN)) * 100}%` } as React.CSSProperties} onChange={(e) => setBid(e.target.value)} />
             {!guest && <Switch id="against" label="Against" value={against} onChange={setAgainst} options={[["bots", "Two bots"], ["friend", "A friend"]]} />}
