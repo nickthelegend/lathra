@@ -7,10 +7,10 @@ import { Blank, Wait } from "./Blank";
 
 export function Door({ found, again }: { found: Exclude<Found, { is: "over" | "free" }>; again: () => void }) {
   if (found.is === "asking" || found.is === "mine") return <main className="tkp"><Wait label="Looking for it" /></main>;
-  const [art, title] = found.is === "busy" ? ["att-none", "Already running"] as const : found.is === "stopped" ? ["error", "It stopped"] as const : ["session-missing", "Not found"] as const;
+  const title = found.is === "busy" ? "Already running" : found.is === "stopped" ? "It stopped" : "Not found";
   return (
     <main className="tkp">
-      <Blank art={art} title={title} line={found.is === "stopped" && found.back ? found.failed ? "The refund failed. Trying again." : <Back {...found.back} /> : undefined}>
+      <Blank title={title} line={found.is === "stopped" && found.back ? found.failed ? "The refund failed. Trying again." : <Back {...found.back} /> : undefined}>
         <Btn className="btn4 hot xl" onClick={again}>Another one</Btn>
       </Blank>
     </main>

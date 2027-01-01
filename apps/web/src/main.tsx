@@ -11,6 +11,7 @@ import "./cheat.css";
 import "./agents.css";
 import "./ui.css";
 import "./desk.css";
+import "./play.css";
 import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
@@ -36,6 +37,10 @@ import { OpenTenderPage } from "./pages/OpenTender";
 import { TenderPage } from "./pages/Tender";
 import { Random } from "./pages/Random";
 import { Cheat } from "./pages/Cheat";
+import { SHOWN } from "./lib/ends";
+import { NumberField, weave } from "./ui/cells";
+
+weave(SHOWN.proof);
 
 const TITLES: Record<string, string> = {
   "/": "Privacy infrastructure for Stellar", "/random": "Random numbers", "/cheat": "Try to cheat",
@@ -68,13 +73,13 @@ function ScrollTop() {
   return null;
 }
 
-/** The lantern is out: one line, one way back. */
+/** One line, one way back. */
 function NotFound() {
   return (
     <main className="lost4">
-      <img src="/art/v3/scene-lost.webp" alt="An unlit lantern beside a curtain" width={1536} height={1024} />
-      <h1>Nothing back here.</h1>
-      <BtnLink className="btn4 hot xl" to="/">Back to the light</BtnLink>
+      <NumberField number={404} step={null} hex={SHOWN.proof} cols={innerWidth < 861 ? 19 : 33} rows={innerWidth < 861 ? 25 : 13} />
+      <h1>Nothing here.</h1>
+      <BtnLink className="btn4 hot xl" to="/">Back</BtnLink>
     </main>
   );
 }

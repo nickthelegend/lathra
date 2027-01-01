@@ -59,6 +59,13 @@ export const Cells = memo(function Cells({ hex, cols, busy = false, plain = fals
   );
 });
 
+/** What is sealed, and whose bytes this page does not have, is covered with the bytes of a proof that Stellar took. */
+export function weave(hex: string) {
+  const all = bytesIn(hex).map((b) => parseInt(b, 16));
+  const cells = all.map((v, i) => `<rect x='${(i % 16) * 20 + 1}' y='${Math.floor(i / 16) * 20 + 1}' width='18' height='18' fill='${glow(v)}'/>`).join("");
+  document.documentElement.style.setProperty("--sealed", `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='320' height='320'>${cells}</svg>`)}")`);
+}
+
 const FONT = ["01110100011001110101110011000101110", "00100011000010000100001000010001110", "01110100010000100010001000100011111", "11111000100010000010000011000101110", "00010001100101010010111110001000010", "11111100001111000001000011000101110", "00110010001000011110100011000101110", "11111000010001000100010000100001000", "01110100011000101110100011000101110", "01110100011000101111000010001001100"];
 /** Is there a dot of the number at this place? */
 function dots(text: string, cols: number, rows: number): Uint8Array {

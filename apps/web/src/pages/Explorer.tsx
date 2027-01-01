@@ -153,7 +153,7 @@ function Rounds({ rows: list, live, failed, reload }: RoundList) {
   const [pick, setPick] = useState<string | null>(null);
   const [all, setAll] = useState(false);
   if (!list) return failed ? <Unread error={failed} retry={reload} /> : <Wait />;
-  if (!list.length) return <Blank art="session-missing" title="No round yet."><BtnLink className="btn4 hot xl" to="/trade">Start one</BtnLink></Blank>;
+  if (!list.length) return <Blank title="No round yet."><BtnLink className="btn4 hot xl" to="/trade">Start one</BtnLink></Blank>;
   const rows = all ? list : list.slice(0, FIRST);
   const at = rows.some((r) => String(r.session.id) === pick) ? pick : String(rows[0].session.id);
   return (
@@ -223,7 +223,7 @@ function Quotes() {
   if (live.error) return <Unread error={live.error} retry={live.reload} />;
   const rows = [...(live.data ?? []), ...(live.data && before.data ? before.data : [])];
   if (!live.data || (!rows.length && before.loading)) return <Wait />;
-  if (!rows.length && !before.error) return <Blank art="att-none" title="No quote on chain yet."><BtnLink className="btn4 hot xl" to="/explorer/verify">Check a quote</BtnLink></Blank>;
+  if (!rows.length && !before.error) return <Blank title="No quote on chain yet."><BtnLink className="btn4 hot xl" to="/explorer/verify">Check a quote</BtnLink></Blank>;
   return (
     <div className="qt4">
       {rows.slice(0, 6).map(({ att, hub }) => (
@@ -244,7 +244,7 @@ function Enclaves() {
   if (!q.data) return <Wait />;
   if (!q.data.length)
     return (
-      <Blank art="setup" chip="Setup required" title="No enclave yet.">
+      <Blank chip="Setup required" title="No enclave yet.">
         <BtnLink className="btn4 hot xl" to="/docs/run#in-a-secure-machine">What it needs</BtnLink>
       </Blank>
     );

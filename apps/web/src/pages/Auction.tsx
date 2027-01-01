@@ -1,4 +1,4 @@
-/** /demos/auction: one lantern, two to four sealed bids. The highest wins and pays the second highest; the other bids are never told. Its contract pays only on a proof. */
+/** /demos/auction: one lantern, two to four sealed bids, one column each. Yours is as high as your bid, the others stay covered. The highest wins and pays the second highest; the other bids are never told. Its contract pays only on a proof. */
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Door } from "../components/Door";
@@ -7,7 +7,7 @@ import { Purse } from "../components/Purse";
 import { Clock, Commitment, CountLink, Trust, lost } from "../components/Run";
 import { ProofPanel } from "../components/ProofPanel";
 import { Switch } from "../components/Veil";
-import { AnimatePresence, Btn, BtnLink, EASE, SPRING, motion } from "../motion/kit";
+import { AnimatePresence, Btn, BtnLink, EASE, motion } from "../motion/kit";
 import { usePlay, type Play } from "../lib/play";
 import type { Terms } from "../lib/lathra";
 import { losingBid } from "../lib/names";
@@ -76,13 +76,12 @@ export function Auction() {
     : proving ? "Proving"
     : phase === "signed" ? "Paying everybody" : "All bids are in";
   return (
-    <main className={`auc ${over && a.won ? "won" : ""}`} data-live={(live && !p.bad) || undefined}>
-      <img className="auc-bg" src="/art/v5/scene-lantern.webp" width={1536} height={1024} alt="A chrome lantern with a glowing pink core, on a plinth before a curtain" />
+    <main className={`auc7 ${over && a.won ? "won" : ""}`} data-live={(live && !p.bad) || undefined}>
       <div className="auc-l">
         <AnimatePresence mode="popLayout" initial={false}>
           <motion.h1 key={say} role="status" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.36, ease: EASE }}>{say}</motion.h1>
         </AnimatePresence>
-        {!live && <p>Highest bid wins and pays the second highest.</p>}
+        {!live && <p>Pays the second highest bid.</p>}
         {over && a.sold && <><p className="auc-price">{a.sold.price}<small>XLM</small></p><p>{!a.told ? "What the winner pays." : Number(a.sold.price) > 0 ? "The second highest bid." : "Nobody else bid."}</p></>}
         {over && !p.end!.refunded && !a.sold && !a.told && <p>Everybody got the whole stake back.</p>}
         {over && !p.end!.proven && <CountLink p={p} className="link4" />}
@@ -96,8 +95,8 @@ export function Auction() {
       <div className="auc-r">
         {!live ? (
           <motion.div className="slip-card auc-slip" initial={false} exit={{ opacity: 0 }}>
+            <dl className="lot7"><div><dt>Lot</dt><dd>{ITEM}</dd></div><div><dt>Each pays in</dt><dd>{STAKE} XLM</dd></div><div><dt>Result</dt><dd>Zero-knowledge proof</dd></div></dl>
             <label htmlFor="bid">Your bid</label>
-            <p className="slip-n">{bid}<small>XLM</small></p>
             <input id="bid" type="range" min={MIN} max={STAKE} step={0.5} value={bid} style={{ "--p": `${((Number(bid) - MIN) / (STAKE - MIN)) * 100}%` } as React.CSSProperties} onChange={(e) => setBid(e.target.value)} />
             {!guest && <Switch id="against" label="Against" value={against} onChange={setAgainst} options={[["bots", "Two bots"], ["friend", "A friend"]]} />}
             <Btn className="btn4 hot xl" onClick={go}>Seal my bid</Btn>
@@ -110,7 +109,7 @@ export function Auction() {
         </>}
       </div>
 
-      <AnimatePresence>{live && !p.bad && (p.state || !over) && <Bids key="bids" p={p} a={a} over={over} />}</AnimatePresence>
+      <Bids p={p} a={a} over={over} draft={live ? null : { bid, names: ["", "You", guest ? "Somebody" : against === "friend" ? "Friend" : "Bot 1", against === "friend" || guest ? "Bot" : "Bot 2"] }} />
     </main>
   );
 }
@@ -123,25 +122,26 @@ function namesIn(p: Play): string[] {
   return players.map((x, seat) => (seat === 0 ? "The seller" : x.you ? "You" : x.bot ? (bots > 1 ? `Bot ${++n}` : "Bot") : x.address ? "Friend" : p.state ? "Free seat" : `Bidder ${seat}`));
 }
 
-/** Everybody who bids, side by side: your bid is a number, theirs stay behind the cloth for good. */
-function Bids({ p, a, over }: { p: Play; a: ReturnType<typeof read>; over: boolean }) {
-  const players = p.state?.players ?? [{ address: null, you: false, bot: true, paid: false, done: false }, { address: null, you: true, bot: false, paid: false, done: false }];
-  const names = p.state ? namesIn(p) : ["", "You"];
+/** Everybody who bids, side by side: your bid is a number, theirs stay covered for good. `draft`: nobody has bid yet, and this is what yours would be. */
+function Bids({ p, a, over, draft }: { p: Play; a: ReturnType<typeof read>; over: boolean; draft: { bid: string; names: string[] } | null }) {
+  const players = p.state?.players ?? (draft?.names ?? ["", "You", "", ""]).map((_, seat) => ({ address: null, you: seat === 1, bot: seat !== 1, paid: false, done: false }));
+  const names = p.state ? namesIn(p) : draft?.names ?? ["", "You", "", ""];
+  const bid = draft?.bid ?? a.bid;
   const losing = (x: { paid: boolean }, seat: number) => seat > 0 && seat !== a.sold?.winner && (x.paid || a.sealed.has(seat));
   const mine = players.some((x, seat) => x.you && losing(x, seat)) ? a.bid : null;
   return (
-    <motion.ul className="bids" initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={SPRING}>
+    <ul className="bids">
       {players.map((x, seat) => {
         if (seat === 0) return null;
         const shut = x.paid || a.sealed.has(seat); // the commitment is on Stellar with the stake
         const top = over && a.sold?.winner === seat;
         return (
-          <li key={seat} className={`${x.you ? "you" : ""} ${shut ? "shut" : ""} ${top ? "top" : ""}`}>
+          <li key={seat} className={`${x.you && bid ? "you" : ""} ${shut ? "shut" : ""} ${top ? "top" : ""}`} style={{ "--h": x.you && bid ? Number(bid) / STAKE : undefined } as React.CSSProperties}>
             <span>{names[seat]}{top && <b>Won</b>}</span>
-            {x.you && a.bid ? <strong>{a.bid}<small>XLM</small></strong> : <><i aria-label={shut ? "A sealed bid" : "No bid yet"} />{over && shut && <em>{!a.sold || top ? "Never shown" : losingBid(a.sold.price, players.filter(losing).length, mine)}</em>}</>}
+            {x.you && bid ? <strong>{bid}<small>XLM</small></strong> : <><i aria-label={shut ? "A sealed bid" : "No bid yet"} />{over && shut && <em>{!a.sold || top ? "Never shown" : losingBid(a.sold.price, players.filter(losing).length, mine)}</em>}</>}
           </li>
         );
       })}
-    </motion.ul>
+    </ul>
   );
 }

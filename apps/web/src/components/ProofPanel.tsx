@@ -4,6 +4,7 @@ import { fromStroops, toStroops, type Proven } from "@lathra/sdk";
 import { askEnd, type Answer } from "../lib/ends";
 import { NET, txUrl } from "../lib/net";
 import { secs } from "../lib/play";
+import { Cells } from "../ui/cells";
 import { KEY_MADE, KEY_WORDS } from "../lib/proofKey";
 
 export function ProofPanel({ id, proven, txHash, stake, names }: { id: string; proven: Proven; txHash: string; stake: string; names: string[] }) {
@@ -15,6 +16,7 @@ export function ProofPanel({ id, proven, txHash, stake, names }: { id: string; p
     <section className="slip-card zk" aria-label="Proof">
       <header><b>Proof</b>{chip && <span className="c4 warn">{chip}</span>}</header>
       <h2>Stellar checked it</h2>
+      {proof && <Cells hex={proof} cols={32} plain label="The proof, 256 bytes" />}
       <p>
         <span>256 bytes</span>
         {ms !== null && <span>Made in {secs(ms)}</span>}

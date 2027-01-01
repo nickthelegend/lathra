@@ -11,6 +11,7 @@ import { secs, type Call, type Play } from "../lib/play";
 import type { Tx } from "../lib/lathra";
 import { usePlace } from "../lib/place";
 import type { Enclave } from "@lathra/sdk";
+import { glow } from "../ui/cells";
 
 type Shown = { hands: (Hand | null)[]; winner: number | null };
 export const shownIn = (p: Play) => (p.heard.find((m) => m.type === "shown") as unknown as Shown | undefined) ?? null;
@@ -75,7 +76,16 @@ export function Code({ p, rows }: { p: Play | null; rows: Row[] }) {
 
 export const DOING: Record<Call, string> = { open: "Opening", on: "Listening", deposit: "Paying in", send: "Sealing", settle: "Waiting for the result" };
 
-export const HandPic = ({ hand, flip = false }: { hand: Hand | "veiled"; flip?: boolean }) => <img className={flip ? "flip" : ""} src={`/art/v5/hand-${hand}.webp`} width={1200} height={800} alt={hand === "veiled" ? "A covered hand" : `A chrome hand: ${hand}`} />;
+const SHAPE: Record<Hand, string[]> = {
+  rock: ["............", "..XX.XX.XX..", ".XXXXXXXXXX.", ".XXXXXXXXXX.", ".XXXXXXXXXXX", ".XXXXXXXXXXX", ".XXXXXXXXXXX", ".XXXXXXXXXX.", "..XXXXXXXX..", "..XXXXXXXX..", "............"],
+  paper: ["....XX.XX...", ".XX.XX.XX...", ".XX.XX.XX.XX", ".XX.XX.XX.XX", ".XX.XX.XX.XX", ".XXXXXXXXXXX", ".XXXXXXXXXXX", "XXXXXXXXXXXX", "XXXXXXXXXXX.", ".XXXXXXXXXX.", "..XXXXXXXX.."],
+  scissors: [".XX......XX.", ".XXX....XXX.", "..XX....XX..", "..XXX..XXX..", "...XX..XX...", "...XXXXXX...", "..XXXXXXXXX.", ".XXXXXXXXXX.", ".XXXXXXXXXX.", "..XXXXXXXX..", "...XXXXXX..."],
+};
+/** A hand in cells. One that is still sealed is all covered. */
+export const HandPic = ({ hand, flip = false }: { hand: Hand | "veiled"; flip?: boolean }) => hand === "veiled"
+  ? <span className="hand7 shut" role="img" aria-label="A covered hand" />
+  : <svg className={`hand7 ${flip ? "flip" : ""}`} viewBox="0 0 240 220" role="img" aria-label={cap(hand)}>{SHAPE[hand].flatMap((row, y) => [...row].map((c, x) => c === "X" && <rect key={`${x} ${y}`} x={x * 20 + 1} y={y * 20 + 1} width={18} height={18} fill={glow(120 + ((x * 47 + y * 83) % 11) * 10)} />))}</svg>;
+const cap = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 
 const DID: Partial<Record<Tx["what"], string>> = { key: "Key registered", opened: "Session opened", deposit: "Paid in", random: "Draw checked", settled: "Paid out", refunded: "Sent back" };
 /** The transactions this browser sent, each as it is confirmed. */

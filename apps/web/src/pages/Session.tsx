@@ -21,7 +21,7 @@ export function SessionPage() {
   const q = useAsync(() => findSession(id), [id]);
   if (q.error) return <main className="tkp"><Unread error={q.error} retry={q.reload} /></main>;
   if (q.data === undefined) return <main className="tkp"><Wait /></main>;
-  if (!q.data) return <main className="tkp"><Blank art="session-missing" title="No such round."><BtnLink className="btn4 hot xl" to="/explorer">All rounds</BtnLink></Blank></main>;
+  if (!q.data) return <main className="tkp"><Blank title="No such round."><BtnLink className="btn4 hot xl" to="/explorer">All rounds</BtnLink></Blank></main>;
   const { session: s, hub } = q.data;
   return (
     <main className="tkp">

@@ -64,14 +64,13 @@ export function TenderPage() {
     : phase === "drawing" ? "All offers are in" : "Sealing your offer";
   const more = waits ? theft(p)?.more : undefined;
   return (
-    <main className="auc tend" data-live={(live && !p.bad) || undefined}>
-      <img className="auc-bg" src="/art/v6/scene-chairs.webp" width={1536} height={1024} alt="A stack of pink school chairs on a stage, before a curtain" />
+    <main className="auc7 tend" data-live={(live && !p.bad) || undefined}>
       <div className="auc-l">
         {!live && <span className="c4">Sample</span>}
         <AnimatePresence mode="popLayout" initial={false}>
           <motion.h1 key={say} role="status" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.36, ease: EASE }}>{say}</motion.h1>
         </AnimatePresence>
-        {!live && <p>Lowest offer wins. The others are never told.</p>}
+        {!live && <p>The lowest offer wins.</p>}
         {(over || waits) && won && <p className="auc-price">{won.price}<small>XLM</small></p>}
         {waits && <p><Until at={p.until!} say="Paid out" then="Paying" /></p>}
         {over && <CountLink p={p} className="link4" />}
@@ -86,7 +85,6 @@ export function TenderPage() {
         {!live ? (
           <motion.div className="slip-card auc-slip" initial={false}>
             <label htmlFor="offer">Your offer</label>
-            <p className="slip-n">{ask}<small>XLM</small></p>
             <input id="offer" type="range" min={MIN} max={STAKE} step={0.5} value={ask} style={{ "--p": `${((Number(ask) - MIN) / (STAKE - MIN)) * 100}%` } as React.CSSProperties} onChange={(e) => setAsk(e.target.value)} />
             {!guest && <Switch id="against" label="Against" value={against} onChange={setAgainst} options={[["wallets", "Test wallets"], ["friend", "A friend"]]} />}
             <Btn className="btn4 hot xl" onClick={go}>Seal my offer</Btn>
@@ -109,7 +107,7 @@ export function TenderPage() {
         )}
       </div>
 
-      <AnimatePresence>{live && !p.bad && (p.state || !over) && <Offers key="offers" p={p} won={over || waits ? won : null} over={over || waits} />}</AnimatePresence>
+      <Offers p={p} won={over || waits ? won : null} over={over || waits} draft={live ? null : ask} />
     </main>
   );
 }
@@ -120,24 +118,24 @@ function Until({ at, say, then }: { at: number; say: string; then: string }) {
   return <>{left > 0 ? `${say} in ${left} s` : then}</>;
 }
 
-/** The companies side by side: your offer is a number, the winner's too, and every other stays behind the cloth. */
-function Offers({ p, won, over }: { p: Play; won: { seat: number; price: string } | null; over: boolean }) {
+/** The companies side by side: your offer is a number, the winner's too, and every other stays covered. `draft`: nobody has offered yet, and this is what yours would be. */
+function Offers({ p, won, over, draft }: { p: Play; won: { seat: number; price: string } | null; over: boolean; draft: string | null }) {
   const players = p.state?.players ?? [null, null, null, null].map((_, seat) => ({ address: null, you: seat === 1, bot: false, paid: false, done: false }));
   const ours = ownOthers(CHAIRS);
   let n = 0;
   return (
-    <motion.ul className="bids" initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={SPRING}>
+    <ul className="bids">
       {players.map((x, seat) => {
         if (seat === 0) return null;
         const name = x.you ? "You" : !x.address || ours.includes(x.address) ? `Wallet ${++n}` : p.you > 0 ? "Friend" : `Company ${seat}`;
-        const shut = askedBy(p, seat) || over, top = won?.seat === seat, price = top ? won.price : x.you ? priceOf(p) : null;
+        const shut = askedBy(p, seat) || over, top = won?.seat === seat, price = top ? won.price : x.you ? draft ?? priceOf(p) : null;
         return (
-          <li key={seat} className={`${x.you ? "you" : ""} ${shut ? "shut" : ""} ${top ? "top" : ""}`}>
+          <li key={seat} className={`${x.you && price ? "you" : ""} ${shut ? "shut" : ""} ${top ? "top" : ""}`} style={{ "--h": price ? Number(price) / STAKE : undefined } as React.CSSProperties}>
             <span>{name}{top && <b>Won</b>}</span>
             {price ? <strong>{price}<small>XLM</small></strong> : <><i aria-label={shut ? "A sealed offer" : "No offer yet"} />{over && <em>Never told</em>}</>}
           </li>
         );
       })}
-    </motion.ul>
+    </ul>
   );
 }

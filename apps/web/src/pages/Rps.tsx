@@ -55,7 +55,7 @@ export function Rps() {
     return [line, won ? `You take ${2 * STAKE} XLM` : `${them} takes ${2 * STAKE} XLM`];
   }
   return (
-    <main className={`rps5 ${over && p.you >= 0 ? (winner === p.you ? "won" : winner === null ? "" : "lost") : ""}`} data-live={live ? true : undefined}>
+    <main className={`rps7 ${over && p.you >= 0 ? (winner === p.you ? "won" : winner === null ? "" : "lost") : ""}`} data-live={live ? true : undefined}>
       <div className="rps-say" role="status">
         <AnimatePresence mode="popLayout" initial={false}>
           <motion.h1 key={big} initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.3, ease: EASE }}>{big}</motion.h1>
@@ -66,8 +66,8 @@ export function Rps() {
         <div className="rps-pick">{HANDS.map((h) => <button key={h} type="button" onClick={() => pick(h)}><HandPic hand={h} /><b>{cap(h)}</b></button>)}</div>
       ) : (
         <div className={`rps-duel ${p.now && !over ? "shaking" : ""}`}>
-          <motion.div initial={{ x: "-70%" }} animate={{ x: 0 }} transition={SPRING}><HandPic hand={hand ?? "veiled"} /></motion.div>
-          <motion.div initial={{ x: "70%" }} animate={{ x: 0 }} transition={SPRING}><HandPic hand={theirs ?? "veiled"} flip /></motion.div>
+          <motion.div className="mine" initial={{ x: "-30%" }} animate={{ x: 0 }} transition={SPRING}><b>{p.you < 0 ? "Left" : "You"}</b><HandPic hand={hand ?? "veiled"} /></motion.div>
+          <motion.div initial={{ x: "30%" }} animate={{ x: 0 }} transition={SPRING}><b>{p.you < 0 ? "Right" : other && !other.bot ? "Friend" : "Bot"}</b><HandPic hand={theirs ?? "veiled"} flip /></motion.div>
         </div>
       )}
       <div className="rps-foot">

@@ -28,10 +28,10 @@ export function AttestationPage() {
     }
     return null;
   }, [h, valid]);
-  if (!valid) return <main className="atp"><Blank art="error" title="That is not a quote hash." alert><BtnLink className="btn4 hot xl" to="/explorer?tab=attestations">All quotes</BtnLink></Blank></main>;
+  if (!valid) return <main className="atp"><Blank title="That is not a quote hash." alert><BtnLink className="btn4 hot xl" to="/explorer?tab=attestations">All quotes</BtnLink></Blank></main>;
   if (q.error) return <main className="atp"><Unread error={q.error} retry={q.reload} /></main>;
   if (q.data === undefined) return <main className="atp"><Wait /></main>;
-  if (!q.data) return <main className="atp"><Blank art="att-none" title="Not found here"><a className="btn4 xl" href={txUrl(NET, h)} target="_blank" rel="noreferrer">Stellar Expert ↗</a><BtnLink className="btn4 hot xl" to="/explorer/verify">Check a quote</BtnLink></Blank></main>;
+  if (!q.data) return <main className="atp"><Blank title="Not found here"><a className="btn4 xl" href={txUrl(NET, h)} target="_blank" rel="noreferrer">Stellar Expert ↗</a><BtnLink className="btn4 hot xl" to="/explorer/verify">Check a quote</BtnLink></Blank></main>;
   const { att, allowed, retired } = q.data;
   const tx = quoteTx(h);
   const ran = machineOf(h);
