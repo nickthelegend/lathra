@@ -8,7 +8,7 @@
  *
  * You encrypt. The relayer, the gate in front of the engine (apps/house/src/gate.ts), carries sealed bytes and has no key. The engine
  * (crates/sequencer/src/fhe_code.rs) calculates on the ciphertexts and opens one only for the address it belongs to. The engine holds the
- * decryption key. On our public server that is us; in a secure machine nobody outside can read it.
+ * decryption key. On our public server that is us; a secure machine is built to keep it from us too.
  *
  * `tfhe` is loaded on first use: `npm i tfhe` for a page, `npm i node-tfhe` for Node, both 1.8.2, the version of the engine.
  */
