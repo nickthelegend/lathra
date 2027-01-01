@@ -28,6 +28,7 @@ function Tile({ by, piece, rows, busy, label, tags }: { by: string; piece: strin
   return (
     <div className={`fx-tile ${piece ? "" : "none"}`}>
       <span className="fx-by">{by}</span>
+      <span className="cells7 fx-empty" style={{ "--cols": 6 } as React.CSSProperties} aria-hidden="true">{Array.from({ length: rows * 6 }, (_, i) => <i key={i} />)}</span>
       <AnimatePresence initial={false}>
         {piece && (
           <motion.div key="bytes" className="fx-bytes" initial={reduce ? { opacity: 0 } : { clipPath: "inset(0 100% 0 0)" }} animate={reduce ? { opacity: 1 } : { clipPath: "inset(0 0% 0 0)" }} exit={{ opacity: 0 }} transition={{ duration: 0.5, ease: EASE }}>
@@ -78,7 +79,7 @@ export function Lanes({ run, plan, lead }: { run: Run; plan: Row[]; lead?: React
   return (
     <section className="fx-lanes" aria-label="Who sees what">
       <header>{WHO.map(([who, key]) => <div key={who} className={who === "You" && run.key ? "has" : ""}><h2>{who}</h2><p>{key}</p></div>)}</header>
-      <ol ref={list} style={{ "--n": Math.max(1, all.length) } as React.CSSProperties}>{all.map((r, i) => <Line key={i} r={r} rows={rows} rest={i >= run.rows.length} />)}</ol>
+      <ol ref={list} className={all.length > 3 ? "many" : ""}>{all.map((r, i) => <Line key={i} r={r} rows={rows} rest={i >= run.rows.length} />)}</ol>
       {lead}
     </section>
   );

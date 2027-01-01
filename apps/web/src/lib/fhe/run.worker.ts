@@ -92,8 +92,10 @@ async function run({ code, server }: Ask) {
   }
 }
 
+/** Zama's library is 4.5 MB, so it starts loading when the page opens. A run waits for it: loaded twice at once, the second one takes away the memory of the first. */
+let warm: Promise<unknown> = Promise.resolve();
 listen("message", (e: MessageEvent<Ask | "warm">) => {
-  // Zama's library is 4.5 MB, so it starts loading when the page opens
-  if (e.data === "warm") return void import("tfhe").then((m) => m.default()).catch(() => undefined);
-  void run(e.data);
+  const ask = e.data;
+  if (ask === "warm") warm = import("tfhe").then((m) => m.default()).catch(() => undefined); // the SDK loads it again and says what is wrong
+  else void warm.then(() => run(ask));
 });
