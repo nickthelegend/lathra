@@ -193,7 +193,7 @@
   .bids { order: 1; height: clamp(190px, 27svh, 250px); }
   .auc7[data-live] .bids { flex: 1; min-height: 250px; height: auto; }
   .bids li, .bids li:first-child { padding: 12px 12px 14px; }
-  .bids li > span { gap: 8px; font-size: 18px; white-space: nowrap; }
+  .bids li > span { flex-wrap: wrap; gap: 6px 8px; font-size: 18px; white-space: nowrap; }
   .bids li > span b { padding: 2px 7px; font-size: 14px; }
   .bids strong { font-size: clamp(40px, 12.5vw, 64px); }
   .bids strong small { display: block; margin: 8px 0 0 2px; font-size: 15px; line-height: 1; }
