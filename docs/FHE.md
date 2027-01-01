@@ -41,7 +41,7 @@ The path of one number:
 
 **The engine holds the decryption key,** and on our public server that is us. In a secure machine nobody outside can read it.
 
-- **What the relayer knows:** your address, when you ask, and the size and hash of each ciphertext. From those and the time a step takes it may guess which step it was. It could leave something out. If it swaps one step for another, your browser notices: the engine seals into each answer how the number was made.
+- **What the relayer knows:** your address, when you ask, and the size and hash of each ciphertext. From those and the time a step takes it may guess which step it was. It could leave something out. As long as the keys you hold are the engine's own, your browser notices when a step was swapped: the engine seals into each answer how the number was made.
 - **What you have to trust the relayer with:** the engine's public keys reach you through it, and `@lathra/sdk/fhe` takes them as they come. A relayer that hands out keys of its own could read and change what you send. Ours doesn't, and both are run by us. A secure machine's quote covers the engine's key, but this client does not compare it yet.
 - **Broken ciphertexts** are refused before anything is calculated. Somebody who has many crafted ones opened could still work out a key from the answers. So numbers from outside have a key of their own, and that one opens no trader's account.
 - **Numbers** are whole, with 32 bits and a sign, and wrap around when they get larger. The engine keeps a ciphertext in memory for 10 minutes, 12 for an address and 48 in all.
