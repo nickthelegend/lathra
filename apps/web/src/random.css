@@ -87,13 +87,10 @@
 .tickets .won { background: var(--accent); color: var(--night); }
 .tickets .won a { color: inherit; }
 
-/* the button says on a phone where the draw is */
-.btn4 .at { display: none; }
-@media (max-width: 860px) {
-  .btn4 .at { display: inline-flex; align-items: center; gap: 12px; font-variant-numeric: tabular-nums; }
-  .btn4 .at i { width: 14px; height: 14px; background: var(--accent); animation: blink7 1s steps(2, jump-none) infinite; }
-  .btn4.hot[aria-disabled="true"]:has(.at) { opacity: 1; background: var(--raise); color: var(--ink); }
-}
+/* the landing's button says where the draw is */
+.btn4 .at { display: inline-flex; align-items: center; gap: 12px; font-variant-numeric: tabular-nums; }
+.btn4 .at i { width: 14px; height: 14px; background: var(--accent); animation: blink7 1s steps(2, jump-none) infinite; }
+.btn4.hot[aria-disabled="true"]:has(.at) { opacity: 1; background: var(--raise); color: var(--ink); }
 
 @media (max-width: 1180px) and (min-width: 861px) {
   .piece > header { flex-wrap: wrap; gap: 0 10px; }

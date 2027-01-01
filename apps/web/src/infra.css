@@ -1,6 +1,5 @@
 /* The small tools under the landing. */
 .hx { display: block; min-width: 0; font-family: var(--mono); font-feature-settings: "calt" 0, "liga" 0, "zero" 1; overflow-wrap: anywhere; word-break: break-all; color: #ff9fce; }
-.tight { display: none; }
 .land h2 { font-weight: 600; letter-spacing: -0.045em; text-wrap: balance; }
 
 /* ---------------------------------------------------------------- what an app gets: things to press, the locks first */
@@ -65,8 +64,6 @@
   .more5 > a:nth-child(n + 4) { grid-column: span 3; }
 }
 @media (max-width: 860px) {
-  .wide { display: none; }
-  .tight { display: inline; }
 
   .get5, .locks > .get5 { height: 540px; padding: 20px 20px 20px; border-radius: 28px; }
   .get-line { font-size: 19px; }

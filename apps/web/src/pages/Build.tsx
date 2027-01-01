@@ -63,6 +63,9 @@ const TOOLS = [
   ["Random numbers", "await lathra.random({ min: 1, max: 100 })", "/docs/vrf"],
 ] as const;
 
+/** An address in a command is written short. Copy takes all of it. */
+const brief = (command: string) => command.replace(/https:\/\/\S+(?=\/)/, "…");
+
 type Side = "page" | "rules" | "app";
 export function Build() {
   const [app, setApp] = useState<Hosted | null>(keptApp);
@@ -86,7 +89,7 @@ export function Build() {
             {code && <Copy text={code} label="Copy code" />}
           </div>
           {side === "rules" ? <pre className="rust" tabIndex={0} aria-label="src/lib.rs"><Rust text={RULES} /></pre> : side === "page" || app ? <Code p={foreign ? null : play.p} rows={rows} /> : <Drop onApp={setApp} />}
-          <div className="b5-bar"><code>{install}</code>{side === "app" && app && <button type="button" className="copy5" onClick={() => setApp(forget())}>Another</button>}<Copy text={install} /></div>
+          <div className="b5-bar"><code>{brief(install)}</code>{side === "app" && app && <button type="button" className="copy5" onClick={() => setApp(forget())}>Another</button>}<Copy text={install} /></div>
         </div>
         {foreign ? <Live /> : <Asking {...play} net={false} />}
       </div>

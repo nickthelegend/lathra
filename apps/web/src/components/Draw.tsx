@@ -5,7 +5,7 @@ import { draw, dueAt, goOn, checkServer, type Random, type Step } from "../lib/r
 import { useNow } from "../lib/useNow";
 
 /** The one button. After a draw that got stuck it asks for the same number again. */
-export function Press({ r: { server, bad, drawn: d, step }, tells = false }: { r: Random; /** on a phone it says where the draw is, because the steps are below the window */ tells?: boolean }) {
+export function Press({ r: { server, bad, drawn: d, step }, tells = false }: { r: Random; /** it says where the draw is */ tells?: boolean }) {
   const now = useNow(tells && step ? 250 : 1000);
   const later = !!bad?.freeAt && bad.freeAt > now;
   if (bad && d.id && d.mine) return <Btn className="btn4 hot xl" disabled={later} onClick={() => void goOn()}>{bad.why === OFFLINE ? "Try again" : "Ask again"}</Btn>;
@@ -16,7 +16,7 @@ export function Press({ r: { server, bad, drawn: d, step }, tells = false }: { r
   const left = step === "waiting" && d.round ? Math.ceil((dueAt(d.round) - now) / 1000) : 0;
   return (
     <Btn className={`btn4 hot xl ${step ? "gone" : ""}`} disabled={!step && (!server?.ready || later)} aria-disabled={!!step || undefined} aria-label={step ? say : undefined} onClick={() => !step && void draw()}>
-      {tells && step ? <><span className="wide">{say}</span><span className="tight at"><i aria-hidden="true" />{ROW[step]}{left > 0 && <b>{left} s</b>}</span></> : say}
+      {tells && step ? <span className="at"><i aria-hidden="true" />{ROW[step]}{left > 0 && <b>{left} s</b>}</span> : say}
     </Btn>
   );
 }
