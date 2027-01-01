@@ -148,6 +148,9 @@ pub struct AppState {
     /// what players won, encrypted (`purse.rs`)
     #[cfg(feature = "fhe")]
     pub(crate) purses: crate::purse::Purses,
+    /// numbers that anybody encrypted and has calculated here (`fhe_code.rs`)
+    #[cfg(feature = "fhe")]
+    pub(crate) code: crate::fhe_code::Code,
     /// by id
     sessions: Mutex<HashMap<String, Arc<Mutex<Cell>>>>,
 }
@@ -165,6 +168,8 @@ impl AppState {
             apps,
             #[cfg(feature = "fhe")]
             purses: Default::default(),
+            #[cfg(feature = "fhe")]
+            code: Default::default(),
             sessions: Mutex::new(HashMap::new()),
         })
     }
@@ -180,7 +185,7 @@ impl AppState {
         }
     }
 
-    #[cfg(feature = "practice")]
+    #[cfg(any(feature = "practice", feature = "fhe"))]
     pub(crate) fn cells(&self) -> Vec<Arc<Mutex<Cell>>> {
         self.sessions.lock().unwrap().values().cloned().collect()
     }
@@ -259,7 +264,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/apps/:app/sessions/:id/ws", get(line))
         .merge(markets::routes());
     #[cfg(feature = "fhe")]
-    let r = r.merge(crate::purse::routes());
+    let r = r.merge(crate::purse::routes()).merge(crate::fhe_code::routes());
     #[cfg(feature = "practice")]
     let r = r.merge(crate::practice::routes(&state));
     r.layer(tower_http::cors::CorsLayer::permissive())
