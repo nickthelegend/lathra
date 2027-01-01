@@ -45,7 +45,7 @@ export function Terminal({ round, mark, prices, status, behind, ending }: { roun
           ) : <><Stat k="Balance" v={money(equity)} /><Stat k="Position" v="None" /></>}
           <div className="row4">
             {!!a?.position && <Btn className="btn4" disabled={round.phase !== "trading" || round.waits} onClick={() => round.order({ side: a.position > 0 ? "short" : "long", kind: "market", size: Math.abs(a.position), leverage: MAX_LEVERAGE })}>Close</Btn>}
-            <Btn className="btn4 white" disabled={round.phase !== "trading"} onClick={round.cashOut}>{round.phase === "trading" ? "Cash out" : round.calculating && !round.state?.settlement ? "Waits for this match" : "Paying out"}</Btn>
+            <Btn className="btn4 white" disabled={round.phase !== "trading"} onClick={round.cashOut}>{round.phase === "trading" ? "Cash out" : round.calculating && !round.state?.settlement ? "After this match" : "Paying out"}</Btn>
           </div>
         </section>
         {!ending && (

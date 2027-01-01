@@ -61,6 +61,7 @@ a.c4:hover { text-decoration-color: var(--accent); }
 .sp7 h2 { margin: 0; font-size: 22px; line-height: 1; letter-spacing: -0.02em; font-weight: 600; }
 .sp7 header.sp-r h2 { padding-left: 16px; }
 .sp7 header .c4 { margin-left: auto; }
+.sp7 header h2, .sp-size { white-space: nowrap; }
 .sp-size { color: var(--ink-2); font-size: 16px; }
 .sp-size b { font-weight: 500; font-variant-numeric: tabular-nums; }
 .sp7 p.sp-l { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0; border-top: 1px solid rgba(22, 3, 13, 0.24); }

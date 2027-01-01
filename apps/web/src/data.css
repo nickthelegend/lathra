@@ -50,6 +50,7 @@
 .code5 .f, .rust .f { color: #ff7cc0; font-weight: 600; }
 .code5 .s, .rust .s { color: #ffd9a8; }
 .rust .c { color: var(--ink-3); }
+.rust .ln { display: block; min-height: 1.62em; white-space: pre-wrap; overflow-wrap: anywhere; padding-left: calc((var(--in) + 4) * 1ch); text-indent: calc((var(--in) + 4) * -1ch); }
 .code-out { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; font-size: 15px; color: var(--ink-2); }
 .code-out a { display: inline-flex; align-items: center; min-height: 32px; font-family: var(--mono); font-size: 14px; color: #6ff0b2; text-underline-offset: 4px; }
 .code-out i { font-style: normal; font-variant-numeric: tabular-nums; }

@@ -114,15 +114,17 @@ export function Build() {
 }
 
 const WORDS = /(\/\/[^\n]*)|("(?:[^"\\]|\\.)*")|\b(use|const|struct|impl|for|fn|mut|let|if|else|match|return|self|Self|move|true|false)\b|\b(open|on_message|finish|main)(?=\()/g;
-/** Enough colour to read Rust by: the words of the language, text, and the names of the three functions. */
+/** Enough colour to read Rust by: the words of the language, text, and the names of the three functions. A long line goes on below, under its own start. */
 function Rust({ text }: { text: string }) {
-  const out: React.ReactNode[] = [];
-  let at = 0;
-  for (const m of text.matchAll(WORDS)) {
-    out.push(text.slice(at, m.index), <span key={m.index} className={m[1] ? "c" : m[2] ? "s" : m[3] ? "k" : "f"}>{m[0]}</span>);
-    at = m.index + m[0].length;
-  }
-  return <code>{out}{text.slice(at)}</code>;
+  return <code>{text.split("\n").map((line, n) => {
+    const out: React.ReactNode[] = [];
+    let at = 0;
+    for (const m of line.matchAll(WORDS)) {
+      out.push(line.slice(at, m.index), <span key={m.index} className={m[1] ? "c" : m[2] ? "s" : m[3] ? "k" : "f"}>{m[0]}</span>);
+      at = m.index + m[0].length;
+    }
+    return <span key={n} className="ln" style={{ "--in": line.search(/\S|$/) } as React.CSSProperties}>{out}{line.slice(at)}</span>;
+  })}</code>;
 }
 
 interface Lane { call: string; you: React.ReactNode; all: React.ReactNode }
