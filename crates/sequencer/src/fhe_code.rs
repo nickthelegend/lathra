@@ -51,9 +51,9 @@ const KEEP: Duration = Duration::from_secs(600);
 const EACH: usize = 12;
 /// So many in all: one more, and the one nobody has used for the longest time goes, if that is `IDLE` ago. Otherwise there is no room.
 const ALL: usize = 48;
-const IDLE: Duration = Duration::from_secs(120);
+const IDLE: Duration = Duration::from_secs(60);
 /// One step at a time. So many may wait for their turn, for so long.
-const WAITING: usize = 6;
+const WAITING: usize = 16;
 const PATIENCE: Duration = Duration::from_secs(30);
 /// A signed question is good for so long, before and after.
 const CLOCK_SECS: u64 = 300;
@@ -534,7 +534,7 @@ mod tests {
         assert_eq!(code.find(ANN, &second, Instant::now()).err(), Some(No::Gone));
         (EACH..ALL).for_each(|n| _ = add(&format!("player {n}")).unwrap());
         assert_eq!(code.kept.lock().unwrap().len(), ALL);
-        assert!(matches!(add("late"), Err(No::Later(_, 5..=120))));
+        assert!(matches!(add("late"), Err(No::Later(_, 5..=60))));
         // nobody is using them any more: the oldest makes room
         assert_eq!(code.room("late", Instant::now() + IDLE), Ok(()));
         assert_eq!(code.kept.lock().unwrap().len(), ALL - 1);

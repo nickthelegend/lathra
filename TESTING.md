@@ -18,7 +18,7 @@ pnpm test:testnet         # real testnet transactions; see the server settings b
 
 One testnet test changes the live contract's allowlist for a few seconds. It is skipped unless `LATHRA_ADMIN` names the stellar CLI identity to sign with. Its key lives in the stellar CLI's config, never in this repository.
 
-`pnpm test:testnet` selects the whole SDK testnet directory. The 65 cases reported for Dec 26 and the separate draw, refusal, bot and encrypted payout rows below are parts of that directory. Use the listed server settings for each group. The draw tests need a prover and the encrypted payout needs `pnpm start:encrypted`. The MCP and recovery tests run separately.
+`pnpm test:testnet` selects the whole SDK testnet directory. The 65 cases reported for Dec 26 and the separate draw, refusal, bot and encrypted payout rows below are parts of that directory. Use the listed server settings for each group. The draw tests need a prover. The encrypted payout and the encrypted numbers need `pnpm start:encrypted`. The MCP and recovery tests run separately.
 
 ## Quicknet tender
 
@@ -37,7 +37,7 @@ With `pnpm start` running, `pnpm exec tsx scripts/visitor-pages.ts` checks sourc
 
 The two recovery tests below run without a browser. One closes all four clients and restarts the server before payment. The other stops the page controller during the countdown and starts a new one with the saved strings. It uses a map for tab storage. Both tests use fresh testnet accounts and real contracts.
 
-## Counts (updated Dec 31 2026)
+## Counts (updated Jan 1 2027)
 
 | Suite | Command | Tests | Where it ran |
 |---|---|---:|---|
@@ -49,12 +49,13 @@ The two recovery tests below run without a browser. One closes all four clients 
 | VRF contract | `cd contracts && cargo test --release -p lathra-vrf` | 17 | CI |
 | The raffle that the VRF decides | `cd examples/raffle && cargo test --release` | 27 | CI |
 | The engine, its apps and the VRF's prover, practice build | `cd crates && cargo test -p lathra-sequencer --no-default-features --features practice` | 99 | CI |
+| Calculating on numbers encrypted outside, in the engine | `cd crates && cargo test --release -p lathra-sequencer --features practice fhe_code` (5), and one over its real routes in `practice.rs` | 6 | CI by hand, Jan 1 |
 | The proven auction's prover | `cd crates && cargo test -p lathra-auction-proof` | 4 | CI |
 | The second example, a sealed tender | `cd examples/tender && cargo test` | 2 | CI |
 | The auction's circuit and its key | `node --test circuits/test/circuit.test.mjs circuits/test/key.test.mjs` | 24 | CI |
 | What an app is written with | `cd crates && cargo test -p lathra-app` | 3 | CI |
 | Off-chain verifier (dcap-qvl) | `cd crates && cargo test -p lathra-verifier` | 13 | CI |
-| SDK unit | `pnpm --filter @lathra/sdk test` | 109 | Mac, Dec 30 |
+| SDK unit | `pnpm --filter @lathra/sdk test` | 114 | Mac, Jan 1 |
 | Bot messages, neighbours and pending payouts | `pnpm --filter @lathra/house test` | 15 | Mac, Dec 31 |
 | Guide anchors, perps example, transaction list and connection errors | `pnpm exec vitest run scripts/test/visitor.test.ts` | 4 | Mac, Dec 31 |
 | Sealed tender paid after restart | `pnpm exec vitest run scripts/test/payout.testnet.test.ts` | 1 | Mac, Dec 31, Stellar testnet |
@@ -66,14 +67,15 @@ The two recovery tests below run without a browser. One closes all four clients 
 | What the page says: orders that arrived, a round's result and its reason, the proofs, the runs called refused, the version in the install lines, what an auction's price gives away | `pnpm test` | 17 | CI and M4 |
 | What the address of a session leads to: its end, a seat, or neither | `pnpm test` | 10 | CI and M4 |
 | The whole of `pnpm start` next to other apps on its ports | `pnpm test:start` | 4 | M4, and CI by hand. Real sequencer, nothing sent to Stellar |
-| The gate in front of the server | `pnpm test:start` | 23 | CI by hand. Real sequencer, nothing sent to Stellar |
+| The gate in front of the server | `pnpm test:start` | 24 | CI by hand. Real sequencer, nothing sent to Stellar |
 | SDK on Stellar testnet, Dec 26 subset | `pnpm test:testnet` now includes the next four rows | 65 | M4, all of them on Dec 26, against the sequencer GitHub built; the 5 about apps that are handed in also in CI. One is skipped without the deployer's key |
 | Random numbers on Stellar testnet | `vitest run test/testnet/vrf.testnet.test.ts` in `packages/sdk`, `LATHRA_SERVER` being a server with the VRF's key | 3 | M4, Dec 26, against our public server |
 | Lies about an auction, a random number and a tender, each refused on Stellar testnet | `vitest run test/testnet/cheat.testnet.test.ts test/testnet/tender.testnet.test.ts` in `packages/sdk` | 3 | M4, Dec 30, against our public server |
 | The losing offers of a tender, looked for in the owner's data, the server's answers and every byte on Stellar; and three bots of the server that bid | `vitest run test/testnet/agents.testnet.test.ts` in `packages/sdk`, with `pnpm start` running | 2 | M4, Dec 30 |
 | Two payouts from Stellar on one ciphertext | `vitest run test/testnet/purse.testnet.test.ts` in `packages/sdk`, with `pnpm start:encrypted` running | 1 | M4, Dec 30 |
+| Encrypt, calculate and open with the real engine, and a relayer that writes down what it carries and then cheats | `vitest run test/testnet/fhe.testnet.test.ts` in `packages/sdk`, with `pnpm start:encrypted` running | 2 | M4, Jan 1. Nothing sent to Stellar |
 | An agent draws, checks, bids, opens a tender and lets another agent in, on Stellar testnet | `pnpm --filter @lathra/mcp test:testnet` | 5 | M4, Dec 30, against our public server |
-| **Total** | | **573** | Sum of the listed runs on their respective dates |
+| **Total** | | **587** | Sum of the listed runs on their respective dates |
 
 These include 81 testnet cases. The port and startup counts assume IPv6 loopback. The engine count includes a Linux GNU memory test. The separate ceremony tests are outside this total.
 
@@ -178,6 +180,11 @@ The engine (99 in the practice build; 89 of them run in the build for a secure m
   - no dstack socket means Setup required;
   - the dstack simulator is refused.
 - `practice.rs` (10): apps are taken over the real route; seats, terms and bad terms over the real routes; every status says the venue is unattested, there is no attestation to show, its registration is signed by its own key for the practice hub, the operator can read orders, and it will not start against the attested hub. An order leaves the waiting list when it fills, expires or is cancelled.
+- `fhe_code.rs` (5, and one in `practice.rs`), with the feature `fhe`:
+  - every step on seven pairs of numbers, below zero and at both ends of 32 bits, against what the processor says;
+  - another address can neither open a ciphertext nor calculate with it, also when it has the sealed bytes that were sent;
+  - random bytes, a cut or changed ciphertext, two numbers in one and numbers of another size are refused with a sentence, and the engine goes on;
+  - a ciphertext is gone after ten minutes, and the thirteenth of an address takes the place of its oldest.
 - `server_gate.rs`: without a TDX quote, `/status` explains Setup required and every market and attestation route answers 503.
 - `tee_quote.rs` (10): the quote comes from the machine's guest agent, over its newer interface or the older one; a quote over other data, a machine without TDX and a chain that does not end at Intel's root are refused; this build has no switch for rehearsals.
 

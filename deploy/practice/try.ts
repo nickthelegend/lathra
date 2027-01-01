@@ -75,7 +75,8 @@ try {
 
   // ---------------------------------------------------------------- our own round, and who comes while it is played
   const ann = await visit("ann", "/trade/encrypted");
-  await until("our own round starts", async () => (await busy())?.why === "Somebody is playing.", 200);
+  // when a testnet node is too busy for it, the server tries once more after 10 minutes
+  await until("our own round starts", async () => (await busy())?.why === "Somebody is playing.", 800);
   await shows(ann, /Somebody is playing\. Free within \d+:\d\d/);
   await both(ann, "first-minutes");
   const tape = await until("our own round is recorded", async () => { const r = await fetch(`${API}/recording`); return r.ok && ((await r.json()) as Recording); }, 900, 5000);
