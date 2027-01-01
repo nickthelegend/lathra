@@ -6,6 +6,9 @@
  *   API=https://lathra.test PAGE=http://localhost:5190 DIR=/opt/hk/lathra OUT=shots pnpm tsx deploy/practice/try.ts
  *
  * It fails loudly. Pictures and numbers.json go to OUT. TICKER is the neighbour's container.
+ *
+ * Without DIR it is the live server, which other people use: then it stops no container and reads no container's numbers, and says at the
+ * end what it left out. Our own round of the day may be over by then, and is taken as it was recorded.
  */
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -15,7 +18,8 @@ import { SequencerClient, connect, deploy, type SequencerStatus } from "../../pa
 import type { Recording } from "../../apps/house/src/recording.js";
 
 const need = (k: string) => process.env[k] ?? (() => { throw new Error(`Setup required: ${k}`); })();
-const [API, PAGE, DIR, OUT] = ["API", "PAGE", "DIR", "OUT"].map(need);
+const [API, PAGE, OUT] = ["API", "PAGE", "OUT"].map(need);
+const DIR = process.env.DIR;
 const TICKER = process.env.TICKER ?? "ticker";
 mkdirSync(OUT, { recursive: true });
 const start = Date.now();
@@ -33,7 +37,10 @@ async function until<T>(what: string, ok: () => Promise<T | null | undefined | f
 }
 const must = (what: string, ok: unknown) => { if (!ok) throw new Error(`not so: ${what}`); say(`ok  ${what}`); };
 const get = async <T>(path: string): Promise<T> => { const r = await fetch(API + path); if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`); return (await r.json()) as T; };
-const run = (...a: string[]) => execFileSync(a[0], a.slice(1), { encoding: "utf8", cwd: DIR }).trim();
+const run = (...a: string[]) => {
+  if (!DIR) throw new Error(`without DIR nothing is run on the server: ${a.join(" ")}`);
+  return execFileSync(a[0], a.slice(1), { encoding: "utf8", cwd: DIR }).trim();
+};
 const compose = (...a: string[]) => run("docker", "compose", "--profile", "encrypted", ...a);
 /** what the kernel counted for the whole container, at most until now */
 const peak = (one: string) => Math.round(Number(compose("exec", "-T", one, "cat", "/sys/fs/cgroup/memory.peak")) / 1e5) / 10;
@@ -42,11 +49,14 @@ async function onStellar(tx: string) {
   say(`ok  https://stellar.expert/explorer/testnet/tx/${tx}`);
 }
 
-const browser = await chromium.launch({ channel: "chrome", args: ["--host-resolver-rules=MAP lathra.test 127.0.0.1", "--ignore-certificate-errors"] });
+/** the trial's own name and certificate. A real server's is checked like anybody's */
+const TRIAL = new URL(API).hostname === "lathra.test";
+if (TRIAL) need("DIR"); // there nothing is left out
+const browser = await chromium.launch({ channel: "chrome", args: TRIAL ? ["--host-resolver-rules=MAP lathra.test 127.0.0.1", "--ignore-certificate-errors"] : [] });
 const WIDE = { width: 1440, height: 900 }, PHONE = { width: 390, height: 844 }, LOW = { width: 375, height: 667 };
 const errors: string[] = [];
 async function visit(who: string, path: string): Promise<Page> {
-  const c: BrowserContext = await browser.newContext({ viewport: WIDE, ignoreHTTPSErrors: true });
+  const c: BrowserContext = await browser.newContext({ viewport: WIDE, ignoreHTTPSErrors: TRIAL });
   const page = await c.newPage();
   page.on("pageerror", (e) => (errors.push(`${who}: ${e.message}`), say(`${who}: PAGE ERROR ${e.message}`)));
   page.on("console", (m) => m.type() === "error" && say(`${who}: console ${m.text().slice(0, 160)} ${m.location().url}`));
@@ -75,22 +85,28 @@ try {
 
   // ---------------------------------------------------------------- our own round, and who comes while it is played
   const ann = await visit("ann", "/trade/encrypted");
-  // when a testnet node is too busy for it, the server tries once more after 10 minutes
-  await until("our own round starts", async () => (await busy())?.why === "Somebody is playing.", 800);
-  await shows(ann, /Somebody is playing\. Free within \d+:\d\d/);
-  await both(ann, "first-minutes");
-  const tape = await until("our own round is recorded", async () => { const r = await fetch(`${API}/recording`); return r.ok && ((await r.json()) as Recording); }, 900, 5000);
+  const recorded = async () => { const r = await fetch(`${API}/recording`); return r.ok && ((await r.json()) as Recording); };
+  let tape = !DIR && !(await busy()) && (await recorded());
+  if (tape) say("our own round is over already: it is taken as it was recorded");
+  else {
+    // when a testnet node is too busy for it, the server tries once more after 10 minutes
+    await until("our own round starts", async () => (await busy())?.why === "Somebody is playing.", 800);
+    await shows(ann, /Somebody is playing\. Free within \d+:\d\d/);
+    await both(ann, "first-minutes");
+    tape = await until("our own round is recorded", recorded, 900, 5000);
+  }
   for (const tx of Object.values(tape.tx)) await onStellar(tx);
   note("recording", { played: new Date(tape.playedAt * 1000).toISOString(), order: tape.order, payouts: tape.payouts, match: tape.news.find((n) => n.what === "end"), secs: Math.round(tape.paid / 1000), tx: tape.tx });
 
   // ---------------------------------------------------------------- a visitor's round
   await until("the place is free again", async () => !(await busy()), 120, 2000);
-  const about = (await shows(ann, /One match takes about (\d+:\d\d|\d+ s) here\./, 60))[1];
+  const about = (await shows(ann, /One match (\d+:\d\d|\d+ s) /, 60))[1];
   note("the page says before the start", about);
   await both(ann, "free");
   await ann.getByRole("button", { name: "Start a round" }).click();
   const send = ann.getByRole("button", { name: /^Long [\d,]+ XLM$/ });
   await until("her round is open", async () => (await send.isEnabled()) && ann.url().match(/trade\/[0-9a-f]{16}/), 180);
+  const size = /[\d,]+/.exec(await send.innerText())![0];
 
   // everybody else: the place is taken, and the last round is there
   const bob = await visit("bob", "/trade/encrypted");
@@ -102,31 +118,40 @@ try {
   await sleep(3000); // the bot's first orders
   await send.click();
   const began = Date.now();
-  await until("the match", () => ann.locator(".bh-clock").isVisible(), 60);
-  /** what the panel says of the step that runs */
+  const clock = ann.locator(".say7 b"); // how long this match is being calculated
+  await until("the match", () => clock.isVisible(), 60);
+  /** the match's clock, the step on her account that runs, and the ones that are done with the server's times */
   const step = async () => {
-    const [name, sub] = await ann.evaluate<[string, string]>(`[".bh-scene b", ".bh-scene span"].map((s) => document.querySelector(s)?.innerText ?? "")`);
-    const secs = /· ([\d.]+) s$/.exec(sub)?.[1];
-    return { name, secs: secs ? Number(secs) : null, at: Date.now() };
+    const s = await ann.evaluate<{ secs: string; name: string; done: string[] }>(`({
+      secs: document.querySelector(".say7 b")?.innerText ?? "", name: document.querySelector(".steps7 li.now span")?.innerText ?? "",
+      done: [...document.querySelectorAll(".steps7 li.done")].map((li) => li.innerText.replace(/\\s+/g, " ").trim()),
+    })`);
+    const m = /^(\d+):(\d\d)$/.exec(s.secs);
+    return { ...s, secs: m ? Number(m[1]) * 60 + Number(m[2]) : null, at: Date.now() };
   };
-  await until("a step runs", async () => ((await step()).secs ?? 0) > 2, 60, 200);
+  /** the moment the clock goes on by a second: it shows whole ones */
+  const tick = async (from = null as number | null) => {
+    from ??= (await step()).secs;
+    return until("the clock goes on", async () => { const s = await step(); return s.secs !== null && s.secs !== from && { ...s, secs: s.secs }; }, 5, 40);
+  };
+  await until("a step runs", async () => { const s = await step(); return !!s.name && (s.secs ?? 0) > 2; }, 200, 200);
   await shot(ann, "live");
-  // f02bb20: on a phone she looks at the chart and comes back in the middle of a step. It counts on, from when the server began it.
-  await shot(ann, "live-chart", PHONE);
+  // f02bb20: on a phone she looks at the orders and comes back in the middle of a step. It counts on, from when the server began it.
+  await shot(ann, "live", PHONE);
   let counted = null;
   for (let i = 0; i < 12 && !counted; i++) {
-    await ann.getByRole("radio", { name: "Server" }).click();
-    const before = await until("a step that runs", async () => { const a = await step(); await sleep(300); const b = await step(); return a.name === b.name && a.secs !== null && b.secs !== null && b.secs > a.secs && b.secs > 2.5 && { ...b, secs: b.secs }; }, 60, 200);
-    if (i === 0) await ann.screenshot({ path: `${OUT}/live-390.png` });
-    await ann.getByRole("radio", { name: "Chart" }).click();
-    await until("the chart", async () => !(await ann.locator(".bh5").isVisible()), 5, 50);
+    const before = await until("a step that runs", async () => { const s = await tick(); return !!s.name && s.secs > 2.5 && s; }, 60, 0);
+    await ann.getByRole("button", { name: "Orders", exact: true }).click();
+    await until("the orders", async () => !(await ann.locator(".steps7").isVisible()) && (await ann.locator(".bh-clock").isVisible()), 5, 50);
+    if (i === 0) await ann.screenshot({ path: `${OUT}/live-orders-390.png` });
     await sleep(1500);
-    await ann.getByRole("radio", { name: "Server" }).click();
-    await until("the server again", () => ann.locator(".bh-scene b").isVisible(), 5, 50);
-    const after = await step();
-    if (after.name !== before.name || after.secs === null) continue; // the step ended meanwhile
-    const passed = (after.at - before.at) / 1000;
-    note("the running step, before and after the chart", { step: before.name, before: before.secs, after: after.secs, passed });
+    await ann.getByRole("button", { name: "Account", exact: true }).click();
+    await until("the account again", () => ann.locator(".steps7").isVisible(), 5, 50);
+    const back = await step(); // the first thing she sees of it
+    if (back.name !== before.name || back.secs === null) continue; // the step ended meanwhile
+    must("it goes on where it was", back.secs >= before.secs && back.done.join() === before.done.join());
+    const after = await tick(back.secs), passed = (after.at - before.at) / 1000;
+    note("the running step, before and after the orders", { step: before.name, before: before.secs, after: after.secs, passed });
     must("it counts on and does not start again", Math.abs(after.secs - before.secs - passed) < 0.6);
     counted = after;
   }
@@ -145,7 +170,8 @@ try {
 
   await shot(ann, "live", LOW);
   await ann.setViewportSize(WIDE);
-  await until("her position", async () => /Position [\d,]+ ?XLM long/.test(await words(ann)), 400, 500);
+  // as large as she ordered it, and long
+  await until("her position", async () => (await ann.locator(".sp-row .sp-l b.up").first().innerText()).replace(/\s+/g, "") === `${size}XLM`, 400, 500);
   note("her match, from the click, secs", Math.round((Date.now() - began) / 1000));
   note("the second server says", { matchMs: (await get<SequencerStatus>("/encrypted/status")).accounts?.matchMs, busy: await busy() });
 
@@ -162,7 +188,7 @@ try {
   const leave = async (p: Page, who: string) => {
     await until(`${who} can cash out`, () => p.getByRole("button", { name: "Cash out" }).isEnabled(), 300);
     await p.getByRole("button", { name: "Cash out" }).click();
-    await until(`${who} is paid`, async () => (await p.locator("main.tr").getAttribute("data-phase")) === "paid", 500, 1000);
+    await until(`${who} is paid`, async () => (await p.locator("main.desk7").getAttribute("data-phase")) === "paid", 500, 1000);
     const href = await until(`${who}'s payout`, () => p.getByRole("link", { name: "Paid on Stellar" }).getAttribute("href", { timeout: 1000 }), 60);
     say(`${who}: ${(await words(p)).slice(0, 200)}`);
     await onStellar(href.split("/").at(-1)!);
@@ -188,28 +214,33 @@ try {
   must("its agent can", (await room.openAccount({ address: winner.address, sign: (m) => winner.sign(m) }, second.orderKey!))[0].amount === "4.5");
   note("a payout on an encrypted account, ms", paidIn.ms);
 
-  // ---------------------------------------------------------------- the neighbour needs the server
-  run("docker", "stop", "-t", "1", TICKER);
-  await until("no new rounds without its ticks", async () => (await busy())?.why === "The server is busy.", 60);
-  await shows(ann, /The server is busy\. Free within \d+:\d\d/);
-  await both(ann, "neighbour");
-  run("docker", "start", TICKER);
+  if (!DIR) {
+    must("no page had an error", !errors.length);
+    say("all of it holds. Left out, because this is no server of the trial: the neighbour's ticks stop, the containers' numbers, the second container goes");
+  } else {
+    // ---------------------------------------------------------------- the neighbour needs the server
+    run("docker", "stop", "-t", "1", TICKER);
+    await until("no new rounds without its ticks", async () => (await busy())?.why === "The server is busy.", 60);
+    await shows(ann, /The server is busy\. Free within \d+:\d\d/);
+    await both(ann, "neighbour");
+    run("docker", "start", TICKER);
 
-  // ---------------------------------------------------------------- numbers, and the second container goes
-  note("peak memory of the encrypted container, MB", peak("encrypted"));
-  note("peak memory of the normal container, MB", peak("api"));
-  const limits = run("docker", "inspect", "-f", "{{.HostConfig.Memory}} {{.HostConfig.NanoCpus}} {{.HostConfig.CpuShares}} {{.HostConfig.OomScoreAdj}} {{.RestartCount}}", compose("ps", "-q", "encrypted"));
-  note("the encrypted container: memory, cpus, shares, oom, restarts", limits);
-  must("it was never started anew", limits.endsWith(" 0"));
-  compose("stop", "encrypted");
-  await until("the first server goes on alone", async () => (await fetch(`${API}/encrypted/status`)).status === 404 && (await get<SequencerStatus>("/status")).ready, 60);
-  const dan = await visit("dan", "/trade/encrypted");
-  await shows(dan, /No live round right now\. The last encrypted round/);
-  await both(dan, "no-live-round");
-  await dan.getByRole("link", { name: "The last encrypted round" }).click();
-  await shows(dan, /The last encrypted round .* UTC Ours, against our bot/);
-  must("no page had an error", !errors.length);
-  say("all of it holds");
+    // ---------------------------------------------------------------- numbers, and the second container goes
+    note("peak memory of the encrypted container, MB", peak("encrypted"));
+    note("peak memory of the normal container, MB", peak("api"));
+    const limits = run("docker", "inspect", "-f", "{{.HostConfig.Memory}} {{.HostConfig.NanoCpus}} {{.HostConfig.CpuShares}} {{.HostConfig.OomScoreAdj}} {{.RestartCount}}", compose("ps", "-q", "encrypted"));
+    note("the encrypted container: memory, cpus, shares, oom, restarts", limits);
+    must("it was never started anew", limits.endsWith(" 0"));
+    compose("stop", "encrypted");
+    await until("the first server goes on alone", async () => (await fetch(`${API}/encrypted/status`)).status === 404 && (await get<SequencerStatus>("/status")).ready, 60);
+    const dan = await visit("dan", "/trade/encrypted");
+    await shows(dan, /No live round right now\. The last encrypted round/);
+    await both(dan, "no-live-round");
+    await dan.getByRole("link", { name: "The last encrypted round" }).click();
+    await shows(dan, /The last encrypted round .* UTC Ours, against our bot/);
+    must("no page had an error", !errors.length);
+    say("all of it holds");
+  }
 } catch (e) {
   for (const [i, c] of browser.contexts().entries()) for (const p of c.pages()) await p.screenshot({ path: `${OUT}/failed-${i}.png` }).catch(() => undefined);
   throw e;
