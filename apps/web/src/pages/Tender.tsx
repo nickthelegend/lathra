@@ -102,7 +102,7 @@ export function TenderPage() {
         {(p.bad || over) && (
           <>
             {over && !p.end!.refunded && won && !lie && <div className="slip-card zk signed"><header><b>The result</b><span className="c4 warn">Signed, not proven</span></header><p>Our server says who was lowest.</p></div>}
-            <div className="row4"><Btn className="btn4 hot xl" onClick={p.bad?.soft ? retry : other}>{p.bad?.soft ? "Try again" : p.bad ? "Back" : "Another one"}</Btn><BtnLink className="btn4 xl" to="/build">See the code</BtnLink></div>
+            <div className="row4"><Btn className={`btn4 xl ${p.bad ? "hot" : "white"}`} onClick={p.bad?.soft ? retry : other}>{p.bad?.soft ? "Try again" : p.bad ? "Back" : "Another one"}</Btn><BtnLink className="btn4 xl" to="/build">See the code</BtnLink></div>
           </>
         )}
       </div>

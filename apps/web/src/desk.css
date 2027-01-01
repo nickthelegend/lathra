@@ -10,7 +10,7 @@
 .unattested, .unattested:hover { text-decoration: none !important; min-height: 32px !important; padding: 0 10px !important; background: var(--warn-soft) !important; }
 .unattested.ok { display: inline-flex; align-items: center; gap: 10px; background: none !important; padding: 0 !important; }
 .rooms4 { margin-left: auto; }
-.rooms4 button { min-height: 42px; }
+.rooms4 button { min-height: 44px; }
 
 .desk7 > .ch4 { grid-area: 2 / 1; position: relative; min-width: 0; min-height: 0; overflow: hidden; }
 .desk7:not(.enc)[data-phase]:not([data-phase="trading"]):not([data-phase="closing"]) > .ch4 { grid-row: 2 / 4; }

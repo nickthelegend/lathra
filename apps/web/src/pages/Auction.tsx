@@ -105,7 +105,7 @@ export function Auction() {
           </motion.div>
         ) : (p.bad || over) && <>
           {p.end?.proven && p.id && <ProofPanel id={p.id} proven={p.end.proven} txHash={p.end.txHash} stake={String(STAKE)} names={namesIn(p)} />}
-          <div className="row4"><Btn className="btn4 hot xl" onClick={p.bad?.soft ? retry : other}>{p.bad?.soft ? "Try again" : p.bad ? "Back" : "Another one"}</Btn><BtnLink className="btn4 xl" to="/build">See the code</BtnLink></div>
+          <div className="row4"><Btn className={`btn4 xl ${p.bad ? "hot" : "white"}`} onClick={p.bad?.soft ? retry : other}>{p.bad?.soft ? "Try again" : p.bad ? "Back" : "Another one"}</Btn><BtnLink className="btn4 xl" to="/build">See the code</BtnLink></div>
         </>}
       </div>
 

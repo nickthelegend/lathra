@@ -73,7 +73,7 @@ export function Rps() {
       <div className="rps-foot">
         {p.bad || over ? (
           <div className="row4 mid">
-            <Btn className="btn4 hot xl" onClick={p.bad?.soft ? retry : another}>{p.bad?.soft ? "Try again" : p.bad ? "Back" : found?.is === "over" ? "Another one" : "Again"}</Btn>
+            <Btn className={`btn4 xl ${p.bad ? "hot" : "white"}`} onClick={p.bad?.soft ? retry : another}>{p.bad?.soft ? "Try again" : p.bad ? "Back" : found?.is === "over" ? "Another one" : "Again"}</Btn>
             {over ? <CountLink p={p} className="btn4 xl" /> : <BtnLink className="btn4 xl" to="/build">See the code</BtnLink>}
           </div>
         ) : live ? (waits ? <Invite /> : <Trail p={p} />) : (
