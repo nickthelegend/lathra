@@ -49,9 +49,8 @@ export function Cheat() {
   const truth = isTrue(lie, said);
   return (
     <main className="cheat" data-busy={busy ? "" : undefined} data-is={now?.is}>
-      <img className="cheat-bg" src="/art/v3/scene-refused.webp" width={1536} height={1024} alt="A chrome gate, barred by a beam of light, and a slip of glass it did not let in" />
       <div className="cheat-l">
-        <h1 role="status">{done ? <>Five lies. <br />Five refused.</> : "Try to cheat."}</h1>
+        <h1 role="status">{done ? "Five refused." : "Attack it."}</h1>
         <div className="slip-card cheat-slip">
           <Claim lie={lie} said={said} change={change} off={!!busy} />
           <div className="row4">

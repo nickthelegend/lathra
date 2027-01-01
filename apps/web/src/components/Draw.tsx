@@ -1,11 +1,7 @@
+/** What every draw on this site shares: its one button, what went wrong, and the words for each step. */
 import { OFFLINE } from "../lib/plain";
-/** The landing's draw: the lines a developer writes, the ball, and the three transactions as they land. The same draw goes on at /random. */
-import { Orb } from "./Orb";
-import { Btn, TapLink, motion } from "../motion/kit";
-import { draw, dueAt, goOn, checkServer, useRandom, type Random, type Step } from "../lib/random";
-import { PAGE_LINES } from "../lib/lines";
-import { NET, accountUrl, txUrl } from "../lib/net";
-import { short } from "../lib/format";
+import { Btn, motion } from "../motion/kit";
+import { draw, dueAt, goOn, checkServer, type Random, type Step } from "../lib/random";
 import { useNow } from "../lib/useNow";
 
 /** The one button. After a draw that got stuck it asks for the same number again. */
@@ -64,53 +60,3 @@ export const SAYS: Record<Step, string> = {
 };
 /** The first step of whoever has no wallet yet, and nobody else's. */
 export const Wallet = ({ step }: { step: Step | null }) => <>{step === "making" ? "Making your test wallet" : "Your test wallet"}</>;
-
-/** The last line is too long for this card. */
-const NARROW = PAGE_LINES.replace("} = await ", "} =\n  await ").replace("({ min", "({\n    min").split("\n");
-
-function Foot({ r: { drawn: d, step } }: { r: Random }) {
-  const now = useNow(250);
-  const left = d.round ? Math.ceil((dueAt(d.round) - now) / 1000) : 0;
-  if (step) return <p className="s5-foot">{step === "waiting" && left > 0 && <b>{left} s</b>}</p>;
-  if (d.number === null) return <p className="s5-foot" />;
-  const [say, said] = d.ms ? [`${(d.ms / 1000).toFixed(1)} s`, "It took"] : d.mine ? ["See it", ""] : ["Drawn Dec 25", ""];
-  return <TapLink className="s5-foot" to="/random" aria-label={`${said} ${say}. See the draw`.trim()}><b>{say}</b></TapLink>;
-}
-
-export function Draw() {
-  const r = useRandom();
-  const { drawn: d, step } = r;
-  const rows = [
-    ...(d.wallet ? [{ name: <Wallet step={step} />, of: step === "making" ? null : d.wallet, href: accountUrl(NET, d.wallet), says: "The account", done: step !== "making", now: step === "making" }] : []),
-    ...([
-      [d.mine ? "Your draw" : "The draw", d.txs.draw, !!d.id && step !== "sending", step === "sending"],
-      ["Our proof", d.txs.prove, !!d.proof, step === "proving"],
-      ["drand’s number", d.txs.finish, !!d.drand, step === "waiting" || step === "checking"],
-    ] as const).map(([name, tx, done, now]) => ({ name, of: tx, href: tx && txUrl(NET, tx), says: `${name}: the transaction`, done, now })),
-  ];
-  return (
-    <>
-      <div className="num5-stage">
-        <div className="h5-side src">
-          <h3>You write</h3>
-          <pre className="snip">{NARROW.map((line, i) => <code key={i} className={step && i >= NARROW.length - 3 ? "lit" : ""}><Painted text={line || " "} /></code>)}</pre>
-        </div>
-        <Orb number={d.number} step={step} />
-        <div className="h5-side net">
-          <h3>Stellar checks it</h3>
-          <p className="sr" role="status">{step ? SAYS[step] : d.mine && d.checked ? `${d.number}. Checked on Stellar.` : ""}</p>
-          <ol className={`s5 ${d.wallet ? "four" : ""}`}>
-            {rows.map((x) => (
-              <li key={x.says} className={x.done ? "done" : x.now ? "now" : ""}>
-                <i aria-hidden="true">{x.done && <Tick />}</i><span>{x.name}</span>
-                {x.of && <a href={x.href!} target="_blank" rel="noreferrer" aria-label={x.says}>{short(x.of, 6, 4)}</a>}
-              </li>
-            ))}
-          </ol>
-          <Foot r={r} />
-        </div>
-      </div>
-      <Why r={r} />
-    </>
-  );
-}

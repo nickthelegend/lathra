@@ -46,19 +46,19 @@ export function AttestationPage() {
   ];
   return (
     <main className="atp">
-      <div className="at-rows" role="img" aria-label="The five measurements of this machine, one bar per byte">
-        {([["Firmware", att.mrtd], ["Config", att.rtmr0], ["Kernel", att.rtmr1], ["Boot", att.rtmr2], ["App", att.rtmr3]] as const).map(([k, v]) => (
-          <div key={k}><span>{k}</span><Bytes hex={[v]} tall /></div>
-        ))}
-      </div>
-      <div className="vf-dock">
-        <div className="vf-say"><h1>Genuine Intel</h1></div>
-        <div className="row4">
+      <header className="at-top">
+        <h1>Genuine Intel</h1>
+        <div className="at-say">
           {sample && <span className="c4">Sample</span>}
           {retired && <span className="c4 warn">Old contract</span>}
           {ran && <span className="c4">Our machine, {ran.ran}, since deleted</span>}
           <Btn className="btn4 white xl" onClick={() => setSheet(true)}>On chain</Btn>
         </div>
+      </header>
+      <div className="at-rows" role="img" aria-label="The five measurements of this machine, one cell per byte">
+        {([["Firmware", att.mrtd], ["Config", att.rtmr0], ["Kernel", att.rtmr1], ["Boot", att.rtmr2], ["App", att.rtmr3]] as const).map(([k, v]) => (
+          <div key={k}><span>{k}</span><Bytes hex={[v]} tall /></div>
+        ))}
       </div>
       <AnimatePresence>{sheet && <AttestationSheet key="s" att={att} whose={ran ? `Our machine, ${ran.ran}, since deleted` : sample ? "Intel sample, not our machine" : undefined} extra={extra} close={() => setSheet(false)} />}</AnimatePresence>
     </main>

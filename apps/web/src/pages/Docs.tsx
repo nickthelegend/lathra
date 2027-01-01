@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { BtnLink, Reveal } from "../motion/kit";
 import { Link, NavLink, Navigate, useLocation, useParams } from "react-router-dom";
-import { Obj, type V2Name } from "../components/Art";
 import { PAGES, render } from "../lib/docs";
 
 function useActiveHeading(ids: string[]) {
@@ -23,8 +22,6 @@ function useActiveHeading(ids: string[]) {
   }, [ids]);
   return active;
 }
-
-const ART: Record<string, V2Name> = { vrf: "feat-beacon", build: "feat-tee", run: "head-trade", architecture: "doc-architecture", sdk: "doc-sdk", mcp: "head-verify", security: "doc-security", comparison: "doc-comparison", testing: "doc-testing" };
 
 /** Copy buttons in rendered code blocks (event delegation: the markdown is plain HTML). */
 async function onCopy(e: MouseEvent<HTMLElement>) {
@@ -53,13 +50,21 @@ function Side({ page }: { page: string }) {
   );
 }
 
-/** Glass spines on a shelf; the one you reach for opens. */
+/** The ways in, the five parts, and the rest. */
+const SHELVES = [["Start", ["build", "sdk"]], ["Privacy", ["fhe", "machine", "zk", "time-lock", "vrf"]], ["Reference", ["architecture", "security", "mcp", "comparison", "run", "testing"]]] as const;
 function DocsIndex() {
+  const title = (slug: string) => PAGES.find((x) => x.slug === slug)!.title;
   return (
-    <main className="shelf4">
+    <main className="shelf7">
       <h1>Docs</h1>
-      <nav className="spines4" aria-label="All docs">
-        {PAGES.map((x) => <Link key={x.slug} to={`/docs/${x.slug}`} className="spine4"><Obj name={ART[x.slug]} size={220} alt="" eager /><b>{x.title}</b></Link>)}
+      <nav aria-label="All docs">
+        {SHELVES.map(([name, slugs]) => (
+          <section key={name}>
+            <h2>{name}</h2>
+            {slugs.map((slug) => <Link key={slug} to={`/docs/${slug}`}><b>{title(slug)}</b></Link>)}
+            {name === "Start" && <><Link to="/proof"><b>Proof on Stellar</b></Link><Link to="/cheat"><b>Attack it</b></Link></>}
+          </section>
+        ))}
       </nav>
     </main>
   );
@@ -88,7 +93,6 @@ export function Docs() {
       <div className="docs-main">
         <Reveal className="docs-hero" key={p.slug}>
           <h1>{p.title}</h1>
-          <Obj name={ART[p.slug]} size={220} alt="" eager />
         </Reveal>
         <article className="prose" onClick={onCopy} dangerouslySetInnerHTML={{ __html: doc.html }} />
         <nav className="docs-pager" aria-label="Previous and next page">

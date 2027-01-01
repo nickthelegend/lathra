@@ -72,7 +72,6 @@ export function VerifyPage() {
       <h1 className="sr">Verify a quote</h1>
       <div className={`vf-frame ${busy ? "" : !res ? "" : res.ok ? "ok" : "no"}`}>
         {own ? <Own take={take} bad={badHex} setBad={setBadHex} /> : bytes && <QuotePlate bytes={bytes} busy={busy} bad={res && !res.ok ? res.part : null} flipped={flipped} onFlip={flip} />}
-        <i /><i /><i /><i />
       </div>
       <div className="vf-key" aria-hidden={own}>
         {!own && (Object.entries(PARTS) as [Part, string][]).map(([k, label]) => <span key={k} className={`k-${k}`}>{label}</span>)}

@@ -49,9 +49,6 @@ export const LINES: { [D in Demo]: (said: Said) => Row[] } = {
         <span key={i} className={i % 2 ? /^(const|await)$/.test(part) ? "k" : /^["0-9]/.test(part) ? "s" : "f" : undefined}>{part}</span>),
     ]),
 };
-/** In the first screen: the same lines, with the one that carries the player's choice lit. */
-export const Snippet = ({ app, said }: { app: Demo; said: Said }) => <pre className="snip">{LINES[app](said).map(([call, line], i) => <code key={i} className={call === (app === "auction" ? "deposit" : "send") ? "lit" : ""}>{line}</code>)}</pre>;
-
 /** The code, one row per call. A row carries its own transactions and how long it took here. */
 export function Code({ p, rows }: { p: Play | null; rows: Row[] }) {
   return (
@@ -171,7 +168,7 @@ export const Live = () => (
   <div className="table5 live">
     <div className="t-you">
       <p className="t-word">It’s live</p>
-      <img src="/art/v4/feat-tee.webp" width={1000} height={1239} alt="A chip whose core glows" />
+      <HandPic hand="veiled" />
       <div className="t-foot"><BtnLink className="btn4 hot" to="/docs/build#4-play">Play it</BtnLink></div>
     </div>
   </div>

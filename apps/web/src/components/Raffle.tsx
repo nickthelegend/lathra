@@ -1,9 +1,8 @@
 /** examples/raffle's first round, read from testnet: ten tickets, and the one that the VRF contract names for its draw. */
-import { useEffect, useState, type CSSProperties } from "react";
+import type { CSSProperties } from "react";
 import { ContractHandle } from "@lathra/sdk";
 import { Buffer } from "buffer";
-import { Cell, silent, type Say } from "./Cell";
-import { Btn, BtnLink, SPRING, motion } from "../motion/kit";
+import { SPRING, motion } from "../motion/kit";
 import { readVrf } from "../lib/random";
 import { NET, RUNS, accountUrl, deployment } from "../lib/net";
 import { bytesOf, hexOf } from "../lib/format";
@@ -40,33 +39,5 @@ export function Tickets({ r, links = false }: { r: Played | null; links?: boolea
         </motion.li>
       ))}
     </ol>
-  );
-}
-
-/** The landing's first tile: a raffle that was paid by one of these numbers. */
-export function Numbers() {
-  const [r, setR] = useState<Played | null>(null);
-  const [say, setSay] = useState<Say>(null);
-  const [busy, setBusy] = useState(false);
-  useEffect(() => void readVrf().catch(() => undefined), []);
-  async function ask() {
-    setBusy(true);
-    setSay({ word: "Asking Stellar" });
-    try {
-      const got = await readRound();
-      setR(got);
-      setSay({ word: `Ticket ${got.ticket}`, why: `${got.pot} XLM to its owner.`, good: true });
-    } catch (e) {
-      setSay(silent(e));
-    }
-    setBusy(false);
-  }
-  return (
-    <Cell className="g-num" title="Random numbers" line="With a proof that Stellar checks." say={say} chip={<span className="c4">Our own test wallets</span>} foot={<>
-      {!r && <Btn className="btn4 hot xl" disabled={busy} onClick={() => void ask()}>Who won?</Btn>}
-      <BtnLink className={`btn4 xl ${r ? "hot" : ""}`} to="/random">Draw a number</BtnLink>
-    </>}>
-      <Tickets r={r} />
-    </Cell>
   );
 }

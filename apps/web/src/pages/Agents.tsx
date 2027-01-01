@@ -1,13 +1,11 @@
 /**
- * /demos/agents: you post a job, three bots of our server offer in secret, and seven steps follow. The curtain hangs behind the stage: pull
- * it at any step, and the step's own data stands there. Every step is the real thing on testnet (lib/job.ts).
+ * /demos/agents: you post a job, three bots of our server offer in secret, and seven steps follow. Look inside any
+ * step, and its own data stands there. Every step is the real thing on testnet (lib/job.ts).
  */
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Bytes } from "../components/Bytes";
-import { Envelope, type Fate } from "../components/Envelope";
-import { Orb } from "../components/Orb";
 import { Trust } from "../components/Run";
-import { Curtain } from "../components/Veil";
+import { Cells, NumberField } from "../ui/cells";
 import { SHOWN } from "../lib/ends";
 import { short } from "../lib/format";
 import { secs } from "../lib/play";
@@ -41,8 +39,6 @@ export function AgentsPage() {
   const say = head(j, at, there);
   return (
     <main className="ag" data-at={at} data-open={open || undefined}>
-      <div className="ag-wall" aria-hidden="true" />
-      <Curtain open={at === RECEIPT ? 0.62 : open ? 0.86 : 0} />
       <ol className="ag-rail" aria-label="Steps">
         {STEPS.map((name, i) => (
           <li key={name} data-is={i + 1 < r.at || (i + 1 === r.at && done(r)) ? "done" : i + 1 === r.at ? "now" : undefined}>
@@ -71,9 +67,9 @@ export function AgentsPage() {
             <Btn className={`btn4 hot xl ${busy ? "busy" : ""}`} aria-disabled={busy || undefined} onClick={() => !busy && next()}>{busy ? <><i aria-hidden="true" />{WAITS[at]}</> : at < r.at ? "Next" : NEXT[at]}</Btn>
           )}
           {at === 0 && <Btn className="btn4 xl" onClick={() => (setAuto(true), j.go())}>Play it all</Btn>}
-          {at > 0 && at < RECEIPT && <Btn className="btn4 xl pull" aria-pressed={open} onClick={() => (setOpen(!open), setAuto(false))}>{open ? "Close the curtain" : "Pull the curtain"}</Btn>}
+          {at > 0 && at < RECEIPT && <Btn className="btn4 xl pull" aria-pressed={open} onClick={() => (setOpen(!open), setAuto(false))}>{open ? "Close it" : "Look inside"}</Btn>}
           {auto && at > 0 && <Btn className="link4" onClick={() => setAuto(false)}>Stop</Btn>}
-          {at === RECEIPT && <BtnLink className="btn4 xl" to="/cheat">Try to cheat</BtnLink>}
+          {at === RECEIPT && <BtnLink className="btn4 xl" to="/demos">All demos</BtnLink>}
         </div>
       </footer>
     </main>
@@ -119,8 +115,7 @@ function Front({ j, at, there }: { j: Job; at: number; there: boolean }) {
   if (at === 0 || at === 2 || at === 3) return <Offers r={r} at={at} there={there} />;
   if (at === 1) return (
     <div className="ag-thing">
-      <img src="/art/v4/feat-deposit.webp" width={1000} height={1239} alt="" data-on={there || undefined} />
-      <p className="ag-card"><b>{JOB}</b><span className="c4">Sample</span></p>
+      <p className="ag-card" data-on={there || undefined}><b>{JOB}</b><span className="c4">Sample</span></p>
       <Tx tx={r.locked} />
     </div>
   );
@@ -130,7 +125,7 @@ function Front({ j, at, there }: { j: Job; at: number; there: boolean }) {
     return (
       <div className="ag-draw">
         <span data-is={is === null ? undefined : is === low}><b>Bot {low}</b>1–50</span>
-        <Orb number={r.drawn?.number ?? null} step={r.drawn ? null : random.step ?? "sending"} />
+        <div className="orb" data-step={r.drawn ? undefined : random.step ?? "sending"}><NumberField number={r.drawn?.number ?? null} step={r.drawn ? null : random.step ?? "sending"} hex={r.drawn?.proof ?? SHOWN.proof} /></div>
         <span data-is={is === null ? undefined : is === high}><b>Bot {high}</b>51–100</span>
       </div>
     );
@@ -144,7 +139,7 @@ function Front({ j, at, there }: { j: Job; at: number; there: boolean }) {
   );
   if (at === 7) return (
     <div className="ag-thing">
-      <img src="/art/v4/feat-tee.webp" width={1000} height={1239} alt="" />
+      <Cells hex={MACHINE.slice(-64)} cols={16} label="The quote's hash, 32 bytes" />
       <div className="ag-trust"><Trust what="the offers" attested={!!r.ran?.attested} /></div>
       <TapLink className="link4" to={MACHINE}>The secure machine of Dec 25</TapLink>
     </div>
@@ -166,14 +161,21 @@ function Purse({ j: { r, peek } }: { j: Job }) {
   );
 }
 
+type Fate = "empty" | "sealed" | "open" | "burnt";
+/** One column for each bot. What it asks is covered; the lowest opens, and the two others go dark with what is in them. */
 function Offers({ r, at, there }: { r: Run; at: number; there: boolean }) {
-  // seen again later, it doesn't burn once more
-  const [still] = useState(() => r.at > 3 || (r.at === 3 && done(r)));
   return (
     <ul className="ag-offers" data-won={(at === 3 && r.won?.seat) || undefined}>
       {[1, 2, 3].map((seat) => {
         const is: Fate = at === 3 && there ? (r.won!.seat === seat ? "open" : "burnt") : r.asked.includes(seat) ? "sealed" : "empty";
-        return <Envelope key={seat} i={seat} name={`Bot ${seat}`} is={is} still={still} price={r.won?.price} />;
+        return (
+          <li key={seat} className="env" data-is={is}>
+            <i aria-hidden="true" />
+            <span>Bot {seat}</span>
+            {is === "open" && <b className="env-card">{r.won?.price}<small>XLM</small></b>}
+            {is === "burnt" && <em>Never told</em>}
+          </li>
+        );
       })}
     </ul>
   );

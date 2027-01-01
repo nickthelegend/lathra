@@ -46,50 +46,18 @@
 .sw.text button { padding: 0 14px; }
 .sw.text .sw-thumb { background: rgba(246, 238, 247, 0.12); }
 .sw.text button.on { color: var(--ink); }
-.land input[type="range"], .auc input[type="range"], .tr input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 44px; margin: 0; background: none; cursor: pointer; }
-.land input[type="range"]::-webkit-slider-runnable-track, .auc input[type="range"]::-webkit-slider-runnable-track, .tr input[type="range"]::-webkit-slider-runnable-track { height: 8px; border-radius: 8px; background: linear-gradient(90deg, var(--accent) var(--p), rgba(246, 238, 247, 0.14) var(--p)); }
-.land input[type="range"]::-moz-range-track, .auc input[type="range"]::-moz-range-track, .tr input[type="range"]::-moz-range-track { height: 8px; border-radius: 8px; background: linear-gradient(90deg, var(--accent) var(--p), rgba(246, 238, 247, 0.14) var(--p)); }
-.land input[type="range"]::-webkit-slider-thumb, .auc input[type="range"]::-webkit-slider-thumb, .tr input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; margin-top: -9px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 3px 10px rgba(0, 0, 0, 0.5); }
-.land input[type="range"]::-moz-range-thumb, .auc input[type="range"]::-moz-range-thumb, .tr input[type="range"]::-moz-range-thumb { width: 26px; height: 26px; border: 0; border-radius: 50%; background: #fff; }
+.land input[type="range"], .tr input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 44px; margin: 0; background: none; cursor: pointer; }
+.land input[type="range"]::-webkit-slider-runnable-track, .tr input[type="range"]::-webkit-slider-runnable-track { height: 8px; border-radius: 8px; background: linear-gradient(90deg, var(--accent) var(--p), rgba(246, 238, 247, 0.14) var(--p)); }
+.land input[type="range"]::-moz-range-track, .tr input[type="range"]::-moz-range-track { height: 8px; border-radius: 8px; background: linear-gradient(90deg, var(--accent) var(--p), rgba(246, 238, 247, 0.14) var(--p)); }
+.land input[type="range"]::-webkit-slider-thumb, .tr input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; margin-top: -9px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 3px 10px rgba(0, 0, 0, 0.5); }
+.land input[type="range"]::-moz-range-thumb, .tr input[type="range"]::-moz-range-thumb { width: 26px; height: 26px; border: 0; border-radius: 50%; background: #fff; }
 
 /* the veil */
 .veil { position: absolute; inset: 0; overflow: hidden; pointer-events: none; border-radius: inherit; }
-.veil-half { position: absolute; top: 0; bottom: 0; width: calc(50% + 2px); will-change: transform; }
-.veil-half::before { content: ""; position: absolute; inset: 0; background: url(/art/v3/veil-panel.webp) right bottom / cover; transition: filter 500ms var(--ease); }
-.veil-half.left { left: 0; transform-origin: 0 50%; }
-.veil-half.right { right: 0; transform-origin: 100% 50%; }
-.veil-half.left::before { right: 1px; }
-.veil-half.right::before { left: 1px; transform: scaleX(-1); }
-/* the hem falls into shadow, so the parted curtain has a depth and not a cut */
-.veil-half::after { content: ""; position: absolute; inset: 0 0 0 auto; width: 34%; background: linear-gradient(90deg, rgba(11, 6, 16, 0), #0b0610 86%); }
-.veil-half.right::after { inset: 0 auto 0 0; transform: scaleX(-1); }
 .cipher { font-family: var(--mono); font-feature-settings: "calt" 0, "liga" 0, "zero" 1; overflow-wrap: anywhere; }
 
-/* landing: one screen, one act */
-.hero4 { position: relative; isolation: isolate; height: calc(100svh - var(--nav)); min-height: 640px; overflow: hidden; display: grid; grid-template-rows: auto auto 1fr; justify-items: center; text-align: center; }
-/* the wall stands behind the curtain, so its sides fall into the curtain's shadow */
-.hero-core { position: absolute; inset: 0; z-index: -2; background: url(/art/v3/veil-core.webp) center / auto 165% no-repeat; opacity: 0.55; -webkit-mask: linear-gradient(90deg, #0000 29%, #000 43%, #000 57%, #0000 71%); mask: linear-gradient(90deg, #0000 29%, #000 43%, #000 57%, #0000 71%); }
-.hero4 .veil { z-index: -1; }
-.hero4::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, rgba(11, 6, 16, 0.86) 0%, rgba(11, 6, 16, 0.6) 42%, rgba(11, 6, 16, 0) 70%); }
-.hero4 h1 { margin: clamp(28px, 6vh, 64px) 16px 0; font-size: clamp(76px, 13.4vw, 196px); line-height: 0.86; letter-spacing: -0.06em; font-weight: 600; }
-.hero4 h1 span { display: block; }
-.hero-line { margin: clamp(14px, 2.6vh, 26px) 16px 0; font-size: 22px; line-height: 1.3; text-wrap: balance; text-shadow: 0 1px 14px #0b0610; }
-.hero-act { align-self: center; width: 100%; display: grid; justify-items: center; padding: 16px; }
 .slip-card { width: min(440px, 100%); display: grid; gap: 14px; padding: 18px; border-radius: 32px; background: rgba(17, 10, 23, 0.9); box-shadow: var(--rim), 0 40px 90px -30px #000; }
-.slip-n { margin: 6px 0 -8px; font-size: 68px; line-height: 1; letter-spacing: -0.04em; font-weight: 600; font-variant-numeric: tabular-nums; }
-.slip-n small { margin-left: 10px; font-size: 22px; letter-spacing: 0; color: var(--ink-2); }
-.sealed4 { display: grid; gap: 26px; justify-items: center; width: min(1080px, 100%); }
-.sealed4 .cipher { font-size: clamp(20px, 2.5vw, 34px); line-height: 1.35; color: #ffd3ea; text-shadow: 0 2px 18px #0b0610, 0 0 2px #0b0610; }
 
-/* landing: scenes */
-.scene4 { position: relative; min-height: 100svh; overflow: hidden; background: #0b0610; }
-.scene4 > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.scene4 h2 { margin: 0; font-size: clamp(48px, 6.6vw, 96px); line-height: 0.96; letter-spacing: -0.045em; font-weight: 600; }
-.scene-top { position: absolute; inset: 9vh 24px auto; text-align: center; }
-.scene-bar { position: absolute; inset: auto 24px 8vh; display: flex; justify-content: center; align-items: center; gap: 18px; flex-wrap: wrap; }
-.oper > img { inset: 6vh 0 auto; height: 100%; }
-.scene-left { position: absolute; left: max(32px, calc(50vw - 640px)); top: 50%; transform: translateY(-50%); display: grid; gap: 14px; justify-items: start; }
-.scene-left.low { top: auto; bottom: 12vh; transform: none; }
 .last h2 { font-size: 32px; letter-spacing: -0.02em; color: var(--ink-2); }
 .paid-n { margin: 0; font-size: clamp(76px, 11vw, 168px); line-height: 0.95; letter-spacing: -0.055em; font-weight: 600; font-variant-numeric: tabular-nums; }
 .paid-n.two { margin-bottom: 30px; font-size: clamp(46px, 6vw, 92px); }

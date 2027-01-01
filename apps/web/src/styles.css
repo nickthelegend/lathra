@@ -86,8 +86,6 @@ code { font-family: var(--mono); font-size: 0.86em; background: var(--raise); pa
 .nav-links a:hover { color: var(--ink); }
 .nav-links a[aria-current="page"] { color: var(--ink); }
 .nav-links .ind { position: absolute; inset: 0; border-radius: inherit; background: var(--raise); z-index: -1; }
-.nav-links .nav-only-menu { display: none; }
-.nav-cta { display: flex; gap: 8px; align-items: center; margin-left: auto; }
 .btn.menu-btn { display: none; }
 
 /* ---------------------------------------------------------------- buttons */
@@ -109,7 +107,6 @@ code { font-family: var(--mono); font-size: 0.86em; background: var(--raise); pa
 .chip.line { background: transparent; border-color: var(--hair-2); }
 
 /* ---------------------------------------------------------------- panel (card) */
-.tray { background: var(--panel); border-radius: var(--r-card); border: 1px solid var(--hair); min-width: 0; box-shadow: var(--shadow-panel); display: flex; flex-direction: column; }
 
 /* ---------------------------------------------------------------- tables (stellar.expert rows, w41 two-line cells) */
 .table-scroll { overflow-x: auto; }
@@ -156,12 +153,8 @@ table.t { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .stack { display: grid; gap: 12px; }
 
 /* ---------------------------------------------------------------- motion helpers */
-.art { display: block; object-fit: contain; }
-.float { animation: float 6s ease-in-out infinite; }
-@keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
 
 /* ================================================================ LANDING (Lithic inset stage) */
-.hero { padding: 10px 12px 0; }
 
 /* glass stat strip */
 .tick { padding: 16px 20px; min-width: 0; }
@@ -297,10 +290,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); height: 36px; ma
   .nav.open { background: var(--bg); }
   .nav.open .nav-links { display: flex; }
   .nav-links a { min-height: 48px; font-size: 16px; }
-  .nav-links .nav-only-menu { display: inline-flex; }
-  .nav-cta .btn { display: none; }
   .btn.menu-btn { display: inline-flex; margin-left: auto; }
-  .nav-cta { margin-left: 0; }
   .docs-side::-webkit-scrollbar { display: none; }
 }
 @media (max-width: 760px) {
@@ -318,7 +308,6 @@ input[type="range"] { width: 100%; accent-color: var(--accent); height: 36px; ma
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; scroll-behavior: auto !important; }
-  .float { animation: none; }
 }
 
 /* bigger hit areas for standalone links without moving the layout */

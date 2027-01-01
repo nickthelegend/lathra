@@ -1,4 +1,4 @@
-/** /explorer: every round as a row with its orders behind the curtain, plus quotes, enclaves, the beacon and this repo's transactions. */
+/** /explorer: every round as a row with its orders covered, plus quotes, enclaves, the beacon and this repo's transactions. */
 import { useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { fetchRound, roundAt, verifyRound, type Attestation } from "@lathra/sdk";
@@ -56,7 +56,7 @@ export function Explorer() {
   useEffect(() => { tabs.current?.querySelector(".on")?.scrollIntoView({ block: "nearest", inline: "center" }); }, [tab]);
   return (
     <main className="ex">
-      <h1 className="sr">Explorer</h1>
+      <div className="ex-head"><h1>Explorer</h1><Search entries={entries} /></div>
       <div className="ex-top">
         <div ref={tabs} className="ex-tabs" role="tablist" aria-label="Explorer">
           {TABS.map(([k, label]) => (
@@ -67,7 +67,6 @@ export function Explorer() {
             </button>
           ))}
         </div>
-        <Search entries={entries} />
       </div>
       <div role="tabpanel" className="ex-stage" data-tab={tab}>
         {tab === "sessions" && <Rounds {...rounds} />}
@@ -181,7 +180,7 @@ function Rounds({ rows: list, live, failed, reload }: RoundList) {
 const result = ({ session: s }: Listed): [string, string] =>
   s.status === "settled" ? ["Paid", shares(s.payouts).map(money).join(" / ")] : [s.status === "refunded" ? "Returned" : "Staked", amount(s.status === "refunded" ? s.stake * BigInt(s.players.length) : pot(s))];
 
-/** The ledger's side of a round. The orders are not on it, so a piece of the curtain stands in their place. */
+/** The ledger's side of a round. The orders are not on it, so covered cells stand in their place. */
 function RoundRow({ r, to, focus }: { r: Listed; to: string; focus: () => void }) {
   const { session: s, hub } = r;
   const [k, v] = result(r);
@@ -278,7 +277,6 @@ function Beacon() {
   if (q.error) return <Unread error={q.error} retry={q.reload} />;
   return (
     <div className="bc4">
-      <span className="bc-ring" key={live} aria-hidden="true" />
       <p className="bc-n" aria-label={`drand round ${live}`}>
         {String(live).split("").map((c, i) => (
           <span key={i} aria-hidden="true"><AnimatePresence mode="popLayout" initial={false}><motion.i key={c} initial={{ y: "70%", opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: "-70%", opacity: 0 }} transition={{ type: "spring", stiffness: 300, damping: 26 }}>{c}</motion.i></AnimatePresence></span>

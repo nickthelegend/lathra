@@ -1,5 +1,9 @@
 import { marked } from "marked";
 import vrf from "../../../../docs/VRF.md?raw";
+import fhe from "../../../../docs/FHE.md?raw";
+import zk from "../../../../docs/ZK.md?raw";
+import phala from "../../../../docs/PHALA.md?raw";
+import lock from "../../../../docs/OPEN-TENDER.md?raw";
 import build from "../../../../docs/BUILD.md?raw";
 import run from "../../../../docs/RUN.md?raw";
 import architecture from "../../../../docs/ARCHITECTURE.md?raw";
@@ -10,12 +14,16 @@ import comparison from "../../../../docs/COMPARISON.md?raw";
 import testing from "../../../../TESTING.md?raw";
 
 export const PAGES = [
-  { slug: "vrf", title: "Random numbers", file: "VRF.md", md: vrf },
   { slug: "build", title: "Build an app", file: "BUILD.md", md: build },
   { slug: "sdk", title: "SDK", file: "SDK.md", md: sdk },
-  { slug: "mcp", title: "AI agents", file: "MCP.md", md: mcp },
+  { slug: "fhe", title: "Encrypted accounts", file: "FHE.md", md: fhe },
+  { slug: "machine", title: "Secure machine", file: "PHALA.md", md: phala },
+  { slug: "zk", title: "Zero-knowledge", file: "ZK.md", md: zk },
+  { slug: "time-lock", title: "Time lock", file: "OPEN-TENDER.md", md: lock },
+  { slug: "vrf", title: "Random numbers", file: "VRF.md", md: vrf },
   { slug: "architecture", title: "Architecture", file: "ARCHITECTURE.md", md: architecture },
   { slug: "security", title: "Security", file: "SECURITY.md", md: security },
+  { slug: "mcp", title: "AI agents", file: "MCP.md", md: mcp },
   { slug: "comparison", title: "Comparison", file: "COMPARISON.md", md: comparison },
   { slug: "run", title: "Run it", file: "RUN.md", md: run },
   { slug: "testing", title: "Testing", file: "TESTING.md", md: testing },

@@ -5,6 +5,7 @@ import { plain } from "../lib/plain";
  * the right, and under them who got to see what.
  */
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { Code, Live, foreignRows, tenderRows } from "../components/Run";
 import { Copy } from "../components/Copy";
 import { Asking } from "../components/Tender";
@@ -53,6 +54,15 @@ function Drop({ onApp }: { onApp: (app: Hosted) => void }) {
   );
 }
 
+/** One real call of each, out of docs/SDK.md. */
+const TOOLS = [
+  ["Encrypted accounts", "await server.openAccount(wallet, key)", "/docs/fhe"],
+  ["Secure machine", "await hub.checkAttestation(quote)", "/docs/sdk#check-an-attestation"],
+  ["Zero-knowledge", "await auction.check(id, { winner, price, proof })", "/docs/zk"],
+  ["Time lock", "await sealBid(wallet, tender, price, deposit)", "/docs/time-lock"],
+  ["Random numbers", "await lathra.random({ min: 1, max: 100 })", "/docs/vrf"],
+] as const;
+
 type Side = "page" | "rules" | "app";
 export function Build() {
   const [app, setApp] = useState<Hosted | null>(keptApp);
@@ -64,8 +74,11 @@ export function Build() {
   const install = side === "page" ? PAGE_INSTALL : side === "rules" ? RULES_INSTALL : app ? app.address : DEPLOY;
   const code = side === "rules" ? RULES : foreign ? callsOf(foreign) : side === "page" || app ? roundOf(TENDER) : null;
   return (
-    <main className="land build5">
-      <h1 className="sr">Build with Lathra</h1>
+    <main className="build5">
+      <header className="b7-top">
+        <h1>One SDK</h1>
+        <nav aria-label="What is in it">{TOOLS.map(([name]) => <a key={name} href="#in-it">{name}</a>)}</nav>
+      </header>
       <div className="five-in">
         <div className="b5-code">
           <div className="b5-top">
@@ -78,6 +91,9 @@ export function Build() {
         {foreign ? <Live /> : <Asking {...play} net={false} />}
       </div>
       {!foreign && <Lanes p={play.p} />}
+      <section className="tools7" id="in-it" aria-label="What is in the SDK">
+        {TOOLS.map(([name, call, to]) => <Link key={name} to={to}><b>{name}</b><code>{call}</code><i aria-hidden="true">→</i></Link>)}
+      </section>
       <section className="b5-end">
         <dl aria-label="What our public server takes">
           <div><dt>Players</dt><dd>2 to 6</dd></div>

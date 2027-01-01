@@ -5,12 +5,12 @@ import { Counts, DOING, Drand, Trust, lost } from "./Run";
 import { AnimatePresence, Btn, EASE, SPRING, motion } from "../motion/kit";
 import { JOB, STAKE, askedBy, givenIn, priceOf, type useTender } from "../lib/tender";
 
-/** One seat's price, in its letter. */
+/** One seat's price: a number when it is yours to read, cells when it is not. */
 function Letter({ name, price, sealed, won, i }: { name: string; price: string | null; sealed: boolean; won: boolean; i: number }) {
   return (
-    <motion.figure className={`${sealed ? "in" : ""} ${won ? "won" : ""}`} initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING, delay: i * 0.08 }}>
-      <img src="/art/v4/feat-order.webp" width={1000} height={1239} alt="A sealed letter" />
-      <figcaption><span>{name}</span><b>{price ? <>{price}<small>XLM</small></> : sealed ? "Sealed" : "Writing"}</b></figcaption>
+    <motion.figure className={`${price ? "open" : ""} ${sealed ? "in" : ""} ${won ? "won" : ""}`} initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING, delay: i * 0.08 }}>
+      <i aria-hidden="true" />
+      <figcaption><span>{name}{won && <em>Won</em>}</span><b>{price ? <>{price}<small>XLM</small></> : sealed ? "Sealed" : "Writing"}</b></figcaption>
     </motion.figure>
   );
 }
@@ -33,7 +33,6 @@ export function Asking({ p, start, again, retry, net = true }: ReturnType<typeof
           </div>
         ) : (
           <div className="t-ask">
-            <p>The lowest price gets it.</p>
             <label>
               <span>My price</span>
               <b className="mini-n">{ask}<small>XLM</small></b>

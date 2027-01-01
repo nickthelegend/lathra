@@ -1,22 +1,7 @@
-/** The veil: a glass curtain that hides orders and parts to show the one public number. */
+/** An order that turns into its own ciphertext, and the switch every page uses. */
 import { useEffect, useState, type ReactNode } from "react";
 import type { PerpOrder } from "@lathra/sdk";
 import { motion, useReducedMotion } from "../motion/kit";
-
-/** Heavy cloth: a little slow to start, no bounce. */
-export const DRAPE = { type: "spring", stiffness: 90, damping: 20, mass: 1 } as const;
-
-/** Two mirrored halves. `open` runs from 0 (shut) to 1 (gone); the pleats bunch up as they move. */
-export function Curtain({ open, className = "", children }: { open: number; className?: string; children?: ReactNode }) {
-  const half = (dir: -1 | 1) => ({ x: `${dir * open * 100}%`, scaleX: 1 - open * 0.4 });
-  return (
-    <div className={`veil ${className}`} aria-hidden="true">
-      <motion.div className="veil-half left" initial={false} animate={half(-1)} transition={DRAPE} />
-      <motion.div className="veil-half right" initial={false} animate={half(1)} transition={DRAPE} />
-      {children}
-    </div>
-  );
-}
 
 const HEX = "0123456789abcdef";
 /** Turns `from` into `to` one character at a time: an order becoming its own ciphertext. */

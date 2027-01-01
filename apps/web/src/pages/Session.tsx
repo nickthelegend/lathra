@@ -1,5 +1,5 @@
-/** /explorer/session/:id: one round as a printed ticket. Its orders are blacked out because the ledger never had them. */
-import { useMemo, useState } from "react";
+/** /explorer/session/:id: one round: who got what, and its orders covered, because the ledger never had them. */
+import { useState } from "react";
 import { useParams } from "react-router-dom";
 import { roundTxs, type RoundTx, type Session } from "@lathra/sdk";
 import { Blank, Unread, Wait } from "../components/Blank";
@@ -13,7 +13,8 @@ import { clock, money, shares, short, tokenName, usd14, utc } from "../lib/forma
 import { useNames } from "../lib/names";
 import { useAsync } from "../lib/useAsync";
 import { useNow } from "../lib/useNow";
-import { AnimatePresence, Btn, BtnLink, SPRING, motion, useReducedMotion } from "../motion/kit";
+import { AnimatePresence, Btn, BtnLink } from "../motion/kit";
+import { Cells } from "../ui/cells";
 
 export function SessionPage() {
   const { id = "" } = useParams();
@@ -25,7 +26,7 @@ export function SessionPage() {
   const { session: s, hub } = q.data;
   return (
     <main className="tkp">
-      <div className="tkt-set"><TicketCard s={s} hub={hub} /></div>
+      <TicketCard s={s} hub={hub} />
       <div className="row4 mid">
         <Btn className="btn4 white xl" onClick={() => setSheet(true)}>On chain</Btn>
         <BtnLink className="btn4 hot xl" to="/trade">Play a round</BtnLink>
@@ -39,7 +40,6 @@ const hm = (t: number) => new Date(t * 1000).toISOString().slice(11, 16);
 const BLANK_ROOT = /^0*$/;
 
 function TicketCard({ s, hub }: { s: Session; hub: HubRef }) {
-  const reduce = useReducedMotion();
   const state = stateOf(s);
   const n = useAsync(() => roundNumber(s.id, hub.contract), [String(s.id)]).data;
   const token = tokenName(s.token, NET);
@@ -49,13 +49,7 @@ function TicketCard({ s, hub }: { s: Session; hub: HubRef }) {
   const even = top !== null && s.payouts.every((p) => p === top);
   const root = BLANK_ROOT.test(s.stateRoot) ? s.seedCommitment : s.stateRoot;
   return (
-    <motion.article
-      className={`tkt st-${state}`}
-      aria-label={`Round ${sessionHash(s.id)}, ${STATE[state]}`}
-      initial={reduce ? { opacity: 0 } : { clipPath: "inset(40% 0% 40% 0% round 36px)", scale: 1.04 }}
-      animate={reduce ? { opacity: 1 } : { clipPath: "inset(0% 0% 0% 0% round 36px)", scale: 1 }}
-      transition={{ ...SPRING, stiffness: 190, damping: 26 }}
-    >
+    <article className={`tkt st-${state}`} aria-label={`Round ${sessionHash(s.id)}, ${STATE[state]}`}>
       <div className="tkt-main">
         <header>
           <h1>{n === null ? <code>{sessionHash(s.id)}</code> : <>Round {n ?? <span className="skeleton" />} <small>{sessionHash(s.id)}</small></>}</h1>
@@ -77,10 +71,10 @@ function TicketCard({ s, hub }: { s: Session; hub: HubRef }) {
         </dl>
       </div>
       <div className="tkt-stub">
-        <Code hex={root} />
+        <Cells hex={root.padStart(64, "0")} cols={8} label="The round's state root, 32 bytes" />
         <b className="stamp">{STATE[state]}</b>
       </div>
-    </motion.article>
+    </article>
   );
 }
 
@@ -88,16 +82,6 @@ function End({ s, state }: { s: Session; state: ReturnType<typeof stateOf> }) {
   const now = useNow();
   if (state === "open") return <span className="live">{clock(s.timeoutAt - now / 1000)}</span>;
   return <span>{state === "settled" ? "Paid" : state === "refunded" ? "Returned" : hm(s.timeoutAt)}</span>;
-}
-
-/** 256 bits as a printed code: the round's state root, or its seed commitment before there is one. */
-function Code({ hex }: { hex: string }) {
-  const bits = useMemo(() => (hex.match(/./g) ?? []).flatMap((c) => [8, 4, 2, 1].map((b) => (parseInt(c, 16) & b) > 0)), [hex]);
-  return (
-    <svg className="tkt-code" viewBox="0 0 16 16" shapeRendering="crispEdges" role="img" aria-label="State root as a code">
-      {bits.map((on, i) => on && <rect key={i} x={i % 16} y={Math.floor(i / 16)} width="1" height="1" />)}
-    </svg>
-  );
 }
 
 function OnChain({ s, hub, close }: { s: Session; hub: HubRef; close: () => void }) {

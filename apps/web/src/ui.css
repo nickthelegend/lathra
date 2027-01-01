@@ -226,7 +226,6 @@ a.c4:hover { text-decoration-color: var(--accent); }
 .foot-word { height: auto; padding: 10px var(--gut) 0; font-size: 0; color: var(--accent); background: none; -webkit-text-fill-color: currentColor; }
 .foot-word .logo7 { width: 100%; height: auto; }
 
-
 @media (max-width: 1100px) {
   .blocks7, .small7 { grid-template-columns: minmax(0, 1fr); }
   .blk7:nth-child(odd), .small7 .get5:first-child { border-right: 0; }
