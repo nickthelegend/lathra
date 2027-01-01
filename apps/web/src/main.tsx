@@ -41,7 +41,7 @@ import { NumberField, weave } from "./ui/cells";
 weave(SHOWN.proof);
 
 const TITLES: Record<string, string> = {
-  "/": "Privacy infrastructure for Stellar", "/random": "Random numbers", "/cheat": "Try to cheat",
+  "/": "Privacy infrastructure for Stellar", "/random": "Random numbers", "/cheat": "Attack it",
   "/build": "Build with Lathra", "/demos": "Demos", "/demos/agents": "Bots bid for a job",
   "/demos/auction": "Sealed auction", "/demos/open-tender": "Open tender", "/demos/tender": "Sealed tender",
   "/demos/rps": "Rock paper scissors", "/trade": "Private perps", "/trade/quick": "Quick perps",

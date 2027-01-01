@@ -10,9 +10,15 @@
     "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/lang-javascript": "^6.2.5",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.5",
     "@fontsource-variable/inclusive-sans": "^5.3.1",
     "@fontsource/maple-mono": "^5.3.1",
     "@lathra/sdk": "workspace:*",
+    "@lezer/highlight": "^1.2.5",
     "@stellar/stellar-sdk": "^17.5.0",
     "@stellar/varial-sdk": "^7.0.0",
     "buffer": "^6.0.3",
