@@ -19,6 +19,33 @@ The code: [`fhe.rs`](../crates/sequencer/src/fhe.rs) for the calculations, [`per
 
 One encrypted number takes 526,872 bytes. The open one takes 8. After a match you see zeros in the bytes on the page, about three in every eight. Zama's library calculates with floating point numbers, and what is below their precision is rounded away.
 
+## FHE in code
+
+The same engine also calculates on numbers that you encrypt yourself. [The page](https://lathra-stellar.vercel.app/fhe) is an editor: change the code, run it, and see what you, the relayer and the engine each had of every number. The same from Node: [`examples/fhe`](../examples/fhe/README.md). The calls: [SDK.md](SDK.md#calculate-on-encrypted-numbers).
+
+```ts
+const salary = await fhe.encrypt(4200);
+const total  = await fhe.add(salary, await fhe.encrypt(900));
+await fhe.decrypt(total);   // 5100
+```
+
+The path of one number:
+
+| | What happens | With which key |
+|---|---|---|
+| You | Zama's library encrypts the number in your browser: 16.7 KB. They are sealed once more, to the engine and your address, so nobody can hand them in as theirs. | the engine's public key, 33 KB. It only encrypts |
+| The relayer | [Our gate](../apps/house/src/gate.ts), a program of its own, carries sealed bytes. It looks at how long they are and how often you ask. | none |
+| The engine | [It calculates](../crates/sequencer/src/fhe_code.rs) on the ciphertexts, 263 KB each, and opens none. The result is a new ciphertext. | none needed for this |
+| You | You sign that you want to see one result. | your Stellar key |
+| The engine | It opens that one and seals the answer to a key your browser made for it. The relayer carries sealed bytes again. | the decryption key |
+
+**The engine holds the decryption key,** and on our public server that is us. In a secure machine nobody outside can read it.
+
+- **What the relayer knows:** your address, when you ask, and the size and hash of each ciphertext. From those and the time a step takes it may guess which step it was. It could leave something out. It can't swap one step for another: the engine seals into each answer how the number was made, and your browser compares that with what you asked for.
+- **Broken ciphertexts** are refused before anything is calculated. Somebody who has many crafted ones opened could still work out a key from the answers. So numbers from outside have a key of their own, and that one opens no trader's account.
+- **Numbers** are whole, with 32 bits and a sign, and wrap around when they get larger. The engine keeps a ciphertext in memory for 10 minutes, 12 for an address and 48 in all.
+- **One step at a time.** While a round of private perps is being matched, steps wait.
+
 ## What a player has won
 
 The same kind of account adds up what somebody won in any session: `POST /accounts/<player>/pay` with the session's id. The server reads the payout from the contract, not from whoever asks, adds it to that player's ciphertext once, and answers with the ciphertext's hash before and after. Only the player can have the sum opened, with a signature, and it comes sealed to them ([`purse.rs`](../crates/sequencer/src/purse.rs); `payIn` and `openAccount` in the SDK). On an Apple M4 it took 0.4 seconds.
