@@ -7,6 +7,7 @@
 .rn-say { display: grid; align-items: center; min-width: 0; }
 .rn-say > * { grid-area: 1 / 1; min-width: 0; }
 .rn-say :is(h1, p) { margin: 0; font-size: clamp(40px, 5.2vw, 84px); line-height: 0.95; letter-spacing: -0.055em; font-weight: 560; }
+.rn-say p { font-size: clamp(30px, 3.6vw, 58px); line-height: 1; }
 .rn.no .rn-say p { color: #ff8a96; }
 .btn4[aria-disabled="true"] { opacity: 0.4; cursor: not-allowed; }
 .orb { position: relative; min-height: 0; }
@@ -135,5 +136,9 @@
   .tickets li { min-height: 118px; }
   .tickets b { font-size: 42px; }
   .tickets a { font-size: 14px; }
+}
+@media (max-width: 860px) {
+  .rn-say p { font-size: 30px; }
+  dl.rn-clock:not(.live) { position: static; justify-content: space-between; min-height: 44px; padding: 0 20px 14px; }
 }
 @media (prefers-reduced-motion: reduce) { .cells span, .cells span[data-in], .piece.now:not(.done) .cells span, .piece.now:not(.done) > header > i, .rn-wallet.now { animation: none; } }
