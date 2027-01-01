@@ -751,7 +751,7 @@ if (process.argv.includes("--apps")) {
       await there(other, "after the end");
       if (await other.locator(FORMS).count()) throw new Error("the page offers to play");
       // the seats that bid are on Stellar; what each of them bid, or that one is this visitor, is not for the page to say
-      const bids = await other.locator(".bids li").allInnerTexts(), told = await other.locator(".bids strong").count();
+      const bids = await other.locator(".bids li").allInnerTexts(), told = await other.locator(".bids li:not(.top) strong").count(); // the winner's price is what was paid
       if (told || bids.some((b) => /\bYou\b/.test(b))) throw new Error(`the page shows who bid what: ${bids.join("; ")}`);
       await picture(other, `${name}-stranger-after`);
       const saw = await screen(other);
