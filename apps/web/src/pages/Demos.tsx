@@ -1,9 +1,9 @@
-/** /demos: everything there is to try. The fastest one leads. */
-import { Tiles } from "../components/Tiles";
+/** /demos: everything there is to try. The private one leads. */
+import { Rows } from "../ui/Built";
 
 export const Demos = () => (
-  <main className="land demos6">
-    <h1>Pick a demo.</h1>
-    <Tiles />
+  <main className="demos7">
+    <h1 className="sr">Demos</h1>
+    <Rows />
   </main>
 );

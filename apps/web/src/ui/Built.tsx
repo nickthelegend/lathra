@@ -28,13 +28,13 @@ const grid = (w: number, h: number, n: number, pick: (x: number, y: number, i: n
   });
 
 /** XLM's last prices, and behind them what the server has: bytes. */
-function Chart() {
+function Chart({ dark = false }: { /** on pink */ dark?: boolean }) {
   const prices = usePrices();
   const bars = useMemo(() => {
     const v = prices.map((p) => p.micro), lo = Math.min(...v), hi = Math.max(...v);
     return v.map((x) => Math.round(2 + ((x - lo) / Math.max(1, hi - lo)) * 9));
   }, [prices]);
-  return <svg viewBox="0 0 440 280" preserveAspectRatio="xMidYMid slice" aria-hidden="true">{grid(22, 14, 20, (x, y, i) => (bars.length && 13 - y === bars[Math.min(bars.length - 1, x)] ? "#fff6fb" : 13 - y < (bars[Math.min(bars.length - 1, x)] ?? 5) ? cell(i) : null))}</svg>;
+  return <svg viewBox="0 0 440 280" preserveAspectRatio="xMidYMid slice" aria-hidden="true">{grid(22, 14, 20, (x, y, i) => (bars.length && 13 - y === bars[Math.min(bars.length - 1, x)] ? "#fff6fb" : 13 - y < (bars[Math.min(bars.length - 1, x)] ?? 5) ? (dark ? `rgba(22,3,13,${(0.34 + (bytes[(i * 11) % bytes.length]! / 255) * 0.66).toFixed(2)})` : cell(i)) : null))}</svg>;
 }
 const Pic = ({ kind }: { kind: Demo }) => {
   if (kind === "encrypted") return <Chart />;
@@ -59,4 +59,21 @@ export const Built = ({ only = ALL }: { only?: readonly Demo[] }) => (
       </TapLink>
     ))}
   </div>
+);
+
+/** Every demo on one screen: ours with the encrypted accounts large, the others in rows. */
+export const Rows = () => (
+  <>
+    <TapLink className="lead7" to={KIND.encrypted.to} i={0}>
+      <span className="dem-say"><b>{KIND.encrypted.name}</b><span className="c4">{KIND.encrypted.tag}</span></span>
+      <span className="dem-pic"><Chart dark /></span>
+    </TapLink>
+    <nav className="rows7" aria-label="More demos">
+      {ALL.slice(1).map((k, i) => (
+        <TapLink key={k} to={KIND[k].to} i={i + 1}>
+          <span className="dem-pic"><Pic kind={k} /></span><b>{KIND[k].name}</b><span className="c4">{KIND[k].tag}</span>
+        </TapLink>
+      ))}
+    </nav>
+  </>
 );

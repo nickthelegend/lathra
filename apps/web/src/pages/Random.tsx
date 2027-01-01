@@ -1,13 +1,13 @@
 /**
- * /random: a number with a proof that Stellar checks. Three things go into the glass ball, each on Stellar in a transaction of its own:
+ * /random: a number with a proof that Stellar checks. Three things make it, each on Stellar in a transaction of its own:
  * the visitor's draw, our proof, drand's number. Every byte, time and answer here is the draw's own (lib/random.ts).
  */
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { Orb } from "../components/Orb";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { Cross, Painted, Press, SAYS, Tick, Wallet, Why } from "../components/Draw";
 import { Copy } from "../components/Copy";
 import { Tickets, raffleTx, readRound, type Played } from "../components/Raffle";
-import { Curtain, Switch } from "../components/Veil";
+import { Switch } from "../components/Veil";
+import { NumberField } from "../ui/cells";
 import { AnimatePresence, Btn, BtnLink, EASE, TapLink, motion, useReducedMotion } from "../motion/kit";
 import { bend, dueAt, roundUrl, useRandom, type Bit, type Random as State } from "../lib/random";
 import { CONTRACT_LINES, PAGE_LINES } from "../lib/lines";
@@ -25,6 +25,7 @@ export function Random() {
   );
 }
 
+const small = window.matchMedia("(max-width: 860px)");
 function Stage() {
   const r = useRandom();
   const { drawn: d, step } = r;
@@ -33,32 +34,26 @@ function Stage() {
   const no = bit?.step === "refused";
   return (
     <section className={`rn ${no ? "no" : ""}`} data-step={step ?? "rest"}>
-      <Say r={r} bit={bit} />
-      <div className="rn-stage">
-        <div className="rn-side l">
-          {d.wallet && (
-            <div className={`rn-wallet piece ${step === "making" ? "now" : "done"}`}>
-              <header>
-                <i aria-hidden="true">{step !== "making" && <Tick />}</i>
-                <b><Wallet step={step} /></b>
-                {step !== "making" && <a href={accountUrl(NET, d.wallet)} target="_blank" rel="noreferrer" aria-label="Your test wallet: the account">{short(d.wallet, 4, 4)}</a>}
-              </header>
-            </div>
-          )}
-          <Piece name={d.mine ? "Your draw" : "The draw"} hex={d.id} size={32} tx={d.txs.draw} now={step === "sending"} done={!!d.id && step !== "sending"} />
-          <Piece name="Our proof" hex={d.proof} size={96} tx={d.txs.prove} now={step === "proving"} done={!!d.proof} bit={bit}>
-            <BitButton off={!d.checked || !!step} bit={bit} onClick={() => (bit?.step === "refused" ? setBit(null) : void bend(d, setBit))} />
-          </Piece>
-        </div>
-        <Orb number={d.number} step={step} bad={no}>
-          <Press r={r} />
-        </Orb>
-        <div className="rn-side r">
-          <Piece name="drand’s number" kind="drand" hex={d.drand} size={32} tx={d.txs.finish} now={step === "waiting" || step === "checking"} done={!!d.drand} />
-          <Beside r={r} />
-        </div>
-      </div>
+      <header className="rn-top">
+        <Say r={r} bit={bit} />
+        <Press r={r} />
+      </header>
       <Why r={r} />
+      <div className={`orb ${no ? "no" : ""}`} data-step={step ?? "rest"}>
+        <NumberField number={d.number} step={step} bad={no} cols={small.matches ? 23 : 47} rows={11} hex={(d.proof ?? "") + (d.drand ?? "") + (d.id ?? "")} />
+        {d.number !== null && <b className="orb-n sr">{d.number}</b>}
+      </div>
+      <div className="rn-made">
+        <Piece name={d.mine ? "Your draw" : "The draw"} hex={d.id} size={32} tx={d.txs.draw} now={step === "sending"} done={!!d.id && step !== "sending"}>
+          {d.wallet && <p className={`rn-wallet ${step === "making" ? "now" : ""}`}><Wallet step={step} />{step !== "making" && <a href={accountUrl(NET, d.wallet)} target="_blank" rel="noreferrer" aria-label="Your test wallet: the account">{short(d.wallet, 4, 4)}</a>}</p>}
+        </Piece>
+        <Piece name="Our proof" kind="ours" hex={d.proof} size={96} tx={d.txs.prove} now={step === "proving"} done={!!d.proof} bit={bit}>
+          <BitButton off={!d.checked || !!step} bit={bit} onClick={() => (bit?.step === "refused" ? setBit(null) : void bend(d, setBit))} />
+        </Piece>
+        <Piece name="drand’s number" kind="drand" hex={d.drand} size={32} tx={d.txs.finish} now={step === "waiting" || step === "checking"} done={!!d.drand}>
+          <Beside r={r} />
+        </Piece>
+      </div>
     </section>
   );
 }
@@ -74,7 +69,7 @@ function Say({ r: { drawn: d, step }, bit }: { r: State; bit: Bit | null }) {
     : null;
   return (
     <div className="rn-say">
-      <h1 className={say ? "sr" : ""}>A contract can’t roll dice.</h1>
+      <h1 className={say ? "sr" : ""}>Random numbers</h1>
       <div role="status">
         <AnimatePresence mode="popLayout" initial={false}>
           {say && <motion.p key={say} className={say.length > 30 ? "long" : ""} initial={{ opacity: 0, y: reduce ? 0 : 26 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.42, ease: EASE }}>{say}</motion.p>}
@@ -88,7 +83,7 @@ function Say({ r: { drawn: d, step }, bit }: { r: State; bit: Bit | null }) {
 function Beside({ r: { drawn: d, step } }: { r: State }) {
   const now = useNow(250);
   const left = d.round ? Math.ceil((dueAt(d.round) - now) / 1000) : 0;
-  const [big, small]: [ReactNode, ReactNode] = step === "waiting" && left > 0 ? [left, "seconds"] : step ? [null, null] : d.ms ? [`${(d.ms / 1000).toFixed(1)} s`, <><span className="wide">from press to number</span><span className="tight">took</span></>] : !d.mine && d.checked ? ["Dec 25", "Drawn on"] : [null, null];
+  const [big, small]: [ReactNode, ReactNode] = step === "waiting" && left > 0 ? [left, "seconds"] : step ? [null, null] : d.ms ? [`${(d.ms / 1000).toFixed(1)} s`, <>from press to number</>] : !d.mine && d.checked ? ["Dec 25", "Drawn on"] : [null, null];
   if (big === null) return <div className="rn-clock" />;
   return (
     <dl className={`rn-clock ${step ? "live" : ""}`}>
@@ -132,23 +127,14 @@ function BitButton({ off, bit, onClick }: { off: boolean; bit: Bit | null; onCli
   );
 }
 
-/** What makes it worth something, and right beside it where that ends. */
-function Sentence() {
-  const box = useRef<HTMLElement>(null);
-  const [seen, setSeen] = useState(false);
-  useEffect(() => {
-    const io = new IntersectionObserver(([e]) => e!.isIntersecting && setSeen(true), { threshold: 0.35 });
-    io.observe(box.current!);
-    return () => io.disconnect();
-  }, []);
-  return (
-    <section className="rn-word" ref={box}>
-      <Curtain open={seen ? 0.46 : 0.08} className="full" />
-      <h2>We can’t hide a number we don’t like. <em>We don’t know it either.</em></h2>
-      <p><span className="c4">Testnet</span><span className="c4 warn">No audit</span><TapLink className="link4" to="/docs/vrf#what-it-does-not-do">What it can’t do</TapLink></p>
-    </section>
-  );
-}
+/** What makes it worth something, each part under what it comes from, and where that ends. */
+const Sentence = () => (
+  <section className="rn-word">
+    <div><small>Our proof</small><h2>We can’t hide a number we don’t like.</h2></div>
+    <div><small>drand</small><h2>We don’t know it either.</h2></div>
+    <p><span className="c4">Testnet</span><span className="c4 warn">No audit</span><TapLink className="link4" to="/docs/vrf#what-it-does-not-do">What it can’t do</TapLink></p>
+  </section>
+);
 
 const TRAIL = [["Sales closed", "draw"], ["Our proof", "prove"], ["drand’s number", "finish"], ["Paid out", "pay"]] as const;
 /** The two calls, and a raffle that was decided by them. */

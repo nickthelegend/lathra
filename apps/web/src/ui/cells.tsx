@@ -67,10 +67,10 @@ function dots(text: string, cols: number, rows: number): Uint8Array {
   return on;
 }
 /** A number written in the bytes that made it. While nobody knows it, the cells run. */
-export function NumberField({ number, hex, step, cols = 25, rows = 11 }: { number: number | null; hex: string; step: string | null; cols?: number; rows?: number }) {
+export function NumberField({ number, hex, step, bad = false, cols = 25, rows = 11 }: { number: number | null; hex: string; step: string | null; /** Stellar refused what it was made of */ bad?: boolean; cols?: number; rows?: number }) {
   const cv = useRef<HTMLCanvasElement>(null);
-  const now = useRef({ number, hex, step });
-  now.current = { number, hex, step };
+  const now = useRef({ number, hex, step, bad });
+  now.current = { number, hex, step, bad };
   const reduce = useReducedMotion();
   useEffect(() => {
     const c = cv.current!, g = c.getContext("2d")!, n = cols * rows, lit = new Float32Array(n), shown = new Float32Array(n).fill(40);
@@ -79,7 +79,7 @@ export function NumberField({ number, hex, step, cols = 25, rows = 11 }: { numbe
       raf = requestAnimationFrame(tick);
       if (t - last < 40 || document.visibilityState === "hidden") return;
       last = t;
-      const { number: num, hex: h, step: s } = now.current, bytes = bytesIn(h), on = num === null ? null : dots(String(num), cols, rows);
+      const { number: num, hex: h, step: s, bad: no } = now.current, bytes = bytesIn(h), on = num === null ? null : dots(String(num), cols, rows);
       const w = c.clientWidth, hgt = c.clientHeight, dpr = Math.min(2, devicePixelRatio || 1);
       if (`${w} ${hgt}` !== size) (size = `${w} ${hgt}`), (c.width = w * dpr), (c.height = hgt * dpr);
       const cw = w / cols, ch = hgt / rows;
@@ -92,7 +92,7 @@ export function NumberField({ number, hex, step, cols = 25, rows = 11 }: { numbe
         lit[i] = lit[i]! + ((on?.[i] && !s ? 1 : 0) - lit[i]!) * (reduce ? 1 : 0.16);
         g.fillStyle = glow(shown[i]!);
         g.fillRect((i % cols) * cw + 1, Math.floor(i / cols) * ch + 1, cw - 2, ch - 2);
-        if (lit[i]! > 0.02) (g.globalAlpha = lit[i]!), (g.fillStyle = "#fff6fb"), g.fillRect((i % cols) * cw + 1, Math.floor(i / cols) * ch + 1, cw - 2, ch - 2), (g.globalAlpha = 1);
+        if (lit[i]! > 0.02) (g.globalAlpha = lit[i]!), (g.fillStyle = no ? "#ff4d63" : "#fff6fb"), g.fillRect((i % cols) * cw + 1, Math.floor(i / cols) * ch + 1, cw - 2, ch - 2), (g.globalAlpha = 1);
       }
     };
     raf = requestAnimationFrame(tick);
