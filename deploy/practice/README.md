@@ -28,6 +28,7 @@ It runs only when `deploy.sh` is told to (`LATHRA_ENCRYPTED=1`). It is the same 
 - **It watches a neighbour.** With `LATHRA_NEIGHBOUR=https://…`, an event stream with one event every few seconds, it takes no new round while those come more than 3 seconds late or not at all, and for 5 minutes after. A round that is on goes on.
 - **It is not attested,** and its key is on the same server: we could read these accounts as well.
 - **It keeps what players won.** `/accounts/<player>/pay` adds a payout from Stellar to that player's encrypted total ([how](../../docs/FHE.md#what-a-player-has-won)). /demos/agents uses it.
+- **It calculates on numbers that visitors encrypt** ([how](../../docs/FHE.md#fhe-in-code)), one step at a time, at `/encrypted/fhe`. A match goes first: until it is done, steps are told when to come back. It keeps 48 ciphertexts of 263 KB at most, each for 10 minutes, and forgets them all when it starts anew.
 - **Of the apps it has private perps only.** Apps, sessions and random numbers are the main container's, and only that one gets the two files for random numbers.
 
 GitHub tries both containers with every change here, with real rounds: [`practice-both.yml`](../../.github/workflows/practice-both.yml).

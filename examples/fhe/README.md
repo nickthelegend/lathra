@@ -8,7 +8,7 @@ pnpm install
 pnpm example:fhe
 ```
 
-It needs no account and no money. Every step is printed: who did it, how many bytes it was, and how long it took. A step takes a few seconds there.
+It needs no account and no money. Every step is printed: who did it, how many bytes it was, and how long it took.
 
 Against a server of your own: `pnpm start:encrypted` in another terminal, then `LATHRA_SERVER=http://localhost:8790 pnpm example:fhe`.
 

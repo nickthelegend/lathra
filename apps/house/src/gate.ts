@@ -46,7 +46,7 @@ export interface Limits {
   appsAtOnce: number;
   /** random numbers for one address in an hour: this server pays for them */
   drawsPerHour: number;
-  /** steps on encrypted numbers from one address in a minute, one to three seconds each */
+  /** steps on encrypted numbers from one address in a minute: the engine does one at a time */
   stepsPerAddress: number;
 }
 export const PUBLIC: Limits = {
