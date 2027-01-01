@@ -5,7 +5,7 @@ import { Btn, Indicator, SPRING, motion, useReducedMotion } from "../motion/kit"
 import { withFeatures } from "../motion/load";
 import { Logo } from "../ui/Logo";
 
-const LINKS = [["/build", "Build"], ["/demos", "Demos"], ["/random", "Random"], ["/explorer", "Explorer"], ["/docs", "Docs"]] as const;
+const LINKS = [["/fhe", "FHE"], ["/build", "Build"], ["/demos", "Demos"], ["/random", "Random"], ["/explorer", "Explorer"], ["/docs", "Docs"]] as const;
 
 /** The name and the network on the left, the five places on the right. */
 export function Nav() {
@@ -55,7 +55,7 @@ export function Nav() {
 }
 
 export const SOURCE = "https://github.com/nickthelegend/lathra";
-const FOOT = [["/build", "Build"], ["/demos", "Demos"], ["/random", "Random"], ["/explorer", "Explorer"], ["/explorer/verify", "Verify a quote"], ["/proof", "Proof"], ["/docs", "Docs"], ["/docs/security", "Security"]] as const;
+const FOOT = [["/fhe", "FHE"], ["/build", "Build"], ["/demos", "Demos"], ["/random", "Random"], ["/explorer", "Explorer"], ["/explorer/verify", "Verify a quote"], ["/proof", "Proof"], ["/docs", "Docs"], ["/docs/security", "Security"]] as const;
 
 /** Logo and links. The landing page ends on the name itself, as wide as the screen. */
 export function Footer({ big = false }: { big?: boolean }) {

@@ -631,12 +631,12 @@
   .rl-tags { grid-area: tags; align-self: start; font-size: 15px; }
   .rl-tags:has(.gone) > :first-child { display: none; }
   .rl-name b { font-size: 24px; }
-  .rl li.on .rl-name b { font-size: 50px; }
+  .rl li.on .rl-name b { font-size: 41px; }
   .rl li:not(.on) .rl-name code { display: none; }
   .rl li.on .rl-veil small { margin: 14px 0 0 12px; }
   .rl-pay b { font-size: 17px; color: var(--ink-2); }
   .rl li.on .rl-pay { display: flex; align-items: baseline; gap: 10px; }
-  .rl li.on .rl-pay b { font-size: 24px; color: inherit; }
+  .rl li.on .rl-pay b { font-size: 21px; color: inherit; }
   .rl li.on .rl-tags { font-size: 16px; }
   .t4 { font-size: 16px; }
   .t4 td, .t4 th { padding: 14px 8px; }

@@ -10,7 +10,8 @@ import "./ui.css";
 import "./desk.css";
 import "./play.css";
 import "./data.css";
-import { StrictMode, useEffect } from "react";
+import "./code.css";
+import { StrictMode, Suspense, lazy, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { MotionRoot, RouteFade } from "./motion/kit";
@@ -38,10 +39,13 @@ import { Cheat } from "./pages/Cheat";
 import { SHOWN } from "./lib/ends";
 import { NumberField, weave } from "./ui/cells";
 
+/** With its editor, so nobody else loads it. */
+const Fhe = lazy(() => import("./pages/Fhe"));
+
 weave(SHOWN.proof);
 
 const TITLES: Record<string, string> = {
-  "/": "Privacy infrastructure for Stellar", "/random": "Random numbers", "/cheat": "Attack it",
+  "/": "Privacy infrastructure for Stellar", "/fhe": "Run code on encrypted numbers", "/random": "Random numbers", "/cheat": "Attack it",
   "/build": "Build with Lathra", "/demos": "Demos", "/demos/agents": "Bots bid for a job",
   "/demos/auction": "Sealed auction", "/demos/open-tender": "Open tender", "/demos/tender": "Sealed tender",
   "/demos/rps": "Rock paper scissors", "/trade": "Private perps", "/trade/quick": "Quick perps",
@@ -91,6 +95,7 @@ function Pages() {
     <RouteFade id={room(loc.pathname)}>
       <Routes location={loc}>
         <Route path="/" element={<Landing />} />
+        <Route path="/fhe" element={<Suspense fallback={<main className="fx" />}><Fhe /></Suspense>} />
         <Route path="/random" element={<Random />} />
         <Route path="/cheat" element={<Cheat />} />
         <Route path="/explorer" element={<Explorer />} />
